@@ -1,0 +1,80 @@
+# Nyx UI
+
+A Roblox UI library for executors, written from scratch in Luau. One file, every motion driven by its own spring engine, 812 Lucide icons built in, and nearly everything about its look can be changed.
+
+**Full documentation: [DOCS.md](DOCS.md)**: every option, method and setting, with examples.
+
+## Install
+
+Put this at the top of your script:
+
+```lua
+local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/YOUR-NAME/nyx-ui/main/Nyx_Library.lua"))()
+```
+
+- **Starting fresh:** copy [`starter.lua`](starter.lua), a clean template with one tab and a settings page.
+- **Learning by example:** [`examples/demo.lua`](examples/demo.lua) uses every element, the key system and plans, and its Features tab turns the search bar, watermark, keybind list and logo on and off live.
+- **Paste and run:** paste all of `Nyx.lua` into your executor. It holds the library and the demo; your own code goes under the `--// YOUR SCRIPT` line.
+- **Studio:** put `Nyx_Library.lua` in a ModuleScript and `require` it from a LocalScript.
+
+## Quick start
+
+```lua
+local Window = Nyx:CreateWindow({ Title = "My Hub", Theme = "Ocean" })
+local Main = Window:AddTab("Main")
+local Player = Main:AddSection("Player")
+
+Player:AddToggle("Fly", false, function(on) end)
+Player:AddSlider("Walk speed", 16, 100, 16, function(v) end)
+Player:AddDropdown("Mode", { "Walk", "Run" }, "Walk", function(mode) end)
+Player:AddButton("Reset", function() end)
+
+Nyx:Notify({ Title = "Loaded", Content = "Press RightShift to hide the menu.", Type = "success" })
+```
+
+Make it yours:
+
+```lua
+Nyx:Configure({
+	Font = "Montserrat", Roundness = 0.5, TextScale = 1.1,
+	AnimationSpeed = 1.5, Effects = { Aurora = false },
+	Notifications = { Position = "TopRight" },
+})
+Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB(8, 8, 10) })
+```
+
+## What's in it
+
+| | |
+|---|---|
+| Spring animation | Every motion is a damped spring that can be interrupted mid-way and keeps its speed. Pages and pop-ups glide in and fade without any snap at the end. |
+| Startup animation | A spark opens into a card, embers spiral into the logo, it ignites, the title decodes, a fuse burns across, and the card grows into the window. |
+| Elements | Button, toggle, slider, dropdown (single and multi), textbox, keybind, colour picker, label, paragraph, divider. Short one-line forms for all of them. |
+| Themes | Six built in (Ember is the default). Any colour can be set exactly, live, with a smooth fade. |
+| Customizing | Font, corner roundness, text size, animation speed and curves, reduced motion, each visual effect on or off, notification position. |
+| Locks and keys | Lock any element, section or tab with a reason, or mark it Premium and unlock it with the optional key system. Logging out of a key re-locks everything live. |
+| Plans | Optional Free / Premium / Pro / Ultra pill with an upgrade pop-up and link. |
+| Executor badge | Green, yellow or red support dot that explains itself when clicked. |
+| Supported games | List your games and anywhere else shows an Unsupported game card, with Load anyway and Close, or locked to your games only. Long lists get a scrolling, searchable list. |
+| Notifications | Toasts with a type tag, a glowing progress bar, and a pause when hovered. |
+| Mobile | Floating button, touch controls, the window scales to the screen. |
+| Configs | Flag any element and save or load every value with one call, or drop in a full config manager (save, load, delete, autoload) with one line. |
+| Search | A search bar that finds any element or tab across the menu and jumps straight to it. |
+| Keybind list | A draggable card listing every bound key, lit up while a key is held or toggled on. |
+| Watermark | Your logo, FPS, ping, time and more in a corner. You decide who can hide it, down to per-plan rules. |
+| Your logo | Use any icon or image as your script's logo; the startup card keeps the Nyx credit. |
+| Safe | A bad call is reported to the executor console and skipped; the rest of the menu still builds. |
+
+## Files
+
+| File | What it is |
+|---|---|
+| `Nyx_Library.lua` | The library. This is the file the `loadstring` line loads. |
+| `starter.lua` | A clean template to start your own script from. |
+| `examples/demo.lua` | The demo menu, using every element. |
+| `Nyx.lua` | The library and demo in one paste-and-run file. Rebuild it with `python tools/build.py`. |
+| `icons.html` | Search every icon by name. |
+| `DOCS.md` | Full documentation. |
+| `LICENSE` | MIT. |
+
+Icons: [Lucide](https://lucide.dev) (ISC), using the Roblox uploads made for the Fluent UI library (MIT).

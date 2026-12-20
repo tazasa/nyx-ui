@@ -1,0 +1,1533 @@
+# Nyx UI documentation
+
+Version 2.7.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+
+**New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
+
+## Contents
+
+**Start**
+- [Install](#install)
+- [Your first menu](#your-first-menu)
+- [How a menu is built](#how-a-menu-is-built)
+- [How to read these docs](#how-to-read-these-docs)
+
+**Building the menu**
+- [Window](#window): [options](#window-options), [methods](#window-methods), [fields](#window-fields)
+- [Tabs](#tabs)
+- [Sections](#sections)
+- [Elements](#elements): [the rules every element follows](#rules-every-element-follows), [when callbacks run](#when-callbacks-run)
+  - [Button](#button), [Toggle](#toggle), [Slider](#slider), [Dropdown](#dropdown), [Textbox](#textbox), [Keybind](#keybind), [Color picker](#color-picker), [Label](#label), [Paragraph](#paragraph), [Divider](#divider)
+
+**Saving**
+- [Flags](#flags)
+- [Configs](#configs)
+- [Config manager](#config-manager)
+
+**Menu extras**
+- [Notifications](#notifications)
+- [Search](#search)
+- [Keybind list](#keybind-list)
+- [Watermark](#watermark)
+- [Your own icon](#your-own-icon)
+
+**Who can use what**
+- [Locks](#locks)
+- [Key system](#key-system)
+- [Plans](#plans)
+- [Supported games](#supported-games)
+- [Executor support](#executor-support)
+
+**Look and feel**
+- [Nyx:Configure](#nyxconfigure)
+- [Themes](#themes)
+- [Fonts](#fonts)
+- [Animation](#animation)
+- [Effects](#effects)
+- [Startup and closing animations](#startup-and-closing-animations)
+- [Icons](#icons)
+
+**Behaviour**
+- [Showing, hiding and closing](#showing-hiding-and-closing)
+- [Phones and tablets](#phones-and-tablets)
+- [Errors and debugging](#errors-and-debugging)
+
+**Answers**
+- [Common questions](#common-questions)
+- [Full reference](#full-reference)
+
+---
+
+## Install
+
+There are four ways to run Nyx. Pick one.
+
+**1. Load it from GitHub (the usual way for a script you share).** Put this line at the top of your script:
+
+```lua
+local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/YOUR-NAME/nyx-ui/main/Nyx_Library.lua"))()
+```
+
+`starter.lua` is a ready template that already does this. Copy it and fill in your own tabs.
+
+**2. Paste and run.** Paste all of `Nyx.lua` into your executor and run it. That file holds the library *and* the demo menu. To make it yours, delete the demo code under the `--// YOUR SCRIPT` line and write your own there. `Nyx` is already defined at that point.
+
+**3. From a file.** If `Nyx_Library.lua` is in your executor's workspace folder:
+
+```lua
+local Nyx = loadstring(readfile("Nyx_Library.lua"))()
+```
+
+**4. In Roblox Studio.** Put the contents of `Nyx_Library.lua` in a ModuleScript and `require` it from a LocalScript.
+
+> Running `Nyx_Library.lua` by itself makes no menu, because it is only the library. After 1.5 seconds Nyx shows a notification saying so. Run `Nyx.lua` or your own script instead.
+
+The files:
+
+| File | What it is |
+|---|---|
+| `Nyx_Library.lua` | The library. This is what you load. |
+| `Nyx.lua` | The library and the demo in one file, for pasting. |
+| `starter.lua` | An empty menu to start from. |
+| `examples/demo.lua` | The demo menu on its own. It uses every feature. |
+| `icons.html` | Search every icon name in your browser. |
+
+---
+
+## Your first menu
+
+```lua
+local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/YOUR-NAME/nyx-ui/main/Nyx_Library.lua"))()
+
+local Window = Nyx:CreateWindow({ Title = "My Hub" })
+local Main = Window:AddTab("Main")
+local Player = Main:AddSection("Player")
+
+Player:AddToggle("Fly", false, function(on)
+	print("Fly is now", on)
+end)
+
+Player:AddSlider("Walk speed", 16, 100, 16, function(speed)
+	game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = speed
+end)
+
+Player:AddButton("Reset character", function()
+	game.Players.LocalPlayer.Character:BreakJoints()
+end)
+```
+
+Run it, and press **Right Shift** to show and hide the menu. On a phone, tap the floating button instead.
+
+Running the script again closes the old menu first, so you can edit and re-run as often as you like. `Nyx:Unload()` removes everything Nyx made.
+
+---
+
+## How a menu is built
+
+A menu is four layers, each made from the one above it:
+
+```
+Window                 Nyx:CreateWindow({...})       the whole menu
+  Tab                  Window:AddTab({...})          a page, listed on the left
+    Section            Tab:AddSection({...})         a card on that page
+      Element          Section:AddToggle({...})      a button, toggle, slider...
+```
+
+- Each `Add...` call returns an object you can keep and use later (`Fly:Set(true)`).
+- A window can have any number of tabs, a tab any number of sections, and a section any number of elements.
+- Sections sit in two columns, left and right. On small screens there is one column.
+- Elements appear in the order you add them.
+
+---
+
+## How to read these docs
+
+- `Nyx:Thing()` is called with a colon. `Nyx.Thing` (with a dot) is a value or a plain function.
+- **Short form** and **table form**: most functions take either a few values in order, or one table with named options. Both are shown for each one.
+- In option tables, **Default** is what you get if you leave the option out. A dash (`-`) means "nothing": the feature is off, or the option has no effect unless you set it.
+- "Returns" lists what a function gives back. If it isn't listed, the function returns nothing you need.
+- Colours are `Color3` values, keys are `Enum.KeyCode` values or their names as strings (`"F"`, `"LeftShift"`), and positions are `UDim2` values.
+
+---
+
+## Window
+
+```lua
+local Window = Nyx:CreateWindow({
+	Title = "My Hub",
+	Subtitle = "v1.0",
+	ToggleKey = "RightShift",
+})
+```
+
+`Nyx:CreateWindow(options)` makes the window and returns it. Every option is optional. `Nyx:CreateWindow()` with nothing works too.
+
+### Window options
+
+**Basics**
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Title` | string | `"Nyx"` | The window title. Also shown on the startup card and the floating button. |
+| `Subtitle` | string | the game's name | Small text under the title. |
+| `Icon` | string or number | the Nyx logo | Your script's logo: an [icon name](#icons), an `"rbxassetid://..."` image, or an image id number. See [Your own icon](#your-own-icon). |
+| `Size` | `Vector2` or `UDim2` | `720 x 480` | The window size in pixels. A `UDim2` uses only its offsets. If either side is under 200, the default is used. The window shrinks by itself on small screens. |
+| `ScreenFill` | number or table | `0.9` on PC, `{ 0.8, 0.82 }` on phones | The most of the screen the window may cover, from `0.3` to `1`. A number sets both width and height. `{ X = 0.6, Y = 0.9 }` (or `{ 0.6, 0.9 }`) sets them apart. Also limits the key card and the unsupported-game card. |
+
+**Opening and closing**
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `ToggleKey` | `Enum.KeyCode` or string | `RightShift` | The key that shows and hides the window. A name that isn't a real key falls back to `RightShift`. |
+| `ToggleButton` | string | `"Auto"` | The floating button that shows and hides the menu. `"Auto"`: only on phones and tablets. `"Always"`: everywhere. `"Never"`: nowhere. |
+| `ButtonText` | string | the title | Text on the floating button. Shown in capitals. |
+| `Intro` | boolean | `true` | `false` skips the [startup animation](#startup-and-closing-animations). |
+| `Tagline` | string | the subtitle | The line under the title on the startup card. |
+| `Hint` | boolean | `true` | `false` skips the welcome notification that names the toggle key. |
+| `ConfirmClose` | boolean | `true` | When `true`, the X button asks "Minimize or Close?". When `false`, X closes straight away. |
+| `OnClose` | function | - | Called once when the window is closed for good: by the X button, `Window:Destroy()` or `Nyx:Unload()`. Not called when it's only minimized. |
+
+**Features** (each has its own section below)
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Search` | boolean | `true` | `false` hides the [search](#search) button at the start. |
+| `Watermark` | boolean or table | off | `true` or a table of options turns on the [watermark](#watermark). |
+| `KeybindList` | boolean or table | off | `true` or a table of options turns on the [keybind list](#keybind-list). |
+| `KeySystem` | table | off | Turns on the [key system](#key-system). |
+| `Plan` | string or table | off | Turns on [plans](#plans). |
+| `Games` | table | every game | The games your script supports. See [Supported games](#supported-games). |
+| `Requires` | table | - | The executor functions your script needs. See [Executor support](#executor-support). |
+| `ExecutorSupport` | table or function | worked out by itself | Decide the executor colour yourself. See [Executor support](#deciding-the-colour-yourself). |
+
+**Look**
+
+Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` too: `Theme`, `Font`, `MonoFont`, `Fonts`, `Roundness`, `TextScale`, `AnimationSpeed`, `ReduceMotion`, `Quality`, `Effects`, `Notifications`, `Presets`. They change the whole library, not only this window.
+
+### Window methods
+
+| Method | Returns | What it does |
+|---|---|---|
+| `Window:AddTab(options)` | tab | Adds a tab. See [Tabs](#tabs). |
+| `Window:SelectTab(tab)` | - | Opens a tab. Pass the object `AddTab` returned. |
+| `Window:SetVisible(on)` | - | Shows (`true`) or hides (`false`) the window. Does nothing while the startup animation, the key card or the unsupported-game card is up. |
+| `Window:Toggle()` | - | Shows it if hidden, hides it if shown. Same as the toggle key. |
+| `Window:SetTitle(title, subtitle)` | - | Changes the title and/or subtitle. Pass `nil` for one to leave it as it is. |
+| `Window:SetIcon(icon)` | - | Changes the logo live. `nil` goes back to the Nyx logo. See [Your own icon](#your-own-icon). |
+| `Window:SetSearch(on)` | - | Shows or hides the [search](#search) button. |
+| `Window:SetWatermark(on)` | boolean | Shows or hides the [watermark](#watermark), making it first if needed. Returns `false` when it isn't allowed to be hidden. |
+| `Window:SetKeybindList(on)` | - | Shows or hides the [keybind list](#keybind-list), making it first if needed. |
+| `Window:OpenKey()` | - | Opens the key card. Only with a [key system](#key-system). |
+| `Window:CloseKey()` | - | Closes the key card. |
+| `Window:ForgetKey()` | - | Logs out of the key. See [Logging out](#logging-out). |
+| `Window:SetPlan(name)` | boolean | Changes the user's [plan](#plans). The name isn't case sensitive. Returns `false` (and prints a warning) if there's no plan with that name, or no plans at all. |
+| `Window:SetUpgradeLink(url)` | - | Changes the link the Upgrade button copies. |
+| `Window:OpenPlans()` | - | Opens the plans pop-up. Only with [plans](#plans). |
+| `Window:OpenExecutorInfo()` | - | Opens the executor support pop-up. |
+| `Window:ClosePopup()` | - | Closes whichever pop-up is open. |
+| `Window:Destroy(quick)` | - | Closes the window for good without asking, with the [closing animation](#startup-and-closing-animations). `Window:Destroy(true)` skips the animation. |
+
+### Window fields
+
+Read these. Don't set them: use the methods above to change things.
+
+| Field | Type | What it holds |
+|---|---|---|
+| `Window.Title` | string | The current title. |
+| `Window.Icon` | string, number or nil | The `Icon` you set, or `nil` for the Nyx logo. |
+| `Window.Visible` | boolean | Whether the window is showing. |
+| `Window.Tabs` | table | Every tab, in the order added. |
+| `Window.Current` | tab | The open tab. |
+| `Window.Gui` | ScreenGui | The ScreenGui everything lives in. |
+| `Window.Destroyed` | boolean or nil | `true` once the window is closed for good. |
+| `Window.KeyValid` | boolean | `true` once a key was accepted. |
+| `Window.Key` | string or nil | The accepted key, or `nil`. |
+| `Window.Plan` | string or nil | The current plan's name, or `nil` without plans. |
+| `Window.GameSupported` | boolean | `false` when `Games` is set and this game isn't in it. |
+| `Window.ExecutorSupport` | string | `"Full"`, `"Partial"` or `"Unstable"`. |
+| `Window.ExecutorChecks` | table | What was checked, as `{ { Name, Key, Ok, Required }, ... }`: your `Requires` list, or the basics if you didn't set one. |
+| `Window.Watermark` | object or nil | The [watermark](#watermark), once it exists. |
+| `Window.KeybindList` | object or nil | The [keybind list](#keybind-list), once it exists. |
+
+---
+
+## Tabs
+
+```lua
+local Main = Window:AddTab("Main")
+local Combat = Window:AddTab({ Name = "Combat", Icon = "swords", Description = "Aim and targeting" })
+```
+
+Short form: `Window:AddTab(name)`. The first tab you add opens first.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Name` | string | `"Tab"` | The tab's name. |
+| `Icon` | string | picked from the name | An [icon name](#icons) or an `"rbxassetid://..."` image. Leave it out and Nyx picks one that fits the name ("Main" gets a house, "Settings" a gear, "Combat" swords, and so on). |
+| `Description` | string | - | A line under the page heading. |
+| `Locked` | boolean or string | `false` | Locks the whole tab. A string is the reason. See [Locks](#locks). |
+| `Premium` | boolean | `false` | Locked until a key is accepted. See [Locks](#locks). |
+| `LockReason` | string | - | The reason shown for `Locked = true` or `Premium = true`. |
+| `Preview` | boolean | `true` | Only matters while the tab is locked. `true`: people can open it and look around. `false`: it can't be opened at all. |
+
+| Method | Returns | What it does |
+|---|---|---|
+| `Tab:AddSection(options)` | section | Adds a section. See [Sections](#sections). |
+| `Tab:AddConfigManager(options)` | table | Adds a ready-made configs section. See [Config manager](#config-manager). |
+| `Tab:Lock(reason)` | the tab | Locks the tab and everything in it. |
+| `Tab:Unlock()` | the tab | Removes the tab's lock. |
+| `Tab:IsLocked()` | boolean | Whether the tab is locked. |
+
+Fields: `Tab.Name`, `Tab.Window`, `Tab.Sections` (every section in it).
+
+---
+
+## Sections
+
+```lua
+local Player = Main:AddSection("Player")
+local Esp = Main:AddSection({ Name = "ESP", Icon = "eye", Side = "Right" })
+```
+
+Short form: `Tab:AddSection(name)`.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Name` | string | `"Section"` | The heading on the card, shown in capitals. |
+| `Icon` | string | - | An icon next to the heading. |
+| `Side` | string | alternates | `"Left"` or `"Right"`. Leave it out and sections alternate: left, right, left, right. When the window is too narrow for two columns, every section goes in one column and `Side` is ignored. |
+| `Locked`, `Premium`, `LockReason` | | | Lock the whole section, the same way as on a [tab](#tabs). |
+
+| Method | Returns | What it does |
+|---|---|---|
+| `Section:AddButton(...)` and the other `Add...` methods | element | See [Elements](#elements). |
+| `Section:AddSearchToggle(name)` | toggle | A toggle for the [search](#search) button. |
+| `Section:AddWatermarkToggle(name)` | toggle | A toggle for the [watermark](#watermark). |
+| `Section:AddKeybindListToggle(name)` | toggle | A toggle for the [keybind list](#keybind-list). |
+| `Section:Lock(reason)` | section | Locks the section. |
+| `Section:Unlock()` | section | Removes the section's lock. |
+| `Section:IsLocked()` | boolean | `true` if the section *or its tab* is locked. |
+
+**The three ready-made toggles.** Each takes a name (`"Watermark"`) or a table with `Name`, `Flag`, `Search` and `Callback`. They stay in step with their feature whichever way it changes (the toggle, `Window:SetWatermark`, the watermark's own key, and so on). They work even if you didn't turn the feature on in `CreateWindow`: the feature is made then, starting hidden. Their callback gets the new state after the change.
+
+---
+
+## Elements
+
+| Element | Made with | Value it holds |
+|---|---|---|
+| [Button](#button) | `Section:AddButton` | none |
+| [Toggle](#toggle) | `Section:AddToggle` | `true` or `false` |
+| [Slider](#slider) | `Section:AddSlider` | a number |
+| [Dropdown](#dropdown) | `Section:AddDropdown` | a string (or a list of strings with `Multi`) |
+| [Textbox](#textbox) | `Section:AddTextbox` | a string |
+| [Keybind](#keybind) | `Section:AddKeybind` | an `Enum.KeyCode` or `nil` |
+| [Color picker](#color-picker) | `Section:AddColorPicker` | a `Color3` |
+| [Label](#label) | `Section:AddLabel` | none |
+| [Paragraph](#paragraph) | `Section:AddParagraph` | none |
+| [Divider](#divider) | `Section:AddDivider` | none |
+
+### Rules every element follows
+
+These apply to Button, Toggle, Slider, Dropdown, Textbox, Keybind and Color picker. Label, Paragraph and Divider are only for show and have none of this.
+
+**Two ways to make one.** The short form takes values in a fixed order; the table form takes named options.
+
+```lua
+Section:AddToggle("Fly", false, function(on) end)                  -- short form
+Section:AddToggle({ Name = "Fly", Default = false, Flag = "Fly",   -- table form
+	Callback = function(on) end })
+```
+
+In the short form the values fill in order, and a function anywhere in the list becomes the callback (it uses up that place). So `AddToggle("Fly", function(on) end)` works, and the default is left at `false`. Use the table form for anything the short form can't set, like `Flag` or `Locked`.
+
+**Options every element takes:**
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Name` | string | the element's type | The text on the element. |
+| `Callback` | function | - | Runs when the value changes. See [When callbacks run](#when-callbacks-run). |
+| `Flag` | string | - | Saves the value under this name. See [Flags](#flags). |
+| `Locked` | boolean or string | `false` | Locks it. A string is the reason. See [Locks](#locks). |
+| `Premium` | boolean | `false` | Locked until a key is accepted. |
+| `LockReason` | string | - | The reason shown for `Locked = true` or `Premium = true`. |
+| `Search` | boolean | `true` | `false` keeps it out of [search](#search) results. |
+
+**Methods every element has:**
+
+| Method | Returns | What it does |
+|---|---|---|
+| `:Set(value, silent)` | - | Changes the value. Runs the callback, unless `silent` is `true`. (Button has no `Set`.) |
+| `:Get()` | value | The current value. (Button has no `Get`.) |
+| `:Lock(reason)` | the element | Locks it. |
+| `:Unlock()` | the element | Removes its own lock. |
+| `:IsLocked()` | boolean | `true` if it, its section or its tab is locked. |
+| `:Destroy()` | - | Removes it from the menu. |
+
+**Fields:** `.Type` is the element's type as a string (`"Toggle"`, `"Slider"`, `"Dropdown"`, `"Textbox"`, `"Keybind"`, `"ColorPicker"`, `"Button"`). `.Value` is the same as `:Get()`.
+
+A locked element shows its lock tag on the right. A long name is cut short with "..." so the name and the tag never overlap.
+
+### When callbacks run
+
+| Element | The callback gets | It runs when | It doesn't run when |
+|---|---|---|---|
+| Button | nothing | the button is clicked | - |
+| Toggle | `true` or `false` | it's clicked, or `:Set()` is called | `:Set(v, true)` |
+| Slider | a number | the value changes, by dragging or `:Set()` | `:Set(v, true)`, or the new value is the same as the old one |
+| Dropdown | a string, or a list with `Multi` | an option is clicked, or `:Set()` is called | `:Set(v, true)`, or `:Refresh()` |
+| Textbox | a string | the box loses focus with changed text, Enter is pressed, or `:Set()` is called | `:Set(v, true)` |
+| Keybind | see [Keybind](#keybind) | the key is pressed (and released, in Hold mode) | the key is changed. That runs `Changed` instead |
+| Color picker | a `Color3` | the colour changes. This is every frame while dragging | `:Set(v, true)` |
+
+For every element:
+
+- **A locked element never runs its callback.** Not from clicks, not from its key, not from `:Set()`. `:Set()` still changes the value you see.
+- **Callbacks run in their own thread**, so you can use `task.wait()` inside one without freezing the menu.
+- **An error inside a callback is caught.** It's printed to the console with the element's name, and the menu keeps working. See [Errors and debugging](#errors-and-debugging).
+- [Loading a config](#configs) calls `:Set()` on each element, so callbacks run then too.
+
+### Button
+
+```lua
+Section:AddButton("Teleport", function()
+	print("clicked")
+end)
+Section:AddButton({ Name = "Teleport", Callback = function() end })
+```
+
+Short form: `AddButton(name, callback)`. The callback gets nothing. A button has no value, so it has no `Set`, `Get` or `Flag`, and its object has `:Destroy()` and the lock methods only.
+
+### Toggle
+
+```lua
+local Fly = Section:AddToggle({ Name = "Fly", Default = false, Flag = "Fly", Callback = function(on) end })
+Fly:Set(true)
+print(Fly:Get())  -- true
+```
+
+Short form: `AddToggle(name, default, callback)`.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Default` | boolean | `false` | The starting state. Only `true` turns it on. |
+
+The callback gets `true` or `false`. `:Set(v)` takes any value: anything other than `false` or `nil` counts as on. `:Set()` runs the callback even when the state doesn't change.
+
+### Slider
+
+```lua
+Section:AddSlider({
+	Name = "Walk speed",
+	Min = 16, Max = 100, Default = 16, Increment = 1,
+	Suffix = " studs",
+	Callback = function(v) end,
+})
+```
+
+Short form: `AddSlider(name, min, max, default, callback)`.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Min` | number | `0` | The lowest value. |
+| `Max` | number | `100` | The highest value. |
+| `Default` | number | `Min` | The starting value. |
+| `Increment` | number | `1` | The step size. Values are always rounded to a step from `Min`. The number of decimals shown comes from it: `1` shows none, `0.1` one, `0.05` two. |
+| `Suffix` | string | `""` | Text right after the number, like `"%"` or `" studs"`. Add your own space. |
+
+The callback gets the number. Any value given to `Default` or `:Set()` is rounded to the nearest step and kept between `Min` and `Max`. The callback only runs when the rounded value actually changes.
+
+### Dropdown
+
+```lua
+local Mode = Section:AddDropdown({
+	Name = "Mode",
+	Options = { "Walk", "Run", "Fly" },
+	Default = "Run",
+	Callback = function(choice) end,
+})
+
+local Parts = Section:AddDropdown({
+	Name = "Show",
+	Options = { "Head", "Torso", "Legs" },
+	Multi = true,
+	Default = { "Head" },
+	Callback = function(list) end,
+})
+```
+
+Short form: `AddDropdown(name, options, default, callback)`.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Options` | list of strings | `{}` | The choices, in order. |
+| `Default` | string, or list with `Multi` | nothing chosen | What's chosen at the start. |
+| `Multi` | boolean | `false` | `true` lets people choose several. |
+
+**One choice (the default).** The callback gets the chosen string. Clicking an option chooses it and closes the list. `:Get()` returns the string, or `nil` if nothing is chosen.
+
+**Several choices (`Multi = true`).** Clicking an option adds or removes it, and the list stays open. The callback and `:Get()` give a list of the chosen strings, in the order they appear in `Options` (an empty list if none). Values that aren't in `Options` are ignored.
+
+The closed dropdown shows the choice, "None", two names ("Head, Torso"), or a count ("3 selected"). Open, it shows up to 5 options and scrolls for more.
+
+| Extra method | What it does |
+|---|---|
+| `:Refresh(options, keep)` | Replaces the choices with a new list. The choice is cleared, unless `keep` is `true`. Doesn't run the callback. |
+| `:Toggle(open)` | Opens (`true`) or closes (`false`) the list. With no argument, flips it. |
+
+### Textbox
+
+```lua
+Section:AddTextbox({ Name = "Target", Placeholder = "Player name", Callback = function(text) end })
+Section:AddTextbox({ Name = "Amount", Numeric = true, Default = "10", Callback = function(text)
+	local n = tonumber(text)
+end })
+```
+
+Short form: `AddTextbox(name, default, callback)`.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Default` | string | `""` | The starting text. |
+| `Placeholder` | string | `"Type here..."` | Grey text shown while the box is empty. |
+| `Numeric` | boolean | `false` | Only lets people type digits, `.` and `-`. |
+
+The callback gets the text as a **string**, even with `Numeric`. Use `tonumber(text)` to get a number (it returns `nil` for text like `"-"`). It runs when the box loses focus with different text, or when Enter is pressed, not on every key.
+
+### Keybind
+
+```lua
+Section:AddKeybind({ Name = "Panic", Default = Enum.KeyCode.P, Callback = function() end })
+Section:AddKeybind({ Name = "Sprint", Default = "LeftShift", Mode = "Hold", Callback = function(held) end })
+Section:AddKeybind({ Name = "Aimbot", Default = "E", Mode = "Toggle", Callback = function(on) end })
+```
+
+Short form: `AddKeybind(name, default, callback)`.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Default` | `Enum.KeyCode` or string | none | The starting key. A string must be a key name, like `"F"`, `"LeftShift"` or `"Insert"`. A name that isn't a key means no key. |
+| `Mode` | string | `"Press"` | How the key behaves. See below. |
+| `Changed` | function | - | Runs with the new key (or `nil`) when the key is changed, by the user or by `:Set()`. |
+
+| `Mode` | The callback gets | When |
+|---|---|---|
+| `"Press"` | the `Enum.KeyCode` | each time the key is pressed |
+| `"Hold"` | `true`, then `false` | `true` when the key goes down, `false` when it comes up |
+| `"Toggle"` | `true` or `false` | each press flips it: on, off, on... |
+
+**Changing the key.** People click the key chip, then press a key. Escape or Backspace clears it to "None". Only keyboard keys can be bound. Changing the key, by hand or with `:Set(key)`, does *not* run the callback. It runs `Changed` instead.
+
+**Fields:** `.Value` is the key (`Enum.KeyCode` or `nil`). `.Mode` is the mode. `.Active` is `true` while a Hold key is held or a Toggle key is on.
+
+Keys do nothing while someone is typing in a text box or the chat. A locked keybind ignores its key. Every keybind with a key shows in the [keybind list](#keybind-list).
+
+### Color picker
+
+```lua
+Section:AddColorPicker({ Name = "ESP colour", Default = Color3.fromRGB(255, 80, 80), Callback = function(c) end })
+```
+
+Short form: `AddColorPicker(name, default, callback)`.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Default` | `Color3` | the theme's accent | The starting colour. |
+
+Clicking the row opens a square for shade and a bar for hue. The hex code shows on the row. The callback gets a `Color3`, and runs on every frame while someone drags, so keep it light.
+
+### Label
+
+```lua
+local Status = Section:AddLabel("Waiting...")
+Status:Set("Ready")
+```
+
+`AddLabel(text)` or `AddLabel({ Text = "..." })`. Plain grey text that wraps onto more lines when it's long. `:Set(text)` changes it, and `:Destroy()` removes it.
+
+### Paragraph
+
+```lua
+local Info = Section:AddParagraph({ Title = "About", Content = "Made by me." })
+Section:AddParagraph("About", "Made by me.")     -- short form
+Info:Set("New title", "New text")
+Info:Set(nil, "Only the text changes")
+```
+
+A small card with a bold title and wrapping text. `:Set(title, content)` changes either one (pass `nil` to keep one). `:Destroy()` removes it.
+
+### Divider
+
+```lua
+Section:AddDivider()
+```
+
+A thin line between elements. Its object has `:Destroy()`.
+
+---
+
+## Flags
+
+Give an element a `Flag` and Nyx keeps its value up to date in `Nyx.Flags`, and the element itself in `Nyx.Options`:
+
+```lua
+Section:AddToggle({ Name = "Fly", Flag = "Fly" })
+
+print(Nyx.Flags.Fly)          -- the current value, always up to date
+Nyx.Options.Fly:Set(true)     -- change it from anywhere
+```
+
+- Flags are what [configs](#configs) save. An element without a `Flag` isn't saved.
+- Every flag name must be unique across your whole script, even across tabs and windows. If two elements share a flag, the second one replaces the first.
+- Buttons, labels, paragraphs and dividers have no value, so they can't have a flag.
+
+---
+
+## Configs
+
+A config is a saved copy of every flag. It needs an executor with file functions.
+
+```lua
+Nyx:SaveConfig("Legit")       -- save every flag
+Nyx:LoadConfig("Legit")       -- set every flagged element back, running callbacks
+```
+
+| Function | Returns | What it does |
+|---|---|---|
+| `Nyx:SaveConfig(name)` | `true`, or `false, reason` | Saves every flag to `NyxUI/<name>.json`. Saving to a name that exists overwrites it. |
+| `Nyx:LoadConfig(name)` | `true`, or `false, reason` | Sets every flagged element to the saved value, running its callback. Flags not in the file are left as they are. |
+| `Nyx:GetConfig()` | string | Every flag as a JSON string, without saving it. |
+| `Nyx:ListConfigs()` | list of strings | Every saved config name, sorted A to Z. An empty list if there are none or the executor has no `listfiles`. |
+| `Nyx:DeleteConfig(name)` | `true`, or `false, reason` | Deletes a config. If it was the autoload config, autoload is turned off. |
+| `Nyx:SetAutoload(name)` | `true`, or `false, reason` | Marks a config to load when the script starts (with the [config manager](#config-manager)). `nil` turns autoload off. |
+| `Nyx:GetAutoload()` | string or nil | The autoload config's name, or `nil`. |
+
+The `reason` strings, so you can tell people what went wrong:
+
+| Reason | Meaning |
+|---|---|
+| `"writefile unavailable"` | The executor can't write files. |
+| `"readfile unavailable"` | The executor can't read files. |
+| `"delfile unavailable"` | The executor can't delete files. |
+| `"no name given"` | The name was empty after cleaning. |
+| `"no such config"` | No config has that name. |
+| `"corrupt config"` | The file isn't valid JSON. |
+| anything else | The executor's own error message. |
+
+**Names.** Before use, a name is cleaned: only letters, numbers, spaces, `-`, `_` and `.` are kept, spaces at the ends are removed, and it's cut to 40 characters. So `"My/Config!"` is saved as `"MyConfig"`.
+
+**What's saved.** Toggles, sliders, dropdowns, textboxes, keybinds and colours. Colours and keys are stored in a form that loads back exactly.
+
+**The folder.** Everything goes in `Nyx.ConfigFolder`, which is `"NyxUI"` unless you change it. Set it before saving or loading anything, ideally on the line after loading Nyx:
+
+```lua
+Nyx.ConfigFolder = "MyHub"
+```
+
+| File | What it is |
+|---|---|
+| `<folder>/<name>.json` | A config. |
+| `<folder>/autoload.txt` | The autoload config's name. |
+| `<folder>/key.key` | A saved key, with [`Save = true`](#key-system). The name comes from `SaveAs`. |
+
+### Config manager
+
+One line gives people a full configs screen:
+
+```lua
+local Settings = Window:AddTab({ Name = "Settings", Icon = "settings" })
+Settings:AddConfigManager()
+```
+
+`Tab:AddConfigManager(options)` (or `Tab:AddConfigManager("Profiles")` to set only the heading) adds a section with a name box, a Save button and a list of saved configs. Each config in the list has buttons to load it, delete it and star it (make it the autoload config).
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Name` | string | `"Configs"` | The section heading. |
+| `Icon` | string | `"folder"` | The section icon. |
+| `Side` | string | the next column | `"Left"` or `"Right"`. |
+| `AutoLoad` | boolean | `true` | Load the starred config when the script starts. `false` turns that off. |
+
+How it behaves:
+
+- Typing a name that already exists turns **Save** into **Update**. Pressing Enter in the box saves too.
+- Clicking a config's row puts its name in the box, ready to update.
+- **Delete** needs a second tap to confirm, so nobody deletes a config by accident.
+- The star marks the autoload config. Only one config can be starred. When it loads at startup, a notification says so once the menu is open.
+- On executors without file functions, the section says saving isn't available instead of breaking.
+
+Returns `{ Section = <the section>, Refresh = <function> }`. Call `:Refresh()` on it after you save or delete configs from your own code, so the list updates. You can add your own elements to `.Section`.
+
+---
+
+## Notifications
+
+```lua
+Nyx:Notify("Saved!")                  -- short form: just the text
+
+local note = Nyx:Notify({
+	Title = "Teleported",
+	Content = "You're at the shop.",
+	Type = "success",
+	Icon = "map-pin",
+	Duration = 5,
+})
+note:Dismiss()                        -- close it early
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Title` | string | `"Notice"` | The bold first line. |
+| `Content` | string | `""` | The text under it. |
+| `Type` | string | `"info"` | `"info"`, `"success"`, `"warning"` or `"error"`. Sets the colour and the small label above the title. Anything else counts as `"info"`. |
+| `Icon` | string | the type's icon | Any [icon name](#icons). |
+| `Duration` | number | `4.5` | Seconds before it closes. At least `0.5`. |
+| `RichText` | boolean | `false` | Lets `Content` use Roblox rich text, like `<b>bold</b>` or `<font color="#ff8855">colour</font>`. |
+
+Returns an object with `:Dismiss()`.
+
+- Wrap a word in backticks to show it as code, in a mono font tinted to the type's colour: ``Content = "Saved to `NyxUI/Legit.json`."``. This works with or without `RichText`.
+- Hovering a notification pauses its timer, and clicking it closes it.
+- They stack in a corner. Change the corner and the default duration with [`Configure`](#nyxconfigure):
+
+```lua
+Nyx:Configure({ Notifications = { Position = "TopRight", Duration = 3 } })
+```
+
+`Position` is `"BottomRight"` (the default), `"BottomLeft"`, `"TopRight"` or `"TopLeft"`.
+
+---
+
+## Search
+
+Every window has a search button at the top right of the page. Clicking it opens a search bar. Typing lists every matching element and tab in the whole menu, with where it is ("Main > Aim Assist") and what it is. Clicking a result opens its tab, scrolls to the element and makes it flash.
+
+- Names that **start with** what you typed come first, then names that **contain** it, then elements whose section or tab name matches.
+- **Enter** opens the top result. **Escape**, the x button, or opening another tab closes the search.
+- Locked elements show a lock in the results. They still open, so people can see what they're missing.
+
+| To... | Do this |
+|---|---|
+| Start with search hidden | `Search = false` in `CreateWindow` |
+| Turn it on or off from code | `Window:SetSearch(true)` / `Window:SetSearch(false)` |
+| Let people turn it on or off | `Section:AddSearchToggle("Search bar")` |
+| Keep one element out of the results | `Search = false` in that element's options |
+
+---
+
+## Keybind list
+
+A small card at the side of the screen listing every keybind and its key. Rows light up while they're active: a Hold key being held, or a Toggle key switched on. The key that opens the menu is listed first.
+
+```lua
+Nyx:CreateWindow({ Title = "My Hub", KeybindList = true })
+Nyx:CreateWindow({ Title = "My Hub", KeybindList = { Title = "Binds", Width = 210 } })
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Visible` | boolean | `true` (`false` on touch-only screens) | Whether it shows at the start. |
+| `Title` | string | `"Keybinds"` | The heading. |
+| `Position` | `UDim2` | left edge, a bit above the middle | Where it starts. Its anchor is its left middle: `UDim2.new(0, 14, 0.42, 0)` is the default. People can drag it anywhere. |
+| `Width` | number | `196` | Width in pixels. |
+| `Menu` | boolean | `true` | `false` leaves the menu's own toggle key out of the list. On touch screens it's always left out. |
+
+- Only keybinds with a key are listed. The list updates when people change keys or keybinds are destroyed.
+- It can never go off the screen: not while dragging, not when it grows, and not when the screen size changes. It stays at least 6 pixels inside each edge.
+- It stays on screen while the menu is hidden.
+
+| To... | Do this |
+|---|---|
+| Show or hide it from code | `Window:SetKeybindList(true)` / `Window:SetKeybindList(false)` |
+| Let people turn it on or off | `Section:AddKeybindListToggle("Keybind list")` |
+| Use it directly | `Window.KeybindList:SetVisible(on)`, `:Toggle()`, `.Visible` |
+
+---
+
+## Watermark
+
+A slim bar in a corner of the screen with your logo, your script's name and live info like FPS and ping. It stays up while the menu is hidden, and updates twice a second.
+
+```lua
+Nyx:CreateWindow({ Title = "My Hub", Watermark = true })
+
+Nyx:CreateWindow({ Title = "My Hub", Watermark = {
+	Show = { "FPS", "Ping", "Players", "Time" },
+	Position = "TopRight",
+	AlwaysOn = { "Free" },
+} })
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Show` | list | `{ "FPS", "Ping", "Time" }` | What to show, in order. See the table below. |
+| `Text` | string | the window title | The name on the bar. |
+| `Title` | boolean | `true` | `false` shows only the logo and the info, no name. |
+| `Position` | string or `UDim2` | `"TopLeft"` | `"TopLeft"`, `"TopRight"`, `"BottomLeft"`, `"BottomRight"`, `"Top"`, `"Bottom"`, or a `UDim2`. |
+| `Draggable` | boolean | `true` | `false` pins it in place. |
+| `Clock24` | boolean | `false` | `true` shows `21:04` instead of `9:04 pm`. |
+| `Visible` | boolean | `true` | `false` starts it hidden. People can still turn it on. |
+| `AlwaysOn` | see below | off | Stops people hiding it. |
+| `LockReason` | string | `"Always on"` with `AlwaysOn = true`, otherwise `"Upgrade to hide"` | The lock text on the watermark toggle while it can't be hidden. |
+| `Key` | `Enum.KeyCode` or string | - | A key that shows and hides it, like `"F6"`. |
+
+What `Show` can hold (names aren't case sensitive):
+
+| Name | Shows |
+|---|---|
+| `"FPS"` | Frames per second. |
+| `"Ping"` | Ping in ms. |
+| `"Time"` | The local time. |
+| `"Players"` | How many players are in the server. |
+| `"Player"` | Your display name. |
+| `"Game"` | The game's name. |
+| `"Executor"` | The executor's name. |
+| `"Plan"` | The current [plan](#plans). |
+| a function | Your own. It's called twice a second and returns the text, plus an optional small unit after it: `function() return tostring(kills), "kills" end`. |
+
+A name it doesn't know is reported in the console and skipped.
+
+**Who can hide it.** Pick the row you want:
+
+| You want | Set |
+|---|---|
+| No watermark | leave `Watermark` out |
+| A watermark people can turn off | `Watermark = true`, and add `Section:AddWatermarkToggle("Watermark")` somewhere |
+| A watermark nobody can turn off | `Watermark = { AlwaysOn = true }` |
+| Some plans must keep it | `Watermark = { AlwaysOn = { "Free" } }`: a list of [plan](#plans) names, or one name as a string |
+
+While it can't be hidden, the watermark toggle shows a lock with the `LockReason`. Tapping it opens the plans pop-up, so people can see how to upgrade. When the plan changes (`Window:SetPlan`, or a key that moves the user up a plan) this is checked again straight away: upgrading unlocks the toggle, and dropping back to a plan that must show it brings the watermark back.
+
+**Changing it while the script runs:**
+
+```lua
+local wm = Window.Watermark
+wm:SetVisible(false)                 -- returns false if it isn't allowed to hide
+wm:Toggle()                          -- same, flipped
+wm:SetShow({ "FPS", "Executor" })    -- what it shows, same choices as Show
+wm:SetPosition("BottomRight")        -- where it is, same choices as Position. It fades across
+wm:SetAlwaysOn({ "Free" })           -- true, a plan name, a list of plan names, or nil for anyone
+wm:SetClock24(true)
+wm:SetText("My Hub")
+print(wm:CanHide())                  -- can people hide it right now?
+```
+
+Fields: `.Visible` (is it showing) and `.Locked` (is hiding blocked right now).
+
+It can never go off the screen: not while dragging, not when it gets wider (for example when the ping gains a digit), and not when the screen size changes. It stays at least 6 pixels inside each edge.
+
+The demo's **Features** tab has a control for each of these.
+
+---
+
+## Your own icon
+
+Use your own logo instead of the Nyx one:
+
+```lua
+Nyx:CreateWindow({ Title = "My Hub", Icon = "flame" })                   -- an icon name
+Nyx:CreateWindow({ Title = "My Hub", Icon = "rbxassetid://1234567890" }) -- your own image
+Nyx:CreateWindow({ Title = "My Hub", Icon = 1234567890 })                -- the same image, as a number
+```
+
+- It shows in the window header, the floating button, the welcome notification and the watermark.
+- Icon names are drawn in your theme's accent colour. Images are shown as they are, cropped to a rounded square.
+- `Window:SetIcon(icon)` changes it while the script runs. `Window:SetIcon(nil)` goes back to the Nyx logo.
+- An `Icon` that isn't an icon name or an image prints a warning and uses the Nyx logo.
+- The startup card always shows the Nyx mark and **NYX LIBRARY**, as the library's credit.
+
+---
+
+## Locks
+
+Anything can be locked: one element, a whole section or a whole tab. Locked things stay visible, dimmed, with a small lock tag, so people can see what's there. They can't be used, and their callbacks never run.
+
+```lua
+Section:AddButton({ Name = "Rage mode", Locked = "Coming soon" })
+Section:AddToggle({ Name = "Silent aim", Premium = true })
+Section:AddButton({ Name = "Admin", Locked = true, LockReason = "Only staff can use this." })
+
+Window:AddTab({ Name = "VIP", Icon = "crown", Premium = true })            -- can be opened and looked at
+Window:AddTab({ Name = "Staff", Locked = "Staff only", Preview = false })  -- can't be opened
+```
+
+**Two kinds of lock:**
+
+| | `Locked` | `Premium` |
+|---|---|---|
+| What it means | Locked until your code unlocks it. | Locked until a key is accepted. |
+| Tapping it | Shows the reason in a notification. | Opens the key card (with a [key system](#key-system)). |
+| Unlocks | `:Unlock()` | By itself, the moment a key is accepted. |
+
+`Premium` needs a [key system](#key-system). Without one, no key can be accepted, so a `Premium` thing stays locked for good. Use `Locked` instead.
+
+**The reason.** `Locked = "Coming soon"` and `LockReason = "..."` set it. A reason of 18 characters or fewer shows on the lock tag itself. A longer one shows "Locked" on the tag and appears in full when tapped. Without a reason, tapping says "This is locked right now." (or, for `Premium`, asks for a key).
+
+**From code:**
+
+```lua
+local Btn = Section:AddButton("Teleport")
+Btn:Lock("Wait for the round")
+Btn:Unlock()
+print(Btn:IsLocked())
+
+Section:Lock("Coming soon")
+Tab:Lock("Coming soon")
+```
+
+**Which lock wins.** An element is locked if it, its section or its tab is locked. `:Unlock()` only removes that thing's own lock: unlocking an element inside a locked section leaves it locked until the section is unlocked too.
+
+---
+
+## Key system
+
+Leave `KeySystem` out and there are no keys at all. Add it to `CreateWindow` to turn it on:
+
+```lua
+local Window = Nyx:CreateWindow({
+	Title = "My Hub",
+	KeySystem = {
+		Keys = { "KEY-ONE", "KEY-TWO" },
+		Note = "Get a key in our Discord.",
+		Link = "https://your.site/key",
+		Save = true,
+	},
+})
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Keys` | list of strings | - | The keys that work. `Key = "..."` works for a single key. |
+| `Check` | function | - | `function(key) return ok, message end`. Checks a key yourself, for example by asking your server with `game:HttpGet`. Used instead of `Keys`. `message` is shown when `ok` is `false`. If it errors, people see "Couldn't check the key right now" and the error goes to the console. |
+| `Required` | boolean | `true` | `true`: the key card blocks the menu until a key works. `false`: the card has a **Skip for now** button, and skipping leaves `Premium` things locked. |
+| `Prompt` | boolean | `true` | Only with `Required = false`. `false` shows no key card at the start; it only opens when someone taps a `Premium` thing or the key button. |
+| `Title` | string | `"Key required"` | The card's heading. |
+| `Note` | string | - | Text under the heading. |
+| `Placeholder` | string | `"Paste your key here"` | Grey text in the empty key box. |
+| `Link` | string | - | Adds a **Get key** button that copies this link. |
+| `Save` | boolean | `false` | Remembers a working key, so people don't type it every time. |
+| `SaveAs` | string | `"key"` | The saved key's file name: `<ConfigFolder>/<SaveAs>.key`. |
+| `OnSuccess` | function | - | `function(key)`, called when a key is accepted. |
+| `OnForget` | function | - | `function()`, called when the user logs out of their key. |
+| `ResetOnForget` | boolean | `true` | On logout, put `Premium` toggles, sliders, dropdowns and colour pickers back to their defaults. See below. |
+
+- Keys are trimmed of spaces at the ends before checking. An empty box says "Enter a key first."
+- **A saved key is checked again every run**, so removing it from `Keys` (or your server) revokes it. Nyx checks it during the startup animation, so a valid key goes straight to the menu with no key card. If your server is still answering when the animation ends, the card shows **Checking your key** for up to four seconds, then opens the key card. A late "yes" is still accepted the moment it arrives.
+- When a key is accepted, every `Premium` element, section and tab unlocks, and `Window.KeyValid` becomes `true`.
+- `Window:OpenKey()` opens the key card at any time. There's also a key button in the window header.
+
+### Logging out
+
+Once a key works, the key card has a **Forget key** button. `Window:ForgetKey()` does the same from code. The menu updates straight away, without reloading:
+
+1. The saved key file is deleted, and `Window.KeyValid` becomes `false`.
+2. With `ResetOnForget` on (the default), every toggle, slider, dropdown and colour picker that the key had unlocked (marked `Premium`, or inside a `Premium` section or tab) goes back to its `Default`. Their callbacks run, so a feature that was on gets switched off.
+3. Every `Premium` element, section and tab locks again.
+4. If the open tab can't be looked at while locked (`Preview = false`), the menu moves to the first tab that can.
+5. If `KeyPlan` moved the user up a [plan](#plans), they go back to the plan they had before. A plan you set with `SetPlan` stays.
+6. `OnForget` runs.
+7. With `Required = true`, the menu hides and the key card comes back, as at the start. Otherwise the menu stays open with a short notice.
+
+> **Keys written in your script can be read by anyone who has the script.** For real protection, use `Check` and ask your own server.
+
+---
+
+## Plans
+
+Add `Plan` and a pill next to the title shows the user's plan. Clicking it opens a pop-up listing every plan with its perks and price, with an **Upgrade** button.
+
+```lua
+Plan = "Free",            -- the simplest: Free, Premium, Pro and Ultra with no prices
+```
+
+```lua
+Plan = {
+	Current = "Free",
+	Plans = {
+		{ Name = "Free" },
+		{ Name = "Premium", Price = "$4.99", Perks = { "Premium tab", "Teleports" } },
+		{ Name = "Pro", Price = "$9.99", Perks = { "Everything in Premium", "Early updates" }, Link = "https://your.site/pro" },
+		{ Name = "Ultra", Price = "$19.99", Icon = "gem", Color = Color3.fromRGB(255, 200, 92) },
+	},
+	UpgradeLink = "https://your.site/upgrade",
+	OnUpgrade = function(from, to) end,
+	KeyPlan = "Premium",
+	Note = "Thanks for using My Hub!",
+},
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Current` | string | the first plan | The plan the user is on. |
+| `Plans` | list | Free, Premium, Pro, Ultra | Every plan, **lowest first**. Each is a name, or a table with `Name`, `Price`, `Perks` (list of strings), `Link`, `Icon` and `Color`. |
+| `Prices` | table | - | Prices by name instead of in each plan: `Prices = { Pro = "$9.99" }`. |
+| `Perks` | table | - | Perks by name instead of in each plan: `Perks = { Pro = { "Early updates" } }`. |
+| `UpgradeLink` | string | - | The link Upgrade copies. A plan's own `Link` is used instead when it has one. |
+| `OnUpgrade` | function | - | `function(from, to)`, called when Upgrade is pressed, with the plan names. |
+| `KeyPlan` | string | - | A working key moves the user up to this plan. |
+| `Note` | string | - | Text under the pop-up's heading. |
+
+- Free, Premium, Pro and Ultra have their own icon and colour. Other names get one by their place in the list. `Icon` and `Color` override them.
+- Without `UpgradeLink`, a plan `Link` or `OnUpgrade`, the pop-up only lists the plans, with no Upgrade button.
+- `Window:SetPlan("Pro")` changes the plan at any time (say, after your server confirms a purchase). `Window.Plan` holds the current one.
+- Plans don't lock anything by themselves. Check `Window.Plan` in your own code, use [`Premium`](#locks) with `KeyPlan`, or use the [watermark's](#watermark) `AlwaysOn`.
+
+---
+
+## Supported games
+
+List the games your script works in. In any other game, Nyx shows an **Unsupported game** card instead of the menu. The card shows this game's icon and name, the games you listed, and this game's place id (people can copy it to send to you). **Load anyway** opens the menu as normal, and **Close** removes everything.
+
+```lua
+local Window = Nyx:CreateWindow({
+	Title = "My Hub",
+	Games = {
+		[2753915549] = "Blox Fruits",       -- place id = the name shown on the card
+		[4442272183] = "Blox Fruits",       -- the same name twice is shown once
+		[920587237] = "Adopt Me!",
+	},
+})
+```
+
+A plain list of ids works too: `Games = { 2753915549, 920587237 }` (the card then shows no names). Ids can be place ids or universe (game) ids.
+
+Options go in the same table:
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `LoadAnyway` | boolean | `true` | `false` takes away the Load anyway button, so the script only runs in your games. See below. |
+| `Link` | string | - | A link to your list of games. Adds a button that copies it. |
+| `Note` | string | - | Your own message instead of the default one. |
+| `OnUnsupported` | function | - | `function(placeId, gameId)`, called when the card is shown. |
+| `Supported` | table | - | Put the ids here instead, if you'd rather keep them apart from the options. |
+
+```lua
+Games = { 2753915549, 920587237, LoadAnyway = false, Link = "https://discord.gg/yourserver" }
+```
+
+**With `LoadAnyway = false`** the card turns red, reads **Not available here**, and has no way to open the menu:
+
+- The message says the script only works in the games listed and asks people to join one and run it again. With no names listed, it points to your `Link`, or just says this game isn't one of them.
+- The list heading becomes **ONLY WORKS IN**.
+- The buttons are **Close** and **Copy games link** (when you set `Link`), or **Close** alone.
+- `Note` still replaces the message.
+
+**Long lists.** Up to six games show as small chips. More than six becomes a scrolling list with a count, and more than eight adds a search box. On short screens, like a phone held sideways, the card puts the game icon beside its name and shows fewer rows so the text stays readable.
+
+- The check runs **before** the key system, so nobody is asked for a key in a game you don't support.
+- `Window.GameSupported` tells your script the result.
+- A `Games` table with no ids in it is reported in the console, and every game is allowed.
+
+---
+
+## Executor support
+
+The executor badge in the header has a coloured dot. Clicking it opens a pop-up explaining the colour and listing what the executor can and can't do:
+
+| Colour | Meaning |
+|---|---|
+| **Green** | Your executor is fully supported. |
+| **Yellow** | Your executor is semi supported, and some features may not work as intended. |
+| **Red** | The script is unstable on your executor. Use it at your own risk. |
+
+How the colour is chosen, from strongest to weakest:
+
+1. `ExecutorSupport`, if it names this executor. See [Deciding the colour yourself](#deciding-the-colour-yourself).
+2. `Requires`, if you set it: the functions your script needs.
+3. Otherwise, the basics: a hidden UI container, file access and the clipboard. All there is green. One or two missing, or an executor Nyx can't name, is yellow. Three or more missing is red.
+
+`Nyx.Executor` holds the detected `{ Name, Version }`, and `Window.ExecutorSupport` the result.
+
+### Script requirements
+
+List the executor functions your script uses. Nyx checks each one when the window opens:
+
+```lua
+Requires = {
+	"hookmetamethod", "getconnections", "firetouchinterest", "Drawing",
+	"Files",                                        -- a whole group, see the table below
+	Optional = { "setfpscap", "queue_on_teleport" }, -- nice to have
+},
+```
+
+| Result | Colour |
+|---|---|
+| Everything is there | Green |
+| Only `Optional` things are missing | Yellow |
+| Anything required is missing | Red, and a warning names what's missing a moment after the window opens |
+
+- Names aren't case sensitive, and other spellings count: `http_request` or `syn.request` both satisfy `"request"`, and `getupvalue` satisfies `"debug.getupvalue"`.
+- A group name (`"Files"`, `"Input"`, ...) needs every function in the group. The pop-up shows how many are missing.
+- A name that isn't in the table below is looked up exactly as written, so `"syn.protect_gui"` or `"myexecutor.special"` work too.
+- For anything else, pass your own check: `{ Name = "Teleport support", Check = function() return queue_on_teleport ~= nil end }`.
+- The pop-up lists every requirement, missing ones first, with a count of how many are ready.
+
+To check in your own code, for example to hide a feature the executor can't run:
+
+```lua
+local ok, missing = Nyx:CheckFeatures({ "Drawing", "getconnections" })
+if not ok then
+	print("Missing: " .. table.concat(missing, ", "))
+end
+```
+
+`Nyx:CheckFeatures(list)` returns `ok` (boolean), `missing` (list of names) and `rows` (the details, like `Window.ExecutorChecks`). `Nyx.Features` holds every name below, grouped the same way.
+
+| Group | Functions (other spellings that count are in brackets) |
+|---|---|
+| Closures | `checkcaller`, `clonefunction`, `getcallingscript`, `hookfunction` (`replaceclosure`, `detour_function`), `hookmetamethod`, `iscclosure`, `islclosure`, `isexecutorclosure` (`checkclosure`, `isourclosure`, `is_synapse_function`), `loadstring`, `newcclosure`, `restorefunction` (`restoreclosure`) |
+| Metatables | `getrawmetatable`, `setrawmetatable`, `setreadonly` (`make_writeable`), `isreadonly`, `getnamecallmethod`, `setnamecallmethod` |
+| Debug | `debug.getconstant` (`getconstant`), `debug.getconstants` (`getconstants`), `debug.setconstant` (`setconstant`), `debug.getinfo` (`getinfo`), `debug.getproto` (`getproto`), `debug.getprotos` (`getprotos`), `debug.getstack` (`getstack`), `debug.setstack` (`setstack`), `debug.getupvalue` (`getupvalue`), `debug.getupvalues` (`getupvalues`), `debug.setupvalue` (`setupvalue`) |
+| Environment | `getgenv`, `getrenv`, `getsenv`, `getgc` (`get_gc_objects`), `getreg` (`getregistry`, `debug.getregistry`), `getthreadidentity` (`getidentity`, `getthreadcontext`, `syn.get_thread_identity`), `setthreadidentity` (`setidentity`, `setthreadcontext`, `syn.set_thread_identity`), `identifyexecutor` (`getexecutorname`) |
+| Instances | `cloneref`, `compareinstances`, `getinstances`, `getnilinstances`, `gethui` (`get_hidden_gui`), `gethiddenproperty`, `sethiddenproperty`, `isscriptable`, `setscriptable`, `getconnections` (`get_signal_cons`), `firesignal`, `getcallbackvalue`, `fireclickdetector`, `fireproximityprompt`, `firetouchinterest`, `isnetworkowner`, `setsimulationradius` (`set_simulation_radius`), `getcustomasset` (`getsynasset`), `saveinstance` |
+| Scripts | `getscripts`, `getrunningscripts`, `getloadedmodules`, `getscriptbytecode` (`dumpstring`), `getscripthash`, `getscriptclosure` (`getscriptfunction`), `decompile` |
+| Files | `readfile`, `writefile`, `appendfile`, `listfiles`, `isfile`, `isfolder`, `makefolder`, `delfolder`, `delfile`, `loadfile`, `dofile` |
+| Input | `mouse1click`, `mouse1press`, `mouse1release`, `mouse2click`, `mouse2press`, `mouse2release`, `mousemoveabs`, `mousemoverel`, `mousescroll`, `keypress`, `keyrelease`, `isrbxactive` (`iswindowactive`) |
+| Network | `request` (`http_request`, `syn.request`, `http.request`, `fluxus.request`), `WebSocket` (`WebSocket.connect`, `syn.websocket.connect`), `queue_on_teleport` (`queueonteleport`, `syn.queue_on_teleport`, `fluxus.queue_on_teleport`), `setclipboard` (`toclipboard`, `set_clipboard`, `syn.write_clipboard`) |
+| Rendering | `Drawing` (`Drawing.new`), `cleardrawcache`, `getrenderproperty`, `setrenderproperty`, `isrenderobj` |
+| Crypt | `base64encode` (`crypt.base64encode`, `crypt.base64.encode`, `base64_encode`), `base64decode` (`crypt.base64decode`, `crypt.base64.decode`, `base64_decode`), `crypt.encrypt`, `crypt.decrypt`, `crypt.generatebytes`, `crypt.generatekey`, `crypt.hash`, `lz4compress`, `lz4decompress` |
+| Console | `rconsoleprint`, `rconsoleclear`, `rconsolecreate`, `rconsoledestroy`, `rconsoleinput`, `rconsolesettitle` (`rconsolename`) |
+| Cache | `cache.invalidate`, `cache.iscached`, `cache.replace` |
+| Misc | `setfpscap`, `getfpscap`, `messagebox`, `run_on_actor` (`syn.run_on_actor`), `getactors` |
+
+### Deciding the colour yourself
+
+`ExecutorSupport` takes any of these three forms:
+
+```lua
+ExecutorSupport = { Full = { "Potassium", "Wave" }, Partial = { "Solara" }, Unstable = { "Xeno" } },
+ExecutorSupport = { Potassium = "Full", Xeno = "Unstable" },
+ExecutorSupport = function(name, checks) return "Full" end,   -- return "Full", "Partial" or "Unstable"
+```
+
+- Names match from the start and aren't case sensitive, so `"Solara"` also matches `"Solara v3"`.
+- An executor you don't name falls back to `Requires`, or the basics.
+- The function form gets the executor's name and the list of checks (like `Window.ExecutorChecks`). Return `nil` to let Nyx decide. If it errors, the error is printed and Nyx decides.
+
+---
+
+## Nyx:Configure
+
+One call sets how the whole library looks and moves. Every key is optional; anything you leave out keeps its current value. Returns `Nyx`.
+
+```lua
+Nyx:Configure({
+	Theme = "Ocean",
+	Font = "Montserrat",
+	MonoFont = "RobotoMono",
+	Roundness = 1,
+	TextScale = 1,
+	AnimationSpeed = 1,
+	ReduceMotion = false,
+	Quality = "Auto",
+	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
+	Notifications = { Position = "BottomRight", Duration = 4.5 },
+	Presets = { Smooth = { 11, 1 } },
+})
+```
+
+| Key | Type | Default | What it does | Takes effect |
+|---|---|---|---|---|
+| `Theme` | string or table | `"Ember"` | The colours. See [Themes](#themes). | at once |
+| `Font` | see [Fonts](#fonts) | Builder Sans (Gotham if the game can't load it) | The main font. | on things made after |
+| `MonoFont` | see [Fonts](#fonts) | Roboto Mono | The font for numbers and keys. | on things made after |
+| `Fonts` | table | - | Exact font for each weight. See [Fonts](#fonts). | on things made after |
+| `Roundness` | number | `1` | Corner roundness. `0` is square, `1.5` rounder. | on things made after |
+| `TextScale` | number | `1` | Text size. `1.15` is 15% bigger. | on things made after |
+| `AnimationSpeed` | number | `1` | `2` is twice as fast, `0.5` half speed. Kept between `0.1` and `10`. | at once |
+| `ReduceMotion` | boolean | `false` | `true`: movement finishes almost at once and the background stops drifting. Fades still play. | at once |
+| `Quality` | string | `"Auto"` | `"Auto"`, `"High"` or `"Low"`. See [Phones and tablets](#phones-and-tablets). | on things made after |
+| `Effects` | table or `false` | all on | Turn decorations on and off. See [Effects](#effects). | at once |
+| `Notifications` | table | `{ Position = "BottomRight", Duration = 4.5 }` | See [Notifications](#notifications). | at once |
+| `Presets` | table | - | Retune animation curves. See [Animation](#animation). | at once |
+
+"On things made after" means: put it in `CreateWindow`, or call `Configure` before `CreateWindow`.
+
+Every key here can also go straight into `CreateWindow`. The current values are in `Nyx.Settings`.
+
+---
+
+## Themes
+
+Built in: **Ember** (the default, orange to pink), **Verdant**, **Sakura**, **Solar**, **Ocean** and **Mono**.
+
+```lua
+Nyx:SetTheme("Ocean")
+```
+
+Colours change with a smooth fade, on everything that's open. Or set colours yourself:
+
+```lua
+Nyx:SetTheme({
+	Accent = Color3.fromRGB(0, 200, 255),
+	Accent2 = Color3.fromRGB(120, 90, 255),
+})
+```
+
+| Key | Used for |
+|---|---|
+| `Accent`, `Accent2` | The gradient's two colours: highlights, active states, sliders, toggles. The background shades get a slight tint of `Accent`. |
+| `Success`, `Warning`, `Danger` | Notification colours, status dots, lock tags. |
+| `Background` | The window background. |
+| `Surface` | The side rail and the header. |
+| `Raised` | Section cards. |
+| `Element` | Element rows. |
+| `Hover` | A row under the cursor. |
+| `Stroke` | Borders. |
+| `Text`, `SubText`, `Muted` | Main, secondary and faint text. |
+
+- Keys you leave out keep their current colour.
+- Background shades you set yourself are used exactly as given, without the accent tint, and stay when you change themes later. `Nyx:SetTheme({ Reset = true })` goes back to the tinted defaults.
+
+Add your own named theme, so `SetTheme` and dropdowns can use the name:
+
+```lua
+Nyx.Themes.Midnight = { Accent = Color3.fromRGB(90, 120, 255), Accent2 = Color3.fromRGB(200, 90, 255) }
+Nyx:SetTheme("Midnight")
+```
+
+`Nyx.Theme` holds the colours in use right now, if you want to colour your own UI to match.
+
+---
+
+## Fonts
+
+```lua
+Nyx:CreateWindow({ Title = "My Hub", Font = "Montserrat" })
+```
+
+`Font` and `MonoFont` each take any of these:
+
+- a Roblox font family name: `"Montserrat"`, `"Gotham"`, `"Ubuntu"`, `"Arimo"`, `"FredokaOne"`, ...
+- an `Enum.Font` value
+- an `"rbxasset://fonts/families/....json"` path
+- a `Font` object
+
+Nyx makes the regular, medium, bold and heavy weights from it. For full control, give exact `Font` objects for each slot:
+
+```lua
+Fonts = { Bold = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold) }
+-- slots: Regular, Medium, Bold, Heavy, Mono
+```
+
+An unknown font name is reported in the console and the old font stays. `Nyx.Fonts` holds the fonts in use.
+
+---
+
+## Animation
+
+Every movement in Nyx is a spring. A spring has a speed (frequency) and a bounce (damping: `1` means no bounce, lower means more bounce). These are the named springs:
+
+| Preset | `{ frequency, damping }` | Used for |
+|---|---|---|
+| `Snappy` | `{ 17, 0.9 }` | Hover, press, quick fades out. |
+| `Smooth` | `{ 11, 1 }` | Most fades and colour changes. |
+| `Gentle` | `{ 6.5, 1 }` | Slow glows, theme changes. |
+| `Glide` | `{ 14, 1 }` | Things sliding into place: pages, pop-ups, dropdowns. |
+| `Soft` | `{ 9, 0.82 }` | Light movement with a little give. |
+| `Fluid` | `{ 12.5, 0.78 }` | Toggle knobs, slider tracks. |
+| `Bouncy` | `{ 15, 0.62 }` | Playful pops. |
+| `Pop` | `{ 21, 0.5 }` | Quick pops, like the tick when a key is accepted. |
+| `Fast` | `{ 24, 0.96 }` | Very quick moves. |
+| `Drag` | `{ 20, 0.92 }` | The window following the mouse. |
+
+Change one for the whole library (frequency at least `0.1`, damping at least `0.05`):
+
+```lua
+Nyx:Configure({ Presets = { Glide = { 10, 1 } } })     -- slower page and pop-up slides
+Nyx:Configure({ Presets = { Fluid = { 12.5, 1 } } })   -- toggles with no bounce
+```
+
+`AnimationSpeed` scales every spring at once. `ReduceMotion = true` makes movement finish almost at once and stops the background drifting, while fades and colour changes stay smooth.
+
+**Springs for your own UI:**
+
+```lua
+Nyx.Spring(myFrame, { Position = UDim2.fromOffset(100, 50), BackgroundTransparency = 0 }, Nyx.Presets.Glide, function()
+	print("arrived")
+end)
+Nyx.Spring(myFrame, { Size = UDim2.fromOffset(200, 40) }, "Bouncy")  -- a preset's name works too
+Nyx.Snap(myFrame, { Position = UDim2.new() })                          -- jump there and stop any spring
+```
+
+- `Nyx.Spring(object, properties, preset, done)`: `preset` is a preset table, a preset name, or your own `{ frequency, damping }`. `done` is optional and runs when it arrives.
+- `Nyx.Snap(object, properties)`: sets them at once and stops any spring on them.
+- A spring can be given a new target mid-way and keeps its speed, so it never jerks.
+- Numbers, `UDim2`, `UDim`, `Vector2` and `Color3` properties can all be sprung.
+
+---
+
+## Effects
+
+Each decoration can be turned off on its own, at any time:
+
+| Effect | What it is |
+|---|---|
+| `Aurora` | The slow colour glow drifting behind the window. |
+| `Comet` | The light that travels around the window's border, and around the key and unsupported-game cards. |
+| `PointerLight` | The soft light that follows the cursor inside the window. |
+| `CardGlow` | Section borders lighting up near the cursor, and the sweep across cards when a tab opens. |
+| `Ripples` | The ripple when a button is clicked. |
+| `Shine` | The shine that crosses a button when it's hovered. |
+
+```lua
+Nyx:Configure({ Effects = { Aurora = false, Comet = false } })   -- these two off, the rest unchanged
+Nyx:Configure({ Effects = false })                               -- all off
+```
+
+An effect name that doesn't exist is reported in the console. Nyx has no sounds.
+
+---
+
+## Startup and closing animations
+
+### Startup
+
+When a window is made, a small card plays in the middle of the screen for about three seconds:
+
+1. A spark lights up and stretches into a thin line, which opens into the card.
+2. Embers spiral in from around the card and feed the logo while it draws itself.
+3. The logo ignites: a flash, two shockwave rings and a light sweep across the card.
+4. The title decodes letter by letter from the middle out, and a fuse burns across with sparks. Under it, your executor rises in on the left with a dot in its [support colour](#executor-support), and **NYX LIBRARY** writes itself in on the right.
+5. The card hands over. If the menu opens next, the card grows into the window and the menu appears inside it. If a key card or unsupported-game card comes next, the card folds into the logo and bursts open into that card.
+
+- It follows `AnimationSpeed`. With `ReduceMotion = true` a short, calm version plays instead (no particles, about a second).
+- `Intro = false` skips it. `Tagline` sets the line under the title.
+- The toggle key does nothing until the animation has handed over, so the menu can't open half-built.
+- Titles with accents or emoji appear in one piece instead of decoding letter by letter.
+
+```lua
+Nyx:CreateWindow({ Title = "My Hub", Tagline = "v1.2  |  made by you" })
+Nyx:CreateWindow({ Title = "My Hub", Intro = false })   -- straight to the menu
+```
+
+### Closing
+
+Closing the window plays the startup animation backwards, in about a second and a half:
+
+1. The window shrinks back into the startup card, showing the logo and the title.
+2. A ring pulls in onto the logo, which breathes out. Embers spiral away, the logo's strokes un-draw one by one and the title scrambles away.
+3. The card folds into a thin line, the line shrinks into the spark, and the spark spins out.
+
+It plays when the window is closed by the X button or `Window:Destroy()` while the menu is showing. It's skipped, and the window just fades, when the menu is minimized, when `ReduceMotion` is on, or with `Window:Destroy(true)`. Running the script again closes the old copy at once, so two animations never overlap.
+
+---
+
+## Icons
+
+Nyx has the [Lucide](https://lucide.dev) icon set built in: 812 line icons, already uploaded to Roblox, which take any colour so they follow your theme. Open `icons.html` to search them by name.
+
+Use an icon's name anywhere an `Icon` option is taken:
+
+```lua
+Window:AddTab({ Name = "Combat", Icon = "swords" })
+Tab:AddSection({ Name = "Targets", Icon = "crosshair" })
+Nyx:Notify({ Title = "Done", Icon = "check" })
+```
+
+Or place one in your own UI:
+
+```lua
+local icon = Nyx.Icon(someFrame, "shield", 20, Color3.new(1, 1, 1))
+icon:Paint(Color3.fromRGB(255, 0, 0))   -- change its colour
+print(#Nyx.Icons)                        -- how many icon names there are
+```
+
+`Nyx.Icon(parent, name, size, color)` returns an object: `.Holder` is the ImageLabel (move or size it through that) and `:Paint(color)` changes its colour.
+
+- An `"rbxassetid://..."` image works anywhere an icon name does.
+- An unknown name is reported in the console.
+- Lucide is ISC licensed. The Roblox asset list comes from the Fluent UI library (MIT).
+
+---
+
+## Showing, hiding and closing
+
+| To... | On PC | On a phone | From code |
+|---|---|---|---|
+| Hide or show the menu | the toggle key (`RightShift` unless you set `ToggleKey`) | the floating button | `Window:Toggle()`, `Window:SetVisible(on)` |
+| Minimize | the **-** button, or X then **Minimize** | the same | `Window:SetVisible(false)` |
+| Close for good | X then **Close** | the same | `Window:Destroy()` |
+| Remove everything Nyx made | | | `Nyx:Unload()` |
+
+- **Minimize** hides the menu and keeps the script running. The pop-up after X says how to bring it back.
+- **Close** removes the window and calls `OnClose`. The script's own loops keep running unless you stop them in `OnClose`.
+- `ConfirmClose = false` makes X close without asking.
+- On a touch screen with `ToggleButton = "Never"`, nothing could bring a minimized menu back, so the X pop-up only offers Close.
+- When the floating button is showing, minimizing shrinks the menu into the button, and opening it grows it back out.
+- The floating button can be dragged anywhere and can't be dragged off the screen.
+
+---
+
+## Phones and tablets
+
+Nyx works with touch on Android and iOS, emulators included. On phones and tablets:
+
+- A floating button shows and hides the menu.
+- The window and notifications shrink so the game stays visible around them. The window covers at most 80% of the screen's width and 82% of its height (90% on PC). `ScreenFill` changes this.
+- Text stays at 75% of its normal size or larger on any normal phone. The layout gets more compact instead: a slimmer side rail and one column.
+- Every control works with taps.
+
+`Nyx.IsMobile` is `true` on phones and tablets.
+
+**The lighter drawing mode.** Phones also get a lighter mode, so the intro and the menu stay smooth on weaker devices. Glows and shadows are drawn with fewer layers, the intro uses fewer sparks, and the window's drifting background updates 15 times a second instead of every frame. It looks the same; it just costs less. `Quality` picks it:
+
+```lua
+Nyx:Configure({ Quality = "Auto" })  -- the default: Low on Android, iOS and touch-only screens, High elsewhere
+Nyx:Configure({ Quality = "Low" })   -- the lighter mode everywhere, for weak PCs
+Nyx:Configure({ Quality = "High" })  -- full detail, even on phones
+```
+
+Set it before `CreateWindow` (or in `CreateWindow`), because glows are made with the window. `Nyx.Lite()` returns `true` when the lighter mode is on.
+
+```lua
+Nyx:CreateWindow({ Title = "My Hub", ScreenFill = 0.7 })                 -- at most 70% of the screen
+Nyx:CreateWindow({ Title = "My Hub", ScreenFill = { X = 0.6, Y = 0.9 } }) -- narrow but tall
+```
+
+---
+
+## Errors and debugging
+
+- **Nothing in Nyx stops your script.** A bad call is reported and skipped, and the rest of the menu still builds. A failed call returns a stand-in object whose methods do nothing, so the next line doesn't error either.
+- **Where errors go:** the executor console (`rconsoleprint`, when the executor has it) and `warn`, which most executors show in their own console tab. Each error is printed once, with its line number in `Nyx_Library.lua`.
+- **Errors inside your callbacks** are caught the same way and name the element they came from.
+- If something fails while the menu is being built, a red **NYX** pill appears at the top of the screen with the reason. Tap it to close it.
+- `Nyx.Report(where, message)` prints your own message the same way.
+- `Nyx.MountedIn` says where the UI was put: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. If the executor's hidden container isn't actually drawn, Nyx notices and moves.
+
+---
+
+## Common questions
+
+**Nothing shows up when I run it.**
+Check you ran `Nyx.lua` (or your own script), not `Nyx_Library.lua` on its own; that file only shows a notification saying so. Then check your executor's console for a `[Nyx]` message. If the startup card plays but the menu doesn't appear, a key card or unsupported-game card may be waiting.
+
+**How do I open the menu again after hiding it?**
+Press the toggle key (`RightShift` by default) on PC, or tap the floating button on a phone. Use `ToggleButton = "Always"` to show the button on PC too.
+
+**How do I change the toggle key?**
+`ToggleKey = "F4"` (or any key name) in `CreateWindow`. Want people to pick their own? Add a [Keybind](#keybind) whose callback calls `Window:Toggle()`.
+
+**Do callbacks run when the menu first loads?**
+No. A `Default` sets the starting value without running the callback. Callbacks run when the value changes after that, and when a [config](#configs) loads.
+
+**How do I set a value without running the callback?**
+`element:Set(value, true)`.
+
+**How do I read a value later, outside the callback?**
+Keep the element (`local Fly = Section:AddToggle(...)`) and call `Fly:Get()`, or give it a `Flag` and read `Nyx.Flags.Fly`.
+
+**How do I save settings between runs?**
+Give each element a `Flag`, then add `Tab:AddConfigManager()`. People can save, load and star a config to load every time.
+
+**Why didn't my config save?**
+The executor needs `writefile`. `Nyx:SaveConfig` returns `false` and the [reason](#configs).
+
+**Why is my Premium element always locked?**
+`Premium` unlocks only when a key is accepted, so it needs a [key system](#key-system). Use `Locked` for things you'll unlock from code.
+
+**Can I change the options in a dropdown later?**
+Yes: `Dropdown:Refresh(newOptions)`. Add `true` to keep what's chosen.
+
+**Can I use my own logo?**
+Yes: `Icon = "flame"` or an image id. See [Your own icon](#your-own-icon).
+
+**Can I have two windows?**
+Yes, but they share flags, configs, the theme and notifications, and each has its own toggle key. Most scripts need only one.
+
+**Is the key system secure?**
+Keys written in your script can be read by anyone with the script. Use `Check` and ask your own server.
+
+**Will it run on a phone?**
+Yes. See [Phones and tablets](#phones-and-tablets).
+
+---
+
+## Full reference
+
+Every public function and value. Links go to the full description.
+
+### Nyx
+
+| Name | Returns | What it is |
+|---|---|---|
+| `Nyx:CreateWindow(options)` | window | Makes a window. [Window](#window) |
+| `Nyx:Notify(options or text)` | `{ Dismiss }` | Shows a notification. [Notifications](#notifications) |
+| `Nyx:Configure(settings)` | `Nyx` | Changes library settings. [Configure](#nyxconfigure) |
+| `Nyx:SetTheme(name or colours)` | - | Changes colours. [Themes](#themes) |
+| `Nyx:SaveConfig(name)` | `ok, reason` | [Configs](#configs) |
+| `Nyx:LoadConfig(name)` | `ok, reason` | [Configs](#configs) |
+| `Nyx:GetConfig()` | string | [Configs](#configs) |
+| `Nyx:ListConfigs()` | list | [Configs](#configs) |
+| `Nyx:DeleteConfig(name)` | `ok, reason` | [Configs](#configs) |
+| `Nyx:SetAutoload(name)` | `ok, reason` | [Configs](#configs) |
+| `Nyx:GetAutoload()` | string or nil | [Configs](#configs) |
+| `Nyx:CheckFeatures(list)` | `ok, missing, rows` | [Script requirements](#script-requirements) |
+| `Nyx:Unload()` | - | Removes every window, notification and connection. |
+| `Nyx.Spring(object, props, preset, done)` | - | [Animation](#animation) |
+| `Nyx.Snap(object, props)` | - | [Animation](#animation) |
+| `Nyx.Icon(parent, name, size, color)` | `{ Holder, :Paint(color) }` | [Icons](#icons) |
+| `Nyx.Report(where, message)` | - | [Errors and debugging](#errors-and-debugging) |
+| `Nyx.Lite()` | boolean | [Phones and tablets](#phones-and-tablets) |
+| `Nyx.Flags` | table | Flag name to value. [Flags](#flags) |
+| `Nyx.Options` | table | Flag name to element. [Flags](#flags) |
+| `Nyx.ConfigFolder` | string | `"NyxUI"`. [Configs](#configs) |
+| `Nyx.Settings` | table | The current [Configure](#nyxconfigure) values. |
+| `Nyx.Theme` | table | The colours in use. [Themes](#themes) |
+| `Nyx.Themes` | table | Named themes. [Themes](#themes) |
+| `Nyx.Presets` | table | Animation springs. [Animation](#animation) |
+| `Nyx.Fonts` | table | Fonts in use: `Regular`, `Medium`, `Bold`, `Heavy`, `Mono`. |
+| `Nyx.Icons` | list | Every icon name. |
+| `Nyx.Features` | table | Every executor function Nyx knows, by group. |
+| `Nyx.Windows` | list | Every open window. |
+| `Nyx.Executor` | table | `{ Name, Version }` of the executor. |
+| `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
+| `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
+| `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
+| `Nyx.Version` | string | `"2.7.0"`. |
+
+### Window
+
+`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetTitle`, `SetIcon`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `OpenKey`, `CloseKey`, `ForgetKey`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
+
+### Tab
+
+`AddSection`, `AddConfigManager`, `Lock`, `Unlock`, `IsLocked`. See [Tabs](#tabs).
+
+### Section
+
+| Method | Short form |
+|---|---|
+| `AddButton` | `(name, callback)` |
+| `AddToggle` | `(name, default, callback)` |
+| `AddSlider` | `(name, min, max, default, callback)` |
+| `AddDropdown` | `(name, options, default, callback)` |
+| `AddTextbox` | `(name, default, callback)` |
+| `AddKeybind` | `(name, default, callback)` |
+| `AddColorPicker` | `(name, default, callback)` |
+| `AddLabel` | `(text)` |
+| `AddParagraph` | `(title, content)` |
+| `AddDivider` | `()` |
+| `AddSearchToggle`, `AddWatermarkToggle`, `AddKeybindListToggle` | `(name)` |
+| `Lock`, `Unlock`, `IsLocked` | |
+
+### Elements
+
+| Element | Methods | Fields |
+|---|---|---|
+| all but Button, Label, Paragraph, Divider | `Set(value, silent)`, `Get()`, `Lock(reason)`, `Unlock()`, `IsLocked()`, `Destroy()` | `Type`, `Value` |
+| Button | `Lock`, `Unlock`, `IsLocked`, `Destroy` | `Type` |
+| Dropdown | also `Refresh(options, keep)`, `Toggle(open)` | |
+| Keybind | | also `Mode`, `Active` |
+| Label | `Set(text)`, `Destroy()` | `Type` |
+| Paragraph | `Set(title, content)`, `Destroy()` | `Type` |
+| Divider | `Destroy()` | `Type` |
+
+### Watermark (`Window.Watermark`)
+
+`SetVisible(on)` (returns `false` when not allowed), `Toggle()`, `SetShow(list)`, `SetPosition(position)`, `SetAlwaysOn(rule)`, `SetClock24(on)`, `SetText(text)`, `CanHide()`. Fields: `Visible`, `Locked`. See [Watermark](#watermark).
+
+### Keybind list (`Window.KeybindList`)
+
+`SetVisible(on)`, `Toggle()`. Field: `Visible`. See [Keybind list](#keybind-list).
