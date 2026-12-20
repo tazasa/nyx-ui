@@ -1,0 +1,188 @@
+local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/YOUR-NAME/nyx-ui/main/Nyx_Library.lua"))()
+
+local Window = Nyx:CreateWindow({
+	Title = "NYX",
+	Size = Vector2.new(700, 480),
+	Tagline = "crafted in motion",
+	ToggleKey = Enum.KeyCode.RightShift,
+	ToggleButton = "Auto",
+	Theme = "Ember",
+
+	KeySystem = {
+		Keys = { "NYX-DEMO-KEY" },
+		Required = false,
+		Note = "This is a demo. The key is NYX-DEMO-KEY",
+		Link = "https://example.com/get-key",
+		Save = true,
+	},
+
+	Plan = {
+		Current = "Free",
+		Plans = {
+			{ Name = "Free", Perks = { "Main and Visuals" } },
+			{ Name = "Premium", Price = "$4.99", Perks = { "Premium tab", "Teleports" } },
+			{ Name = "Pro", Price = "$9.99", Perks = { "All of Premium", "Early updates" } },
+			{ Name = "Ultra", Price = "$19.99", Perks = { "Everything", "Priority support" } },
+		},
+		KeyPlan = "Premium",
+		UpgradeLink = "https://example.com/upgrade",
+	},
+
+	Requires = {
+		"readfile", "writefile", "setclipboard",
+		Optional = { "request", "Drawing", "getconnections", "queue_on_teleport" },
+	},
+
+	Watermark = { Show = { "FPS", "Ping", "Time" } },
+	KeybindList = true,
+})
+
+print("Running on:", Nyx.Executor.Name, Nyx.Executor.Version or "", "| mobile:", Nyx.IsMobile)
+
+--// Main
+local Main = Window:AddTab({ Name = "Main", Icon = "home", Description = "Core controls and toggles" })
+
+local Aim = Main:AddSection({ Name = "Aim Assist", Icon = "crosshair", Side = "Left" })
+Aim:AddToggle({
+	Name = "Enabled", Default = true, Flag = "AimEnabled",
+	Callback = function(on) print("Aim:", on) end,
+})
+Aim:AddSlider({
+	Name = "Smoothness", Min = 0, Max = 1, Default = 0.35, Increment = 0.05, Flag = "AimSmooth",
+	Callback = function(v) print("Smoothness", v) end,
+})
+Aim:AddSlider({ Name = "Field of View", Min = 30, Max = 120, Default = 70, Suffix = "\194\176", Flag = "Fov" })
+Aim:AddDropdown({
+	Name = "Target part", Options = { "Head", "Torso", "Legs", "Closest" }, Default = "Head", Flag = "TargetPart",
+	Callback = function(v) print("Target:", v) end,
+})
+Aim:AddKeybind({
+	Name = "Hold to aim", Default = Enum.KeyCode.E, Mode = "Hold", Flag = "AimKey",
+	Callback = function(held) print("Aim held:", held) end,
+})
+Aim:AddKeybind({
+	Name = "Triggerbot", Default = Enum.KeyCode.T, Mode = "Toggle", Flag = "TriggerKey",
+	Callback = function(on) print("Triggerbot:", on) end,
+})
+Aim:AddToggle({
+	Name = "Silent aim", Premium = true, Flag = "SilentAim",
+	Callback = function(on) print("Silent aim:", on) end,
+})
+
+local Misc = Main:AddSection({ Name = "Actions", Icon = "mouse-pointer-click", Side = "Right" })
+Misc:AddButton({
+	Name = "Say hello",
+	Callback = function()
+		Nyx:Notify({ Title = "Hello there", Content = "Springs all the way down.", Type = "success", Icon = "party-popper", Duration = 4 })
+	end,
+})
+Misc:AddButton({
+	Name = "Warn me",
+	Callback = function()
+		Nyx:Notify({ Title = "Careful", Content = "This is a warning toast. Click one to dismiss it early.", Type = "warning" })
+	end,
+})
+Misc:AddButton({
+	Name = "Break something",
+	Callback = function()
+		Nyx:Notify({ Title = "Error", Content = "Nothing actually broke.", Type = "error" })
+	end,
+})
+Misc:AddButton({ Name = "Rage mode", Locked = "Coming soon" })
+Misc:AddDivider()
+Misc:AddDropdown({
+	Name = "Features", Multi = true, Options = { "ESP", "Tracers", "Chams", "Radar", "Names" },
+	Default = { "ESP", "Names" }, Flag = "Features",
+})
+
+--// Visuals
+local Visuals = Window:AddTab({ Name = "Visuals", Icon = "eye", Description = "Colors, text and theming" })
+
+local Colors = Visuals:AddSection({ Name = "Colors", Icon = "palette", Side = "Left" })
+Colors:AddColorPicker({ Name = "Enemy color", Default = Color3.fromRGB(255, 80, 110), Flag = "EnemyColor" })
+Colors:AddColorPicker({ Name = "Ally color", Default = Color3.fromRGB(80, 230, 160), Flag = "AllyColor" })
+Colors:AddTextbox({ Name = "Label text", Default = "Nyx", Placeholder = "say something", Flag = "LabelText" })
+Colors:AddTextbox({ Name = "Size", Numeric = true, Default = "14", Flag = "LabelSize" })
+
+local Look = Visuals:AddSection({ Name = "Interface theme", Icon = "paintbrush", Side = "Right" })
+Look:AddParagraph({
+	Title = "Live theming",
+	Content = "Pick a palette and watch every surface, gradient and glow re-tint with a spring.",
+})
+Look:AddDropdown({
+	Name = "Palette", Options = { "Ember", "Verdant", "Sakura", "Solar", "Ocean", "Mono" }, Default = "Ember",
+	Callback = function(name) Nyx:SetTheme(name) end,
+})
+Look:AddLabel("Press RightShift to show or hide the window. On phones and tablets, the floating NYX button does the same.")
+
+--// Premium
+local Premium = Window:AddTab({ Name = "Premium", Icon = "crown", Description = "Unlocked with a key", Premium = true })
+local Extra = Premium:AddSection({ Name = "Extras", Icon = "wand-2", Side = "Left" })
+Extra:AddToggle({ Name = "Auto farm", Flag = "AutoFarm" })
+Extra:AddSlider({ Name = "Farm speed", Min = 1, Max = 10, Default = 4, Flag = "FarmSpeed" })
+local More = Premium:AddSection({ Name = "Teleports", Icon = "map-pin", Side = "Right" })
+More:AddDropdown({ Name = "Destination", Options = { "Spawn", "Shop", "Boss arena" }, Default = "Spawn" })
+More:AddButton({ Name = "Teleport" })
+
+--// Features
+local Features = Window:AddTab({ Name = "Features", Icon = "sparkles", Description = "Turn the extras on and off live" })
+
+local Mark = Features:AddSection({ Name = "Watermark", Icon = "monitor", Side = "Left" })
+Mark:AddWatermarkToggle("Show watermark")
+Mark:AddDropdown({
+	Name = "Shows", Options = { "FPS", "Ping", "Time", "Players", "Executor", "Plan", "Game", "Player" },
+	Default = { "FPS", "Ping", "Time" }, Multi = true,
+	Callback = function(list) Window.Watermark:SetShow(list) end,
+})
+Mark:AddDropdown({
+	Name = "Corner", Options = { "TopLeft", "TopRight", "BottomLeft", "BottomRight", "Top", "Bottom" }, Default = "TopLeft",
+	Callback = function(pos) Window.Watermark:SetPosition(pos) end,
+})
+Mark:AddDropdown({
+	Name = "Who can hide it", Options = { "Anyone", "Paid only", "Nobody" }, Default = "Anyone",
+	Callback = function(rule)
+		Window.Watermark:SetAlwaysOn(rule == "Nobody" or (rule == "Paid only" and { "Free" }) or nil)
+	end,
+})
+Mark:AddToggle("24-hour clock", false, function(on) Window.Watermark:SetClock24(on) end)
+
+local Menu = Features:AddSection({ Name = "Menu", Icon = "layout-grid", Side = "Right" })
+Menu:AddSearchToggle("Search bar")
+Menu:AddKeybindListToggle("Keybind list")
+Menu:AddDropdown({
+	Name = "Logo", Options = { "Nyx", "Flame", "Zap", "Crown", "Ghost", "Rocket", "Moon" }, Default = "Nyx",
+	Callback = function(icon) Window:SetIcon(icon ~= "Nyx" and string.lower(icon) or nil) end,
+})
+
+--// Settings
+local Settings = Window:AddTab({ Name = "Settings", Icon = "settings", Description = "Configs and housekeeping" })
+Settings:AddConfigManager({ Side = "Left" })
+
+local Access = Settings:AddSection({ Name = "Access", Icon = "key", Side = "Left" })
+Access:AddButton({ Name = "Enter a key", Callback = function() Window:OpenKey() end })
+Access:AddButton({ Name = "See plans", Callback = function() Window:OpenPlans() end })
+Access:AddDropdown({
+	Name = "Preview a plan", Options = { "Free", "Premium", "Pro", "Ultra" }, Default = "Free",
+	Callback = function(plan) Window:SetPlan(plan) end,
+})
+Access:AddToggle({
+	Name = "Lock the Visuals tab", Default = false,
+	Callback = function(on)
+		if on then Visuals:Lock("Locked by the Settings tab") else Visuals:Unlock() end
+	end,
+})
+
+local Sys = Settings:AddSection({ Name = "Interface", Icon = "sliders-horizontal", Side = "Right" })
+Sys:AddSlider({
+	Name = "Animation speed", Min = 0.5, Max = 2, Default = 1, Increment = 0.1, Suffix = "x",
+	Callback = function(v) Nyx:Configure({ AnimationSpeed = v }) end,
+})
+Sys:AddToggle("Reduce motion", false, function(on) Nyx:Configure({ ReduceMotion = on }) end)
+Sys:AddToggle("Background glow", true, function(on) Nyx:Configure({ Effects = { Aurora = on } }) end)
+Sys:AddToggle("Cursor light", true, function(on) Nyx:Configure({ Effects = { PointerLight = on, CardGlow = on } }) end)
+Sys:AddDropdown("Notifications", { "BottomRight", "BottomLeft", "TopRight", "TopLeft" }, "BottomRight", function(pos)
+	Nyx:Configure({ Notifications = { Position = pos } })
+	Nyx:Notify({ Title = "Notifications moved", Content = "They now show " .. pos .. "." })
+end)
+Sys:AddButton("Unload Nyx", function() Nyx:Unload() end)
+
