@@ -1,4 +1,4 @@
---[[ Nyx UI v2.8.0
+--[[ Nyx UI v2.9.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.8.0",
+	Version = "2.9.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -2125,10 +2125,12 @@ local function register(o, obj, value)
 		Library.Flags[o.Flag] = value
 		Library.Options[o.Flag] = obj
 	end
+	if Library._flagged then Library._flagged() end
 end
 
 local function setFlag(o, value)
 	if o.Flag then Library.Flags[o.Flag] = value end
+	if Library._flagged then Library._flagged() end
 end
 
 local function fire(o, ...)
@@ -3008,7 +3010,7 @@ local function lockMessage(lock)
 	return lock.premium and "This is a premium feature. Enter a key to unlock it." or "This is locked right now."
 end
 
-local RESETS = { Toggle = true, Slider = true, Dropdown = true, ColorPicker = true }
+local RESETS = { Toggle = true, Slider = true, RangeSlider = true, Dropdown = true, ColorPicker = true }
 local function sameValue(a, b)
 	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
 	if #a ~= #b then return false end
@@ -3255,6 +3257,15 @@ function Extra.Tip(win, root, text)
 	if not text then return end
 	Extra.Hooked[root] = true
 	local view = Extra.TipView(win)
+	local sc = root.Parent
+	while sc and not sc:IsA("ScrollingFrame") do sc = sc.Parent end
+	if sc and not Extra.Hooked[sc] then
+		Extra.Hooked[sc] = true
+		sc:GetPropertyChangedSignal("CanvasPosition"):Connect(Guard(function()
+			view.token = nil
+			if view.owner then view.hide() end
+		end))
+	end
 	if not IS_TOUCH then
 		root.MouseEnter:Connect(Guard(function()
 			local token = {}
@@ -3297,7 +3308,437 @@ function Extra.Tip(win, root, text)
 	end
 end
 
-for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddDropdown", "AddTextbox", "AddKeybind", "AddColorPicker" }) do
+function SectionAPI:AddRangeSlider(o)
+	local min, max = tonumber(o.Min) or 0, tonumber(o.Max) or 100
+	if max < min then min, max = max, min end
+	local inc = tonumber(o.Increment) or 1
+	if inc <= 0 then inc = 1 end
+	local suffix = o.Suffix or ""
+	local frac = string.format("%.10g", inc):match("%.(%d+)")
+	local decimals = frac and #frac or 0
+	local gap = math.clamp(tonumber(o.MinGap) or 0, 0, max - min)
+	local function fmt(v) return string.format("%." .. decimals .. "f", v) .. suffix end
+	local function snapValue(v)
+		v = math.floor((v - min) / inc + 0.5) * inc + min
+		return tonumber(string.format("%." .. decimals .. "f", math.clamp(v, min, max)))
+	end
+	local function order(a, b)
+		a, b = snapValue(a), snapValue(b)
+		if a > b then a, b = b, a end
+		if b - a < gap then
+			b = math.min(max, a + gap)
+			a = math.max(min, b - gap)
+		end
+		return a, b
+	end
+	local d = type(o.Default) == "table" and o.Default or {}
+	local lo, hi = order(tonumber(d[1]) or min, tonumber(d[2]) or max)
+
+	local row, rim = Row(self, 56)
+	New("TextLabel", {
+		Text = o.Name or "Range", Size = UDim2.new(0.5, -14, 0, 18), Position = UDim2.fromOffset(14, 9),
+		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
+	})
+	local valLbl = New("TextLabel", {
+		Text = "", FontFace = Fonts.Mono, TextSize = 13, Size = UDim2.new(0.5, -14, 0, 18),
+		Position = UDim2.new(0.5, 0, 0, 9), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd,
+		Bind = { TextColor3 = "Accent" }, Parent = row,
+	})
+	local counter = Proxy({ L = lo, H = hi }, function(v) valLbl.Text = fmt(v.L) .. " - " .. fmt(v.H) end)
+
+	local hit = New("TextButton", {
+		Text = "", Size = UDim2.new(1, -28, 0, 24), Position = UDim2.fromOffset(14, 27), BackgroundTransparency = 1, Parent = row,
+	})
+	local track = New("Frame", {
+		Size = UDim2.new(1, 0, 0, 4), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
+		Bind = { BackgroundColor3 = "Background" }, Parent = hit,
+	})
+	Corner(track, "full")
+	New("UIStroke", { Thickness = 1, Transparency = 0.4, Bind = { Color = "Stroke" }, Parent = track })
+	local fill = New("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = WHITE, Parent = track })
+	Corner(fill, "full")
+	AccentGradient(fill, 0)
+
+	local K = {}
+	for i = 1, 2 do
+		local k = New("Frame", {
+			Size = UDim2.fromOffset(14, 14), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
+			BackgroundColor3 = WHITE, ZIndex = 3, Parent = track,
+		})
+		Corner(k, "full")
+		Shade(k, 0.1)
+		New("UIStroke", { Thickness = 3, Transparency = 0.55, Bind = { Color = "Accent" }, Parent = k })
+		local b = New("Frame", {
+			AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(), BackgroundColor3 = WHITE,
+			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0, 0, 0, -12), ZIndex = 6, Parent = track,
+		})
+		Corner(b, 7)
+		Pad(b, 8, 3, 8, 4)
+		AccentGradient(b, 0)
+		local t = New("TextLabel", {
+			Text = "", FontFace = Fonts.Bold, TextSize = 12, TextColor3 = WHITE,
+			AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(), ZIndex = 7, Parent = b,
+		})
+		local f = GroupFade({ b })
+		f.A = 1
+		K[i] = { k = k, s = New("UIScale", { Scale = 0.8, Parent = k }), b = b, t = t, f = f }
+	end
+
+	local active, hovering = nil, false
+	local function at(v) return (max == min) and 0 or (v - min) / (max - min) end
+	local function visual(instant)
+		local a, b = at(lo), at(hi)
+		local moves = {
+			{ fill, { Position = UDim2.new(a, 0, 0, 0), Size = UDim2.new(b - a, 0, 1, 0) } },
+			{ K[1].k, { Position = UDim2.new(a, 0, 0.5, 0) } },
+			{ K[2].k, { Position = UDim2.new(b, 0, 0.5, 0) } },
+			{ K[1].b, { Position = UDim2.new(a, 0, 0, active == 1 and -12 or -6) } },
+			{ K[2].b, { Position = UDim2.new(b, 0, 0, active == 2 and -12 or -6) } },
+		}
+		for _, m in ipairs(moves) do
+			if instant then Snap(m[1], m[2]) else Spring(m[1], m[2], Presets.Fast) end
+		end
+		if instant then Snap(counter, { L = lo, H = hi }) else Spring(counter, { L = lo, H = hi }, Presets.Smooth) end
+		K[1].t.Text, K[2].t.Text = fmt(lo), fmt(hi)
+	end
+	visual(true)
+
+	local function knobState()
+		for i = 1, 2 do
+			local on = active == i
+			Spring(K[i].s, { Scale = on and 1.25 or (hovering and 1.05 or 0.8) }, Presets.Bouncy)
+			Spring(K[i].f, { A = on and 0 or 1 }, on and Presets.Smooth or Presets.Snappy)
+			K[i].k.ZIndex = on and 4 or 3
+		end
+		visual()
+		Spring(track, { Size = UDim2.new(1, 0, 0, (active or hovering) and 6 or 4) }, Presets.Fluid)
+	end
+
+	local obj = { Type = "RangeSlider", Value = { lo, hi } }
+	local function apply(a, b, silent)
+		a, b = order(a, b)
+		local changed = a ~= lo or b ~= hi
+		lo, hi = a, b
+		obj.Value = { lo, hi }
+		setFlag(o, { lo, hi })
+		visual()
+		if changed and not silent then fire(o, lo, hi) end
+	end
+	function obj:Set(a, b, c)
+		if type(a) == "table" then
+			apply(tonumber(a[1]) or lo, tonumber(a[2]) or hi, b)
+		else
+			apply(tonumber(a) or lo, tonumber(b) or hi, c)
+		end
+	end
+	function obj:Get() return lo, hi end
+	function obj:Destroy() row:Destroy() end
+
+	local section = self
+	local function valueAt(x)
+		local w = math.max(track.AbsoluteSize.X, 1)
+		return min + math.clamp((x - track.AbsolutePosition.X) / w, 0, 1) * (max - min)
+	end
+	Dragger(hit, function(pos)
+		local v = valueAt(pos.X)
+		if lo == hi then
+			active = (v < lo or hi >= max) and 1 or 2
+		else
+			active = math.abs(v - lo) <= math.abs(v - hi) and 1 or 2
+		end
+		LockScroll(section, true)
+		knobState()
+	end, function(pos)
+		local v = valueAt(pos.X)
+		if active == 1 then apply(math.min(v, hi - gap), hi) else apply(lo, math.max(v, lo + gap)) end
+	end, function()
+		active = nil
+		LockScroll(section, false)
+		knobState()
+	end)
+
+	OnHover(hit, function() hovering = true; knobState() end, function() hovering = false; knobState() end)
+	HoverRow(row, rim)
+
+	register(o, obj, { lo, hi })
+	return obj
+end
+
+function SectionAPI:AddProgress(o)
+	if type(o) ~= "table" then o = { Name = o } end
+	local top = tonumber(o.Max) or 100
+	if top <= 0 then top = 100 end
+	local value = math.clamp(tonumber(o.Value) or 0, 0, top)
+	local name = tostring(o.Name or "Progress")
+	local function label(v)
+		local f = o.Format
+		if type(f) == "function" then
+			local ok, s = pcall(f, v, top)
+			return ok and tostring(s) or ""
+		end
+		if f == "None" then return "" end
+		if f == "Count" then return math.floor(v + 0.5) .. " / " .. string.format("%.10g", top) end
+		return math.floor(v / top * 100 + 0.5) .. "%"
+	end
+
+	local row, rim = Row(self, 50)
+	local title = New("TextLabel", {
+		Text = name, Size = UDim2.new(1, -110, 0, 18), Position = UDim2.fromOffset(14, 9),
+		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
+	})
+	local valLbl = New("TextLabel", {
+		Text = "", FontFace = Fonts.Mono, TextSize = 13, Size = UDim2.new(0, 90, 0, 18), AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 9), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd,
+		Bind = { TextColor3 = "Accent" }, Parent = row,
+	})
+	local counter = Proxy({ V = value }, function(v) valLbl.Text = label(v.V) end)
+
+	local track = New("Frame", {
+		Size = UDim2.new(1, -28, 0, 6), Position = UDim2.fromOffset(14, 33),
+		Bind = { BackgroundColor3 = "Background" }, Parent = row,
+	})
+	Corner(track, "full")
+	New("UIStroke", { Thickness = 1, Transparency = 0.4, Bind = { Color = "Stroke" }, Parent = track })
+	local fill = New("Frame", { Size = UDim2.new(value / top, 0, 1, 0), BackgroundColor3 = WHITE, Parent = track })
+	Corner(fill, "full")
+	AccentGradient(fill, 0)
+	local sheen = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, ZIndex = 2, Parent = fill })
+	NonInteract(sheen)
+	Corner(sheen, "full")
+	local sheenG = New("UIGradient", {
+		Offset = Vector2.new(-1, 0),
+		Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.35, 1), nkp(0.5, 0.55), nkp(0.65, 1), nkp(1, 1) }),
+		Parent = sheen,
+	})
+	local tip, glow = Glow(track, 40, "Accent2", 0.5, 8)
+	tip.Position = UDim2.new(value / top, 0, 0.5, 0)
+	glow.A = value > 0 and 0 or 1
+
+	local loop
+	local function sheenOn()
+		local want = Settings.Effects.Shine and not Settings.ReduceMotion and value > 0 and value < top
+		if want and not loop then
+			sheenG.Offset = Vector2.new(-1, 0)
+			loop = TweenService:Create(sheenG, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, 0.4), { Offset = Vector2.new(1, 0) })
+			loop:Play()
+		elseif not want and loop then
+			loop:Cancel()
+			loop = nil
+			sheenG.Offset = Vector2.new(-1, 0)
+		end
+	end
+
+	local function render(instant)
+		local a = value / top
+		local props = {
+			{ fill, { Size = UDim2.new(a, 0, 1, 0) }, Presets.Fluid },
+			{ tip, { Position = UDim2.new(a, 0, 0.5, 0) }, Presets.Fluid },
+			{ glow, { A = value > 0 and 0 or 1 }, Presets.Smooth },
+			{ counter, { V = value }, Presets.Smooth },
+		}
+		for _, p in ipairs(props) do
+			if instant then Snap(p[1], p[2]) else Spring(p[1], p[2], p[3]) end
+		end
+		sheenOn()
+	end
+	render(true)
+	react(row, function() sheenOn() end)
+	HoverRow(row, rim)
+
+	local obj = { Type = "Progress", Value = value, Max = top }
+	function obj:Set(v, newMax)
+		local m = tonumber(newMax)
+		if m and m > 0 then
+			top = m
+			self.Max = top
+		end
+		local was = value
+		value = math.clamp(tonumber(v) or value, 0, top)
+		self.Value = value
+		render()
+		if value >= top and was < top then
+			Snap(rim, { Color = Theme.Accent, Transparency = 0 })
+			Spring(rim, { Color = WHITE, Transparency = RIM_IDLE }, Presets.Gentle)
+			if type(o.OnComplete) == "function" then
+				task.spawn(Guard(o.OnComplete, "OnComplete of '" .. name .. "'"))
+			end
+		end
+	end
+	function obj:Get() return value end
+	function obj:Increment(n) self:Set(value + (tonumber(n) or 1)) end
+	function obj:SetMax(m) self:Set(value, m) end
+	function obj:SetText(t)
+		name = tostring(t)
+		title.Text = name
+	end
+	function obj:Destroy()
+		if loop then loop:Cancel() end
+		row:Destroy()
+	end
+	return obj
+end
+
+Extra.Watch = {}
+Extra.Folds = setmetatable({}, { __mode = "k" })
+
+function Extra.Truthy(v)
+	if v == nil or v == false or v == "" or v == 0 then return false end
+	if type(v) == "table" and #v == 0 and next(v) == nil then return false end
+	return true
+end
+
+function Extra.Test(rule)
+	local F = Library.Flags
+	if type(rule) == "function" then
+		local ok, res = pcall(rule, F)
+		if not ok then
+			Report("ShowIf", res)
+			return true
+		end
+		return res and true or false
+	end
+	if type(rule) == "string" then
+		local flip = rule:sub(1, 1) == "!"
+		local on = Extra.Truthy(F[flip and rule:sub(2) or rule])
+		if flip then return not on end
+		return on
+	end
+	if type(rule) == "table" then
+		if type(rule.Get) == "function" then return Extra.Truthy(rule.Value) end
+		local src = rule[1]
+		local v
+		if type(src) == "table" and type(src.Get) == "function" then v = src.Value else v = F[src] end
+		if #rule < 2 then return Extra.Truthy(v) end
+		for i = 2, #rule do
+			local want = rule[i]
+			if type(v) == "table" then
+				for _, x in ipairs(v) do
+					if x == want then return true end
+				end
+			elseif v == want then
+				return true
+			end
+		end
+		return false
+	end
+	return true
+end
+
+function Extra.Fold(root, show, instant)
+	local st = Extra.Folds[root]
+	if not st then
+		local auto = root.AutomaticSize
+		st = {
+			shown = true, rest = true, auto = auto, clip = root.ClipsDescendants, fade = GroupFade({ root }),
+			grows = auto == Enum.AutomaticSize.Y or auto == Enum.AutomaticSize.XY,
+		}
+		Extra.Folds[root] = st
+	end
+	if st.shown == show then return end
+	st.shown = show
+	if not show then
+		local h = root.AbsoluteSize.Y
+		if st.rest then
+			st.size = root.Size
+			st.h = st.grows and h or root.Size.Y.Offset
+		end
+		st.rest = false
+		local s = st.size
+		root.AutomaticSize = Enum.AutomaticSize.None
+		root.ClipsDescendants = true
+		if instant or not root.Visible then
+			Snap(root, { Size = UDim2.new(s.X.Scale, s.X.Offset, 0, 0) })
+			Snap(st.fade, { A = 1 })
+			root.Visible = false
+			return
+		end
+		Snap(root, { Size = UDim2.new(s.X.Scale, s.X.Offset, 0, h) })
+		Spring(st.fade, { A = 1 }, Presets.Smooth)
+		Spring(root, { Size = UDim2.new(s.X.Scale, s.X.Offset, 0, 0) }, Presets.Fast, function()
+			if not st.shown then root.Visible = false end
+		end)
+		return
+	end
+	local function settle()
+		if not st.shown then return end
+		Snap(root, { Size = st.size })
+		root.AutomaticSize = st.auto
+		root.ClipsDescendants = st.clip
+		st.rest = true
+	end
+	root.Visible = true
+	local s = st.size
+	if instant or not s or (st.h or 0) <= 0 then
+		Snap(st.fade, { A = 0 })
+		if s then settle() else st.rest = true end
+		return
+	end
+	Spring(st.fade, { A = 0 }, Presets.Smooth)
+	Spring(root, { Size = UDim2.new(s.X.Scale, s.X.Offset, 0, st.h) }, Presets.Glide, settle)
+end
+
+function Extra.Apply(w, instant)
+	if not w.root.Parent then return end
+	local on = w.want and (w.rule == nil or Extra.Test(w.rule))
+	if w.obj.Visible == on then return end
+	w.obj.Visible = on
+	Extra.Fold(w.root, on, instant)
+end
+
+function Extra.Bind(obj, root, rule)
+	local w = { obj = obj, root = root, rule = rule, want = true }
+	obj.Visible = true
+	function obj:SetVisible(on)
+		w.want = on ~= false
+		Extra.Apply(w)
+		return self
+	end
+	function obj:SetShowIf(r)
+		w.rule = r
+		Extra.Apply(w)
+		return self
+	end
+	Extra.Watch[#Extra.Watch + 1] = w
+	if rule ~= nil then Extra.Apply(w, true) end
+end
+
+function Extra.Recheck()
+	local list, n = Extra.Watch, 0
+	for i = 1, #list do
+		local w = list[i]
+		list[i] = nil
+		if w.root.Parent then
+			n = n + 1
+			list[n] = w
+			if w.rule ~= nil then Extra.Apply(w) end
+		end
+	end
+end
+Library._flagged = Extra.Recheck
+
+function Extra.Plain(list)
+	for _, method in ipairs(list) do
+		local build = SectionAPI[method]
+		SectionAPI[method] = function(self, o, ...)
+			local obj = build(self, o, ...)
+			if type(obj) ~= "table" then return obj end
+			local root
+			for _, c in ipairs(self.Card:GetChildren()) do
+				if c:IsA("GuiObject") and c.LayoutOrder == self._order then root = c end
+			end
+			if not root then return obj end
+			local spec = type(o) == "table" and o or {}
+			local win = self.Window
+			if spec.Tooltip ~= nil then Extra.Tip(win, root, spec.Tooltip) end
+			function obj:SetTooltip(text) Extra.Tip(win, root, text) end
+			Extra.Bind(obj, root, spec.ShowIf)
+			return obj
+		end
+	end
+end
+Extra.Plain({ "AddLabel", "AddParagraph", "AddDivider", "AddProgress" })
+
+for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider", "AddDropdown", "AddTextbox", "AddKeybind", "AddColorPicker" }) do
 	local build = SectionAPI[method]
 	SectionAPI[method] = function(self, o, ...)
 		if type(o) == "string" then o = { Name = o } end
@@ -3356,6 +3797,7 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddDropdown", 
 		obj:_applyLock(true)
 		if o.Tooltip ~= nil then Extra.Tip(win, root, o.Tooltip) end
 		function obj:SetTooltip(text) Extra.Tip(win, root, text) end
+		Extra.Bind(obj, root, o.ShowIf)
 		if win._index and type(o.Name) == "string" and o.Name ~= "" and o.Search ~= false then
 			table.insert(win._index, { Name = o.Name, Type = obj.Type, Row = root, Section = section, Tab = section.Tab, Obj = obj })
 		end
@@ -6735,7 +7177,7 @@ function Extra.Search(win, ui)
 		local list = {}
 		for _, t in ipairs(win.Tabs) do list[#list + 1] = { Name = t.Name, Type = "Tab", Tab = t } end
 		for _, e in ipairs(win._index) do
-			if e.Row.Parent then list[#list + 1] = e end
+			if e.Row.Parent and e.Obj.Visible ~= false and e.Section.Visible ~= false then list[#list + 1] = e end
 		end
 		return list
 	end
@@ -8721,6 +9163,7 @@ function Library:CreateWindow(o)
 		if v == self.Visible or self.Destroyed then return end
 		if v and (self._gated or self._blocked or self._intro) then return end
 		self.Visible = v
+		if not v and self._tip then self._tip.hide() end
 		if self._onVisible then self._onVisible(v) end
 		if v then
 			local arrive = self._arrive and os.clock() - self._arrive < 2
@@ -8923,6 +9366,7 @@ function Library:CreateWindow(o)
 		local old = self.Current
 		if old == tab then return end
 		self.Current = tab
+		if self._tip then self._tip.hide() end
 
 		local top, bottom = tab.Y, tab.Y + TAB_H
 		if instant or not old then
@@ -9293,6 +9737,7 @@ function Library:CreateWindow(o)
 				table.insert(win._premium, section)
 			end
 			section:_applyLock(true)
+			Extra.Bind(section, card, so.ShowIf)
 			return section
 		end
 

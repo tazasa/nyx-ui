@@ -49,7 +49,8 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 |---|---|
 | Spring animation | Every motion is a damped spring that can be interrupted mid-way and keeps its speed. Pages and pop-ups glide in and fade without any snap at the end. |
 | Startup animation | A spark opens into a card, embers spiral into the logo, it ignites, the title decodes, a fuse burns across, and the card grows into the window. |
-| Elements | Button, toggle, slider, dropdown (single and multi), player dropdown, textbox, keybind, colour picker, label, paragraph, divider. Short one-line forms for all of them, and a tooltip on any of them. |
+| Elements | Button, toggle, slider, range slider, dropdown (single and multi), player dropdown, textbox, keybind, colour picker, label, paragraph, progress bar, divider. Short one-line forms for all of them, and a tooltip on any of them. |
+| Show and hide | Give any element or section `ShowIf = "Flag"` and it folds away while that toggle is off, or hide it yourself with `:SetVisible(false)`. |
 | Themes | Six built in (Ember is the default). Any colour can be set exactly, live, with a smooth fade. |
 | Customizing | Font, corner roundness, text size, animation speed and curves, reduced motion, each visual effect on or off, notification position. |
 | Locks and keys | Lock any element, section or tab with a reason, or mark it Premium and unlock it with the optional key system. Logging out of a key re-locks everything live. |

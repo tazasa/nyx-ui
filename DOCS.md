@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.8.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.9.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -17,7 +17,8 @@ Version 2.8.0. This file lists every option, method and field the library has, w
 - [Tabs](#tabs)
 - [Sections](#sections)
 - [Elements](#elements): [the rules every element follows](#rules-every-element-follows), [when callbacks run](#when-callbacks-run)
-  - [Button](#button), [Toggle](#toggle), [Slider](#slider), [Dropdown](#dropdown), [Player dropdown](#player-dropdown), [Textbox](#textbox), [Keybind](#keybind), [Color picker](#color-picker), [Label](#label), [Paragraph](#paragraph), [Divider](#divider)
+  - [Button](#button), [Toggle](#toggle), [Slider](#slider), [Range slider](#range-slider), [Dropdown](#dropdown), [Player dropdown](#player-dropdown), [Textbox](#textbox), [Keybind](#keybind), [Color picker](#color-picker), [Label](#label), [Paragraph](#paragraph), [Progress bar](#progress-bar), [Divider](#divider)
+  - [Show and hide elements](#show-and-hide-elements)
 
 **Saving**
 - [Flags](#flags)
@@ -306,6 +307,7 @@ Short form: `Tab:AddSection(name)`.
 | `Icon` | string | - | An icon next to the heading. |
 | `Side` | string | alternates | `"Left"` or `"Right"`. Leave it out and sections alternate: left, right, left, right. When the window is too narrow for two columns, every section goes in one column and `Side` is ignored. |
 | `Locked`, `Premium`, `LockReason` | | | Lock the whole section, the same way as on a [tab](#tabs). |
+| `ShowIf` | string, table or function | always shown | Shows the section only while a rule is true. See [Show and hide elements](#show-and-hide-elements). |
 
 | Method | Returns | What it does |
 |---|---|---|
@@ -317,6 +319,8 @@ Short form: `Tab:AddSection(name)`.
 | `Section:Lock(reason)` | section | Locks the section. |
 | `Section:Unlock()` | section | Removes the section's lock. |
 | `Section:IsLocked()` | boolean | `true` if the section *or its tab* is locked. |
+| `Section:SetVisible(on)` | section | Shows or hides the whole section. |
+| `Section:SetShowIf(rule)` | section | Changes the section's `ShowIf` rule. |
 
 **The three ready-made toggles.** Each takes a name (`"Watermark"`) or a table with `Name`, `Flag`, `Search` and `Callback`. They stay in step with their feature whichever way it changes (the toggle, `Window:SetWatermark`, the watermark's own key, and so on). They work even if you didn't turn the feature on in `CreateWindow`: the feature is made then, starting hidden. Their callback gets the new state after the change.
 
@@ -329,6 +333,7 @@ Short form: `Tab:AddSection(name)`.
 | [Button](#button) | `Section:AddButton` | none |
 | [Toggle](#toggle) | `Section:AddToggle` | `true` or `false` |
 | [Slider](#slider) | `Section:AddSlider` | a number |
+| [Range slider](#range-slider) | `Section:AddRangeSlider` | two numbers, low and high |
 | [Dropdown](#dropdown) | `Section:AddDropdown` | a string (or a list of strings with `Multi`) |
 | [Player dropdown](#player-dropdown) | `Section:AddPlayerDropdown` | a username (or a list of usernames with `Multi`) |
 | [Textbox](#textbox) | `Section:AddTextbox` | a string |
@@ -336,11 +341,12 @@ Short form: `Tab:AddSection(name)`.
 | [Color picker](#color-picker) | `Section:AddColorPicker` | a `Color3` |
 | [Label](#label) | `Section:AddLabel` | none |
 | [Paragraph](#paragraph) | `Section:AddParagraph` | none |
+| [Progress bar](#progress-bar) | `Section:AddProgress` | a number, set from your code |
 | [Divider](#divider) | `Section:AddDivider` | none |
 
 ### Rules every element follows
 
-These apply to Button, Toggle, Slider, Dropdown, Textbox, Keybind and Color picker. Label, Paragraph and Divider are only for show and have none of this.
+These apply to Button, Toggle, Slider, Range slider, Dropdown, Textbox, Keybind and Color picker. Label, Paragraph, Progress bar and Divider are only for show: of this list they take just `Tooltip` and `ShowIf`, and have `SetTooltip`, `SetVisible`, `SetShowIf` and `Visible`.
 
 **Two ways to make one.** The short form takes values in a fixed order; the table form takes named options.
 
@@ -364,6 +370,7 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `LockReason` | string | - | The reason shown for `Locked = true` or `Premium = true`. |
 | `Search` | boolean | `true` | `false` keeps it out of [search](#search) results. |
 | `Tooltip` | string | - | A short explanation shown when the element is hovered, or held on a phone. See [Tooltips](#tooltips). |
+| `ShowIf` | string, table or function | always shown | Shows the element only while a flag or another element is on. See [Show and hide elements](#show-and-hide-elements). |
 
 **Methods every element has:**
 
@@ -375,9 +382,11 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `:Unlock()` | the element | Removes its own lock. |
 | `:IsLocked()` | boolean | `true` if it, its section or its tab is locked. |
 | `:SetTooltip(text)` | - | Sets or changes its [tooltip](#tooltips). `nil` removes it. |
+| `:SetVisible(on)` | the element | Shows or hides it. See [Show and hide elements](#show-and-hide-elements). |
+| `:SetShowIf(rule)` | the element | Changes its `ShowIf` rule. `nil` removes the rule. |
 | `:Destroy()` | - | Removes it from the menu. |
 
-**Fields:** `.Type` is the element's type as a string (`"Toggle"`, `"Slider"`, `"Dropdown"`, `"Textbox"`, `"Keybind"`, `"ColorPicker"`, `"Button"`). `.Value` is the same as `:Get()`.
+**Fields:** `.Type` is the element's type as a string (`"Toggle"`, `"Slider"`, `"RangeSlider"`, `"Dropdown"`, `"Textbox"`, `"Keybind"`, `"ColorPicker"`, `"Button"`). `.Value` is the same as `:Get()` (for a range slider, the table `{ low, high }`). `.Visible` is `false` while it's hidden.
 
 A locked element shows its lock tag on the right. A long name is cut short with "..." so the name and the tag never overlap.
 
@@ -388,6 +397,7 @@ A locked element shows its lock tag on the right. A long name is cut short with 
 | Button | nothing | the button is clicked | - |
 | Toggle | `true` or `false` | it's clicked, or `:Set()` is called | `:Set(v, true)` |
 | Slider | a number | the value changes, by dragging or `:Set()` | `:Set(v, true)`, or the new value is the same as the old one |
+| Range slider | two numbers: low, high | either end changes, by dragging or `:Set()` | `:Set(v, true)`, or neither end changes |
 | Dropdown | a string, or a list with `Multi` | an option is clicked, or `:Set()` is called | `:Set(v, true)`, or `:Refresh()` |
 | Textbox | a string | the box loses focus with changed text, Enter is pressed, or `:Set()` is called | `:Set(v, true)` |
 | Keybind | see [Keybind](#keybind) | the key is pressed (and released, in Hold mode) | the key is changed. That runs `Changed` instead |
@@ -449,6 +459,40 @@ Short form: `AddSlider(name, min, max, default, callback)`.
 | `Suffix` | string | `""` | Text right after the number, like `"%"` or `" studs"`. Add your own space. |
 
 The callback gets the number. Any value given to `Default` or `:Set()` is rounded to the nearest step and kept between `Min` and `Max`. The callback only runs when the rounded value actually changes.
+
+### Range slider
+
+```lua
+local Range = Section:AddRangeSlider({
+	Name = "ESP distance",
+	Min = 0, Max = 1000, Default = { 50, 400 }, Increment = 10,
+	Suffix = "m",
+	Callback = function(low, high) end,
+})
+
+local low, high = Range:Get()
+Range:Set(100, 600)          -- or Range:Set({ 100, 600 })
+Range:Set(nil, 800)          -- change only the high end
+```
+
+Short form: `AddRangeSlider(name)`. It starts at the full range, `Min` to `Max`.
+
+A slider with two handles, for a low and a high value on one bar. Dragging anywhere on the bar moves the handle nearest to where you pressed. The value on the right reads like `50m - 400m`.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Min` | number | `0` | The lowest value. |
+| `Max` | number | `100` | The highest value. |
+| `Default` | `{ low, high }` | `{ Min, Max }` | The starting values. |
+| `Increment` | number | `1` | The step size, the same as on a [slider](#slider). |
+| `Suffix` | string | `""` | Text after each number. |
+| `MinGap` | number | `0` | The smallest allowed gap between low and high. Use a multiple of `Increment`. |
+
+- **The callback gets two numbers**, `low` and `high`, not a table.
+- `:Get()` returns two numbers too: `local low, high = Range:Get()`.
+- `:Set(low, high, silent)` or `:Set({ low, high }, silent)`. Leave one out (`nil`) to keep it. If low is bigger than high they're swapped. Both are rounded to a step and kept between `Min` and `Max`.
+- `.Value` and the [flag](#flags) hold the table `{ low, high }`, which saves and loads with configs like any other value.
+- The handles can meet (low equal to high) unless you set `MinGap`.
 
 ### Dropdown
 
@@ -604,13 +648,93 @@ Info:Set(nil, "Only the text changes")
 
 A small card with a bold title and wrapping text. `:Set(title, content)` changes either one (pass `nil` to keep one). `:Destroy()` removes it.
 
+### Progress bar
+
+```lua
+local Farm = Section:AddProgress({ Name = "Auto farm", Max = 40, Format = "Count" })
+
+Farm:Set(12)               -- 12 / 40
+Farm:Increment()           -- 13 / 40
+Farm:SetText("Selling...") -- changes the name on the row
+```
+
+Short form: `AddProgress(name)`, which counts from 0 to 100 and shows a percentage.
+
+A bar that you fill from your code: auto-farm progress, loading steps, a cooldown. People can't drag it. While it's partly full, a soft shine runs across the filled part (unless the Shine [effect](#effects) is off or motion is reduced). When it fills up, the row's edge flashes once.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Name` | string | `"Progress"` | The text on the row. |
+| `Value` | number | `0` | The starting value. |
+| `Max` | number | `100` | The value that counts as full. Must be above 0. |
+| `Format` | string or function | `"Percent"` | What the number on the right shows. `"Percent"`: `45%`. `"Count"`: `18 / 40`. `"None"`: nothing. A function gets `(value, max)` and returns the text. |
+| `OnComplete` | function | - | Runs each time the bar becomes full. It runs again only after the value has dropped below `Max` and come back. |
+
+| Method | Returns | What it does |
+|---|---|---|
+| `:Set(value, max)` | - | Sets the value, kept between 0 and `Max`. Give `max` to change `Max` at the same time. The bar glides to the new value. |
+| `:Get()` | number | The current value. |
+| `:Increment(n)` | - | Adds `n` (default `1`). |
+| `:SetMax(max)` | - | Changes `Max`, keeping the value. |
+| `:SetText(text)` | - | Changes the name on the row. |
+| `:Destroy()` | - | Removes it. |
+
+Fields: `.Value`, `.Max`, `.Type` (`"Progress"`). A progress bar has no flag and isn't saved in configs.
+
 ### Divider
 
 ```lua
 Section:AddDivider()
 ```
 
-A thin line between elements. Its object has `:Destroy()`.
+A thin line between elements. Its object has `:Destroy()`. To give it a `ShowIf`, pass a table: `Section:AddDivider({ ShowIf = "Aim" })`.
+
+---
+
+## Show and hide elements
+
+Keep a menu tidy by showing settings only when they apply. Give an element `ShowIf`, and it folds away when the rule is false and slides back in when it becomes true:
+
+```lua
+Aim:AddToggle({ Name = "Aim assist", Flag = "Aim" })
+Aim:AddSlider({ Name = "Smoothness", ShowIf = "Aim" })          -- only while Aim assist is on
+Aim:AddSlider({ Name = "Rage amount", ShowIf = { "Mode", "Rage" } })
+```
+
+**The rule can be:**
+
+| `ShowIf` | Shows the element while |
+|---|---|
+| `"Aim"` | the flag `Aim` is on (see below). |
+| `"!Aim"` | the flag `Aim` is off. |
+| `{ "Mode", "Rage" }` | the flag `Mode` is `"Rage"`. |
+| `{ "Mode", "Rage", "Custom" }` | the flag `Mode` is any of these. For a multi dropdown: any of these is chosen. |
+| `AimToggle` | that element is on. Use this for elements without a `Flag`. |
+| `{ AimToggle, "Rage" }` | that element's value is `"Rage"`. |
+| `function(flags) return flags.Aim and flags.Fov > 90 end` | the function returns true. It gets `Nyx.Flags`. If it errors, the error is printed and the element stays shown. |
+
+**"On" means** the value isn't `nil`, `false`, `""`, `0` or an empty list. So a toggle counts when it's on, a slider when it isn't at 0, a dropdown when something is chosen, and a keybind when it has a key.
+
+**When it updates:** right away, every time any element's value changes: clicks, `:Set()`, config loads, the settings section. Changing `Nyx.Flags` yourself doesn't update it; use the element's `:Set()`.
+
+- It's checked when the element is made, so an element whose rule starts false starts hidden, with no animation. The element it depends on can be made before or after it.
+- **Hidden isn't the same as locked.** A hidden element keeps its value, its flag still saves, its keybind still works, and its callback still runs if its value is changed from code. It's left out of [search](#search) results while hidden.
+
+**Showing and hiding from code:**
+
+```lua
+Smoothness:SetVisible(false)     -- hide
+Smoothness:SetVisible(true)      -- show again (if its ShowIf allows it)
+Smoothness:SetShowIf("!Aim")     -- swap the rule
+Smoothness:SetShowIf(nil)        -- drop the rule
+print(Smoothness.Visible)
+```
+
+An element shows only when **both** `SetVisible` hasn't hidden it **and** its `ShowIf` (if it has one) is true.
+
+**Whole sections** work the same way: `Tab:AddSection({ Name = "Rage", ShowIf = { "Mode", "Rage" } })`, and `Section:SetVisible(on)`, `Section:SetShowIf(rule)`, `Section.Visible`.
+
+Every kind of element has this, including Label (`AddLabel({ Text = "...", ShowIf = "Aim" })`), Paragraph, Progress bar and Divider.
 
 ---
 
@@ -890,7 +1014,7 @@ Fly:SetTooltip("Press Space to go up.")    -- add or change it later
 Fly:SetTooltip(nil)                         -- remove it
 ```
 
-- **On PC** it appears after the pointer rests on the element for about half a second, and goes away when the pointer leaves or clicks.
+- **On PC** it appears after the pointer rests on the element for about half a second. It goes away when the pointer leaves or clicks, when the page scrolls, when you switch tabs, or when the window is hidden.
 - **On a phone** it appears when the element is held for about half a second. That hold doesn't count as a tap, so holding a toggle doesn't flip it. It goes away 1.6 seconds after the finger lifts.
 - It sits just above the element (below it when there's no room above), and never goes off the screen.
 - It wraps at 220 pixels wide, so keep it to a sentence or two.
@@ -1613,6 +1737,9 @@ Press the toggle key (`RightShift` by default) on PC, or tap the floating button
 **How do I ask people to confirm something?**
 `Window:Dialog({ Title = "Are you sure?", Buttons = { "Cancel", { Name = "Yes", Callback = doIt } } })`. See [Dialogs](#dialogs).
 
+**How do I show a setting only when a toggle is on?**
+Give the toggle a `Flag` and the setting `ShowIf = "ThatFlag"`. See [Show and hide elements](#show-and-hide-elements).
+
 **How do I pick a player?**
 `Section:AddPlayerDropdown({ Name = "Target", Callback = function(player) end })`. Its callback gets the `Player` object. See [Player dropdown](#player-dropdown).
 
@@ -1692,7 +1819,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.8.0"`. |
+| `Nyx.Version` | string | `"2.9.0"`. |
 
 ### Window
 
@@ -1709,6 +1836,7 @@ Every public function and value. Links go to the full description.
 | `AddButton` | `(name, callback)` |
 | `AddToggle` | `(name, default, callback)` |
 | `AddSlider` | `(name, min, max, default, callback)` |
+| `AddRangeSlider` | `(name)` |
 | `AddDropdown` | `(name, options, default, callback)` |
 | `AddPlayerDropdown` | `(name, callback)` |
 | `AddTextbox` | `(name, default, callback)` |
@@ -1716,22 +1844,27 @@ Every public function and value. Links go to the full description.
 | `AddColorPicker` | `(name, default, callback)` |
 | `AddLabel` | `(text)` |
 | `AddParagraph` | `(title, content)` |
+| `AddProgress` | `(name)` |
 | `AddDivider` | `()` |
 | `AddSearchToggle`, `AddWatermarkToggle`, `AddKeybindListToggle` | `(name)` |
-| `Lock`, `Unlock`, `IsLocked` | |
+| `Lock`, `Unlock`, `IsLocked`, `SetVisible`, `SetShowIf` | |
+
+Field: `Visible`.
 
 ### Elements
 
 | Element | Methods | Fields |
 |---|---|---|
-| all but Button, Label, Paragraph, Divider | `Set(value, silent)`, `Get()`, `Lock(reason)`, `Unlock()`, `IsLocked()`, `SetTooltip(text)`, `Destroy()` | `Type`, `Value` |
-| Button | `Lock`, `Unlock`, `IsLocked`, `SetTooltip`, `Destroy` | `Type` |
+| every element | `SetVisible(on)`, `SetShowIf(rule)`, `SetTooltip(text)`, `Destroy()` | `Type`, `Visible` |
+| all but Button, Label, Paragraph, Progress bar, Divider | also `Set(value, silent)`, `Get()`, `Lock(reason)`, `Unlock()`, `IsLocked()` | also `Value` |
+| Button | also `Lock`, `Unlock`, `IsLocked` | |
+| Range slider | `Set(low, high, silent)` or `Set({ low, high }, silent)`; `Get()` returns `low, high` | `Value` is `{ low, high }` |
+| Progress bar | `Set(value, max)`, `Get()`, `Increment(n)`, `SetMax(max)`, `SetText(text)` | also `Value`, `Max` |
 | Dropdown | also `Refresh(options, keep)`, `Toggle(open)` | |
 | Player dropdown | also `GetPlayer()`, `Update()` | |
 | Keybind | | also `Mode`, `Active` |
-| Label | `Set(text)`, `Destroy()` | `Type` |
-| Paragraph | `Set(title, content)`, `Destroy()` | `Type` |
-| Divider | `Destroy()` | `Type` |
+| Label | also `Set(text)` | |
+| Paragraph | also `Set(title, content)` | |
 
 ### Watermark (`Window.Watermark`)
 
