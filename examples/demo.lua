@@ -37,14 +37,15 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.8",
+		Version = "2.9",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
-			"Settings tab: theme, accent colour, menu key and more in one line",
+			"Turn Aim Assist off and its settings fold away",
+			"Range sliders and progress bars (try Run the job)",
+			"Settings tab: theme, accent colour, menu key and more",
 			"Hover an element for a tooltip (hold it on a phone)",
 			"Pick a player from a list that keeps itself up to date",
-			"Dialogs like the one you're reading",
 		},
 	},
 })
@@ -62,14 +63,17 @@ Aim:AddToggle({
 Aim:AddSlider({
 	Name = "Smoothness", Min = 0, Max = 1, Default = 0.35, Increment = 0.05, Flag = "AimSmooth",
 	Tooltip = "Lower snaps faster. Higher looks more human.",
+	ShowIf = "AimEnabled",
 	Callback = function(v) print("Smoothness", v) end,
 })
 Aim:AddSlider({
 	Name = "Field of View", Min = 30, Max = 120, Default = 70, Suffix = "\194\176", Flag = "Fov",
 	Tooltip = "How far from the crosshair a target can be.",
+	ShowIf = "AimEnabled",
 })
 Aim:AddDropdown({
 	Name = "Target part", Options = { "Head", "Torso", "Legs", "Closest" }, Default = "Head", Flag = "TargetPart",
+	ShowIf = "AimEnabled",
 	Callback = function(v) print("Target:", v) end,
 })
 Aim:AddKeybind({
@@ -110,6 +114,35 @@ Misc:AddDivider()
 Misc:AddDropdown({
 	Name = "Features", Multi = true, Options = { "ESP", "Tracers", "Chams", "Radar", "Names" },
 	Default = { "ESP", "Names" }, Flag = "Features",
+})
+Misc:AddRangeSlider({
+	Name = "ESP distance", Min = 0, Max = 1000, Default = { 50, 400 }, Increment = 10, Suffix = "m", Flag = "EspRange",
+	Tooltip = "Only draw players between these two distances.",
+	ShowIf = { "Features", "ESP" },
+	Callback = function(near, far) print("ESP from", near, "to", far) end,
+})
+
+local Job = Misc:AddProgress({
+	Name = "Fake job", Max = 20, Format = "Count",
+	OnComplete = function()
+		Nyx:Notify({ Title = "Job done", Content = "All 20 steps finished.", Type = "success" })
+	end,
+})
+local running = false
+Misc:AddButton({
+	Name = "Run the job",
+	Callback = function()
+		if running then return end
+		running = true
+		Job:Set(0)
+		Job:SetText("Fake job")
+		for i = 1, 20 do
+			task.wait(0.12)
+			Job:Set(i)
+		end
+		Job:SetText("Fake job (done)")
+		running = false
+	end,
 })
 
 local People = Main:AddSection({ Name = "Players", Icon = "users", Side = "Right" })
@@ -160,7 +193,7 @@ Look:AddLabel("Press RightShift to show or hide the window. On phones and tablet
 local Premium = Window:AddTab({ Name = "Premium", Icon = "crown", Description = "Unlocked with a key", Premium = true })
 local Extra = Premium:AddSection({ Name = "Extras", Icon = "wand-2", Side = "Left" })
 Extra:AddToggle({ Name = "Auto farm", Flag = "AutoFarm" })
-Extra:AddSlider({ Name = "Farm speed", Min = 1, Max = 10, Default = 4, Flag = "FarmSpeed" })
+Extra:AddSlider({ Name = "Farm speed", Min = 1, Max = 10, Default = 4, Flag = "FarmSpeed", ShowIf = "AutoFarm" })
 local More = Premium:AddSection({ Name = "Teleports", Icon = "map-pin", Side = "Right" })
 More:AddDropdown({ Name = "Destination", Options = { "Spawn", "Shop", "Boss arena" }, Default = "Spawn" })
 More:AddButton({ Name = "Teleport" })
