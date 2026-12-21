@@ -9,7 +9,7 @@ A Roblox UI library for executors, written from scratch in Luau. One file, every
 Put this at the top of your script:
 
 ```lua
-local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/YOUR-NAME/nyx-ui/main/Nyx_Library.lua"))()
+local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 ```
 
 - **Starting fresh:** copy [`starter.lua`](starter.lua), a clean template with one tab and a ready-made settings page.

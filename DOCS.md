@@ -70,8 +70,10 @@ There are four ways to run Nyx. Pick one.
 **1. Load it from GitHub (the usual way for a script you share).** Put this line at the top of your script:
 
 ```lua
-local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/YOUR-NAME/nyx-ui/main/Nyx_Library.lua"))()
+local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 ```
+
+This line only works while the `tazasa/nyx-ui` repository is public: Roblox can't sign in to GitHub, so a private repository gives `HttpGet` an error page instead of the library.
 
 `starter.lua` is a ready template that already does this. Copy it and fill in your own tabs.
 
@@ -102,7 +104,7 @@ The files:
 ## Your first menu
 
 ```lua
-local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/YOUR-NAME/nyx-ui/main/Nyx_Library.lua"))()
+local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
 local Window = Nyx:CreateWindow({ Title = "My Hub" })
 local Main = Window:AddTab("Main")
