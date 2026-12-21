@@ -1,4 +1,4 @@
--- Nyx UI v2.7.0
+-- Nyx UI v2.8.0
 
 if not game:GetService("RunService"):IsClient() then
 	warn("[Nyx] This is running on the SERVER, so no menu can appear. Run it in your executor, "
@@ -127,7 +127,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.7.0
+--[[ Nyx UI v2.8.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -154,7 +154,7 @@ do
 end
 
 local Library = {
-	Version = "2.7.0",
+	Version = "2.8.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -326,6 +326,7 @@ Library.Themes = {
 }
 
 local Settings = {
+	Theme = "Ember",
 	AnimationSpeed = 1,
 	ReduceMotion = false,
 	Quality = "Auto",
@@ -747,6 +748,7 @@ function Library:SetTheme(t)
 			Report("SetTheme", "no theme named '" .. name .. "'")
 			return
 		end
+		Settings.Theme = name
 	end
 	if type(t) ~= "table" then return end
 	if t.Reset then for k in pairs(Fixed) do Fixed[k] = nil end end
@@ -3312,6 +3314,118 @@ local function Veil(root, onClick, label)
 	return v
 end
 
+local Extra = {}
+
+Extra.Tips = setmetatable({}, { __mode = "k" })
+Extra.Hooked = setmetatable({}, { __mode = "k" })
+
+function Extra.TipView(win)
+	if win._tip then return win._tip end
+	local gui = win.Gui
+	local box = New("Frame", {
+		Size = UDim2.fromOffset(10, 10), Visible = false, ZIndex = 60, BackgroundTransparency = 0.03,
+		Bind = { BackgroundColor3 = "Surface" }, Parent = gui,
+	})
+	NonInteract(box)
+	Corner(box, 8)
+	Shade(box, 0.18)
+	New("UIStroke", { Thickness = 1, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Bind = { Color = "Stroke" }, Parent = box })
+	local edge = New("Frame", { Size = UDim2.new(0, 2, 1, -12), Position = UDim2.fromOffset(0, 6), BackgroundColor3 = WHITE, Parent = box })
+	Corner(edge, "full")
+	AccentGradient(edge, 90)
+	local label = New("TextLabel", {
+		Text = "", TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+		LineHeight = 1.05, Position = UDim2.fromOffset(11, 6), Size = UDim2.new(1, -20, 1, -12), Bind = { TextColor3 = "Text" }, Parent = box,
+	})
+	local fade = GroupFade({ box })
+	fade.A = 1
+	local view = { box = box, label = label, fade = fade }
+	function view.hide(owner)
+		if owner and view.owner ~= owner then return end
+		view.token, view.owner = nil, nil
+		Spring(fade, { A = 1 }, Presets.Snappy, function()
+			if not view.owner then box.Visible = false end
+		end)
+	end
+	function view.show(root)
+		local text = Extra.Tips[root]
+		if not text or not root.Parent or not win.Visible or win.Destroyed then return end
+		local wrap = TextService:GetTextSize(text, 12, Enum.Font.GothamMedium, Vector2.new(220, 1000))
+		local w, h = math.ceil(wrap.X) + 24, math.ceil(wrap.Y) + 14
+		label.Text = text
+		box.Size = UDim2.fromOffset(w, h)
+		local gp, rp, rs = gui.AbsolutePosition, root.AbsolutePosition, root.AbsoluteSize
+		local span = gui.AbsoluteSize
+		local x = math.clamp(rp.X - gp.X + 10, 6, math.max(6, span.X - w - 6))
+		local y = rp.Y - gp.Y - h - 6
+		local from = 4
+		if y < 6 then
+			y = rp.Y - gp.Y + math.min(rs.Y, 40) + 6
+			from = -4
+		end
+		view.owner = root
+		box.Visible = true
+		Snap(box, { Position = UDim2.fromOffset(x, y + from) })
+		Spring(box, { Position = UDim2.fromOffset(x, y) }, Presets.Glide)
+		Spring(fade, { A = 0 }, Presets.Smooth)
+	end
+	win._tip = view
+	return view
+end
+
+function Extra.Tip(win, root, text)
+	text = text ~= nil and tostring(text) or nil
+	if text == "" then text = nil end
+	Extra.Tips[root] = text
+	if Extra.Hooked[root] then
+		if not text and win._tip then win._tip.hide(root) end
+		return
+	end
+	if not text then return end
+	Extra.Hooked[root] = true
+	local view = Extra.TipView(win)
+	if not IS_TOUCH then
+		root.MouseEnter:Connect(Guard(function()
+			local token = {}
+			view.token = token
+			Delay(0.45, function()
+				if view.token == token then view.show(root) end
+			end)
+		end))
+		root.MouseLeave:Connect(Guard(function()
+			view.token = nil
+			view.hide(root)
+		end))
+		root.InputBegan:Connect(Guard(function(i)
+			if i.UserInputType == Enum.UserInputType.MouseButton1 then
+				view.token = nil
+				view.hide(root)
+			end
+		end))
+	else
+		root.InputBegan:Connect(Guard(function(i)
+			if i.UserInputType ~= Enum.UserInputType.Touch then return end
+			local token = {}
+			view.token = token
+			Delay(0.45, function()
+				if view.token == token and Press.input and not Press.moved then
+					Press.moved = true
+					view.show(root)
+				end
+			end)
+		end))
+		root.InputEnded:Connect(Guard(function(i)
+			if i.UserInputType ~= Enum.UserInputType.Touch then return end
+			view.token = nil
+			if view.owner == root then
+				Delay(1.6, function()
+					if view.owner == root and not view.token then view.hide(root) end
+				end)
+			end
+		end))
+	end
+end
+
 for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddDropdown", "AddTextbox", "AddKeybind", "AddColorPicker" }) do
 	local build = SectionAPI[method]
 	SectionAPI[method] = function(self, o, ...)
@@ -3369,6 +3483,8 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddDropdown", 
 		end
 		table.insert(section._items, obj)
 		obj:_applyLock(true)
+		if o.Tooltip ~= nil then Extra.Tip(win, root, o.Tooltip) end
+		function obj:SetTooltip(text) Extra.Tip(win, root, text) end
 		if win._index and type(o.Name) == "string" and o.Name ~= "" and o.Search ~= false then
 			table.insert(win._index, { Name = o.Name, Type = obj.Type, Row = root, Section = section, Tab = section.Tab, Obj = obj })
 		end
@@ -3418,6 +3534,63 @@ function SectionAPI:AddWatermarkToggle(o)
 	})
 	wm._link(t)
 	return t
+end
+
+function SectionAPI:AddPlayerDropdown(o, callback)
+	if type(o) ~= "table" then o = { Name = o, Callback = callback } end
+	local me = o.IncludeSelf == true
+	local function roster()
+		local out = {}
+		for _, p in ipairs(Players:GetPlayers()) do
+			if me or p ~= LocalPlayer then out[#out + 1] = p.Name end
+		end
+		table.sort(out, function(a, b) return string.lower(a) < string.lower(b) end)
+		return out
+	end
+	local function find(name)
+		local p = type(name) == "string" and Players:FindFirstChild(name) or nil
+		if p and p:IsA("Player") then return p end
+		return nil
+	end
+	local function players(v)
+		if type(v) ~= "table" then return find(v) end
+		local list = {}
+		for _, name in ipairs(v) do
+			local p = find(name)
+			if p then list[#list + 1] = p end
+		end
+		return list
+	end
+	local spec = {}
+	for k, v in pairs(o) do spec[k] = v end
+	spec.Name = o.Name or "Player"
+	spec.Options = roster()
+	spec.Callback = function(v)
+		if type(o.Callback) == "function" then o.Callback(players(v)) end
+	end
+	local dd = self:AddDropdown(spec)
+	if type(dd) ~= "table" or type(dd.Refresh) ~= "function" then return dd end
+	local function sync()
+		local list = roster()
+		local had = dd:Get()
+		dd:Refresh(list, true)
+		local now = dd:Get()
+		if type(now) == "table" then
+			if #now ~= #(type(had) == "table" and had or {}) then dd:Set(now) end
+		elseif now ~= nil then
+			local here = false
+			for _, n in ipairs(list) do
+				if n == now then here = true end
+			end
+			if not here then dd:Set(nil) end
+		end
+	end
+	function dd:GetPlayer() return players(self:Get()) end
+	function dd:Update() sync() end
+	local win = self.Window
+	win:_conn(Players.PlayerAdded:Connect(function() Delay(0.1, sync) end))
+	win:_conn(Players.PlayerRemoving:Connect(function() Delay(0.1, sync) end))
+	return dd
 end
 
 function SectionAPI:AddKeybindListToggle(o)
@@ -6521,7 +6694,6 @@ local function Outro(gui, from, title, done)
 end
 
 
-local Extra = {}
 
 function Extra.Clean(name)
 	local s = tostring(name or ""):gsub("[^%w%s%-_%.]", ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -7247,7 +7419,7 @@ function Extra.Keep(gui, frame, pos)
 	return UDim2.fromOffset(math.floor(x + 0.5), math.floor(y + 0.5)), true
 end
 
-function Extra.Binds(win, gui, ko, menuKey)
+function Extra.Binds(win, gui, ko)
 	if type(ko) ~= "table" then ko = {} end
 	local api = { Visible = ko.Visible ~= nil and ko.Visible ~= false or (ko.Visible == nil and not IS_TOUCH) }
 	local live = false
@@ -7324,7 +7496,7 @@ function Extra.Binds(win, gui, ko, menuKey)
 		Pad(chip, 6, 0, 6, 0)
 		local chipLine = New("UIStroke", { Thickness = 1, Transparency = 0.45, Color = Theme.Stroke, Parent = chip })
 		local key = New("TextLabel", {
-			Text = Extra.Short(e.menu and menuKey or (e.Obj and e.Obj:Get())), FontFace = Fonts.Mono, TextSize = 10,
+			Text = Extra.Short(e.menu and win.ToggleKey or (e.Obj and e.Obj:Get())), FontFace = Fonts.Mono, TextSize = 10,
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), TextColor3 = Theme.SubText, Parent = chip,
 		})
 		e.view = { row = r, bar = bar, name = name, key = key, chipLine = chipLine }
@@ -7341,7 +7513,7 @@ function Extra.Binds(win, gui, ko, menuKey)
 		shown = {}
 		if not IS_TOUCH and ko.Menu ~= false then shown[1] = menu end
 		for _, e in ipairs(win._binds) do
-			if e.Obj and e.Obj:Get() ~= nil and e.Row and e.Row.Parent then shown[#shown + 1] = e end
+			if e.Obj and not e.Obj._menu and e.Obj:Get() ~= nil and e.Row and e.Row.Parent then shown[#shown + 1] = e end
 		end
 		for i, e in ipairs(shown) do view(e, i) end
 		count.Text = tostring(#shown)
@@ -7761,6 +7933,293 @@ function Extra.Watermark(win, gui, wo, icon)
 	return api
 end
 
+Extra.Kinds = {
+	info = { "Accent", "info" },
+	success = { "Success", "check-circle-2" },
+	warning = { "Warning", "alert-triangle" },
+	error = { "Danger", "x-circle" },
+}
+
+function Extra.Glyph(name, fallback)
+	if type(name) ~= "string" or name == "" then return fallback end
+	if IconData[name] or name:find("^rbxasset") then return name end
+	Report("Icon", "unknown icon '" .. name .. "' (Nyx.Icons lists them all)")
+	return fallback
+end
+
+function Extra.Dialog(parent, win, d, close)
+	local kind = Extra.Kinds[string.lower(tostring(d.Type or "info"))] or Extra.Kinds.info
+	local open = d.Dismiss ~= false
+	local shell = PanelShell(parent, win, open and close or nil, false, math.clamp(tonumber(d.Width) or 340, 240, 520))
+	local card = shell.Card
+	local top = InfoTop(card, 1, Extra.Glyph(d.Icon, kind[2]), kind[1], tostring(d.Title or "Heads up"))
+	if d.Subtitle ~= nil and tostring(d.Subtitle) ~= "" then
+		New("TextLabel", {
+			Text = tostring(d.Subtitle), TextSize = 12, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
+			Bind = { TextColor3 = "Muted" }, Parent = top.Sub,
+		})
+	else
+		for _, c in ipairs(top.Frame:GetChildren()) do
+			if c:IsA("TextLabel") then c.Position = UDim2.fromOffset(58, 12) end
+		end
+	end
+	if d.Content ~= nil and tostring(d.Content) ~= "" then
+		New("TextLabel", {
+			Text = tostring(d.Content), RichText = d.RichText == true, TextSize = 13, TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left, LineHeight = 1.15, Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y, Bind = { TextColor3 = "SubText" }, LayoutOrder = 2, Parent = card,
+		})
+	end
+	if type(d.List) == "table" and #d.List > 0 then
+		local box = New("Frame", {
+			Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Bind = { BackgroundColor3 = "Element" },
+			LayoutOrder = 3, Parent = card,
+		})
+		Corner(box, 10)
+		Pad(box, 12, 10, 12, 11)
+		List(box, 7)
+		for i, line in ipairs(d.List) do
+			local row = New("Frame", {
+				Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+				LayoutOrder = i, Parent = box,
+			})
+			local dot = New("Frame", { Size = UDim2.fromOffset(5, 5), Position = UDim2.fromOffset(1, 6), BackgroundColor3 = WHITE, Parent = row })
+			Corner(dot, "full")
+			AccentGradient(dot, 45)
+			New("TextLabel", {
+				Text = tostring(line), TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+				LineHeight = 1.1, Size = UDim2.new(1, -14, 0, 0), Position = UDim2.fromOffset(14, 0),
+				AutomaticSize = Enum.AutomaticSize.Y, Bind = { TextColor3 = "Text" }, Parent = row,
+			})
+		end
+	end
+
+	local list = {}
+	for _, b in ipairs(type(d.Buttons) == "table" and d.Buttons or {}) do
+		if type(b) == "string" then b = { Name = b } end
+		if type(b) == "table" then list[#list + 1] = b end
+	end
+	if #list == 0 then list[1] = { Name = "OK" } end
+	local picked = false
+	for _, b in ipairs(list) do
+		if b.Primary ~= nil then picked = true end
+	end
+	local main = list[#list]
+	for _, b in ipairs(list) do
+		if b.Primary == true then main = b end
+	end
+
+	local chosen, conn = false, nil
+	local function press(b)
+		if chosen then return end
+		chosen = true
+		close()
+		if type(b.Callback) == "function" then Spawn(b.Callback) end
+	end
+
+	local n = #list
+	local wide = n <= 2
+	local buttons = New("Frame", {
+		Size = UDim2.new(1, 0, 0, wide and 38 or n * 38 + (n - 1) * 8), BackgroundTransparency = 1, LayoutOrder = 4, Parent = card,
+	})
+	List(buttons, 8, wide)
+	local size = n == 1 and UDim2.fromScale(1, 1) or wide and UDim2.new(0.5, -4, 1, 0) or UDim2.new(1, 0, 0, 38)
+	for i, b in ipairs(list) do
+		local primary = b.Primary == true or (not picked and b == main)
+		local btn, lbl = KeyButton(buttons, tostring(b.Name or "OK"), primary, size, i)
+		if b.Danger and not primary then
+			react(lbl, function() lbl.TextColor3 = Theme.Danger:Lerp(WHITE, 0.2) end)
+		end
+		btn.MouseButton1Click:Connect(Tap(Guard(function() press(b) end)))
+	end
+
+	conn = UserInputService.InputBegan:Connect(Guard(function(input, processed)
+		if processed or chosen then return end
+		if input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.KeypadEnter then
+			press(main)
+		elseif input.KeyCode == Enum.KeyCode.Escape and open then
+			close()
+		end
+	end))
+
+	local base = shell.Close
+	function shell:Close(...)
+		if conn then conn:Disconnect(); conn = nil end
+		if not chosen then
+			chosen = true
+			if type(d.OnDismiss) == "function" then Spawn(d.OnDismiss) end
+		end
+		return base(self, ...)
+	end
+	shell:Open()
+	return shell
+end
+
+function Extra.Changelog(win, c)
+	local version = c.Version ~= nil and tostring(c.Version) or ""
+	if version == "" then
+		Report("Changelog", "needs a Version, like Version = \"1.3\"")
+		return
+	end
+	local path = Library.ConfigFolder .. "/" .. (Extra.Clean(c.SaveAs) ~= "" and Extra.Clean(c.SaveAs) or "version") .. ".txt"
+	local seen
+	if readfile and isfile then
+		local ok, v = pcall(function() return isfile(path) and readfile(path) or nil end)
+		if ok then seen = v end
+	end
+	local function remember()
+		if not writefile then return end
+		pcall(function()
+			if makefolder and isfolder and not isfolder(Library.ConfigFolder) then makefolder(Library.ConfigFolder) end
+			writefile(path, version)
+		end)
+	end
+	if c.Always ~= true then
+		if seen == version then return end
+		if seen == nil and c.FirstRun ~= true then
+			remember()
+			return
+		end
+	end
+	Spawn(function()
+		local t0 = os.clock()
+		local function ready() return win._live and win.Visible and not win:_busy() end
+		while not win.Destroyed and not ready() and os.clock() - t0 < 180 do task.wait(0.3) end
+		if win.Destroyed or not ready() then return end
+		task.wait(1.3)
+		while not win.Destroyed and not ready() and os.clock() - t0 < 180 do task.wait(0.3) end
+		if win.Destroyed or not ready() then return end
+		remember()
+		win:Dialog({
+			Title = c.Title or ("What's new in " .. version),
+			Subtitle = c.Subtitle,
+			Icon = c.Icon or "sparkles",
+			Content = c.Note,
+			List = c.Changes,
+			Buttons = { { Name = c.Button or "Nice", Primary = true } },
+		})
+	end)
+end
+
+function Extra.Settings(tab, so)
+	if type(so) ~= "table" then so = { Name = so } end
+	local win = tab.Window
+	local sec = tab:AddSection({ Name = so.Name or "Settings", Icon = so.Icon or "sliders-horizontal", Side = so.Side })
+	local flags = so.Flags ~= false
+	local function flag(k) return flags and ("Nyx" .. k) or nil end
+	local out = { Section = sec }
+	local looks = false
+
+	if so.Theme ~= false then
+		looks = true
+		local names = {}
+		for k in pairs(Library.Themes) do names[#names + 1] = tostring(k) end
+		table.sort(names, function(a, b)
+			if a == "Ember" or b == "Ember" then return a == "Ember" end
+			return a < b
+		end)
+		names[#names + 1] = "Custom"
+		local picker
+		local now = Settings.Theme
+		if not Library.Themes[now] then now = "Custom" end
+		out.Theme = sec:AddDropdown({
+			Name = "Theme", Options = names, Default = now, Flag = flag("Theme"),
+			Callback = function(name)
+				if name == "Custom" or not Library.Themes[name] then return end
+				Library:SetTheme(name)
+				if picker then picker:Set(Theme.Accent, true) end
+			end,
+		})
+		if so.Accent ~= false then
+			local pending, queued = nil, false
+			picker = sec:AddColorPicker({
+				Name = "Accent colour", Default = Theme.Accent, Flag = flag("Accent"),
+				Callback = function(c)
+					pending = c
+					if out.Theme.Set then out.Theme:Set("Custom", true) end
+					if queued then return end
+					queued = true
+					Delay(0.12, function()
+						queued = false
+						local h, s, v = pending:ToHSV()
+						Library:SetTheme({ Accent = pending, Accent2 = Color3.fromHSV((h - 0.09) % 1, math.min(1, s * 1.05), v * 0.94) })
+					end)
+				end,
+			})
+			out.Accent = picker
+		end
+	end
+
+	if so.MenuKey ~= false and not IS_TOUCH then
+		looks = true
+		local kb
+		kb = sec:AddKeybind({
+			Name = "Menu key", Default = win.ToggleKey, Flag = flag("MenuKey"),
+			Changed = function(k)
+				if k then
+					win:SetToggleKey(k)
+				elseif kb then
+					kb:Set(win.ToggleKey, true)
+				end
+			end,
+		})
+		kb._menu = true
+		if win._bindPing then win._bindPing() end
+		out.MenuKey = kb
+	end
+
+	if so.Interface ~= false then
+		if looks then sec:AddDivider() end
+		looks = true
+		out.Search = sec:AddSearchToggle({ Name = "Search bar", Flag = flag("Search") })
+		if win.KeybindList then out.KeybindList = sec:AddKeybindListToggle({ Name = "Keybind list", Flag = flag("KeybindList") }) end
+		if win.Watermark then out.Watermark = sec:AddWatermarkToggle({ Name = "Watermark", Flag = flag("Watermark") }) end
+	end
+
+	if so.Notifications ~= false then
+		local function nice(p) return (tostring(p):gsub("(%l)(%u)", function(a, b) return a .. " " .. string.lower(b) end)) end
+		out.Notifications = sec:AddDropdown({
+			Name = "Notifications", Options = { "Bottom right", "Bottom left", "Top right", "Top left" },
+			Default = nice(Settings.Notifications.Position or "BottomRight"), Flag = flag("Notifications"),
+			Callback = function(v)
+				local spot = (tostring(v):gsub(" (%l)", string.upper))
+				if spot == Settings.Notifications.Position then return end
+				Library:Configure({ Notifications = { Position = spot } })
+				Library:Notify({ Title = "Notifications", Content = "They'll show up here now.", Icon = "bell", Duration = 2.5 })
+			end,
+		})
+	end
+
+	if so.Motion ~= false then
+		out.Motion = sec:AddToggle({
+			Name = "Reduce motion", Default = Settings.ReduceMotion, Flag = flag("ReduceMotion"),
+			Callback = function(on) Library:Configure({ ReduceMotion = on }) end,
+		})
+	end
+
+	if so.Effects ~= false then
+		local base, any = {}, false
+		for k, v in pairs(Settings.Effects) do
+			base[k] = v
+			if v then any = true end
+		end
+		out.Effects = sec:AddToggle({
+			Name = "Visual effects", Default = any, Flag = flag("Effects"),
+			Callback = function(on)
+				if not on then
+					Library:Configure({ Effects = false })
+					return
+				end
+				local back = {}
+				for k, v in pairs(base) do back[k] = v or not any end
+				Library:Configure({ Effects = back })
+			end,
+		})
+	end
+
+	return out
+end
+
 local WindowAPI = {}
 WindowAPI.__index = WindowAPI
 
@@ -7788,7 +8247,7 @@ function Library:CreateWindow(o)
 	local fabAlways = fabMode == "Always" or (fabMode == "Auto" and Handheld())
 
 	local win = setmetatable({
-		Tabs = {}, Visible = false, Current = nil, _maid = {}, _spots = {}, _premium = {}, Title = title,
+		Tabs = {}, Visible = false, Current = nil, _maid = {}, _spots = {}, _premium = {}, Title = title, ToggleKey = toggleKey,
 		_index = {}, _binds = {}, _overlays = {}, _planHooks = {},
 	}, WindowAPI)
 	local ks = type(o.KeySystem) == "table" and o.KeySystem or nil
@@ -8510,7 +8969,7 @@ function Library:CreateWindow(o)
 	end
 	local function reopenHint(mark)
 		mark = mark or tostring
-		local key = not IS_TOUCH and mark(toggleKey.Name)
+		local key = not IS_TOUCH and mark(win.ToggleKey.Name)
 		local tap = fabAlways and ("tap the " .. mark(string.upper(o.ButtonText or title)) .. " button")
 		if key and tap then return "Press " .. key .. " or " .. tap .. " to bring it back." end
 		if key then return "Press " .. key .. " to bring it back." end
@@ -8540,7 +8999,7 @@ function Library:CreateWindow(o)
 		end)
 	end)))
 	win:_conn(UserInputService.InputBegan:Connect(Guard(function(input, processed)
-		if not processed and input.KeyCode == toggleKey then win:Toggle() end
+		if not processed and input.KeyCode == win.ToggleKey and not win._keySet then win:Toggle() end
 	end)))
 
 	local function showPage(tab, dir, instant)
@@ -8967,6 +9426,7 @@ function Library:CreateWindow(o)
 		end
 
 		function tab:AddConfigManager(co) return Extra.Configs(self, co) end
+		function tab:AddSettings(so) return Extra.Settings(self, so) end
 
 		self.Tabs[idx] = tab
 		tab:_applyLock(true)
@@ -8984,12 +9444,24 @@ function Library:CreateWindow(o)
 	end
 	function win:_keybinds(ko)
 		if not self.KeybindList then
-			self.KeybindList = Extra.Binds(self, gui, ko or { Visible = false }, toggleKey)
+			self.KeybindList = Extra.Binds(self, gui, ko or { Visible = false })
 			if self._live then self.KeybindList._arrive() end
 		end
 		return self.KeybindList
 	end
 	function win:SetSearch(on) self._search.set(on) end
+	function win:SetToggleKey(key)
+		key = asKey(key)
+		if typeof(key) ~= "EnumItem" then
+			Report("SetToggleKey", "'" .. tostring(key) .. "' isn't a key")
+			return false
+		end
+		self.ToggleKey = key
+		self._keySet = true
+		Delay(0, function() self._keySet = nil end)
+		if self._bindPing then self._bindPing() end
+		return true
+	end
 	function win:SetWatermark(on)
 		if not on and not self.Watermark then return true end
 		return self:_watermark():SetVisible(on)
@@ -9048,7 +9520,7 @@ function Library:CreateWindow(o)
 		end
 		if o.Hint ~= false then
 			Delay(1.1, function()
-				WelcomeToast(title, toggleKey.Name, string.upper(o.ButtonText or title), o.Icon)
+				WelcomeToast(title, win.ToggleKey.Name, string.upper(o.ButtonText or title), o.Icon)
 			end)
 		end
 		local missing = {}
@@ -9082,7 +9554,7 @@ function Library:CreateWindow(o)
 	end
 
 	local gatePanel, modal
-	local function openModal(kind, build)
+	local function openModal(kind, build, sticky)
 		if win.Destroyed or gatePanel then return end
 		if modal then
 			if modal.kind == kind then return end
@@ -9105,7 +9577,8 @@ function Library:CreateWindow(o)
 		modal = m
 		local ok, p = pcall(build, back, m.close)
 		if ok then panel = p else Report("pop-up '" .. kind .. "'", p); m.close() end
-		back.MouseButton1Click:Connect(Tap(Guard(m.close)))
+		if not sticky then back.MouseButton1Click:Connect(Tap(Guard(m.close))) end
+		return true
 	end
 	local function closeModal(kind)
 		if modal and (kind == nil or modal.kind == kind) then modal.close() end
@@ -9142,6 +9615,15 @@ function Library:CreateWindow(o)
 		openModal("executor", function(back, close) return ExecutorPanel(back, self, close) end)
 	end
 	function win:ClosePopup() closeModal() end
+	function win:_busy() return modal ~= nil or gatePanel ~= nil or self._gated == true or self._blocked == true end
+	function win:Dialog(d)
+		if type(d) ~= "table" then d = { Content = d } end
+		self._dialogs = (self._dialogs or 0) + 1
+		local kind = "dialog" .. self._dialogs
+		local shown = openModal(kind, function(back, close) return Extra.Dialog(back, self, d, close) end, d.Dismiss == false) == true
+		return { Shown = shown, Close = function() closeModal(kind) end }
+	end
+	if type(o.Changelog) == "table" then Extra.Changelog(win, o.Changelog) end
 	function win:_ask(hint, onMinimize, onDestroy)
 		openModal("close", function(back, close) return CloseAskPanel(back, self, close, hint, onMinimize, onDestroy) end)
 	end
@@ -9605,6 +10087,18 @@ local Window = Nyx:CreateWindow({
 
 	Watermark = { Show = { "FPS", "Ping", "Time" } },
 	KeybindList = true,
+
+	Changelog = {
+		Version = "2.8",
+		FirstRun = true,
+		Note = "A few new things to play with:",
+		Changes = {
+			"Settings tab: theme, accent colour, menu key and more in one line",
+			"Hover an element for a tooltip (hold it on a phone)",
+			"Pick a player from a list that keeps itself up to date",
+			"Dialogs like the one you're reading",
+		},
+	},
 })
 
 print("Running on:", Nyx.Executor.Name, Nyx.Executor.Version or "", "| mobile:", Nyx.IsMobile)
@@ -9619,9 +10113,13 @@ Aim:AddToggle({
 })
 Aim:AddSlider({
 	Name = "Smoothness", Min = 0, Max = 1, Default = 0.35, Increment = 0.05, Flag = "AimSmooth",
+	Tooltip = "Lower snaps faster. Higher looks more human.",
 	Callback = function(v) print("Smoothness", v) end,
 })
-Aim:AddSlider({ Name = "Field of View", Min = 30, Max = 120, Default = 70, Suffix = "\194\176", Flag = "Fov" })
+Aim:AddSlider({
+	Name = "Field of View", Min = 30, Max = 120, Default = 70, Suffix = "\194\176", Flag = "Fov",
+	Tooltip = "How far from the crosshair a target can be.",
+})
 Aim:AddDropdown({
 	Name = "Target part", Options = { "Head", "Torso", "Legs", "Closest" }, Default = "Head", Flag = "TargetPart",
 	Callback = function(v) print("Target:", v) end,
@@ -9636,6 +10134,7 @@ Aim:AddKeybind({
 })
 Aim:AddToggle({
 	Name = "Silent aim", Premium = true, Flag = "SilentAim",
+	Tooltip = "Hits the target without moving your camera.",
 	Callback = function(on) print("Silent aim:", on) end,
 })
 
@@ -9665,6 +10164,34 @@ Misc:AddDropdown({
 	Default = { "ESP", "Names" }, Flag = "Features",
 })
 
+local People = Main:AddSection({ Name = "Players", Icon = "users", Side = "Right" })
+local Target = People:AddPlayerDropdown({
+	Name = "Target", Flag = "Target",
+	Tooltip = "Everyone in the server. It updates as people join and leave.",
+	Callback = function(player) print("Target:", player and player.Name or "nobody") end,
+})
+People:AddButton({
+	Name = "Teleport to target",
+	Callback = function()
+		local player = Target:GetPlayer()
+		if not player then
+			Nyx:Notify({ Title = "No target", Content = "Pick a player first.", Type = "warning" })
+			return
+		end
+		Window:Dialog({
+			Title = "Teleport to " .. player.DisplayName .. "?",
+			Content = "You'll be moved next to them straight away.",
+			Icon = "map-pin",
+			Buttons = {
+				{ Name = "Cancel" },
+				{ Name = "Teleport", Callback = function()
+					Nyx:Notify({ Title = "Teleported", Content = "You're next to `" .. player.Name .. "`.", Type = "success", Icon = "map-pin" })
+				end },
+			},
+		})
+	end,
+})
+
 --// Visuals
 local Visuals = Window:AddTab({ Name = "Visuals", Icon = "eye", Description = "Colors, text and theming" })
 
@@ -9677,11 +10204,7 @@ Colors:AddTextbox({ Name = "Size", Numeric = true, Default = "14", Flag = "Label
 local Look = Visuals:AddSection({ Name = "Interface theme", Icon = "paintbrush", Side = "Right" })
 Look:AddParagraph({
 	Title = "Live theming",
-	Content = "Pick a palette and watch every surface, gradient and glow re-tint with a spring.",
-})
-Look:AddDropdown({
-	Name = "Palette", Options = { "Ember", "Verdant", "Sakura", "Solar", "Ocean", "Mono" }, Default = "Ember",
-	Callback = function(name) Nyx:SetTheme(name) end,
+	Content = "Pick a theme or your own accent colour in the Settings tab, and watch every surface, gradient and glow re-tint with a spring.",
 })
 Look:AddLabel("Press RightShift to show or hide the window. On phones and tablets, the floating NYX button does the same.")
 
@@ -9723,6 +10246,21 @@ Menu:AddDropdown({
 	Name = "Logo", Options = { "Nyx", "Flame", "Zap", "Crown", "Ghost", "Rocket", "Moon" }, Default = "Nyx",
 	Callback = function(icon) Window:SetIcon(icon ~= "Nyx" and string.lower(icon) or nil) end,
 })
+Menu:AddButton({
+	Name = "Show a dialog",
+	Tooltip = "Dialogs can have any buttons. Enter presses the main one.",
+	Callback = function()
+		Window:Dialog({
+			Title = "Delete this config?",
+			Content = "This can't be undone.",
+			Type = "error",
+			Buttons = {
+				{ Name = "Delete", Danger = true, Callback = function() Nyx:Notify({ Title = "Deleted", Content = "Not really, it's a demo.", Type = "error" }) end },
+				{ Name = "Keep it", Primary = true },
+			},
+		})
+	end,
+})
 
 --// Settings
 local Settings = Window:AddTab({ Name = "Settings", Icon = "settings", Description = "Configs and housekeeping" })
@@ -9742,20 +10280,12 @@ Access:AddToggle({
 	end,
 })
 
-local Sys = Settings:AddSection({ Name = "Interface", Icon = "sliders-horizontal", Side = "Right" })
-Sys:AddSlider({
+local Prefs = Settings:AddSettings({ Side = "Right" })
+Prefs.Section:AddSlider({
 	Name = "Animation speed", Min = 0.5, Max = 2, Default = 1, Increment = 0.1, Suffix = "x",
 	Callback = function(v) Nyx:Configure({ AnimationSpeed = v }) end,
 })
-Sys:AddToggle("Reduce motion", false, function(on) Nyx:Configure({ ReduceMotion = on }) end)
-Sys:AddToggle("Background glow", true, function(on) Nyx:Configure({ Effects = { Aurora = on } }) end)
-Sys:AddToggle("Cursor light", true, function(on) Nyx:Configure({ Effects = { PointerLight = on, CardGlow = on } }) end)
-Sys:AddDropdown("Notifications", { "BottomRight", "BottomLeft", "TopRight", "TopLeft" }, "BottomRight", function(pos)
-	Nyx:Configure({ Notifications = { Position = pos } })
-	Nyx:Notify({ Title = "Notifications moved", Content = "They now show " .. pos .. "." })
-end)
-Sys:AddButton("Unload Nyx", function() Nyx:Unload() end)
-
+Prefs.Section:AddButton("Unload Nyx", function() Nyx:Unload() end)
 
 end, debug.traceback)
 if not __scriptOk then Nyx.Report("your script", __scriptError) end

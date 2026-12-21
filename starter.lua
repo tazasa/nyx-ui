@@ -12,7 +12,7 @@ local Window = Nyx:CreateWindow({
 local Main = Window:AddTab({ Name = "Main", Icon = "home" })
 local Player = Main:AddSection({ Name = "Player", Icon = "user" })
 
-Player:AddToggle({ Name = "Example toggle", Default = false, Flag = "ExampleToggle", Callback = function(on)
+Player:AddToggle({ Name = "Example toggle", Default = false, Flag = "ExampleToggle", Tooltip = "Shown when you hover this row.", Callback = function(on)
 end })
 
 Player:AddSlider({ Name = "Example slider", Min = 0, Max = 100, Default = 50, Flag = "ExampleSlider", Callback = function(value)
@@ -25,12 +25,5 @@ end })
 --// Settings
 local SettingsTab = Window:AddTab({ Name = "Settings", Icon = "settings" })
 SettingsTab:AddConfigManager()
-local Interface = SettingsTab:AddSection({ Name = "Interface", Icon = "paintbrush" })
-
-Interface:AddDropdown({ Name = "Theme", Options = { "Ember", "Verdant", "Sakura", "Solar", "Ocean", "Mono" }, Default = "Ember",
-	Callback = function(name) Nyx:SetTheme(name) end })
-
-Interface:AddWatermarkToggle("Watermark")
-Interface:AddKeybindListToggle("Keybind list")
-
-Interface:AddButton({ Name = "Unload", Callback = function() Nyx:Unload() end })
+local Interface = SettingsTab:AddSettings()
+Interface.Section:AddButton({ Name = "Unload", Callback = function() Nyx:Unload() end })

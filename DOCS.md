@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.7.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.8.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -17,7 +17,7 @@ Version 2.7.0. This file lists every option, method and field the library has, w
 - [Tabs](#tabs)
 - [Sections](#sections)
 - [Elements](#elements): [the rules every element follows](#rules-every-element-follows), [when callbacks run](#when-callbacks-run)
-  - [Button](#button), [Toggle](#toggle), [Slider](#slider), [Dropdown](#dropdown), [Textbox](#textbox), [Keybind](#keybind), [Color picker](#color-picker), [Label](#label), [Paragraph](#paragraph), [Divider](#divider)
+  - [Button](#button), [Toggle](#toggle), [Slider](#slider), [Dropdown](#dropdown), [Player dropdown](#player-dropdown), [Textbox](#textbox), [Keybind](#keybind), [Color picker](#color-picker), [Label](#label), [Paragraph](#paragraph), [Divider](#divider)
 
 **Saving**
 - [Flags](#flags)
@@ -25,7 +25,11 @@ Version 2.7.0. This file lists every option, method and field the library has, w
 - [Config manager](#config-manager)
 
 **Menu extras**
+- [Settings section](#settings-section)
 - [Notifications](#notifications)
+- [Dialogs](#dialogs)
+- [Update notice](#update-notice)
+- [Tooltips](#tooltips)
 - [Search](#search)
 - [Keybind list](#keybind-list)
 - [Watermark](#watermark)
@@ -199,6 +203,7 @@ local Window = Nyx:CreateWindow({
 | `Games` | table | every game | The games your script supports. See [Supported games](#supported-games). |
 | `Requires` | table | - | The executor functions your script needs. See [Executor support](#executor-support). |
 | `ExecutorSupport` | table or function | worked out by itself | Decide the executor colour yourself. See [Executor support](#deciding-the-colour-yourself). |
+| `Changelog` | table | off | Shows a "What's new" dialog once after you update your script. See [Update notice](#update-notice). |
 
 **Look**
 
@@ -212,6 +217,7 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:SelectTab(tab)` | - | Opens a tab. Pass the object `AddTab` returned. |
 | `Window:SetVisible(on)` | - | Shows (`true`) or hides (`false`) the window. Does nothing while the startup animation, the key card or the unsupported-game card is up. |
 | `Window:Toggle()` | - | Shows it if hidden, hides it if shown. Same as the toggle key. |
+| `Window:SetToggleKey(key)` | boolean | Changes the key that shows and hides the window: an `Enum.KeyCode` or a key name like `"F4"`. The keybind list and the close pop-up's hint follow it. Returns `false` (and prints a warning) if it isn't a key. |
 | `Window:SetTitle(title, subtitle)` | - | Changes the title and/or subtitle. Pass `nil` for one to leave it as it is. |
 | `Window:SetIcon(icon)` | - | Changes the logo live. `nil` goes back to the Nyx logo. See [Your own icon](#your-own-icon). |
 | `Window:SetSearch(on)` | - | Shows or hides the [search](#search) button. |
@@ -224,7 +230,8 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:SetUpgradeLink(url)` | - | Changes the link the Upgrade button copies. |
 | `Window:OpenPlans()` | - | Opens the plans pop-up. Only with [plans](#plans). |
 | `Window:OpenExecutorInfo()` | - | Opens the executor support pop-up. |
-| `Window:ClosePopup()` | - | Closes whichever pop-up is open. |
+| `Window:ClosePopup()` | - | Closes whichever pop-up is open, dialogs included. |
+| `Window:Dialog(options)` | `{ Shown, Close }` | Shows a dialog with your own buttons. See [Dialogs](#dialogs). |
 | `Window:Destroy(quick)` | - | Closes the window for good without asking, with the [closing animation](#startup-and-closing-animations). `Window:Destroy(true)` skips the animation. |
 
 ### Window fields
@@ -236,6 +243,7 @@ Read these. Don't set them: use the methods above to change things.
 | `Window.Title` | string | The current title. |
 | `Window.Icon` | string, number or nil | The `Icon` you set, or `nil` for the Nyx logo. |
 | `Window.Visible` | boolean | Whether the window is showing. |
+| `Window.ToggleKey` | `Enum.KeyCode` | The key that shows and hides the window. Change it with `SetToggleKey`. |
 | `Window.Tabs` | table | Every tab, in the order added. |
 | `Window.Current` | tab | The open tab. |
 | `Window.Gui` | ScreenGui | The ScreenGui everything lives in. |
@@ -274,6 +282,7 @@ Short form: `Window:AddTab(name)`. The first tab you add opens first.
 |---|---|---|
 | `Tab:AddSection(options)` | section | Adds a section. See [Sections](#sections). |
 | `Tab:AddConfigManager(options)` | table | Adds a ready-made configs section. See [Config manager](#config-manager). |
+| `Tab:AddSettings(options)` | table | Adds a ready-made settings section: theme, accent colour, menu key and more. See [Settings section](#settings-section). |
 | `Tab:Lock(reason)` | the tab | Locks the tab and everything in it. |
 | `Tab:Unlock()` | the tab | Removes the tab's lock. |
 | `Tab:IsLocked()` | boolean | Whether the tab is locked. |
@@ -301,6 +310,7 @@ Short form: `Tab:AddSection(name)`.
 | Method | Returns | What it does |
 |---|---|---|
 | `Section:AddButton(...)` and the other `Add...` methods | element | See [Elements](#elements). |
+| `Section:AddPlayerDropdown(options)` | dropdown | A dropdown of the players in the server. See [Player dropdown](#player-dropdown). |
 | `Section:AddSearchToggle(name)` | toggle | A toggle for the [search](#search) button. |
 | `Section:AddWatermarkToggle(name)` | toggle | A toggle for the [watermark](#watermark). |
 | `Section:AddKeybindListToggle(name)` | toggle | A toggle for the [keybind list](#keybind-list). |
@@ -320,6 +330,7 @@ Short form: `Tab:AddSection(name)`.
 | [Toggle](#toggle) | `Section:AddToggle` | `true` or `false` |
 | [Slider](#slider) | `Section:AddSlider` | a number |
 | [Dropdown](#dropdown) | `Section:AddDropdown` | a string (or a list of strings with `Multi`) |
+| [Player dropdown](#player-dropdown) | `Section:AddPlayerDropdown` | a username (or a list of usernames with `Multi`) |
 | [Textbox](#textbox) | `Section:AddTextbox` | a string |
 | [Keybind](#keybind) | `Section:AddKeybind` | an `Enum.KeyCode` or `nil` |
 | [Color picker](#color-picker) | `Section:AddColorPicker` | a `Color3` |
@@ -352,6 +363,7 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `Premium` | boolean | `false` | Locked until a key is accepted. |
 | `LockReason` | string | - | The reason shown for `Locked = true` or `Premium = true`. |
 | `Search` | boolean | `true` | `false` keeps it out of [search](#search) results. |
+| `Tooltip` | string | - | A short explanation shown when the element is hovered, or held on a phone. See [Tooltips](#tooltips). |
 
 **Methods every element has:**
 
@@ -362,6 +374,7 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `:Lock(reason)` | the element | Locks it. |
 | `:Unlock()` | the element | Removes its own lock. |
 | `:IsLocked()` | boolean | `true` if it, its section or its tab is locked. |
+| `:SetTooltip(text)` | - | Sets or changes its [tooltip](#tooltips). `nil` removes it. |
 | `:Destroy()` | - | Removes it from the menu. |
 
 **Fields:** `.Type` is the element's type as a string (`"Toggle"`, `"Slider"`, `"Dropdown"`, `"Textbox"`, `"Keybind"`, `"ColorPicker"`, `"Button"`). `.Value` is the same as `:Get()`.
@@ -474,6 +487,41 @@ The closed dropdown shows the choice, "None", two names ("Head, Torso"), or a co
 |---|---|
 | `:Refresh(options, keep)` | Replaces the choices with a new list. The choice is cleared, unless `keep` is `true`. Doesn't run the callback. |
 | `:Toggle(open)` | Opens (`true`) or closes (`false`) the list. With no argument, flips it. |
+
+### Player dropdown
+
+```lua
+local Target = Section:AddPlayerDropdown({
+	Name = "Target",
+	Callback = function(player)
+		if player then print("Target is", player.Name) else print("No target") end
+	end,
+})
+
+local player = Target:GetPlayer()   -- the Player, or nil
+```
+
+Short form: `AddPlayerDropdown(name, callback)`.
+
+A [dropdown](#dropdown) that lists the usernames of everyone in the server, sorted A to Z, and keeps itself up to date as people join and leave. It takes every dropdown option except `Options`, plus:
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Name` | string | `"Player"` | The text on the row. |
+| `IncludeSelf` | boolean | `false` | `true` lists you too. |
+| `Multi` | boolean | `false` | `true` lets people choose several players. |
+| `Default` | string, or list with `Multi` | nothing chosen | A username, if you know who'll be there. |
+
+- **The callback gets `Player` objects, not names:** the chosen `Player` (or `nil`), or with `Multi` a list of `Player`s.
+- **When a chosen player leaves**, they're taken out of the choice and the callback runs again: with `nil`, or with the shorter list. So a feature that targets them stops by itself.
+- `:Get()` and `.Value` hold the username (or list of usernames), like a normal dropdown, and that's what a `Flag` saves.
+
+| Extra method | Returns | What it does |
+|---|---|---|
+| `:GetPlayer()` | Player, nil or list | The chosen `Player` (a list with `Multi`). Same as what the callback got. |
+| `:Update()` | - | Re-reads the player list now. You rarely need it: joins and leaves are picked up by themselves. |
+
+It also has every dropdown method: `:Set(username)`, `:Toggle(open)` and so on.
 
 ### Textbox
 
@@ -660,6 +708,46 @@ Returns `{ Section = <the section>, Refresh = <function> }`. Call `:Refresh()` o
 
 ---
 
+## Settings section
+
+One line gives people the settings every script ends up needing:
+
+```lua
+local SettingsTab = Window:AddTab({ Name = "Settings", Icon = "settings" })
+SettingsTab:AddConfigManager()
+SettingsTab:AddSettings()
+```
+
+`Tab:AddSettings(options)` (or `Tab:AddSettings("Interface")` to set only the heading) adds a section with these rows, top to bottom:
+
+| Row | What it does | Part option | Flag |
+|---|---|---|---|
+| **Theme** | Every theme in `Nyx.Themes` (Ember first, then A to Z), plus **Custom**. | `Theme` | `NyxTheme` |
+| **Accent colour** | A colour picker for the main colour. The second gradient colour is made from it to match, and Theme switches to **Custom**. Picking a theme moves the picker to that theme's colour. | `Accent` | `NyxAccent` |
+| **Menu key** | The key that shows and hides the menu. Escape or Backspace puts the current key back instead of leaving it empty. Not shown on touch-only screens, and not listed in the keybind list. | `MenuKey` | `NyxMenuKey` |
+| *a divider* | | | |
+| **Search bar** | Shows or hides the search button. | `Interface` | `NyxSearch` |
+| **Keybind list** | Only if the window has a [keybind list](#keybind-list). | `Interface` | `NyxKeybindList` |
+| **Watermark** | Only if the window has a [watermark](#watermark). Follows its "who can hide it" rules. | `Interface` | `NyxWatermark` |
+| **Notifications** | Which corner notifications appear in. Shows a sample notification when changed. | `Notifications` | `NyxNotifications` |
+| **Reduce motion** | Same as `ReduceMotion` in [Configure](#nyxconfigure). | `Motion` | `NyxReduceMotion` |
+| **Visual effects** | Off turns every [effect](#effects) off. On puts back the effects you had set (or all of them, if all were off at the start). | `Effects` | `NyxEffects` |
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Name` | string | `"Settings"` | The section heading. |
+| `Icon` | string | `"sliders-horizontal"` | The section icon. |
+| `Side` | string | the next column | `"Left"` or `"Right"`. |
+| `Flags` | boolean | `true` | Gives each row the flag in the table above, so the [config manager](#config-manager) saves them. `false` gives no flags. |
+| `Theme`, `Accent`, `MenuKey`, `Interface`, `Notifications`, `Motion`, `Effects` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
+
+```lua
+SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false })
+```
+
+- Each row starts at the current value, so call `AddSettings` after your `Configure` and theme settings.
+- It returns `{ Section, Theme, Accent, MenuKey, Search, KeybindList, Watermark, Notifications, Motion, Effects }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`.
+
 ## Notifications
 
 ```lua
@@ -695,6 +783,118 @@ Nyx:Configure({ Notifications = { Position = "TopRight", Duration = 3 } })
 ```
 
 `Position` is `"BottomRight"` (the default), `"BottomLeft"`, `"TopRight"` or `"TopLeft"`.
+
+---
+
+## Dialogs
+
+A pop-up in the middle of the window with a title, text and your own buttons. Use it to confirm something before doing it.
+
+```lua
+Window:Dialog({
+	Title = "Teleport to the boss?",
+	Content = "You'll leave the area you're in.",
+	Icon = "map-pin",
+	Buttons = {
+		{ Name = "Cancel" },
+		{ Name = "Teleport", Callback = function() print("going") end },
+	},
+})
+
+Window:Dialog("Saved!")                 -- short form: just the text, with an OK button
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Title` | string | `"Heads up"` | The bold heading. |
+| `Subtitle` | string | - | A small grey line under the heading. |
+| `Content` | string | - | The text. It wraps onto as many lines as it needs. |
+| `RichText` | boolean | `false` | Lets `Content` use Roblox rich text. |
+| `List` | list of strings | - | Bullet points in a box under the text. |
+| `Type` | string | `"info"` | `"info"`, `"success"`, `"warning"` or `"error"`. Sets the icon's colour and the default icon. |
+| `Icon` | string | the type's icon | Any [icon name](#icons). An unknown name prints a warning and uses the type's icon. |
+| `Buttons` | list | one **OK** button | The buttons, left to right. See below. |
+| `Width` | number | `340` | The most width in pixels, from `240` to `520`. It's narrower on small screens. |
+| `Dismiss` | boolean | `true` | `false` makes people press a button: no x, and clicking outside or pressing Escape does nothing. |
+| `OnDismiss` | function | - | Runs when the dialog is closed without a button: the x, clicking outside, Escape or `Close()`. |
+
+**Buttons.** Each one is a name (`"OK"`) or a table:
+
+| Key | Type | What it does |
+|---|---|---|
+| `Name` | string | The text on the button. |
+| `Callback` | function | Runs after the dialog closes. Errors in it are caught and printed. |
+| `Primary` | boolean | `true` makes this the main button. |
+| `Danger` | boolean | Red text, for things like Delete. Not used on the main button. |
+
+- **The main button** is drawn in the accent gradient and pressed by **Enter**. It's the button with `Primary = true`, or the last button if none has it.
+- Two buttons sit side by side. Three or more are stacked, full width.
+- Every button closes the dialog. **Escape** closes it too, unless `Dismiss = false`.
+
+**What it returns:** `{ Shown = boolean, Close = function }`. `Shown` is `false` when the dialog couldn't open. Call `.Close()` to close it from code.
+
+- Only one pop-up shows at a time. A new dialog closes the one before it, and the plans or executor pop-up.
+- If the window is hidden, it opens first.
+- Dialogs don't open while the key card or the unsupported-game card is up (`Shown` is `false` then).
+
+---
+
+## Update notice
+
+Tell people what changed after you update your script. It shows once, the first time they run the new version:
+
+```lua
+Nyx:CreateWindow({
+	Title = "My Hub",
+	Changelog = {
+		Version = "1.3",
+		Changes = { "Added auto farm", "Fixed the teleport menu", "Faster ESP" },
+	},
+})
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Version` | string or number | required | Your script's version. Without it, nothing shows and a warning is printed. |
+| `Changes` | list of strings | - | What changed, shown as bullet points. |
+| `Note` | string | - | Text above the list. |
+| `Title` | string | `"What's new in <Version>"` | The heading. |
+| `Subtitle` | string | - | A small grey line under the heading. |
+| `Icon` | string | `"sparkles"` | The icon. |
+| `Button` | string | `"Nice"` | The button's text. |
+| `FirstRun` | boolean | `false` | Show it to people running your script for the first time too. |
+| `Always` | boolean | `false` | Show it every run. Useful while testing. |
+| `SaveAs` | string | `"version"` | The file that remembers the last version shown: `<ConfigFolder>/<SaveAs>.txt`. |
+
+**When it shows:**
+
+1. Nyx reads the last version this person saw from the file.
+2. If it's the same as `Version`, nothing shows.
+3. If there's no file (a first run), nothing shows, unless `FirstRun = true`. The version is saved, so the *next* update shows.
+4. Otherwise it waits until the menu is open with nothing else in front of it (the startup animation, the key card, another pop-up), then 1.3 seconds more, and shows the dialog. The version is saved as it shows.
+
+It needs `readfile` and `writefile` to remember. On executors without them, it never shows, unless `Always = true`. Any version different from the saved one counts as new, so going back to an older version shows it too.
+
+---
+
+## Tooltips
+
+Give any element a `Tooltip` and people can see a short explanation of it:
+
+```lua
+Section:AddSlider({ Name = "Smoothness", Min = 0, Max = 1, Increment = 0.05,
+	Tooltip = "Lower snaps faster. Higher looks more human." })
+
+local Fly = Section:AddToggle("Fly")
+Fly:SetTooltip("Press Space to go up.")    -- add or change it later
+Fly:SetTooltip(nil)                         -- remove it
+```
+
+- **On PC** it appears after the pointer rests on the element for about half a second, and goes away when the pointer leaves or clicks.
+- **On a phone** it appears when the element is held for about half a second. That hold doesn't count as a tap, so holding a toggle doesn't flip it. It goes away 1.6 seconds after the finger lifts.
+- It sits just above the element (below it when there's no room above), and never goes off the screen.
+- It wraps at 220 pixels wide, so keep it to a sentence or two.
+- It works on Button, Toggle, Slider, Dropdown, Player dropdown, Textbox, Keybind and Color picker, locked or not.
 
 ---
 
@@ -1128,7 +1328,7 @@ Nyx:Configure({
 
 | Key | Type | Default | What it does | Takes effect |
 |---|---|---|---|---|
-| `Theme` | string or table | `"Ember"` | The colours. See [Themes](#themes). | at once |
+| `Theme` | string or table | `"Ember"` | The colours. See [Themes](#themes). `Nyx.Settings.Theme` holds the name of the last named theme set. | at once |
 | `Font` | see [Fonts](#fonts) | Builder Sans (Gotham if the game can't load it) | The main font. | on things made after |
 | `MonoFont` | see [Fonts](#fonts) | Roboto Mono | The font for numbers and keys. | on things made after |
 | `Fonts` | table | - | Exact font for each weight. See [Fonts](#fonts). | on things made after |
@@ -1346,6 +1546,7 @@ print(#Nyx.Icons)                        -- how many icon names there are
 | To... | On PC | On a phone | From code |
 |---|---|---|---|
 | Hide or show the menu | the toggle key (`RightShift` unless you set `ToggleKey`) | the floating button | `Window:Toggle()`, `Window:SetVisible(on)` |
+| Change the toggle key | the **Menu key** row of the [settings section](#settings-section) | | `Window:SetToggleKey(key)` |
 | Minimize | the **-** button, or X then **Minimize** | the same | `Window:SetVisible(false)` |
 | Close for good | X then **Close** | the same | `Window:Destroy()` |
 | Remove everything Nyx made | | | `Nyx:Unload()` |
@@ -1407,7 +1608,13 @@ Check you ran `Nyx.lua` (or your own script), not `Nyx_Library.lua` on its own; 
 Press the toggle key (`RightShift` by default) on PC, or tap the floating button on a phone. Use `ToggleButton = "Always"` to show the button on PC too.
 
 **How do I change the toggle key?**
-`ToggleKey = "F4"` (or any key name) in `CreateWindow`. Want people to pick their own? Add a [Keybind](#keybind) whose callback calls `Window:Toggle()`.
+`ToggleKey = "F4"` (or any key name) in `CreateWindow`, or `Window:SetToggleKey("F4")` later. To let people pick their own, add `Tab:AddSettings()`: its **Menu key** row does it, and saves with configs.
+
+**How do I ask people to confirm something?**
+`Window:Dialog({ Title = "Are you sure?", Buttons = { "Cancel", { Name = "Yes", Callback = doIt } } })`. See [Dialogs](#dialogs).
+
+**How do I pick a player?**
+`Section:AddPlayerDropdown({ Name = "Target", Callback = function(player) end })`. Its callback gets the `Player` object. See [Player dropdown](#player-dropdown).
 
 **Do callbacks run when the menu first loads?**
 No. A `Default` sets the starting value without running the callback. Callbacks run when the value changes after that, and when a [config](#configs) loads.
@@ -1485,15 +1692,15 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.7.0"`. |
+| `Nyx.Version` | string | `"2.8.0"`. |
 
 ### Window
 
-`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetTitle`, `SetIcon`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `OpenKey`, `CloseKey`, `ForgetKey`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
+`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
 
 ### Tab
 
-`AddSection`, `AddConfigManager`, `Lock`, `Unlock`, `IsLocked`. See [Tabs](#tabs).
+`AddSection`, `AddConfigManager`, `AddSettings`, `Lock`, `Unlock`, `IsLocked`. See [Tabs](#tabs).
 
 ### Section
 
@@ -1503,6 +1710,7 @@ Every public function and value. Links go to the full description.
 | `AddToggle` | `(name, default, callback)` |
 | `AddSlider` | `(name, min, max, default, callback)` |
 | `AddDropdown` | `(name, options, default, callback)` |
+| `AddPlayerDropdown` | `(name, callback)` |
 | `AddTextbox` | `(name, default, callback)` |
 | `AddKeybind` | `(name, default, callback)` |
 | `AddColorPicker` | `(name, default, callback)` |
@@ -1516,9 +1724,10 @@ Every public function and value. Links go to the full description.
 
 | Element | Methods | Fields |
 |---|---|---|
-| all but Button, Label, Paragraph, Divider | `Set(value, silent)`, `Get()`, `Lock(reason)`, `Unlock()`, `IsLocked()`, `Destroy()` | `Type`, `Value` |
-| Button | `Lock`, `Unlock`, `IsLocked`, `Destroy` | `Type` |
+| all but Button, Label, Paragraph, Divider | `Set(value, silent)`, `Get()`, `Lock(reason)`, `Unlock()`, `IsLocked()`, `SetTooltip(text)`, `Destroy()` | `Type`, `Value` |
+| Button | `Lock`, `Unlock`, `IsLocked`, `SetTooltip`, `Destroy` | `Type` |
 | Dropdown | also `Refresh(options, keep)`, `Toggle(open)` | |
+| Player dropdown | also `GetPlayer()`, `Update()` | |
 | Keybind | | also `Mode`, `Active` |
 | Label | `Set(text)`, `Destroy()` | `Type` |
 | Paragraph | `Set(title, content)`, `Destroy()` | `Type` |

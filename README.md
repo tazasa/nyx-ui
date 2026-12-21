@@ -12,7 +12,7 @@ Put this at the top of your script:
 local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/YOUR-NAME/nyx-ui/main/Nyx_Library.lua"))()
 ```
 
-- **Starting fresh:** copy [`starter.lua`](starter.lua), a clean template with one tab and a settings page.
+- **Starting fresh:** copy [`starter.lua`](starter.lua), a clean template with one tab and a ready-made settings page.
 - **Learning by example:** [`examples/demo.lua`](examples/demo.lua) uses every element, the key system and plans, and its Features tab turns the search bar, watermark, keybind list and logo on and off live.
 - **Paste and run:** paste all of `Nyx.lua` into your executor. It holds the library and the demo; your own code goes under the `--// YOUR SCRIPT` line.
 - **Studio:** put `Nyx_Library.lua` in a ModuleScript and `require` it from a LocalScript.
@@ -49,13 +49,15 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 |---|---|
 | Spring animation | Every motion is a damped spring that can be interrupted mid-way and keeps its speed. Pages and pop-ups glide in and fade without any snap at the end. |
 | Startup animation | A spark opens into a card, embers spiral into the logo, it ignites, the title decodes, a fuse burns across, and the card grows into the window. |
-| Elements | Button, toggle, slider, dropdown (single and multi), textbox, keybind, colour picker, label, paragraph, divider. Short one-line forms for all of them. |
+| Elements | Button, toggle, slider, dropdown (single and multi), player dropdown, textbox, keybind, colour picker, label, paragraph, divider. Short one-line forms for all of them, and a tooltip on any of them. |
 | Themes | Six built in (Ember is the default). Any colour can be set exactly, live, with a smooth fade. |
 | Customizing | Font, corner roundness, text size, animation speed and curves, reduced motion, each visual effect on or off, notification position. |
 | Locks and keys | Lock any element, section or tab with a reason, or mark it Premium and unlock it with the optional key system. Logging out of a key re-locks everything live. |
 | Plans | Optional Free / Premium / Pro / Ultra pill with an upgrade pop-up and link. |
 | Executor badge | Green, yellow or red support dot that explains itself when clicked. |
 | Supported games | List your games and anywhere else shows an Unsupported game card, with Load anyway and Close, or locked to your games only. Long lists get a scrolling, searchable list. |
+| Settings section | One line adds theme, accent colour, menu key, search, watermark, keybind list, notification corner, reduced motion and effects, all saved with configs. |
+| Dialogs | Confirm pop-ups with your own buttons, plus a "What's new" notice that shows once after each update. |
 | Notifications | Toasts with a type tag, a glowing progress bar, and a pause when hovered. |
 | Mobile | Floating button, touch controls, the window scales to the screen. |
 | Configs | Flag any element and save or load every value with one call, or drop in a full config manager (save, load, delete, autoload) with one line. |
