@@ -35,6 +35,18 @@ local Window = Nyx:CreateWindow({
 
 	Watermark = { Show = { "FPS", "Ping", "Time" } },
 	KeybindList = true,
+
+	Changelog = {
+		Version = "2.8",
+		FirstRun = true,
+		Note = "A few new things to play with:",
+		Changes = {
+			"Settings tab: theme, accent colour, menu key and more in one line",
+			"Hover an element for a tooltip (hold it on a phone)",
+			"Pick a player from a list that keeps itself up to date",
+			"Dialogs like the one you're reading",
+		},
+	},
 })
 
 print("Running on:", Nyx.Executor.Name, Nyx.Executor.Version or "", "| mobile:", Nyx.IsMobile)
@@ -49,9 +61,13 @@ Aim:AddToggle({
 })
 Aim:AddSlider({
 	Name = "Smoothness", Min = 0, Max = 1, Default = 0.35, Increment = 0.05, Flag = "AimSmooth",
+	Tooltip = "Lower snaps faster. Higher looks more human.",
 	Callback = function(v) print("Smoothness", v) end,
 })
-Aim:AddSlider({ Name = "Field of View", Min = 30, Max = 120, Default = 70, Suffix = "\194\176", Flag = "Fov" })
+Aim:AddSlider({
+	Name = "Field of View", Min = 30, Max = 120, Default = 70, Suffix = "\194\176", Flag = "Fov",
+	Tooltip = "How far from the crosshair a target can be.",
+})
 Aim:AddDropdown({
 	Name = "Target part", Options = { "Head", "Torso", "Legs", "Closest" }, Default = "Head", Flag = "TargetPart",
 	Callback = function(v) print("Target:", v) end,
@@ -66,6 +82,7 @@ Aim:AddKeybind({
 })
 Aim:AddToggle({
 	Name = "Silent aim", Premium = true, Flag = "SilentAim",
+	Tooltip = "Hits the target without moving your camera.",
 	Callback = function(on) print("Silent aim:", on) end,
 })
 
@@ -95,6 +112,34 @@ Misc:AddDropdown({
 	Default = { "ESP", "Names" }, Flag = "Features",
 })
 
+local People = Main:AddSection({ Name = "Players", Icon = "users", Side = "Right" })
+local Target = People:AddPlayerDropdown({
+	Name = "Target", Flag = "Target",
+	Tooltip = "Everyone in the server. It updates as people join and leave.",
+	Callback = function(player) print("Target:", player and player.Name or "nobody") end,
+})
+People:AddButton({
+	Name = "Teleport to target",
+	Callback = function()
+		local player = Target:GetPlayer()
+		if not player then
+			Nyx:Notify({ Title = "No target", Content = "Pick a player first.", Type = "warning" })
+			return
+		end
+		Window:Dialog({
+			Title = "Teleport to " .. player.DisplayName .. "?",
+			Content = "You'll be moved next to them straight away.",
+			Icon = "map-pin",
+			Buttons = {
+				{ Name = "Cancel" },
+				{ Name = "Teleport", Callback = function()
+					Nyx:Notify({ Title = "Teleported", Content = "You're next to `" .. player.Name .. "`.", Type = "success", Icon = "map-pin" })
+				end },
+			},
+		})
+	end,
+})
+
 --// Visuals
 local Visuals = Window:AddTab({ Name = "Visuals", Icon = "eye", Description = "Colors, text and theming" })
 
@@ -107,11 +152,7 @@ Colors:AddTextbox({ Name = "Size", Numeric = true, Default = "14", Flag = "Label
 local Look = Visuals:AddSection({ Name = "Interface theme", Icon = "paintbrush", Side = "Right" })
 Look:AddParagraph({
 	Title = "Live theming",
-	Content = "Pick a palette and watch every surface, gradient and glow re-tint with a spring.",
-})
-Look:AddDropdown({
-	Name = "Palette", Options = { "Ember", "Verdant", "Sakura", "Solar", "Ocean", "Mono" }, Default = "Ember",
-	Callback = function(name) Nyx:SetTheme(name) end,
+	Content = "Pick a theme or your own accent colour in the Settings tab, and watch every surface, gradient and glow re-tint with a spring.",
 })
 Look:AddLabel("Press RightShift to show or hide the window. On phones and tablets, the floating NYX button does the same.")
 
@@ -153,6 +194,21 @@ Menu:AddDropdown({
 	Name = "Logo", Options = { "Nyx", "Flame", "Zap", "Crown", "Ghost", "Rocket", "Moon" }, Default = "Nyx",
 	Callback = function(icon) Window:SetIcon(icon ~= "Nyx" and string.lower(icon) or nil) end,
 })
+Menu:AddButton({
+	Name = "Show a dialog",
+	Tooltip = "Dialogs can have any buttons. Enter presses the main one.",
+	Callback = function()
+		Window:Dialog({
+			Title = "Delete this config?",
+			Content = "This can't be undone.",
+			Type = "error",
+			Buttons = {
+				{ Name = "Delete", Danger = true, Callback = function() Nyx:Notify({ Title = "Deleted", Content = "Not really, it's a demo.", Type = "error" }) end },
+				{ Name = "Keep it", Primary = true },
+			},
+		})
+	end,
+})
 
 --// Settings
 local Settings = Window:AddTab({ Name = "Settings", Icon = "settings", Description = "Configs and housekeeping" })
@@ -172,17 +228,9 @@ Access:AddToggle({
 	end,
 })
 
-local Sys = Settings:AddSection({ Name = "Interface", Icon = "sliders-horizontal", Side = "Right" })
-Sys:AddSlider({
+local Prefs = Settings:AddSettings({ Side = "Right" })
+Prefs.Section:AddSlider({
 	Name = "Animation speed", Min = 0.5, Max = 2, Default = 1, Increment = 0.1, Suffix = "x",
 	Callback = function(v) Nyx:Configure({ AnimationSpeed = v }) end,
 })
-Sys:AddToggle("Reduce motion", false, function(on) Nyx:Configure({ ReduceMotion = on }) end)
-Sys:AddToggle("Background glow", true, function(on) Nyx:Configure({ Effects = { Aurora = on } }) end)
-Sys:AddToggle("Cursor light", true, function(on) Nyx:Configure({ Effects = { PointerLight = on, CardGlow = on } }) end)
-Sys:AddDropdown("Notifications", { "BottomRight", "BottomLeft", "TopRight", "TopLeft" }, "BottomRight", function(pos)
-	Nyx:Configure({ Notifications = { Position = pos } })
-	Nyx:Notify({ Title = "Notifications moved", Content = "They now show " .. pos .. "." })
-end)
-Sys:AddButton("Unload Nyx", function() Nyx:Unload() end)
-
+Prefs.Section:AddButton("Unload Nyx", function() Nyx:Unload() end)
