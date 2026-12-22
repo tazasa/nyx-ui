@@ -81,6 +81,7 @@ local function show(name)
 		ScaleWithDistance = Nyx.Flags.Shrink,
 		MinTextSize = Nyx.Flags.SmallText,
 		Far = not Nyx.Flags.KeepFar and {},
+		Overlap = Nyx.Flags.Overlap ~= "Nothing" and Nyx.Flags.Overlap,
 		MaxDistance = function() return Nyx.Flags.Range end,
 		Filter = function(player) return player ~= game:GetService("Players").LocalPlayer or Nyx.Flags.Self end,
 	}
@@ -100,6 +101,10 @@ Look:AddDropdown({ Name = "Side", Options = { "Top", "Bottom", "Left", "Right", 
 Look:AddSlider({ Name = "Size", Min = 0.6, Max = 2, Default = 1, Increment = 0.1, Flag = "Size", Callback = function(size) if Cards then Cards:Set({ Scale = size }) end end })
 Look:AddToggle({ Name = "Shrink with distance", Default = true, Flag = "Shrink", Callback = function(on) if Cards then Cards:Set({ ScaleWithDistance = on }) end end })
 Look:AddToggle({ Name = "Keep everything when far", Default = false, Flag = "KeepFar", Callback = function(on) if Cards then Cards:Set({ Far = not on and {} }) end end })
+Look:AddDropdown({
+	Name = "When they overlap", Options = { "Move", "Swap", "Hide", "Nothing" }, Default = "Swap", Flag = "Overlap",
+	Callback = function(pick) if Cards then Cards:Set({ Overlap = pick ~= "Nothing" and pick }) end end,
+})
 Look:AddSlider({ Name = "Smallest text", Min = 8, Max = 20, Default = 11, Increment = 1, Suffix = "px", Flag = "SmallText", Callback = function(size) if Cards then Cards:Set({ MinTextSize = size }) end end })
 Rules:AddToggle({ Name = "Show my own card", Default = true, Flag = "Self" })
 Rules:AddSlider({ Name = "Max distance", Min = 50, Max = 5000, Default = 2000, Increment = 50, Suffix = "m", Flag = "Range" })

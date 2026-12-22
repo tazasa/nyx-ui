@@ -39,10 +39,11 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.12",
+		Version = "2.13",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"Player cards move apart when people stand close together",
 			"Click the number on a slider to type it",
 			"Settings tab: see what people get on an unsupported executor",
 			"Player cards stay readable from far away, and can be a plain list",
@@ -228,6 +229,11 @@ Cards:AddDropdown({
 		local rows = { ["One line"] = 1, ["Keep health bar"] = { { "{name}", "{distance}m" }, { Bar = "Health", Height = 3 } }, ["Keep everything"] = false }
 		PlayerCards:Set({ Far = { Rows = rows[pick] } })
 	end,
+})
+Cards:AddDropdown({
+	Name = "When they overlap", Options = { "Move", "Swap", "Hide", "Nothing" }, Default = "Swap", Flag = "CardOverlap", ShowIf = "Cards",
+	Tooltip = "Move slides them up or down. Swap tries the other side first. Hide shows only the closest.",
+	Callback = function(pick) PlayerCards:Set({ Overlap = pick ~= "Nothing" and pick }) end,
 })
 Cards:AddSlider({
 	Name = "Smallest text", Min = 8, Max = 20, Default = 11, Increment = 1, Suffix = "px", Flag = "CardText", ShowIf = "Cards",
