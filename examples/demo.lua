@@ -39,10 +39,11 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.13",
+		Version = "2.14",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"On screen tab: pick an icon to wear over your head",
 			"Player cards move apart when people stand close together",
 			"Click the number on a slider to type it",
 			"Settings tab: see what people get on an unsupported executor",
@@ -241,6 +242,18 @@ Cards:AddSlider({
 	Callback = function(size) PlayerCards:Set({ MinTextSize = size }) end,
 })
 Cards:AddSlider({ Name = "Card distance", Min = 50, Max = 5000, Default = 2000, Increment = 50, Suffix = "m", Flag = "CardRange", ShowIf = "Cards" })
+
+local Wear = Screen:AddSection({ Name = "Icon over your head", Icon = "crown", Side = "Left" })
+local UserIcons = Nyx:AddUserIcons({
+	Custom = true,
+	Icons = {
+		"crown", "star", "heart", "flame", "ghost", "skull", "swords", "rocket", "moon",
+		{ Name = "Gold", Icon = "gem", Color = Color3.fromRGB(255, 200, 60) },
+		{ Name = "Ice", Icon = "snowflake", Color = Color3.fromRGB(120, 210, 255) },
+	},
+})
+Wear:AddIconPicker({ Name = "Your icon", For = UserIcons, Flag = "UserIcon", Tooltip = "Pick one, or paste the ID of any Roblox image." })
+Wear:AddLabel("In this demo only you can see it. A script with its own icon server shows it to everyone who uses that script.")
 
 local Info = Screen:AddSection({ Name = "Panels and lists", Icon = "layout-list", Side = "Right" })
 Info:AddToggle({ Name = "Session panel", Default = false, Flag = "SessionPanel", Tooltip = "Drag it anywhere, or click its title to fold it." })
