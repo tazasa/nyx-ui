@@ -37,10 +37,11 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.10",
+		Version = "2.11",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"Player cards stay readable from far away, and can be a plain list",
 			"On screen tab: player cards, a target card, panels, lists and an action bar",
 			"Turn Aim Assist off and its settings fold away",
 			"Range sliders and progress bars (try Run the job)",
@@ -198,9 +199,8 @@ Cards:AddToggle({
 	Name = "Show player cards", Default = false, Flag = "Cards",
 	Tooltip = "A card next to everyone in the server, you included.",
 })
-Cards:AddDropdown({ Name = "Side", Options = { "Top", "Bottom", "Left", "Right" }, Default = "Top", Flag = "CardSide", ShowIf = "Cards" })
-Cards:AddSlider({ Name = "Card distance", Min = 50, Max = 5000, Default = 2000, Increment = 50, Suffix = "m", Flag = "CardRange", ShowIf = "Cards" })
 local PlayerCards = Nyx:AddPlayerBillboards({
+	Style = "List",
 	IncludeSelf = true,
 	ShowIf = "Cards",
 	Side = function() return Nyx.Flags.CardSide end,
@@ -211,11 +211,26 @@ local PlayerCards = Nyx:AddPlayerBillboards({
 		{ Bar = "Health" },
 	},
 })
-Cards:AddToggle({
-	Name = "Shrink with distance", Default = true, Flag = "CardShrink", ShowIf = "Cards",
-	Tooltip = "Cards get smaller the further away someone is.",
-	Callback = function(on) PlayerCards:Set({ ScaleWithDistance = on }) end,
+Cards:AddDropdown({
+	Name = "Style", Options = { "List", "Card" }, Default = "List", Flag = "CardStyle", ShowIf = "Cards",
+	Tooltip = "A list is only text. A card has a background.",
+	Callback = function(style) PlayerCards:Set({ Style = style }) end,
 })
+Cards:AddDropdown({ Name = "Side", Options = { "Right", "Left", "Top", "Bottom" }, Default = "Right", Flag = "CardSide", ShowIf = "Cards" })
+Cards:AddDropdown({
+	Name = "When far away", Options = { "One line", "Keep health bar", "Keep everything" }, Default = "One line", Flag = "CardFar", ShowIf = "Cards",
+	Tooltip = "What stays on screen when someone is far from you.",
+	Callback = function(pick)
+		local rows = { ["One line"] = 1, ["Keep health bar"] = { { "{name}", "{distance}m" }, { Bar = "Health", Height = 3 } }, ["Keep everything"] = false }
+		PlayerCards:Set({ Far = { Rows = rows[pick] } })
+	end,
+})
+Cards:AddSlider({
+	Name = "Smallest text", Min = 8, Max = 20, Default = 11, Increment = 1, Suffix = "px", Flag = "CardText", ShowIf = "Cards",
+	Tooltip = "Text never gets smaller than this, however far away someone is.",
+	Callback = function(size) PlayerCards:Set({ MinTextSize = size }) end,
+})
+Cards:AddSlider({ Name = "Card distance", Min = 50, Max = 5000, Default = 2000, Increment = 50, Suffix = "m", Flag = "CardRange", ShowIf = "Cards" })
 
 local Info = Screen:AddSection({ Name = "Panels and lists", Icon = "layout-list", Side = "Right" })
 Info:AddToggle({ Name = "Session panel", Default = false, Flag = "SessionPanel", Tooltip = "Drag it anywhere, or click its title to fold it." })

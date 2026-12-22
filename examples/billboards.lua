@@ -7,6 +7,15 @@ local Styles = {
 			{ "{tool}", { Text = "${stat:Cash}", Color = "Success" } },
 		},
 	},
+	["Side list"] = {
+		Style = "List", Side = "Right",
+		Rows = {
+			{ "{name}", "{distance}m" },
+			{ { { Icon = "heart", Text = "{health}", Color = "Health" } } },
+			"{tool}",
+			{ Text = "${stat:Cash}", Color = "Success" },
+		},
+	},
 	["Health bar"] = {
 		Rows = {
 			{ "{name}", "{percent}%" },
@@ -70,11 +79,14 @@ local function show(name)
 		Scale = Nyx.Flags.Size,
 		Team = Nyx.Flags.Team,
 		ScaleWithDistance = Nyx.Flags.Shrink,
-		Side = function() return Nyx.Flags.Side end,
+		MinTextSize = Nyx.Flags.SmallText,
+		Far = not Nyx.Flags.KeepFar and {},
 		MaxDistance = function() return Nyx.Flags.Range end,
 		Filter = function(player) return player ~= game:GetService("Players").LocalPlayer or Nyx.Flags.Self end,
 	}
 	for key, value in pairs(Styles[name]) do options[key] = value end
+	if options.Side then Nyx.Options.Side:Set(options.Side) end
+	options.Side = function() return Nyx.Flags.Side end
 	Cards = Nyx:AddPlayerBillboards(options)
 end
 
@@ -87,6 +99,8 @@ Look:AddDropdown({ Name = "Style", Options = names, Default = "Name and cash", F
 Look:AddDropdown({ Name = "Side", Options = { "Top", "Bottom", "Left", "Right", "Center" }, Default = "Top", Flag = "Side" })
 Look:AddSlider({ Name = "Size", Min = 0.6, Max = 2, Default = 1, Increment = 0.1, Flag = "Size", Callback = function(size) if Cards then Cards:Set({ Scale = size }) end end })
 Look:AddToggle({ Name = "Shrink with distance", Default = true, Flag = "Shrink", Callback = function(on) if Cards then Cards:Set({ ScaleWithDistance = on }) end end })
+Look:AddToggle({ Name = "Keep everything when far", Default = false, Flag = "KeepFar", Callback = function(on) if Cards then Cards:Set({ Far = not on and {} }) end end })
+Look:AddSlider({ Name = "Smallest text", Min = 8, Max = 20, Default = 11, Increment = 1, Suffix = "px", Flag = "SmallText", Callback = function(size) if Cards then Cards:Set({ MinTextSize = size }) end end })
 Rules:AddToggle({ Name = "Show my own card", Default = true, Flag = "Self" })
 Rules:AddSlider({ Name = "Max distance", Min = 50, Max = 5000, Default = 2000, Increment = 50, Suffix = "m", Flag = "Range" })
 Rules:AddDropdown({
