@@ -1,4 +1,4 @@
--- Nyx UI v2.9.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.10.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.9.0
+--[[ Nyx UI v2.10.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.9.0",
+	Version = "2.10.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -4076,6 +4076,29 @@ local function CheckKey(ks, key)
 	return false, "That key isn't valid."
 end
 
+function Extra.MakeFolder()
+	if not makefolder then return end
+	local path = ""
+	for part in string.gmatch(Library.ConfigFolder, "[^/\\]+") do
+		path = path == "" and part or path .. "/" .. part
+		local there = false
+		if isfolder then
+			local ok, v = pcall(isfolder, path)
+			there = ok and v
+		end
+		if not there then pcall(makefolder, path) end
+	end
+end
+
+function Extra.ScriptFolder(id)
+	id = tostring(id)
+	local name = Extra.Clean(id):gsub("^[%.%s]+", ""):gsub("[%.%s]+$", ""):gsub("%s", " ")
+	if name == id then return name end
+	local h = 5381
+	for i = 1, #id do h = (h * 33 + string.byte(id, i)) % 4294967296 end
+	return (name ~= "" and name .. "-" or "") .. string.format("%08x", h)
+end
+
 local function keyPath(ks)
 	return Library.ConfigFolder .. "/" .. tostring(ks.SaveAs or "key") .. ".key"
 end
@@ -4092,7 +4115,7 @@ end
 local function saveKey(ks, key)
 	if ks.Save == false then return end
 	pcall(function()
-		if makefolder and isfolder and not isfolder(Library.ConfigFolder) then makefolder(Library.ConfigFolder) end
+		Extra.MakeFolder()
 		writefile(keyPath(ks), key)
 	end)
 end
@@ -7867,6 +7890,13 @@ function Extra.Keep(gui, frame, pos)
 	return UDim2.fromOffset(math.floor(x + 0.5), math.floor(y + 0.5)), true
 end
 
+function Extra.Area(gui, frame, pos)
+	local at, g, z, a = gui.AbsolutePosition, gui.AbsoluteSize, frame.AbsoluteSize, frame.AnchorPoint
+	local x = at.X + g.X * pos.X.Scale + pos.X.Offset - z.X * a.X
+	local y = at.Y + g.Y * pos.Y.Scale + pos.Y.Offset - z.Y * a.Y
+	return { math.floor(x), math.floor(y), math.ceil(x + z.X), math.ceil(y + z.Y) }
+end
+
 function Extra.Binds(win, gui, ko)
 	if type(ko) ~= "table" then ko = {} end
 	local api = { Visible = ko.Visible ~= nil and ko.Visible ~= false or (ko.Visible == nil and not IS_TOUCH) }
@@ -7996,6 +8026,7 @@ function Extra.Binds(win, gui, ko)
 
 	local dragging
 	local rest = card.Position
+	function api._area() return live and api.Visible and Extra.Area(gui, card, rest) or nil end
 	local function keep()
 		local p, moved = Extra.Keep(gui, card, rest)
 		if moved then
@@ -8305,6 +8336,7 @@ function Extra.Watermark(win, gui, wo, icon)
 		if titleLbl then titleLbl.Text = tostring(t) end
 	end
 	function api:CanHide() return not forced() end
+	function api._area() return live and api.Visible and Extra.Area(gui, bar, rest) or nil end
 	function api:SetShow(list)
 		wo.Show = type(list) == "table" and list or { "FPS", "Ping", "Time" }
 		build(wo.Show)
@@ -8518,7 +8550,7 @@ function Extra.Changelog(win, c)
 	local function remember()
 		if not writefile then return end
 		pcall(function()
-			if makefolder and isfolder and not isfolder(Library.ConfigFolder) then makefolder(Library.ConfigFolder) end
+			Extra.MakeFolder()
 			writefile(path, version)
 		end)
 	end
@@ -8681,6 +8713,14 @@ function Library:CreateWindow(o)
 	Library:Configure(o)
 
 	local title = o.Title or "Nyx"
+	if Library.ConfigFolder == "NyxUI" then
+		local id = o.SaveId
+		if id ~= nil and (type(id) ~= "string" and type(id) ~= "number" or id == "") then
+			Report("CreateWindow", "SaveId needs some text, like \"yourname-myhub\". Using the title instead")
+			id = nil
+		end
+		Library.ConfigFolder = "NyxUI/" .. Extra.ScriptFolder(id or title)
+	end
 	local subtitle = o.Subtitle
 	local size = o.Size
 	if typeof(size) == "UDim2" then size = Vector2.new(size.X.Offset, size.Y.Offset) end
@@ -9155,6 +9195,8 @@ function Library:CreateWindow(o)
 		return UDim2.fromOffset(a.X - g.X + s.X / 2, a.Y - g.Y + s.Y / 2)
 	end
 
+	function win._fabArea() return fabShown and fab.Visible and Extra.Area(gui, fab, fabPos) or nil end
+
 	local function setFab(show)
 		if show == fabShown then return end
 		fabShown = show
@@ -9410,6 +9452,7 @@ function Library:CreateWindow(o)
 		for i, w in ipairs(Library.Windows) do
 			if w == self then table.remove(Library.Windows, i); break end
 		end
+		if #Library.Windows == 0 then Extra.ClearOverlays() end
 	end
 
 	function win:SetTitle(t, s)
@@ -10350,7 +10393,7 @@ function Library:SaveConfig(name)
 	if not writefile then return false, "writefile unavailable" end
 	name = Extra.Clean(name)
 	if name == "" then return false, "no name given" end
-	if makefolder and isfolder and not isfolder(self.ConfigFolder) then makefolder(self.ConfigFolder) end
+	Extra.MakeFolder()
 	local ok, err = pcall(writefile, self.ConfigFolder .. "/" .. name .. ".json", self:GetConfig())
 	if not ok then return false, tostring(err) end
 	return true
@@ -10412,12 +10455,3862 @@ function Library:SetAutoload(name)
 		return true
 	end
 	if not writefile then return false, "writefile unavailable" end
-	if makefolder and isfolder and not isfolder(self.ConfigFolder) then makefolder(self.ConfigFolder) end
+	Extra.MakeFolder()
 	local ok, err = pcall(writefile, path, Extra.Clean(name))
 	return ok, not ok and tostring(err) or nil
 end
 
+function Extra.Overlays()
+	local boards, groups = {}, {}
+	local ticking, clock = false, 0
+	local fps, frames, acc = 60, 0, 0
+	local born, seenStats = os.time(), setmetatable({}, { __mode = "k" })
+	local SIDES = {
+		Top    = { 0.5, 1, 0, -1 },
+		Bottom = { 0.5, 0, 0, 1 },
+		Left   = { 1, 0.5, -1, 0 },
+		Right  = { 0, 0.5, 1, 0 },
+		Center = { 0.5, 0.5, 0, 0 },
+	}
+
+	local function sideOf(name)
+		if name == nil then return "Top" end
+		local n = tostring(name):lower()
+		if n == "above" then n = "top" elseif n == "below" then n = "bottom" elseif n == "middle" then n = "center" end
+		for k in pairs(SIDES) do
+			if k:lower() == n then return k end
+		end
+		Report("Billboard", "Side \"" .. tostring(name) .. "\" isn't one of Top, Bottom, Left, Right or Center. Using Top")
+		return "Top"
+	end
+
+	local function comma(v)
+		local n = tonumber(v)
+		if not n then return tostring(v) end
+		if n ~= n or n == math.huge or n == -math.huge then return tostring(v) end
+		local whole = string.format("%.0f", math.abs(n) >= 1000 and math.floor(math.abs(n) + 0.5) or math.floor(math.abs(n)))
+		local rest = ""
+		if math.abs(n) < 1000 and n % 1 ~= 0 then
+			rest = string.format("%.2f", math.abs(n) % 1):gsub("^0", ""):gsub("0+$", "")
+			if rest:sub(1, 1) ~= "." then
+				whole = tostring(tonumber(whole) + 1)
+				rest = ""
+			elseif rest == "." then
+				rest = ""
+			end
+		end
+		local out = whole:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+		return (n < 0 and "-" or "") .. out .. rest
+	end
+
+	local function box(cf, size)
+		local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+		local function half(k) return (math.abs(r[k]) * size.X + math.abs(u[k]) * size.Y + math.abs(l[k]) * size.Z) / 2 end
+		return math.max(half("X"), half("Z")), half("Y")
+	end
+
+	local function locate(target)
+		if type(target) == "function" then target = target() end
+		if type(target) == "string" then target = Players:FindFirstChild(target) end
+		if typeof(target) ~= "Instance" then return nil end
+		local at = { Target = target }
+		local model = target
+		if target:IsA("Player") then
+			at.Player = target
+			model = target.Character
+			if not model then return at end
+		end
+		at.Model = model
+		if model:IsA("Attachment") then
+			at.Part, at.Shift, at.Wide, at.Up, at.Down = model, Vector3.new(), 0, 0, 0
+			at.Spot = model.WorldPosition
+			return at
+		end
+		if model:IsA("BasePart") then
+			local w, h = box(model.CFrame, model.Size)
+			at.Part, at.Shift, at.Wide, at.Up, at.Down = model, Vector3.new(), w, h, h
+			at.Spot = model.Position
+			return at
+		end
+		local hum = model:FindFirstChildOfClass("Humanoid")
+		local root = hum and model:FindFirstChild("HumanoidRootPart")
+		at.Humanoid = hum
+		if root then
+			local tall = math.min(root.Size.Y, 6)
+			local head = model:FindFirstChild("Head")
+			at.Part, at.Shift = root, Vector3.new()
+			at.Wide = math.min(root.Size.X, 6) / 2 + 1
+			at.Up = tall / 2 + math.min(head and head.Size.Y or 1, 4) + 0.4
+			at.Down = hum.HipHeight > 0 and hum.HipHeight + tall / 2 or tall * 1.5
+			at.Spot = root.Position
+			return at
+		end
+		local part = model:IsA("Model") and model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+		if not part then return at end
+		local cf, size = part.CFrame, part.Size
+		if model:IsA("Model") then cf, size = model:GetBoundingBox() end
+		local w, h = box(cf, size)
+		at.Part, at.Wide, at.Up, at.Down = part, w, h, h
+		at.Shift = Vector3.new(cf.Position.X - part.Position.X, cf.Position.Y - part.Position.Y, cf.Position.Z - part.Position.Z)
+		at.Spot = cf.Position
+		return at
+	end
+
+	local function away(spot)
+		local char = LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local from = root and root.Position
+		if not from then
+			local cam = workspace.CurrentCamera
+			from = cam and cam.CFrame.Position
+		end
+		if not (from and spot) then return 0 end
+		local x, y, z = spot.X - from.X, spot.Y - from.Y, spot.Z - from.Z
+		return math.sqrt(x * x + y * y + z * z)
+	end
+
+	local function shrink(o, spot, high, target)
+		local rule = o.ScaleWithDistance
+		if rule == false or not spot then return 1 end
+		local cam = workspace.CurrentCamera
+		if not cam then return 1 end
+		local from = cam.CFrame.Position
+		local x, y, z = spot.X - from.X, spot.Y - from.Y, spot.Z - from.Z
+		local d = math.max(math.sqrt(x * x + y * y + z * z), 0.1)
+		if type(rule) == "function" then return math.clamp(tonumber(rule(d, target)) or 1, 0.05, 10) end
+		local full = tonumber(o.FullSizeDistance)
+		if not full then full = 40 * (high > 0 and math.clamp(high / 5.6, 0.6, 4) or 1) end
+		local zoom = math.tan(math.rad(math.clamp(cam.FieldOfView, 1, 120)) / 2) / 0.7002
+		local least = math.max(tonumber(o.MinScale) or 0.3, 0.05)
+		local rate = math.clamp(tonumber(o.ShrinkRate) or 0.4, 0, 1)
+		return math.clamp((math.max(full, 0.1) / (d * zoom)) ^ rate, least, math.max(tonumber(o.MaxScale) or 1, least))
+	end
+
+	local function number(v, at)
+		if v == nil then return "-" end
+		local n = tonumber(v)
+		if not (at and at.Short) or not n or math.abs(n) < 1000 or n ~= n or math.abs(n) == math.huge then return comma(v) end
+		local marks = { "K", "M", "B", "T", "Qa", "Qi" }
+		local i, size = 0, math.abs(n)
+		while size >= 999.5 and i < #marks do
+			size = size / 1000
+			i = i + 1
+		end
+		local text = string.format(size < 10 and "%.2f" or size < 100 and "%.1f" or "%.0f", size)
+		if text:find("%.") then text = text:gsub("0+$", ""):gsub("%.$", "") end
+		return (n < 0 and "-" or "") .. text .. marks[i]
+	end
+
+	local function statOf(at, name)
+		local ls = at.Target:FindFirstChild("leaderstats")
+		local v = ls and ls:FindFirstChild(name)
+		if not v then return nil end
+		local now = v.Value
+		local n = tonumber(now)
+		if not n then return now end
+		local mine = seenStats[at.Target]
+		if not mine then
+			mine = {}
+			seenStats[at.Target] = mine
+		end
+		if not mine[name] then mine[name] = { n, os.time() } end
+		return n, mine[name]
+	end
+
+	local TOKENS = {
+		name = function(at) return at.Player and at.Player.DisplayName or at.Target.Name end,
+		username = function(at) return at.Target.Name end,
+		distance = function(at) return comma(math.floor(at.Distance + 0.5)) end,
+		health = function(at) return at.Humanoid and number(math.ceil(at.Humanoid.Health), at) or "-" end,
+		maxhealth = function(at) return at.Humanoid and number(math.ceil(at.Humanoid.MaxHealth), at) or "-" end,
+		percent = function(at)
+			local h = at.Humanoid
+			if not h or h.MaxHealth <= 0 then return "-" end
+			return tostring(math.ceil(math.clamp(h.Health / h.MaxHealth, 0, 1) * 100))
+		end,
+		tool = function(at)
+			local t = at.Model and at.Model:FindFirstChildOfClass("Tool")
+			return t and t.Name or "Nothing"
+		end,
+		team = function(at) return at.Player and at.Player.Team and at.Player.Team.Name or "No team" end,
+		stat = function(at, name) return number(statOf(at, name), at) end,
+		gained = function(at, name)
+			local now, first = statOf(at, name)
+			return first and number(now - first[1], at) or "-"
+		end,
+		rate = function(at, name)
+			local now, first = statOf(at, name)
+			if not first then return "-" end
+			local hours = (os.time() - first[2]) / 3600
+			return number(hours > 0.0025 and math.floor((now - first[1]) / hours + 0.5) or 0, at)
+		end,
+		fps = function() return tostring(fps) end,
+		ping = function()
+			local ok, v = pcall(function() return LocalPlayer:GetNetworkPing() * 1000 end)
+			return ok and type(v) == "number" and tostring(math.floor(v + 0.5)) or "-"
+		end,
+		time = function(_, arg) return arg == "12" and (os.date("%I:%M %p"):gsub("^0", "")) or os.date("%H:%M") end,
+		session = function()
+			local s = math.max(os.time() - born, 0)
+			local h, m = math.floor(s / 3600), math.floor(s / 60) % 60
+			return h > 0 and string.format("%d:%02d:%02d", h, m, s % 60) or string.format("%d:%02d", m, s % 60)
+		end,
+		players = function() return tostring(#Players:GetPlayers()) end,
+		attr = function(at, name)
+			local v = at.Target:GetAttribute(name)
+			if v == nil and at.Model then v = at.Model:GetAttribute(name) end
+			return number(v, at)
+		end,
+	}
+
+	local LOOSE = { fps = true, ping = true, time = true, session = true, players = true }
+
+	local function textOf(v, at, own, short)
+		at.Short = short == true
+		if type(v) == "function" then v = v(at.Target, at.Model) end
+		if v == nil or v == false then return "" end
+		at.Short = short == true
+		if type(v) == "number" then return number(v, at) end
+		return (tostring(v):gsub("{([%a_]+):?([^{}]*)}", function(key, arg)
+			local mine = own and own[key]
+			if mine ~= nil then
+				if type(mine) == "function" then mine = mine(at.Target, at.Model, arg) end
+				return type(mine) == "number" and number(mine, at) or mine ~= nil and tostring(mine) or ""
+			end
+			local f = TOKENS[key:lower()]
+			if not f then return nil end
+			if at.Target == nil and not LOOSE[key:lower()] then return "-" end
+			return f(at, arg)
+		end))
+	end
+
+	local function share(at)
+		local h = at.Humanoid
+		return h and h.MaxHealth > 0 and math.clamp(h.Health / h.MaxHealth, 0, 1) or nil
+	end
+
+	local function colorOf(c, at, default, part)
+		if type(c) == "function" then c = c(at.Target, at.Model) end
+		if c == "Health" then
+			local p = part or share(at) or 1
+			if p > 0.5 then return Theme.Warning:Lerp(Theme.Success, (p - 0.5) * 2) end
+			return Theme.Danger:Lerp(Theme.Warning, p * 2)
+		end
+		if c == "Team" then
+			c = at.Player and at.Player.Team and at.Player.TeamColor.Color or nil
+		end
+		if type(c) == "string" then c = Theme[c] end
+		if typeof(c) == "Color3" then return c end
+		return Theme[default]
+	end
+
+	local FACES = {
+		Regular = "BuilderSans", Medium = "BuilderSansMedium", Bold = "BuilderSansBold", Heavy = "BuilderSansExtraBold", Mono = "RobotoMono",
+	}
+	local gauges = {}
+	local function fontOf(f, fallback)
+		if type(f) == "string" and Fonts[f] then fallback, f = f, nil end
+		if typeof(f) == "Font" then return f, Enum.Font.GothamBold end
+		if typeof(f) == "EnumItem" then
+			local ok, face = pcall(Font.fromEnum, f)
+			if ok then return face, f end
+		end
+		if type(f) == "string" then
+			local ok, item = pcall(function() return Enum.Font[f] end)
+			if ok and item then
+				local ok2, face = pcall(Font.fromEnum, item)
+				if ok2 then return face, item end
+			end
+			Report("Billboard", "Font \"" .. f .. "\" isn't a Roblox font. Using the normal one")
+		end
+		local g = gauges[fallback]
+		if not g then
+			local ok, item = pcall(function() return Enum.Font[FACES[fallback]] end)
+			g = ok and item or (fallback == "Bold" or fallback == "Heavy") and Enum.Font.GothamBold or Enum.Font.GothamMedium
+			gauges[fallback] = g
+		end
+		return Fonts[fallback], g
+	end
+
+	local function value(v, at)
+		if type(v) == "function" then return v(at.Target, at.Model) end
+		return v
+	end
+
+	local function passes(rule, at)
+		if type(rule) == "function" then return rule(Library.Flags, at.Target, at.Model) and true or false end
+		return rule == nil or Extra.Test(rule)
+	end
+
+	local function pieces(v)
+		if v == nil or v == false then return {} end
+		if type(v) ~= "table" then return { { Text = v } } end
+		if v.Text ~= nil or v.Icon ~= nil or v.Image ~= nil or v[1] == nil then return { v } end
+		local out = {}
+		for i, p in ipairs(v) do out[i] = type(p) == "table" and p or { Text = p } end
+		return out
+	end
+
+	local function setup(spec, first)
+		if type(spec) ~= "table" then spec = { spec } end
+		if spec.Bar ~= nil then return { spec = spec, kind = "bar" } end
+		if spec.Line then return { spec = spec, kind = "line" } end
+		if type(spec.Buttons) == "table" then return { spec = spec, kind = "buttons" } end
+		if type(spec.Build) == "function" then return { spec = spec, kind = "own" } end
+		local left, center, right = spec.Left, spec.Center, spec.Right
+		if spec.Text ~= nil or spec.Icon ~= nil or spec.Image ~= nil then
+			left = spec
+		elseif #spec >= 3 then
+			left, center, right = left or spec[1], center or spec[2], right or spec[3]
+		else
+			left, right = left or spec[1], right or spec[2]
+		end
+		local r = { spec = spec, kind = "text", cells = {} }
+		local function put(list, where, color, bold)
+			for _, p in ipairs(pieces(list)) do
+				local b = p.Bold
+				if b == nil then b = spec.Bold end
+				if b == nil then b = bold end
+				r.cells[#r.cells + 1] = {
+					spec = p, where = where, bold = b, default = color,
+					color = p.Color or spec.Color,
+					size = math.clamp(tonumber(p.Size) or tonumber(spec.Size) or (first and bold and 15) or 13, 4, 80),
+				}
+			end
+		end
+		put(left, "Left", first and "Text" or "SubText", first)
+		put(center, "Center", first and "Text" or "SubText", first)
+		put(right, "Right", first and "SubText" or "Accent", not first)
+		return r
+	end
+
+	local function picture(v)
+		if type(v) == "number" then return "rbxassetid://" .. string.format("%.0f", v) end
+		if type(v) ~= "string" then return nil end
+		if IconData[v] then return "rbxassetid://" .. IconData[v] end
+		if v:match("^%d+$") then return "rbxassetid://" .. v end
+		return v:find("://") and v or nil
+	end
+
+	local function portrait(v, at)
+		v = value(v, at)
+		if v == "Avatar" then
+			return at.Player and "rbxthumb://type=AvatarHeadShot&id=" .. string.format("%.0f", at.Player.UserId) .. "&w=150&h=150" or nil
+		end
+		return picture(v)
+	end
+
+	local function copyOf(o)
+		local out = {}
+		for key, v in pairs(o) do out[key] = v end
+		return out
+	end
+
+	local function rowset(body, o, live, grab)
+		local e = { Rows = {} }
+		local rows, k, tall, space, near, mid = e.Rows, 1, 1, 2, 4, 16
+
+		local function makeCell(r, c)
+			if o.Background == false and c.default == "SubText" then c.default = "Text" end
+			local color = colorOf(nil, {}, c.default)
+			local spec = c.spec
+			c.text = ""
+			if spec.Text ~= nil then
+				local f, gauge = fontOf(spec.Font or r.spec.Font or o.Font, c.bold and "Bold" or "Medium")
+				c.gauge = gauge
+				c.label = New("TextLabel", {
+					Text = "", TextSize = math.max(math.floor(c.size * k + 0.5), 4), FontFace = f, TextColor3 = color,
+					TextXAlignment = Enum.TextXAlignment[c.where], TextTruncate = Enum.TextTruncate.AtEnd,
+					RichText = spec.RichText == true, Parent = r.root,
+				})
+				local edge = o.TextOutline
+				if edge == nil then edge = o.Background == false end
+				if edge then
+					c.edge = New("UIStroke", { Color = typeof(edge) == "Color3" and edge or BLACK, Thickness = math.max(1.2 * k, 1), Transparency = 0.25, Parent = c.label })
+				end
+			end
+			if spec.Icon ~= nil or spec.Image ~= nil then
+				c.side = math.floor((tonumber(spec.IconSize) or c.size + 1) * tall + 0.5)
+				c.pic = New("ImageLabel", {
+					BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(c.side, c.side),
+					ScaleType = Enum.ScaleType.Fit, ImageColor3 = spec.Image ~= nil and WHITE or color, Visible = false, Parent = r.root,
+				})
+				if tonumber(spec.ImageCorner) then New("UICorner", { CornerRadius = UDim.new(0, spec.ImageCorner * k), Parent = c.pic }) end
+			end
+			return math.floor(math.max((c.size + 5) * tall, c.side or 0) + 0.5)
+		end
+
+		local function makeButton(r, spec)
+			local p = { spec = spec, text = "", over = false, base = nil, high = nil }
+			local btn = New("TextButton", { Text = "", BackgroundTransparency = 0, ClipsDescendants = true, Visible = false, Parent = r.root })
+			New("UICorner", { CornerRadius = UDim.new(0, math.floor((tonumber(spec.Corner) or 7 * Settings.Roundness) * k + 0.5)), Parent = btn })
+			p.line = New("UIStroke", { Thickness = 1, Transparency = 0.45, Color = Theme.Stroke, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = btn })
+			local f, gauge = fontOf(spec.Font or o.Font, "Bold")
+			p.gauge = gauge
+			p.label = New("TextLabel", {
+				Text = "", TextSize = math.max(math.floor((tonumber(spec.Size) or 12) * k + 0.5), 4), FontFace = f,
+				TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, TextColor3 = Theme.Text, Parent = btn,
+			})
+			if spec.Icon ~= nil or spec.Image ~= nil then
+				p.side = math.floor((tonumber(spec.IconSize) or 14) * tall + 0.5)
+				p.pic = New("ImageLabel", {
+					BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(p.side, p.side), ScaleType = Enum.ScaleType.Fit, Parent = btn,
+				})
+			end
+			p.btn = btn
+			btn.MouseEnter:Connect(Guard(function()
+				p.over = true
+				Spring(btn, { BackgroundColor3 = p.high or Theme.Hover }, Presets.Smooth)
+			end))
+			btn.MouseLeave:Connect(Guard(function()
+				p.over = false
+				Spring(btn, { BackgroundColor3 = p.base or Theme.Element }, Presets.Smooth)
+			end))
+			btn.InputBegan:Connect(Guard(function(input) if IsPointer(input) then Ripple(btn, input) end end))
+			btn.MouseButton1Click:Connect(Tap(Guard(function()
+				if type(spec.Callback) == "function" and e.at then Spawn(spec.Callback, e.at.Target, e.at.Model) end
+			end, "Button")))
+			if grab then grab(btn) end
+			return p
+		end
+
+		local function makeClick(r)
+			local hit = New("TextButton", { Name = "Hit", Text = "", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, ZIndex = 5, Parent = r.root })
+			New("UICorner", { CornerRadius = UDim.new(0, math.floor(6 * Settings.Roundness * k + 0.5)), Parent = hit })
+			hit.MouseEnter:Connect(Guard(function() Spring(hit, { BackgroundTransparency = 0.92 }, Presets.Smooth) end))
+			hit.MouseLeave:Connect(Guard(function() Spring(hit, { BackgroundTransparency = 1 }, Presets.Smooth) end))
+			hit.MouseButton1Click:Connect(Tap(Guard(function()
+				if type(r.spec.OnClick) == "function" and e.at then Spawn(r.spec.OnClick, e.at.Target, e.at.Model) end
+			end, "OnClick")))
+			if grab then grab(hit) end
+		end
+
+		function e.build(list, scale, first)
+			for _, r in ipairs(rows) do r.root:Destroy() end
+			rows = {}
+			e.Rows = rows
+			k = scale
+			tall = k * Settings.TextScale
+			space = math.floor((tonumber(o.RowGap) or 2) * k + 0.5)
+			near = math.floor(4 * k)
+			mid = math.floor((tonumber(o.ColumnGap) or 16) * k)
+			for i, spec in ipairs(type(list) == "table" and list or { list }) do
+				local r = setup(spec, first ~= false and i == 1)
+				r.root = New("Frame", { Name = "Row" .. i, BackgroundTransparency = 1, Visible = false, Parent = body })
+				local high = 0
+				if r.kind == "bar" then
+					high = math.max((tonumber(r.spec.Height) or 4) * k, 2)
+					r.track = New("Frame", { Name = "Track", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 0.1, Parent = r.root })
+					r.fill = New("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), Parent = r.track })
+					local round = r.spec.Corner and UDim.new(0, r.spec.Corner * k) or UDim.new(1, 0)
+					New("UICorner", { CornerRadius = round, Parent = r.track })
+					New("UICorner", { CornerRadius = round, Parent = r.fill })
+					if r.spec.Color2 ~= nil then r.tone = New("UIGradient", { Parent = r.fill }) end
+				elseif r.kind == "line" then
+					high = math.max((tonumber(r.spec.Height) or 1) * k, 1)
+					r.root.BackgroundTransparency = math.clamp(tonumber(r.spec.Transparency) or 0.3, 0, 1)
+				elseif r.kind == "own" then
+					high = (tonumber(r.spec.Height) or 20) * k
+				elseif r.kind == "buttons" then
+					high = (tonumber(r.spec.Height) or 28) * k
+					r.buttons = {}
+					for n, spec2 in ipairs(r.spec.Buttons) do r.buttons[n] = makeButton(r, type(spec2) == "table" and spec2 or { Text = spec2 }) end
+				else
+					for _, c in ipairs(r.cells) do high = math.max(high, makeCell(r, c)) end
+					if tonumber(r.spec.Height) then high = r.spec.Height * k end
+				end
+				if type(r.spec.OnClick) == "function" then makeClick(r) end
+				r.high = math.floor(high + 0.5)
+				rows[i] = r
+			end
+		end
+
+		local function fillBar(r, at)
+			local v = r.spec.Bar
+			local health = v == true or v == "Health"
+			if health then v = share(at) else v = tonumber(value(v, at)) end
+			local most = tonumber(value(r.spec.Max, at))
+			if v and most then v = most > 0 and v / most or 0 end
+			if v == nil or v ~= v then return false end
+			v = math.clamp(v, 0, 1)
+			local one = colorOf(r.spec.Color or health and "Health" or nil, at, "Accent", v)
+			if r.tone then
+				local two = colorOf(r.spec.Color2, at, "Accent2", v)
+				if r.one ~= one or r.two ~= two then
+					r.fill.BackgroundColor3 = WHITE
+					r.tone.Color = ColorSequence.new(one, two)
+				end
+				r.two = two
+			elseif r.one ~= one then
+				r.fill.BackgroundColor3 = one
+			end
+			r.one = one
+			local back = colorOf(r.spec.Track, at, "Hover", v)
+			if r.track.BackgroundColor3 ~= back then r.track.BackgroundColor3 = back end
+			if r.value ~= v then
+				if r.value and live() and o.Fade ~= false then
+					Spring(r.fill, { Size = UDim2.fromScale(v, 1) }, Presets.Smooth)
+				else
+					Snap(r.fill, { Size = UDim2.fromScale(v, 1) })
+				end
+				r.value = v
+			end
+			return true
+		end
+
+		local function fillText(r, at)
+			local any = false
+			for _, c in ipairs(r.cells) do
+				local on = passes(c.spec.ShowIf, at)
+				if c.label then
+					c.text = on and textOf(c.spec.Text, at, o.Tokens, c.spec.Short) or ""
+					if c.label.Text ~= c.text then c.label.Text = c.text end
+				end
+				local color = colorOf(c.color, at, c.default)
+				if c.label and c.label.TextColor3 ~= color then c.label.TextColor3 = color end
+				if c.pic then
+					local img
+					if on then img = portrait(c.spec.Image ~= nil and c.spec.Image or c.spec.Icon, at) end
+					c.showPic = img ~= nil
+					if img and c.pic.Image ~= img then c.pic.Image = img end
+					local paint = c.spec.IconColor and colorOf(c.spec.IconColor, at, c.default) or c.spec.Image == nil and color or WHITE
+					if c.pic.ImageColor3 ~= paint then c.pic.ImageColor3 = paint end
+				end
+				c.on = on and (c.text ~= "" or c.label == nil and c.showPic == true)
+				any = any or c.on
+			end
+			return any
+		end
+
+		local function fillButtons(r, at)
+			local any = false
+			for _, p in ipairs(r.buttons) do
+				p.on = passes(p.spec.ShowIf, at)
+				if p.on then
+					any = true
+					p.text = textOf(p.spec.Text or p.spec.Name, at, o.Tokens)
+					if p.label.Text ~= p.text then p.label.Text = p.text end
+					local base = p.spec.Color ~= nil and colorOf(p.spec.Color, at, "Element") or p.spec.Primary and Theme.Accent or p.spec.Danger and Theme.Danger or Theme.Element
+					local ink = p.spec.TextColor ~= nil and colorOf(p.spec.TextColor, at, "Text") or nil
+					if not ink then
+						local bright = base.R * 0.3 + base.G * 0.59 + base.B * 0.11
+						ink = bright > 0.5 and Color3.fromRGB(16, 14, 20) or Theme.Text
+					end
+					if p.base ~= base then
+						p.base, p.high = base, base == Theme.Element and Theme.Hover or base:Lerp(WHITE, 0.14)
+						Snap(p.btn, { BackgroundColor3 = p.over and p.high or base })
+						p.line.Enabled = base == Theme.Element
+					end
+					if p.line.Color ~= Theme.Stroke then p.line.Color = Theme.Stroke end
+					if p.label.TextColor3 ~= ink then p.label.TextColor3 = ink end
+					if p.pic then
+						local img = portrait(p.spec.Image ~= nil and p.spec.Image or p.spec.Icon, at)
+						p.showPic = img ~= nil
+						if img and p.pic.Image ~= img then p.pic.Image = img end
+						local tint = p.spec.Image ~= nil and WHITE or ink
+						if p.pic.ImageColor3 ~= tint then p.pic.ImageColor3 = tint end
+						p.pic.Visible = p.showPic
+					end
+				end
+				if p.btn.Visible ~= p.on then p.btn.Visible = p.on end
+			end
+			return any
+		end
+
+		function e.fill(at, card, limit)
+			local any = false
+			e.at = at
+			for i, r in ipairs(rows) do
+				local on = (limit == nil or i <= limit) and passes(r.spec.ShowIf, at)
+				if on then
+					if r.kind == "bar" then
+						on = fillBar(r, at)
+					elseif r.kind == "text" then
+						on = fillText(r, at)
+					elseif r.kind == "buttons" then
+						on = fillButtons(r, at)
+					elseif r.kind == "line" then
+						local c = colorOf(r.spec.Line ~= true and r.spec.Line or r.spec.Color, at, "Stroke")
+						if r.root.BackgroundColor3 ~= c then r.root.BackgroundColor3 = c end
+					else
+						if not r.built then
+							r.built = true
+							r.spec.Build(r.root, at.Target, card)
+						end
+						if type(r.spec.Update) == "function" then
+							local back = r.spec.Update(r.root, at.Target, at.Model)
+							on = back ~= false
+							if type(back) == "number" then r.high = math.max(math.floor(back * k + 0.5), 0) end
+						end
+					end
+				end
+				r.on = on
+				if r.root.Visible ~= on then r.root.Visible = on end
+				any = any or on and r.kind ~= "line"
+			end
+			return any
+		end
+
+		local function long(item, label, rich)
+			if item.sized ~= item.text then
+				item.sized = item.text
+				local plain = rich and item.text:gsub("<[^>]->", "") or item.text
+				item.long = plain == "" and 0 or math.ceil(TextService:GetTextSize(plain, label.TextSize, item.gauge, Vector2.new(4000, 400)).X * 1.03) + 2
+			end
+			return item.long
+		end
+
+		function e.measure()
+			local need, sig = 0, ""
+			for i, r in ipairs(rows) do
+				if r.on then
+					sig = sig .. "|" .. i
+					if r.kind == "text" then
+						r.zone = { Left = 0, Center = 0, Right = 0 }
+						for _, c in ipairs(r.cells) do
+							c.wide = 0
+							if c.on then
+								local text = c.label and long(c, c.label, c.spec.RichText == true) or 0
+								c.lead = c.showPic and c.side + (text > 0 and near or 0) or 0
+								c.wide = c.lead + text
+								local z = r.zone[c.where]
+								r.zone[c.where] = z + (z > 0 and near or 0) + c.wide
+							end
+							sig = sig .. ":" .. c.wide
+						end
+						local z = r.zone
+						local sides = math.max(z.Left, z.Right)
+						local sum = z.Center > 0 and (sides > 0 and z.Center + 2 * (sides + mid) or z.Center) or z.Left + z.Right + (z.Left > 0 and z.Right > 0 and mid or 0)
+						need = math.max(need, sum)
+					elseif r.kind == "buttons" then
+						local most, n = 0, 0
+						for _, p in ipairs(r.buttons) do
+							p.wide = 0
+							if p.on then
+								n = n + 1
+								local text = long(p, p.label)
+								p.lead = p.showPic and p.side + (text > 0 and near or 0) or 0
+								p.wide = p.lead + text
+								most = math.max(most, p.wide)
+							end
+							sig = sig .. ":" .. p.wide
+						end
+						need = math.max(need, n * (most + 16 * k) + math.max(n - 1, 0) * 6 * k)
+					else
+						if r.kind == "own" then sig = sig .. ":" .. r.high end
+						if tonumber(r.spec.Width) then need = math.max(need, r.spec.Width * k) end
+					end
+				end
+			end
+			return need, sig
+		end
+
+		local function placeText(r, width)
+			local z = r.zone
+			local right = math.min(z.Right, z.Left > 0 and math.floor(width * 0.7) or width)
+			local room = {
+				Right = right,
+				Left = math.min(z.Left, right > 0 and width - right - math.min(mid, 8) or width),
+				Center = math.min(z.Center, width),
+			}
+			local x = { Left = 0, Right = width - right, Center = math.floor((width - room.Center) / 2) }
+			local stop = { Left = room.Left, Right = width, Center = x.Center + room.Center }
+			for _, c in ipairs(r.cells) do
+				local from = x[c.where]
+				local w = math.max(math.min(c.wide, stop[c.where] - from), 0)
+				if c.pic then
+					c.pic.Visible = c.on and c.showPic and w > 0
+					c.pic.Position = UDim2.new(0, from, 0.5, 0)
+				end
+				if c.label then
+					c.label.Visible = c.on and w > c.lead
+					c.label.Position = UDim2.fromOffset(from + (c.lead or 0), 0)
+					c.label.Size = UDim2.fromOffset(math.max(w - (c.lead or 0), 0), r.high)
+				end
+				if w > 0 then x[c.where] = from + w + near end
+			end
+		end
+
+		local function placeButtons(r, width)
+			local n = 0
+			for _, p in ipairs(r.buttons) do if p.on then n = n + 1 end end
+			local gap = math.floor(6 * k)
+			local each = (width - gap * (n - 1)) / math.max(n, 1)
+			local i = 0
+			for _, p in ipairs(r.buttons) do
+				if p.on then
+					local from = math.floor(i * (each + gap) + 0.5)
+					local w = math.floor((i + 1) * (each + gap) - gap + 0.5) - from
+					i = i + 1
+					p.btn.Position = UDim2.fromOffset(from, 0)
+					p.btn.Size = UDim2.fromOffset(w, r.high)
+					local use = math.min(p.wide, w - 8 * k)
+					local x = math.floor((w - use) / 2)
+					if p.pic then p.pic.Position = UDim2.new(0, x, 0.5, 0) end
+					p.label.Position = UDim2.fromOffset(x + p.lead, 0)
+					p.label.Size = UDim2.new(0, math.max(use - p.lead, 0), 1, 0)
+				end
+			end
+		end
+
+		function e.place(width)
+			local y, last = 0, nil
+			for _, r in ipairs(rows) do
+				if r.on then
+					local thin = r.kind ~= "text" and r.kind ~= "own"
+					if last then y = y + space + ((thin or last.kind ~= r.kind and last.kind ~= "text" and last.kind ~= "own") and math.floor((r.kind == "buttons" and 6 or 3) * k) or 0) end
+					last = r
+					r.root.Position = UDim2.fromOffset(0, y)
+					r.root.Size = UDim2.fromOffset(width, r.high)
+					y = y + r.high
+					if r.kind == "text" then placeText(r, width) elseif r.kind == "buttons" then placeButtons(r, width) end
+				end
+			end
+			return y
+		end
+
+		return e
+	end
+
+	local function sheet(o, parent, d)
+		local c = { W = 0, H = 0, closed = false, faced = false }
+		local shape, width, k = nil, 0, 1
+		local padX, padY = 11, 7
+		local one, two, flat, edge, edge2
+
+		local card = New("Frame", { Name = "Card", Parent = parent })
+		local corner = New("UICorner", { Parent = card })
+		local tone = New("UIGradient", { Parent = card })
+		local line = New("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+		local lineTone = New("UIGradient", { Enabled = false, Parent = line })
+		local face = New("ImageLabel", { Name = "Image", BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop, Visible = false, Parent = card })
+		local faceCorner = New("UICorner", { Parent = face })
+		local body = New("Frame", { Name = "Rows", BackgroundTransparency = 1, Parent = card })
+		local fade = GroupFade({ card })
+		local rows = rowset(body, o, d.live, d.grab)
+		c.Card, c.Fade, c.Body, c.Rows = card, fade, body, rows
+
+		function c.style()
+			k = math.clamp(tonumber(o.Scale) or (Handheld() and 0.88 or 1), 0.3, 5)
+			c.K = k
+			local px, py = o.Padding, o.Padding
+			if type(px) == "table" then px, py = px.X or px[1], px.Y or px[2] elseif typeof(px) == "Vector2" then px, py = px.X, px.Y end
+			padX = math.floor((tonumber(px) or d.padX or 11) * k + 0.5)
+			padY = math.floor((tonumber(py) or d.padY or 7) * k + 0.5)
+			corner.CornerRadius = UDim.new(0, math.floor((tonumber(o.Corner) or 10 * Settings.Roundness) * k + 0.5))
+			card.BackgroundTransparency = o.Background == false and 1 or math.clamp(tonumber(o.Transparency) or 0.08, 0, 1)
+			tone.Rotation = tonumber(o.GradientRotation) or 90
+			lineTone.Rotation = tonumber(o.GradientRotation) or 90
+			line.Enabled = o.Outline ~= false and not (o.Background == false and o.Outline == nil)
+			line.Thickness = math.max(tonumber(o.OutlineThickness) or 1, 0)
+			line.Transparency = math.clamp(tonumber(o.OutlineTransparency) or 0.2, 0, 1)
+			lineTone.Enabled = o.Outline2 ~= nil
+			faceCorner.CornerRadius = UDim.new(0, math.floor((tonumber(o.ImageCorner) or 7 * Settings.Roundness) * k + 0.5))
+		end
+
+		function c.build(list)
+			local a = fade.A
+			fade.A = 0
+			shape, width = nil, 0
+			c.style()
+			rows.build(list, k)
+			fade.A = a
+		end
+
+		function c.paint(at)
+			local a = colorOf(o.Background or nil, at, "Background")
+			local b = o.Background2 ~= nil and colorOf(o.Background2, at, "Background") or nil
+			if one ~= a or two ~= b or flat ~= o.Flat then
+				one, two, flat = a, b, o.Flat
+				card.BackgroundColor3 = b and WHITE or a
+				tone.Color = b and ColorSequence.new(a, b) or ColorSequence.new(WHITE, flat and WHITE or Color3.new(0.82, 0.82, 0.82))
+			end
+			local e1 = colorOf(o.Outline or nil, at, "Stroke")
+			local e2 = o.Outline2 ~= nil and colorOf(o.Outline2, at, "Accent2") or nil
+			if edge ~= e1 or edge2 ~= e2 then
+				edge, edge2 = e1, e2
+				line.Color = e2 and WHITE or e1
+				if e2 then lineTone.Color = ColorSequence.new(e1, e2) end
+			end
+			local img = o.Image ~= nil and not c.closed and portrait(o.Image, at) or nil
+			if img and face.Image ~= img then face.Image = img end
+			local tint = o.ImageColor ~= nil and colorOf(o.ImageColor, at, "Text") or WHITE
+			if face.ImageColor3 ~= tint then face.ImageColor3 = tint end
+			if face.Visible ~= (img ~= nil) then face.Visible = img ~= nil end
+			c.faced = img ~= nil
+		end
+
+		function c.arrange()
+			local need, sig = rows.measure()
+			if tonumber(o.Width) then
+				width = math.floor(math.max(o.Width, 10) * k)
+			else
+				local most = math.max(tonumber(o.MaxWidth) or d.most or 260, 10) * k
+				local least = math.min(math.max(tonumber(o.MinWidth) or d.least or 90, 0) * k, most)
+				need = math.floor(math.clamp(math.ceil(need / 4) * 4, least, most))
+				if need > width or need < width - 12 then width = need end
+			end
+			sig = sig .. "=" .. width .. (c.faced and "+" or "")
+			if sig == shape then return false end
+			shape = sig
+			local y = rows.place(width)
+			local px = c.faced and math.floor((tonumber(o.ImageSize) and o.ImageSize * k or math.clamp(y, 24 * k, 64 * k)) + 0.5) or 0
+			local inner = math.max(y, px)
+			local take = px > 0 and px + math.floor(9 * k) or 0
+			local flip = o.ImageSide == "Right"
+			face.Size = UDim2.fromOffset(px, px)
+			face.Position = UDim2.fromOffset(flip and padX + width + take - px or padX, padY + math.floor((inner - px) / 2))
+			body.Position = UDim2.fromOffset(padX + (flip and 0 or take), padY + math.floor((inner - y) / 2))
+			body.Size = UDim2.fromOffset(width, y)
+			c.W, c.H = width + take + padX * 2, inner + padY * 2
+			return true
+		end
+		return c
+	end
+
+	local function waiting(o)
+		if o.WaitForKey == false then return false end
+		for _, w in ipairs(Library.Windows) do
+			if w._gated or w._blocked or w._intro then return true end
+		end
+		return false
+	end
+
+	local function shower(b, o, fade, set)
+		return function(on, at)
+			if on == b.Shown then return end
+			b.Shown = on
+			if on then
+				set(true)
+				if o.Fade == false then Snap(fade, { A = 0 }) else Spring(fade, { A = 0 }, Presets.Smooth) end
+				if type(o.OnShow) == "function" then Spawn(o.OnShow, at and at.Target or nil, b) end
+				return
+			end
+			local function off()
+				if not b.Shown and not b.Destroyed then set(false) end
+			end
+			if o.Fade == false then
+				Snap(fade, { A = 1 })
+				off()
+			else
+				Spring(fade, { A = 1 }, Presets.Snappy, off)
+			end
+			if type(o.OnHide) == "function" then Spawn(o.OnHide, at and at.Target or nil, b) end
+		end
+	end
+
+	local function handle(b, o, h)
+		local busy, watch = false, nil
+		b.Options, b.Shown, b._next, b._wanted = o, false, 0, o.Visible ~= false
+
+		function b._step(force)
+			if b.Destroyed then return end
+			if busy then
+				if force then b._again = true end
+				return
+			end
+			if not force and clock < b._next then return end
+			b._next = clock + math.max(tonumber(o.Update) or h.every or 0.1, 0.03) * (force and 0.5 + math.random() * 0.5 or 1)
+			busy = true
+			Spawn(function()
+				repeat
+					b._again = false
+					local ok, err = xpcall(h.update, debug.traceback)
+					if not ok then Report(b.Type, err) end
+				until not b._again or b.Destroyed
+				busy = false
+			end)
+		end
+
+		function b._follow()
+			if watch then watch:Disconnect() end
+			watch = nil
+			local target = o.Target
+			if typeof(target) == "Instance" and not target:IsA("Player") then
+				pcall(function() watch = target.Destroying:Connect(function() b.Destroy(b) end) end)
+			end
+		end
+
+		function b._set(changes)
+			if b.Destroyed or type(changes) ~= "table" then return end
+			local soft = true
+			for key, v in pairs(changes) do
+				o[key] = v
+				if not (key == "Target" or key == "Side" or key == "Visible" or key == "Filter" or key == "ShowIf" or h.soft and h.soft[key]) then soft = false end
+			end
+			if changes.Visible ~= nil then b._wanted = changes.Visible and true or false end
+			if changes.Target ~= nil then b._follow() end
+			if h.changed then h.changed(changes) end
+			if not soft then h.build() end
+			b._step(true)
+		end
+		function b:Set(changes) b._set(changes) end
+		function b:Clear(...)
+			if b.Destroyed then return end
+			local base = h.defaults and h.defaults() or {}
+			local changes = {}
+			for _, key in ipairs({ ... }) do
+				if key ~= "Target" and key ~= "Rows" then
+					o[key] = base[key]
+					changes[key] = base[key]
+				end
+			end
+			if h.changed then h.changed(changes) end
+			h.build()
+			b._step(true)
+		end
+		function b:Refresh() b._step(true) end
+		function b:SetVisible(on) b._set({ Visible = on and true or false }) end
+		function b:SetRows(list) b._set({ Rows = list }) end
+		function b:SetRow(i, row)
+			local copy = {}
+			for n, r in ipairs(type(o.Rows) == "table" and o.Rows or { o.Rows }) do copy[n] = r end
+			i = math.clamp(math.floor(tonumber(i) or 1), 1, #copy + 1)
+			if row == nil then table.remove(copy, i) else copy[i] = row end
+			b._set({ Rows = copy })
+		end
+		function b:Destroy()
+			if b.Destroyed then return end
+			b.Destroyed = true
+			b.Shown = false
+			boards[b] = nil
+			if watch then watch:Disconnect() end
+			h.destroy()
+		end
+		b._follow()
+		boards[b] = true
+	end
+
+	local function blank(kind)
+		local none = function() end
+		return {
+			Type = kind, Shown = false, Destroyed = false, Collapsed = nil, Target = nil, Options = nil, Gui = nil, Card = nil,
+			_step = none, _set = none, _zoom = nil, _late = nil, _sheet = nil, _seat = nil, _next = 0, _wanted = true, _again = false,
+			Set = none, Clear = none, Refresh = none, SetVisible = none, SetRows = none, SetRow = none, SetTarget = none, Destroy = none,
+		}
+	end
+
+	local function make(o)
+		local b = blank("Billboard")
+		local side, seat = "Top", nil
+		local spot, high, size, bad
+
+		ensureNotifHolder()
+		local gui = New("BillboardGui", {
+			Name = HttpService:GenerateGUID(false), ResetOnSpawn = false, LightInfluence = 0, MaxDistance = math.huge,
+			ClipsDescendants = false, Active = false, Enabled = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+			Size = UDim2.fromOffset(100, 40),
+		})
+		local c = sheet(o, gui, { live = function() return b.Shown end })
+		local card = c.Card
+		local zoom = New("UIScale", { Parent = card })
+		local show = shower(b, o, c.Fade, function(on) gui.Enabled = on end)
+		b.Gui, b.Card = gui, card
+
+		local function build()
+			gui.AlwaysOnTop = o.AlwaysOnTop ~= false
+			c.build(o.Rows)
+			seat = nil
+		end
+
+		function b._zoom(dt)
+			if b.Destroyed or not gui.Enabled then return end
+			local ok, goal = pcall(shrink, o, spot, high or 0, b.Target)
+			if not ok then
+				if bad ~= goal then
+					bad = goal
+					Report("Billboard ScaleWithDistance", goal)
+				end
+				return
+			end
+			size = size and dt and size + (goal - size) * math.min(dt * 14, 1) or goal
+			if math.abs(goal - size) < 0.004 then size = goal end
+			local v = math.max(math.floor(size * 50 + 0.5) / 50, 0.05)
+			if zoom.Scale ~= v then zoom.Scale = v end
+		end
+
+		local function sit()
+			local now = side .. c.W .. "," .. c.H
+			if now == seat then return end
+			seat = now
+			local s = SIDES[side]
+			local gap = tonumber(o.Gap) or 6
+			local nx, ny = 0, 0
+			if typeof(o.Nudge) == "Vector2" then nx, ny = o.Nudge.X, o.Nudge.Y end
+			card.Size = UDim2.fromOffset(c.W, c.H)
+			card.AnchorPoint = Vector2.new(s[1], s[2])
+			card.Position = UDim2.new(0.5, s[3] * gap + nx, 0.5, s[4] * gap + ny)
+			gui.Size = UDim2.fromOffset((c.W + math.abs(gap) + math.abs(nx) + 4) * 2, (c.H + math.abs(gap) + math.abs(ny) + 4) * 2)
+		end
+
+		local function place(at)
+			local out, extra = 0, nil
+			if typeof(o.Offset) == "Vector3" then extra = o.Offset else out = tonumber(o.Offset) or 0 end
+			local s = SIDES[side]
+			local y = (at.Up - at.Down) / 2
+			if side == "Top" then y = at.Up + out elseif side == "Bottom" then y = -at.Down - out end
+			local world = Vector3.new(at.Shift.X, at.Shift.Y + y, at.Shift.Z)
+			local view = Vector3.new(s[3] * (at.Wide + out), 0, 0)
+			if extra then view = Vector3.new(view.X + extra.X, extra.Y, extra.Z) end
+			if gui.Adornee ~= at.Part then gui.Adornee = at.Part end
+			if gui.StudsOffsetWorldSpace ~= world then gui.StudsOffsetWorldSpace = world end
+			if gui.StudsOffset ~= view then gui.StudsOffset = view end
+		end
+
+		local function update()
+			local at = locate(o.Target)
+			if at and at.Player and at.Player.Parent == nil then
+				b.Destroy(b)
+				return
+			end
+			local on = b._wanted and at ~= nil and at.Part ~= nil and at.Part:IsDescendantOf(workspace) and not waiting(o)
+			if on then
+				at.Distance = away(at.Spot)
+				on = passes(o.ShowIf, at)
+				if on then
+					local far, near = tonumber(value(o.MaxDistance, at)), tonumber(value(o.MinDistance, at))
+					if far and at.Distance > far or near and at.Distance < near then on = false end
+				end
+				if on and type(o.Filter) == "function" then on = o.Filter(at.Target, at.Model) and true or false end
+				if on and not b.Destroyed then on = c.Rows.fill(at, b) end
+				if b.Destroyed then return end
+				if on then
+					side = sideOf(value(o.Side, at))
+					c.paint(at)
+					c.arrange()
+					sit()
+					place(at)
+				end
+			end
+			b.Target = at and at.Target or nil
+			if on then spot, high = at.Spot, at.Up + at.Down end
+			local fresh = on and not b.Shown
+			show(on, at)
+			if fresh then
+				size = nil
+				b._zoom()
+			end
+			if on and type(o.OnUpdate) == "function" then o.OnUpdate(at.Target, b, at.Model) end
+		end
+
+		if o.Rows == nil then o.Rows = { { "{name}", "{distance}m" } } end
+		build()
+		c.Fade.A = 1
+		Mount(gui)
+		handle(b, o, {
+			update = update, build = build, defaults = function() return Library.BillboardDefaults end,
+			destroy = function() gui:Destroy() end,
+		})
+		function b:SetTarget(t) b._set({ Target = t }) end
+		function b:SetSide(s) b._set({ Side = s }) end
+		b._step(true)
+		return b
+	end
+
+	local SPOTS = {
+		TopLeft = { 0, 0 }, Top = { 0.5, 0 }, TopRight = { 1, 0 },
+		Left = { 0, 0.5 }, Center = { 0.5, 0.5 }, Right = { 1, 0.5 },
+		BottomLeft = { 0, 1 }, Bottom = { 0.5, 1 }, BottomRight = { 1, 1 },
+	}
+	local hudGui, docked, held = nil, {}, nil
+
+	local function hud()
+		if hudGui and hudGui.Parent then return hudGui end
+		hudGui = New("ScreenGui", {
+			Name = HttpService:GenerateGUID(false), ResetOnSpawn = false, DisplayOrder = 90, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		})
+		Mount(hudGui)
+		return hudGui
+	end
+
+	local taken, layout, looked = {}, nil, 0
+
+	local function lookAround()
+		local list, screen = {}, hudGui.AbsoluteSize
+		local sig = screen.X .. "x" .. screen.Y
+		local function add(area)
+			local a = area and area()
+			if not a then return end
+			list[#list + 1] = a
+			sig = sig .. "|" .. table.concat(a, ",")
+		end
+		for _, w in ipairs(Library.Windows) do
+			add(w._fabArea)
+			add(w.Watermark and w.Watermark._area)
+			add(w.KeybindList and w.KeybindList._area)
+		end
+		taken = list
+		return sig
+	end
+
+	local function clearSpot(x1, x2, high, want, least, most)
+		local off, tries, busy = hudGui.AbsolutePosition, { want }, {}
+		for _, a in ipairs(taken) do
+			if a[1] - off.X < x2 + 4 and a[3] - off.X > x1 - 4 then
+				local from, to = a[2] - off.Y - 8, a[4] - off.Y + 8
+				busy[#busy + 1] = { from, to }
+				tries[#tries + 1] = to
+				tries[#tries + 1] = from - high
+			end
+		end
+		local best = nil
+		for _, y in ipairs(tries) do
+			local ok = y >= least and y + high <= most
+			for _, r in ipairs(busy) do
+				if y < r[2] and y + high > r[1] then ok = false end
+			end
+			if ok and (best == nil or math.abs(y - want) < math.abs(best - want)) then best = y end
+		end
+		return best or want
+	end
+
+	local function restack(spot, instant)
+		local s, list, total, wide = SPOTS[spot], {}, -8, 0
+		for _, d in ipairs(docked) do
+			if d.spot == spot and d.on and not d.free then
+				list[#list + 1] = d
+				total, wide = total + d.high + 8, math.max(wide, d.wide)
+			end
+		end
+		if #list == 0 then return end
+		local screen = hudGui.AbsoluteSize
+		local function across(w)
+			local x = s[1] == 0 and 14 or s[1] == 1 and screen.X - 14 - w or (screen.X - w) / 2
+			return x, x + w
+		end
+		local y = 14
+		if s[2] == 0.5 then
+			local x1, x2 = across(wide)
+			y = math.floor(clearSpot(x1, x2, total, (screen.Y - total) / 2, 6, screen.Y - 6) - screen.Y / 2)
+		end
+		for _, d in ipairs(list) do
+			local x1, x2 = across(d.wide)
+			if s[2] == 0 then
+				y = clearSpot(x1, x2, d.high, y, y, screen.Y - 6)
+			elseif s[2] == 1 then
+				y = screen.Y - d.high - clearSpot(x1, x2, d.high, screen.Y - y - d.high, 6, screen.Y - y)
+			end
+			local pos = UDim2.new(s[1], s[1] == 0 and 14 or s[1] == 1 and -14 or 0, s[2], s[2] == 1 and -y or y)
+			d.frame.AnchorPoint = Vector2.new(s[1], s[2] == 1 and 1 or 0)
+			if instant or not d.placed then Snap(d.frame, { Position = pos }) else Spring(d.frame, { Position = pos }, Presets.Smooth) end
+			d.placed = true
+			y = y + d.high + 8
+		end
+	end
+
+	local function makeRoom()
+		if #docked == 0 or clock - looked < 0.2 then return end
+		looked = clock
+		local now = lookAround()
+		if now == layout then return end
+		layout = now
+		for spot in pairs(SPOTS) do restack(spot) end
+	end
+
+	local function dock(frame, o, b, fallback)
+		local d = { frame = frame, on = false, high = 0, wide = 0, spot = fallback }
+		local gui = frame.Parent
+		local rest
+
+		local function remember()
+			if o.Flag == nil then return end
+			local a, g = frame.AnchorPoint, gui.AbsoluteSize
+			Library.Flags[o.Flag] = d.free and {
+				x = (rest.X.Scale * g.X + rest.X.Offset) / math.max(g.X, 1), y = (rest.Y.Scale * g.Y + rest.Y.Offset) / math.max(g.Y, 1), ax = a.X, ay = a.Y,
+			} or { spot = d.spot }
+			if b.Collapsed ~= nil then Library.Flags[o.Flag].closed = b.Collapsed end
+		end
+		d.remember = remember
+
+		local function free(pos, anchor)
+			local was = not d.free and d.spot
+			d.free = true
+			if anchor then frame.AnchorPoint = anchor end
+			rest = Extra.Keep(gui, frame, pos)
+			Spring(frame, { Position = rest }, held == d and Presets.Drag or Presets.Smooth)
+			if was then restack(was) end
+		end
+
+		function d.put(v)
+			if type(v) == "string" then
+				for name in pairs(SPOTS) do
+					if name:lower() == v:lower() then
+						local was = d.spot
+						d.free, d.spot = false, name
+						if was ~= name then restack(was) end
+						restack(name)
+						remember()
+						return
+					end
+				end
+				Report(b.Type, "Position \"" .. v .. "\" isn't one of TopLeft, Top, TopRight, Left, Center, Right, BottomLeft, Bottom or BottomRight")
+				return
+			end
+			if typeof(v) == "Vector2" then v = UDim2.fromOffset(v.X, v.Y) end
+			if typeof(v) ~= "UDim2" then return end
+			free(v, Vector2.new(0, 0))
+			remember()
+		end
+
+		function d.size(w, h, instant)
+			d.high, d.wide = h, w
+			local size = UDim2.fromOffset(w, h)
+			if instant or not d.on then Snap(frame, { Size = size }) else Spring(frame, { Size = size }, Presets.Smooth) end
+			if not d.free then restack(d.spot) end
+		end
+
+		function d.show(on)
+			d.on = on
+			frame.Visible = on
+			if not on then d.placed = false end
+			restack(d.spot)
+		end
+
+		function d.grab(part)
+			part.InputBegan:Connect(Guard(function(input)
+				if o.Draggable == false or not IsPointer(input) then return end
+				held = d
+				local p, g, a = frame.AbsolutePosition, gui.AbsolutePosition, frame.AnchorPoint
+				d.pull = {
+					input = input, at = Vector2.new(input.Position.X, input.Position.Y),
+					from = Vector2.new(p.X - g.X + frame.AbsoluteSize.X * a.X, p.Y - g.Y + frame.AbsoluteSize.Y * a.Y),
+				}
+			end))
+		end
+
+		function d.move(i)
+			local pull = d.pull
+			if not pull then return end
+			local touch = pull.input.UserInputType == Enum.UserInputType.Touch
+			if touch and i ~= pull.input then return end
+			if not touch and i.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+			local dx, dy = i.Position.X - pull.at.X, i.Position.Y - pull.at.Y
+			if not pull.moving and dx * dx + dy * dy < (touch and 100 or 36) then return end
+			pull.moving = true
+			free(UDim2.fromOffset(pull.from.X + dx, pull.from.Y + dy))
+		end
+
+		function d.drop(i)
+			local pull = d.pull
+			if not pull or not (i == pull.input or (IsPointer(i) and i.UserInputType == pull.input.UserInputType)) then return end
+			d.pull, held = nil, nil
+			if pull.moving then
+				remember()
+				if type(o.OnMove) == "function" then Spawn(o.OnMove, rest, b) end
+			end
+		end
+
+		function d.leave()
+			for i, x in ipairs(docked) do
+				if x == d then table.remove(docked, i) break end
+			end
+			if held == d then held = nil end
+			for _, c in ipairs(d.conns) do c:Disconnect() end
+			if o.Flag ~= nil and Library.Options[o.Flag] == d.option then Library.Options[o.Flag] = nil end
+			restack(d.spot)
+		end
+
+		local function keep()
+			if not d.free then return end
+			local p, moved = Extra.Keep(gui, frame, rest)
+			if moved then
+				rest = p
+				Spring(frame, { Position = rest }, held == d and Presets.Drag or Presets.Smooth)
+			end
+		end
+		d.conns = {
+			frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(keep)),
+			gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(keep)),
+			UserInputService.InputChanged:Connect(Guard(function(i) d.move(i) end)),
+			UserInputService.InputEnded:Connect(Guard(function(i) d.drop(i) end)),
+		}
+		docked[#docked + 1] = d
+		d.grab(frame)
+
+		if o.Flag ~= nil then
+			d.option = { Type = "Position", Flag = o.Flag }
+			function d.option:Get() return Library.Flags[o.Flag] end
+			function d.option:Set(v)
+				if type(v) ~= "table" then return end
+				if v.closed ~= nil and b.SetCollapsed then b:SetCollapsed(v.closed) end
+				if v.spot then
+					d.put(v.spot)
+				elseif tonumber(v.x) and tonumber(v.y) then
+					free(UDim2.fromOffset(v.x * gui.AbsoluteSize.X, v.y * gui.AbsoluteSize.Y), Vector2.new(tonumber(v.ax) or 0, tonumber(v.ay) or 0))
+					remember()
+				end
+			end
+			Library.Options[o.Flag] = d.option
+		end
+		d.put(o.Position or fallback)
+		remember()
+		return d
+	end
+
+	Library.PanelDefaults = {}
+	local function panel(o, kind, d)
+		local p = blank(kind or "Panel")
+		p.Collapsed = o.Collapsed == true
+		d = d or {}
+		local seat, show
+		local c = sheet(o, hud(), {
+			live = function() return p.Shown end, grab = function(part) if seat then seat.grab(part) else p._late = p._late or {} p._late[#p._late + 1] = part end end,
+			least = d.least or 150, most = d.most or 320, padX = 12, padY = 10,
+		})
+		local card = c.Card
+		card.Visible = false
+		card.ClipsDescendants = true
+		card.Active = IS_TOUCH and o.Draggable ~= false
+		p.Card, p.Gui = card, hudGui
+
+		local heads = 0
+		local function list()
+			local rows = type(d.rows) == "function" and d.rows() or o.Rows
+			rows = type(rows) == "table" and rows or { rows }
+			heads = 0
+			if o.Title == nil then return rows end
+			local out = {}
+			local right = nil
+			if o.TitleRight ~= nil then right = pieces(o.TitleRight) end
+			if o.Collapsible ~= false then
+				right = right and copyOf(right) or {}
+				right[#right + 1] = { Icon = function() return p.Collapsed and "chevron-down" or "chevron-up" end, Color = "Muted", IconSize = 14 }
+			end
+			out[1] = {
+				Left = { Text = o.Title, Icon = o.Icon, IconColor = "Accent", Size = o.TitleSize or 13, Bold = true, Color = o.TitleColor or "Text" },
+				Right = right, OnClick = o.Collapsible ~= false and function() p:SetCollapsed(not p.Collapsed) end or nil,
+			}
+			out[2] = { Line = "Accent", Transparency = 0.55, ShowIf = function() return not p.Collapsed end }
+			heads = 1
+			for _, r in ipairs(rows) do out[#out + 1] = r end
+			return out
+		end
+		local function build() c.build(list()) end
+
+		local function update()
+			local at
+			if o.Target ~= nil then at = locate(o.Target) else at = locate(LocalPlayer) end
+			if at and at.Player and at.Player ~= LocalPlayer and at.Player.Parent == nil then at = nil end
+			if not at and d.empty then at = { Target = nil, Distance = 0, None = true } end
+			local on = p._wanted and at ~= nil and not waiting(o)
+			if on then
+				at.Distance = at.Spot and away(at.Spot) or 0
+				on = passes(o.ShowIf, at)
+				if on and type(o.Filter) == "function" then on = o.Filter(at.Target, at.Model) and true or false end
+				p.Target = at.Target
+				if on and d.before then on = d.before(at) ~= false end
+				c.closed = p.Collapsed and heads > 0
+				if on and not p.Destroyed then on = c.Rows.fill(at, p, c.closed and heads or nil) end
+				if p.Destroyed then return end
+				if on then
+					c.paint(at)
+					if c.arrange() then seat.size(c.W, c.H, not p.Shown) end
+				end
+			end
+			p.Target = at and at.Target or nil
+			show(on, at)
+			if on and type(o.OnUpdate) == "function" then o.OnUpdate(at.Target, p, at.Model) end
+		end
+
+		if o.Rows == nil and not d.rows then o.Rows = { { "{name}", "{health}" }, { "Playing for", "{session}" } } end
+		build()
+		c.Fade.A = 1
+		seat = dock(card, o, p, d.spot or "Right")
+		for _, part in ipairs(p._late or {}) do seat.grab(part) end
+		p._late = nil
+		show = shower(p, o, c.Fade, function(on) seat.show(on) end)
+		p._sheet, p._seat = c, seat
+		handle(p, o, {
+			update = update, build = build, every = 0.2, soft = { Position = true, Collapsed = true, Draggable = true },
+			defaults = function() return Library.PanelDefaults end,
+			changed = function(changes)
+				if changes.Position ~= nil then seat.put(changes.Position) end
+				if changes.Collapsed ~= nil then p:SetCollapsed(changes.Collapsed) end
+				if changes.Draggable ~= nil then card.Active = IS_TOUCH and changes.Draggable ~= false end
+				if d.changed then d.changed(changes) end
+			end,
+			destroy = function()
+				seat.leave()
+				card:Destroy()
+				if d.destroy then d.destroy() end
+			end,
+		})
+		function p:SetTarget(t) p._set({ Target = t }) end
+		function p:SetPosition(v) p._set({ Position = v }) end
+		function p:SetCollapsed(on)
+			on = on and true or false
+			if on == p.Collapsed then return end
+			p.Collapsed = on
+			seat.remember()
+			p._step(true)
+			if type(o.OnCollapse) == "function" then Spawn(o.OnCollapse, on, p) end
+		end
+		p._step(true)
+		return p
+	end
+
+	local function start()
+		if ticking then return end
+		ticking = true
+		Tickers[function(dt)
+			clock = clock + dt
+			frames, acc = frames + 1, acc + dt
+			if acc >= 0.5 then
+				fps = math.floor(frames / acc + 0.5)
+				frames, acc = 0, 0
+			end
+			local list = {}
+			for b in pairs(boards) do list[#list + 1] = b end
+			for _, b in ipairs(list) do
+				b._step()
+				if b._zoom then b._zoom(dt) end
+			end
+			makeRoom()
+		end] = true
+	end
+
+	Library.BillboardDefaults = {}
+	local function withDefaults(o)
+		local out = {}
+		if type(Library.BillboardDefaults) ~= "table" then Library.BillboardDefaults = {} end
+		for key, v in pairs(Library.BillboardDefaults) do out[key] = v end
+		for key, v in pairs(o) do out[key] = v end
+		return out
+	end
+
+	function Library:AddBillboard(o)
+		if type(o) ~= "table" or typeof(o) == "Instance" then o = { Target = o } end
+		start()
+		return make(withDefaults(o))
+	end
+
+	function Library:AddPlayerBillboards(o)
+		o = withDefaults(type(o) == "table" and o or {})
+		start()
+		local g = { Type = "PlayerBillboards", Cards = {}, Options = o }
+		local conns, gone = {}, false
+
+		local function allowed(player, model)
+			local team = type(o.Team) == "string" and o.Team:lower() or "all"
+			if player ~= LocalPlayer and (team == "enemies" or team == "allies") then
+				local same = player.Team ~= nil and player.Team == LocalPlayer.Team
+				if same ~= (team == "allies") then return false end
+			end
+			if type(o.Filter) == "function" then return o.Filter(player, model) end
+			return true
+		end
+		local function optionsFor(player, base)
+			local each = copyOf(base)
+			if type(o.Each) == "function" then
+				local ok, own = pcall(o.Each, player)
+				if not ok then Report("Billboard", own) end
+				if ok and type(own) == "table" then
+					for key, v in pairs(own) do each[key] = v end
+				end
+			end
+			each.Target, each.Filter = player, allowed
+			return each
+		end
+		local function add(player)
+			if gone or g.Cards[player] or (player == LocalPlayer and o.IncludeSelf ~= true) then return end
+			g.Cards[player] = make(optionsFor(player, o))
+		end
+		local function drop(player)
+			local c = g.Cards[player]
+			g.Cards[player] = nil
+			if c then c:Destroy() end
+		end
+		function g:Get(player) return g.Cards[player] end
+		function g:Refresh()
+			for _, c in pairs(g.Cards) do c:Refresh() end
+		end
+		function g:Set(changes)
+			if gone or type(changes) ~= "table" then return end
+			for key, v in pairs(changes) do o[key] = v end
+			if changes.IncludeSelf == false then drop(LocalPlayer) elseif changes.IncludeSelf then add(LocalPlayer) end
+			for player, c in pairs(copyOf(g.Cards)) do c._set(optionsFor(player, changes)) end
+		end
+		function g:SetSide(s) g:Set({ Side = s }) end
+		function g:SetRows(list) g:Set({ Rows = list }) end
+		function g:SetVisible(on) g:Set({ Visible = on and true or false }) end
+		function g:Destroy()
+			if gone then return end
+			gone = true
+			g.Destroyed = true
+			groups[g] = nil
+			for _, c in ipairs(conns) do c:Disconnect() end
+			for player in pairs(copyOf(g.Cards)) do drop(player) end
+		end
+		groups[g] = true
+		conns[1] = Players.PlayerAdded:Connect(Guard(add))
+		conns[2] = Players.PlayerRemoving:Connect(Guard(drop))
+		for _, player in ipairs(Players:GetPlayers()) do add(player) end
+		return g
+	end
+
+	function Library:AddPanel(o)
+		o = type(o) == "table" and o or { Title = o }
+		local all = type(Library.PanelDefaults) == "table" and copyOf(Library.PanelDefaults) or {}
+		for key, v in pairs(o) do all[key] = v end
+		start()
+		return panel(all)
+	end
+
+	do
+		local PARTS = { avatar = true, name = true, distance = true, username = true, team = true, health = true, tool = true }
+
+		local function defaults()
+			if type(Library.TargetDefaults) ~= "table" then Library.TargetDefaults = {} end
+			return Library.TargetDefaults
+		end
+		Library.TargetDefaults = {}
+
+		function Library:AddTargetCard(options)
+			if type(options) ~= "table" or typeof(options) == "Instance" then options = { Target = options } end
+			local AIM = { Target = true, From = true, Pick = true, Among = true, Team = true, Range = true, Radius = true, Filter = true, IncludeSelf = true, IncludeDead = true }
+			local o = type(Library.PanelDefaults) == "table" and copyOf(Library.PanelDefaults) or {}
+			for key, v in pairs(defaults()) do o[key] = v end
+			for key, v in pairs(options) do o[key] = v end
+			start()
+
+			local own = { Target = o.Target, Filter = o.Filter, Image = o.Image }
+			local st = { Now = nil, Next = nil, Since = 0, Last = nil, Looked = -1, Drawn = nil, Head = nil, At = nil }
+			local hooks = { empty = false }
+			local p
+			o.Filter = nil
+
+			local function reset()
+				st.Now, st.Next, st.Looked = nil, nil, -1
+			end
+
+			local function child(name)
+				local found = Players:FindFirstChild(name)
+				if found then return found end
+				local among = value(o.Among, {})
+				if typeof(among) == "Instance" then return among:FindFirstChild(name) end
+				for _, t in ipairs(type(among) == "table" and among or {}) do
+					if typeof(t) == "Instance" and t.Name == name then return t end
+				end
+				return nil
+			end
+
+			local function single(v)
+				if type(v) == "function" then v = v() end
+				if type(v) == "string" then v = v ~= "" and child(v) or nil end
+				return typeof(v) == "Instance" and v or nil
+			end
+
+			local function chosen()
+				local from = o.From
+				local v
+				if type(from) == "string" then
+					v = Library.Flags[from]
+				elseif type(from) == "table" and type(from.Get) == "function" then
+					v = from:Get()
+				else
+					Report("TargetCard", "From needs a flag name, like From = \"Target\"")
+					return {}
+				end
+				if type(v) ~= "table" or typeof(v) == "Instance" then return { single(v) } end
+				local list = {}
+				for _, one in ipairs(v) do
+					local t = single(one)
+					if t then list[#list + 1] = t end
+				end
+				if #list == 0 then
+					for name, on in pairs(v) do
+						local t = on == true and type(name) == "string" and single(name) or nil
+						if t then list[#list + 1] = t end
+					end
+				end
+				return list
+			end
+
+			local function pool()
+				if o.From ~= nil then return chosen() end
+				if o.Among == nil then return Players:GetPlayers() end
+				local among = value(o.Among, {})
+				if typeof(among) == "Instance" then return among:GetChildren() end
+				if type(among) == "table" then return among end
+				if among ~= nil then Report("TargetCard", "Among needs a folder, a list of objects, or a function that returns one of those") end
+				return {}
+			end
+
+			local function allowed(at)
+				local team = type(o.Team) == "string" and o.Team:lower() or "all"
+				if team ~= "all" and team ~= "enemies" and team ~= "allies" then
+					Report("TargetCard", "Team is \"All\", \"Enemies\" or \"Allies\". Allowing everyone")
+					team = "all"
+				end
+				if team ~= "all" and at.Player and at.Player ~= LocalPlayer then
+					local same = at.Player.Team ~= nil and at.Player.Team == LocalPlayer.Team
+					if same ~= (team == "allies") then return false end
+				end
+				local range = tonumber(value(o.Range, at))
+				if range and at.Spot and away(at.Spot) > range then return false end
+				if type(own.Filter) == "function" then return own.Filter(at.Target, at.Model) and true or false end
+				return true
+			end
+
+			local function present(target)
+				if target.Parent == nil then return nil end
+				return locate(target)
+			end
+
+			local function pickable(target)
+				if typeof(target) ~= "Instance" then return nil end
+				local at = present(target)
+				if not (at and at.Part and at.Part:IsDescendantOf(workspace)) then return nil end
+				if o.IncludeSelf ~= true and (target == LocalPlayer or at.Model == LocalPlayer.Character) then return nil end
+				if o.IncludeDead ~= true and at.Humanoid and at.Humanoid.Health <= 0 then return nil end
+				return allowed(at) and at or nil
+			end
+
+			local function pointer(mode)
+				local cam = workspace.CurrentCamera
+				if not cam then return nil end
+				if mode == "crosshair" then return cam, cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2 end
+				local ok, m = pcall(function() return UserInputService:GetMouseLocation() end)
+				if ok and m then return cam, m.X, m.Y end
+				return nil
+			end
+
+			local function scan(mode)
+				local list = {}
+				for _, target in ipairs(pool()) do
+					local at = pickable(target)
+					if at then list[#list + 1] = { target = target, spot = at.Spot, far = away(at.Spot) } end
+				end
+				if type(mode) == "function" then
+					table.sort(list, function(a, b) return a.far < b.far end)
+					local plain = {}
+					for i, x in ipairs(list) do plain[i] = x.target end
+					return single(mode(plain))
+				end
+				local best, least = nil, math.huge
+				if mode == "nearest" then
+					for _, x in ipairs(list) do
+						if x.far < least then best, least = x.target, x.far end
+					end
+					return best
+				end
+				local cam, px, py = pointer(mode)
+				if not cam then return nil end
+				local radius = tonumber(value(o.Radius, {})) or 200
+				for _, x in ipairs(list) do
+					local ok, where, seen = pcall(function() return cam:WorldToViewportPoint(x.spot) end)
+					if ok and seen and where.Z > 0 then
+						local d = math.sqrt((where.X - px) ^ 2 + (where.Y - py) ^ 2)
+						if d <= radius and d < least then best, least = x.target, d end
+					end
+				end
+				return best
+			end
+
+			local function modeOf()
+				local pick = o.Pick
+				if type(pick) == "function" then return pick end
+				if pick == false then return nil end
+				if pick == nil then return o.From == nil and "nearest" or nil end
+				local name = tostring(pick):lower()
+				if name == "nearest" or name == "mouse" or name == "crosshair" then return name end
+				Report("TargetCard", "Pick \"" .. tostring(pick) .. "\" isn't one of Nearest, Mouse or Crosshair. Using Nearest")
+				return "nearest"
+			end
+
+			local function pick(mode)
+				if clock - st.Looked < 0.09 and st.Mode == mode then return st.Now and st.Now.Parent and st.Now or nil end
+				st.Looked, st.Mode = clock, mode
+				local now = st.Now
+				if now and not pickable(now) then
+					now, st.Next = nil, nil
+				end
+				local best = scan(mode)
+				if best == nil and now and o.KeepLast == true then best = now end
+				if best == now or now == nil then
+					st.Now, st.Next = best, nil
+					return best
+				end
+				local marker = best or false
+				if st.Next ~= marker then st.Next, st.Since = marker, clock end
+				if clock - st.Since >= (tonumber(o.Hold) or 0.3) then st.Now, st.Next = best, nil end
+				return st.Now
+			end
+
+			local function aim()
+				if p.Locked then
+					if p.Locked.Parent ~= nil then return p.Locked end
+					p.Locked = nil
+					reset()
+				end
+				if own.Target ~= nil then
+					local t = single(own.Target)
+					local at = t and present(t)
+					return at and allowed(at) and t or nil
+				end
+				local mode = modeOf()
+				if mode then return pick(mode) end
+				if o.From == nil then return nil end
+				for _, t in ipairs(pool()) do
+					local at = present(t)
+					if at and allowed(at) then return t end
+				end
+				return nil
+			end
+
+			local function resolve()
+				if not p then return nil end
+				hooks.empty = o.Empty ~= nil and o.Empty ~= false
+				local now = nil
+				if not waiting(o) then now = aim() end
+				if now ~= st.Last then
+					local old = st.Last
+					st.Last = now
+					if type(o.OnTarget) == "function" then Spawn(o.OnTarget, now, old, p) end
+				end
+				return now
+			end
+			o.Target = resolve
+
+			local function hidden()
+				local out = {}
+				local list = o.Hide
+				if type(list) == "string" then list = { list } end
+				for _, name in ipairs(type(list) == "table" and list or {}) do
+					local key = tostring(name):lower()
+					if PARTS[key] then
+						out[key] = true
+					else
+						Report("TargetCard", "Hide doesn't know \"" .. tostring(name) .. "\". It takes Avatar, Name, Distance, Username, Team, Health and Tool")
+					end
+				end
+				return out
+			end
+
+			local function headRows(hide)
+				local function alive(_, _, model) return model ~= nil and model:FindFirstChildOfClass("Humanoid") ~= nil end
+				local rows = {}
+				rows[1] = {
+					Left = not hide.name and { Text = "{name}", Size = 17, Bold = true } or nil,
+					Right = not hide.distance and { Text = function(t, model) return t:IsA("Player") and not model and "Respawning" or "{distance}m" end, Size = 13 } or nil,
+				}
+				rows[2] = {
+					Left = not hide.username and { Text = function(t) return t:IsA("Player") and "@{username}" or nil end, Size = 12 } or nil,
+					Right = not hide.team and { Text = function(t) return t:IsA("Player") and t.Team and "{team}" or nil end, Size = 12, Color = "Team" } or nil,
+				}
+				if not hide.health then
+					rows[3] = { Left = { Icon = "heart", Text = "{health}/{maxhealth}" }, Right = { Text = "{percent}%", Color = "Health" }, ShowIf = alive }
+					rows[4] = { Bar = "Health", Height = 6 }
+				end
+				return rows
+			end
+
+			local function header(hide)
+				local spec = { Height = 40, Width = 0 }
+				local face, inner, body, shape, take, px, tall
+				local under = (not hide.tool or o.More ~= nil or o.Stats ~= nil) and 5 or 0
+				local function lay(frame)
+					local w = frame.Size.X.Offset
+					local room = math.max(w - take, 0)
+					local high = body.place(room)
+					local all = math.max(high, take > 0 and px or 0)
+					local right = o.ImageSide == "Right"
+					face.Position = UDim2.fromOffset(right and w - px or 0, math.floor((all - px) / 2))
+					inner.Position = UDim2.fromOffset(right and 0 or take, math.floor((all - high) / 2))
+					inner.Size = UDim2.fromOffset(room, high)
+					tall = all
+				end
+				function spec.Build(frame)
+					local k = p._sheet.K
+					px = math.floor((tonumber(o.ImageSize) or 58) * k + 0.5)
+					take, tall = 0, 0
+					face = New("ImageLabel", {
+						Name = "Avatar", Size = UDim2.fromOffset(px, px), ScaleType = Enum.ScaleType.Crop, BackgroundTransparency = 0.35, Visible = false,
+						Bind = { BackgroundColor3 = "Element" }, Parent = frame,
+					})
+					New("UICorner", { CornerRadius = UDim.new(0, math.floor((tonumber(o.ImageCorner) or 9 * Settings.Roundness) * k + 0.5)), Parent = face })
+					inner = New("Frame", { Name = "Head", BackgroundTransparency = 1, Parent = frame })
+					body = rowset(inner, o, function() return p.Shown end)
+					body.build(headRows(hide), k)
+					st.Head = { Face = face, Body = body }
+					frame:GetPropertyChangedSignal("Size"):Connect(Guard(function() lay(frame) end))
+				end
+				function spec.Update(frame)
+					local at, k = st.At, p._sheet.K
+					local any = body.fill(at, p)
+					local img = nil
+					if not hide.avatar and own.Image ~= false then img = portrait(own.Image == nil and "Avatar" or own.Image, at) end
+					if img and face.Image ~= img then face.Image = img end
+					local tint = o.ImageColor ~= nil and colorOf(o.ImageColor, at, "Text") or WHITE
+					if face.ImageColor3 ~= tint then face.ImageColor3 = tint end
+					if face.Visible ~= (img ~= nil) then face.Visible = img ~= nil end
+					take = img and px + math.floor(11 * k) or 0
+					local need, sig = body.measure()
+					spec.Width = (need + take) / k
+					sig = sig .. "=" .. take .. "," .. frame.Size.X.Offset
+					if sig ~= shape then
+						shape = sig
+						lay(frame)
+					end
+					return (any or img ~= nil) and tall / k + under or false
+				end
+				return spec
+			end
+
+			local function statRow(s)
+				if type(s) ~= "table" then s = { Stat = s } end
+				local name = tostring(s.Stat or s.Name or s[1] or "")
+				if name == "" then
+					Report("TargetCard", "Stats needs names, like Stats = { \"Cash\", \"Kills\" }")
+					return nil
+				end
+				local shown = tostring(s.Before or "") .. "{stat:" .. name .. "}" .. tostring(s.After or "")
+				return {
+					Left = { Text = s.Text or name, Icon = s.Icon, IconColor = s.IconColor },
+					Right = { Text = shown, Color = s.Color, Short = s.Short, Bold = true },
+					ShowIf = function(flags, t, model) return t:IsA("Player") and passes(s.ShowIf, { Target = t, Model = model }) end,
+				}
+			end
+
+			function hooks.rows()
+				local out = {}
+				local function add(row, fresh)
+					if row == nil then return end
+					if hooks.guard then
+						local mine = fresh and row or type(row) == "table" and copyOf(row) or { row }
+						local rule = mine.ShowIf
+						mine.ShowIf = function(_, t, model) return t ~= nil and passes(rule, { Target = t, Model = model }) end
+						row = mine
+					end
+					out[#out + 1] = row
+				end
+				hooks.guard = o.Empty ~= nil and o.Empty ~= false
+				st.Head, st.Drawn = nil, nil
+				if o.Rows ~= nil then
+					o.Image = own.Image
+					for _, row in ipairs(type(o.Rows) == "table" and o.Rows or { o.Rows }) do add(row) end
+				else
+					o.Image = nil
+					local hide = hidden()
+					add(header(hide), true)
+					if not hide.tool then
+						add({
+							Left = { Icon = "backpack", Text = "Holding" }, Right = "{tool}",
+							ShowIf = function(_, _, model) return model ~= nil and model:FindFirstChildOfClass("Humanoid") ~= nil end,
+						})
+					end
+				end
+				if o.More ~= nil then
+					for _, row in ipairs(type(o.More) == "table" and o.More or { o.More }) do add(row) end
+				end
+				local stats = o.Stats
+				if type(stats) == "string" then stats = { stats } end
+				if type(stats) == "table" and #stats > 0 then
+					if #out > 0 then add({ Line = true, ShowIf = function(_, t) return t:IsA("Player") end }) end
+					for _, s in ipairs(stats) do add(statRow(s)) end
+				end
+				if type(o.Buttons) == "table" then
+					local each = math.clamp(math.floor(tonumber(o.ButtonsPerRow) or 3), 1, 8)
+					for i = 1, #o.Buttons, each do
+						local some = {}
+						for n = i, math.min(i + each - 1, #o.Buttons) do some[#some + 1] = o.Buttons[n] end
+						add({ Buttons = some, Height = o.ButtonHeight })
+					end
+				end
+				if hooks.guard then
+					local row = type(o.Empty) == "table" and copyOf(o.Empty) or { Center = { Text = o.Empty, Color = "SubText", Bold = false } }
+					row.ShowIf = function(_, t) return t == nil end
+					out[#out + 1] = row
+				end
+				return out
+			end
+
+			local function blend(rows)
+				for _, r in ipairs(rows) do
+					for _, c in ipairs(r.cells or {}) do
+						if c.label then
+							Snap(c.label, { TextTransparency = 0.75 })
+							Spring(c.label, { TextTransparency = 0 }, Presets.Smooth)
+						end
+						if c.pic then
+							Snap(c.pic, { ImageTransparency = 0.75 })
+							Spring(c.pic, { ImageTransparency = 0 }, Presets.Smooth)
+						end
+					end
+				end
+			end
+
+			function hooks.before(at)
+				st.At = at
+				local mark = at.Target or false
+				if st.Drawn == mark then return end
+				local first = st.Drawn == nil
+				st.Drawn = mark
+				if first or not p or not p.Shown or o.Transition == false or o.Fade == false then return end
+				if p._sheet.Fade.A > 0.01 then return end
+				blend(p._sheet.Rows.Rows)
+				if st.Head then
+					blend(st.Head.Body.Rows)
+					Snap(st.Head.Face, { ImageTransparency = 0.75 })
+					Spring(st.Head.Face, { ImageTransparency = 0 }, Presets.Smooth)
+				end
+			end
+
+			function hooks.changed(changes)
+				if changes.Target ~= nil then
+					own.Target = changes.Target ~= false and changes.Target or nil
+					o.Target = resolve
+					p._follow()
+				end
+				if changes.Filter ~= nil then
+					own.Filter = changes.Filter
+					o.Filter = nil
+				end
+				if changes.Image ~= nil then own.Image = changes.Image end
+				for key in pairs(changes) do
+					if AIM[key] then reset() end
+				end
+			end
+
+			hooks.least, hooks.most, hooks.spot = 240, 360, "Top"
+			p = panel(o, "TargetCard", hooks)
+			p.Locked = nil
+
+			local clear = p.Clear
+			function p:Clear(...)
+				if p.Destroyed then return end
+				local base, back = defaults(), {}
+				for _, key in ipairs({ ... }) do
+					if key == "Rows" then
+						o.Rows = base.Rows
+					elseif key == "Target" or key == "Filter" or key == "Image" then
+						own[key] = base[key]
+					elseif base[key] ~= nil then
+						back[key] = base[key]
+					end
+				end
+				reset()
+				clear(p, ...)
+				if next(back) ~= nil then p._set(back) end
+			end
+			function p:SetTarget(t)
+				own.Target = t
+				reset()
+				p._step(true)
+			end
+			function p:Lock(t)
+				if t == nil then t = p.Target else t = single(t) end
+				if t == nil or t.Parent == nil then
+					Report("TargetCard", "Lock needs a player or object that's in the game, or someone on the card already")
+					return false
+				end
+				p.Locked = t
+				p._step(true)
+				return true
+			end
+			function p:Unlock()
+				p.Locked = nil
+				reset()
+				p._step(true)
+			end
+			p._step(true)
+			return p
+		end
+	end
+
+	do
+		local MINE = {
+			Items = true, Sort = true, Order = true, Max = true, Range = true, Team = true, IncludeSelf = true, Key = true, Highlight = true,
+			Selected = true, SelectedColor = true, Selectable = true, Empty = true, More = true, OnClick = true, OnSelect = true, Done = true,
+			Row = true, ItemRows = true, Gap = true,
+		}
+		local UPWARD = { distance = true, countdown = true, name = true, username = true, team = true, tool = true }
+		local SIZES = { k = 1e3, m = 1e6, b = 1e9, t = 1e12, qa = 1e15, qi = 1e18 }
+
+		local function plain(item) return type(item) == "table" and typeof(item) ~= "Instance" end
+
+		local function field(item, key)
+			local v = item[key]
+			if v ~= nil then return v end
+			local want = key:lower()
+			for name, x in pairs(item) do
+				if type(name) == "string" and name:lower() == want then return x end
+			end
+			return nil
+		end
+
+		local function look(item)
+			local at = { Target = item, Player = nil, Model = nil, Humanoid = nil, Spot = nil, Distance = 0, Short = false, Inner = nil }
+			if typeof(item) ~= "Instance" then
+				local real = plain(item) and item.Target or nil
+				if type(real) == "function" then real = real(item) end
+				if type(real) == "string" then real = Players:FindFirstChild(real) end
+				if typeof(real) == "Instance" then
+					local inner = look(real)
+					at.Inner, at.Player, at.Model, at.Humanoid, at.Spot, at.Distance = inner, inner.Player, inner.Model, inner.Humanoid, inner.Spot, inner.Distance
+				elseif typeof(real) == "Vector3" or typeof(real) == "CFrame" then
+					at.Spot = typeof(real) == "CFrame" and real.Position or real
+					at.Distance = away(at.Spot)
+				end
+				return at
+			end
+			at.Model = item
+			if item:IsA("Player") then
+				at.Player = item
+				at.Model = item.Character
+			end
+			local m = at.Model
+			if not m then return at end
+			if m:IsA("Attachment") then
+				at.Spot = m.WorldPosition
+			elseif m:IsA("BasePart") then
+				at.Spot = m.Position
+			else
+				at.Humanoid = m:FindFirstChildOfClass("Humanoid")
+				local part = at.Humanoid and m:FindFirstChild("HumanoidRootPart") or m:IsA("Model") and m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
+				at.Spot = part and part.Position or nil
+			end
+			if at.Spot then at.Distance = away(at.Spot) end
+			return at
+		end
+
+		local function nameOf(item)
+			if typeof(item) == "Instance" then return item.Name end
+			if plain(item) then return field(item, "Name") end
+			return tostring(item)
+		end
+
+		local function timeLeft(at, name)
+			local item, v = at.Target, nil
+			if plain(item) then
+				v = field(item, name)
+				if v == nil and at.Inner then return timeLeft(at.Inner, name) end
+			elseif typeof(item) == "Instance" then
+				v = item:GetAttribute(name)
+				if v == nil and at.Model and at.Model ~= item then v = at.Model:GetAttribute(name) end
+			end
+			if type(v) == "function" then v = v(item, at.Model) end
+			v = tonumber(v)
+			if not v or v ~= v then return nil end
+			return v < 1e6 and v or v - os.time()
+		end
+
+		local function clockText(left)
+			local s = math.ceil(left)
+			local h, m = math.floor(s / 3600), math.floor(s / 60) % 60
+			return h > 0 and string.format("%d:%02d:%02d", h, m, s % 60) or string.format("%d:%02d", m, s % 60)
+		end
+
+		local function weigh(v)
+			if type(v) == "boolean" then return v and 1 or 0 end
+			if type(v) == "number" then return v == v and v or nil end
+			if v == nil then return nil end
+			local s = tostring(v)
+			local bare = (s:gsub("[%$,%s]", ""))
+			local n = tonumber(bare)
+			if n and n == n then return n end
+			local num, mark = bare:match("^(%-?[%d%.]+)(%a+)%+?$")
+			if num and tonumber(num) and SIZES[mark:lower()] then return tonumber(num) * SIZES[mark:lower()] end
+			return s:lower()
+		end
+
+		local function scoreOf(sort, at, own)
+			if type(sort) == "function" then return weigh(sort(at.Target, at.Model)) end
+			local item = at.Target
+			local key, arg = sort:match("^([%a_]+):?(.*)$")
+			local mine = own and own[key]
+			if mine ~= nil then
+				if type(mine) == "function" then mine = mine(item, at.Model, arg) end
+				return weigh(mine)
+			end
+			if plain(item) then
+				local v = field(item, sort)
+				if type(v) == "function" then v = v(item, at.Model) end
+				if v ~= nil then return weigh(v) end
+			end
+			key = key and key:lower() or ""
+			if key == "countdown" then
+				local left = timeLeft(at, arg)
+				return left and math.max(left, 0) or nil
+			end
+			if key == "name" or key == "username" then
+				local n = key == "name" and at.Player and at.Player.DisplayName or nameOf(item)
+				return n and tostring(n):lower() or nil
+			end
+			if key == "distance" then return at.Spot and math.floor(at.Distance + 0.5) or nil end
+			local real = at.Inner or typeof(item) == "Instance" and at or nil
+			if not real then return nil end
+			local hum = real.Humanoid
+			if key == "health" then return hum and hum.Health or nil end
+			if key == "maxhealth" then return hum and hum.MaxHealth or nil end
+			if key == "percent" then return share(real) end
+			if key == "team" or key == "tool" then return TOKENS[key](real):lower() end
+			if key == "attr" then
+				local v = real.Target:GetAttribute(arg)
+				if v == nil and real.Model then v = real.Model:GetAttribute(arg) end
+				return weigh(v)
+			end
+			if key == "stat" or key == "gained" or key == "rate" then
+				local now, first = statOf(real, arg)
+				if key == "stat" then return weigh(now) end
+				if not first then return nil end
+				if key == "gained" then return now - first[1] end
+				return (now - first[1]) / math.max(os.time() - first[2], 1)
+			end
+			local v = statOf(real, sort)
+			if v == nil then v = real.Target:GetAttribute(sort) end
+			return weigh(v)
+		end
+
+		local function band(v) return type(v) == "number" and 1 or type(v) == "string" and 2 or 3 end
+
+		local function arrangeBy(list, down)
+			table.sort(list, function(a, b)
+				local x, y = a.score, b.score
+				local i, j = band(x), band(y)
+				if i ~= j then return i < j end
+				if i < 3 and x ~= y then
+					if down then return x > y end
+					return x < y
+				end
+				return a.index < b.index
+			end)
+		end
+
+		local function attempt(where, fn, ...)
+			local res = table.pack(xpcall(fn, debug.traceback, ...))
+			if not res[1] then Report("List " .. where, res[2]) end
+			return table.unpack(res, 1, res.n)
+		end
+
+		Library.ListDefaults = {}
+		local function base()
+			local out = {}
+			for _, from in ipairs({ Library.PanelDefaults, Library.ListDefaults }) do
+				if type(from) == "table" then
+					for key, v in pairs(from) do out[key] = v end
+				end
+			end
+			return out
+		end
+
+		local function build(o)
+			local p, body, keep
+			local entries, count, shown, players = {}, 0, 0, true
+			local due, last, wide, version = 0, -1, 0, 1
+			local slots, spare, notes = {}, {}, {}
+			local quiet, clickable, pooled, about, given = false, false, true, nil, nil
+
+			local function tokensFor(own)
+				given = type(own) == "table" and own or {}
+				local out = { count = function() return count end, shown = function() return shown end, more = function() return count - shown end }
+				for key, v in pairs(given) do out[key] = v end
+				return out
+			end
+
+			local function gather()
+				local src = o.Items
+				if type(src) == "function" then
+					local ok, got = attempt("Items", src)
+					if not ok then return nil end
+					src = got
+				end
+				local made = type(o.Items) == "function"
+				if src == nil and made then return {}, made end
+				if src == nil or type(src) == "string" and src:lower() == "players" then
+					players = true
+					return Players:GetPlayers(), made
+				end
+				players = false
+				if typeof(src) == "Instance" then return src:GetChildren(), made end
+				if type(src) ~= "table" then
+					Report("List", "Items is \"Players\", a table, a function that returns one, or an Instance")
+					return {}, made
+				end
+				if #src > 0 or next(src) == nil then return src, made end
+				local names, out = {}, {}
+				for name in pairs(src) do names[#names + 1] = name end
+				table.sort(names, function(a, b) return tostring(a) < tostring(b) end)
+				for i, name in ipairs(names) do out[i] = src[name] end
+				return out, made
+			end
+
+			local function keyOf(item, made, used)
+				local key = item
+				if plain(item) then
+					local rule = o.Key
+					if type(rule) == "function" then
+						local ok, got = attempt("Key", rule, item)
+						key = ok and got or nil
+					elseif type(rule) == "string" then
+						key = field(item, rule)
+					elseif made then
+						key = field(item, "Id")
+						if key == nil then key = field(item, "Name") end
+					end
+					if key == nil then key = item end
+				end
+				if not used[key] then
+					used[key] = true
+					return key
+				end
+				if type(key) == "table" or typeof(key) == "Instance" then return nil end
+				local n = 2
+				while used[tostring(key) .. "#" .. n] do n = n + 1 end
+				key = tostring(key) .. "#" .. n
+				used[key] = true
+				return key
+			end
+
+			local function picked(item, key)
+				local v = o.Selected
+				if v == nil then return false end
+				return item == v or key == v or type(v) == "string" and nameOf(item) == v
+			end
+
+			local function amount(v)
+				if type(v) == "function" then
+					local ok, got = attempt("option", v)
+					v = ok and got or nil
+				end
+				return tonumber(v)
+			end
+
+			local function refresh(quietly)
+				local src, made = gather()
+				if not src then return end
+				local out, used, chosen = {}, {}, nil
+				local reach = amount(o.Range)
+				local team = type(o.Team) == "string" and o.Team:lower() or "all"
+				local first
+				for i, item in ipairs(src) do
+					local live = typeof(item) == "Instance"
+					local key = nil
+					if not live or item.Parent ~= nil then key = keyOf(item, made, used) end
+					if key ~= nil then
+						if chosen == nil and picked(item, key) then chosen = item end
+						local on = true
+						if live and item:IsA("Player") then
+							if item == LocalPlayer then
+								on = o.IncludeSelf ~= false
+							elseif team == "enemies" or team == "allies" then
+								on = (item.Team ~= nil and item.Team == LocalPlayer.Team) == (team == "allies")
+							end
+						end
+						if on then
+							local at = look(item)
+							if reach and not (at.Spot and at.Distance <= reach) then on = false end
+							if on and type(keep) == "function" then
+								local ok, yes = attempt("Filter", keep, item, at.Model)
+								on = not ok or yes and true or false
+							end
+							if on then
+								first = first or item
+								out[#out + 1] = { item = item, key = key, at = at, index = i, score = nil }
+							end
+						end
+					end
+				end
+
+				local sort = o.Sort
+				if sort == nil and typeof(first) == "Instance" then sort = "distance" end
+				if type(sort) == "string" or type(sort) == "function" then
+					local words = false
+					for _, e in ipairs(out) do
+						local ok, got = attempt("Sort", scoreOf, sort, e.at, given)
+						if ok then e.score = got end
+						words = words or type(e.score) == "string"
+					end
+					local order = type(o.Order) == "string" and o.Order:lower() or nil
+					local down = order == "down"
+					if order ~= "down" and order ~= "up" then
+						down = not words and not (type(sort) == "string" and UPWARD[(sort:match("^[%a_]+") or ""):lower()])
+					end
+					arrangeBy(out, down)
+				end
+
+				entries, count = out, #out
+				p.Count = count
+				if chosen ~= p.Selected then
+					local had = p.Selected
+					p.Selected = chosen
+					if chosen == nil and had ~= nil and not quietly then
+						o.Selected = nil
+						if type(o.OnSelect) == "function" then Spawn(o.OnSelect, nil) end
+					end
+				end
+			end
+
+			local function before(at)
+				about = at
+				if clock >= due then
+					due = clock + math.clamp(#entries / 1000, 0.18, 1)
+					refresh()
+				else
+					for i = 1, math.min(shown, #entries) do entries[i].at = look(entries[i].item) end
+				end
+				local most = o.Max == false and math.huge or amount(o.Max) or 8
+				shown = math.min(count, math.max(math.floor(most), 0))
+				return count > 0 or o.Empty ~= false
+			end
+
+			local function builtin(e, key, low)
+				local at = e.at
+				if low == "rank" then return tostring(e.rank or 0) end
+				if low == "score" then return e.score == nil and "-" or e.score end
+				if low == "countdown" then
+					return function(_, _, arg)
+						local left = timeLeft(at, arg)
+						if not left then return "-" end
+						if left > 0 then return clockText(left) end
+						local done = o.Done
+						if type(done) == "function" then done = done(e.item, at.Model) end
+						return done == nil and "Ready" or tostring(done)
+					end
+				end
+				if o.Tokens[key] ~= nil then return o.Tokens[key] end
+				if LOOSE[low] then return nil end
+				if low == "distance" and not at.Spot then return "-" end
+				if typeof(e.item) == "Instance" then return nil end
+				if low == "distance" then return math.floor(at.Distance + 0.5) end
+				if low == "name" and not plain(e.item) then return tostring(e.item) end
+				if not TOKENS[low] then return "-" end
+				return function(_, _, arg)
+					local inner = at.Inner
+					if not inner then return "-" end
+					inner.Short = at.Short
+					return TOKENS[low](inner, arg)
+				end
+			end
+
+			local function lookup(slot)
+				return setmetatable({}, { __index = function(_, key)
+					local e = slot.entry
+					if not e then return nil end
+					if given[key] ~= nil then return given[key] end
+					if plain(e.item) then
+						local v = field(e.item, key)
+						if v ~= nil then return v end
+					end
+					return builtin(e, key, key:lower())
+				end })
+			end
+
+			local function usual(item)
+				local sort = o.Sort
+				local left = { { Text = "{name}" } }
+				local right
+				local low = type(sort) == "string" and sort:lower() or nil
+				if sort ~= nil and sort ~= false and not (low and UPWARD[low:match("^[%a_]+") or ""]) then
+					table.insert(left, 1, { Text = "{rank}", Color = "Muted", Font = "Mono", Size = 11 })
+				end
+				local known = low and (low:match("^[%a_]+") or "")
+				if type(sort) == "function" or known and typeof(item) == "Instance" and not TOKENS[known] and known ~= "countdown" and given[known] == nil and given[sort] == nil then
+					right = "{score}"
+				elseif low == "percent" then
+					right = "{percent}%"
+				elseif low and low ~= "distance" and low ~= "name" and low ~= "username" then
+					right = "{" .. sort .. "}"
+				elseif typeof(item) == "Instance" then
+					right = { Text = function(x) return look(x).Spot and "{distance}m" or nil end }
+				elseif plain(item) then
+					right = {
+						Text = function(x)
+							if field(x, "Value") ~= nil then return "{Value}" end
+							if field(x, "Ends") ~= nil then return "{countdown:Ends}" end
+							return x.Target ~= nil and look(x).Spot and "{distance}m" or nil
+						end,
+					}
+				end
+				return { { Left = left, Right = right } }
+			end
+
+			local function template(item)
+				local rows = o.ItemRows
+				if rows == nil and o.Row ~= nil then rows = o.Row end
+				pooled = type(rows) ~= "function"
+				if type(rows) == "function" then
+					local ok, got = attempt("Row", rows, item)
+					rows = ok and got or nil
+					if rows == nil then return usual(item) end
+					if type(rows) ~= "table" or o.ItemRows == nil then rows = { rows } end
+				elseif rows == nil then
+					return usual(item)
+				elseif o.ItemRows == nil or type(rows) ~= "table" then
+					rows = { rows }
+				end
+				for _, r in ipairs(rows) do
+					if type(r) == "table" and type(r.Build) == "function" then pooled = false end
+				end
+				return rows
+			end
+
+			local function grab(part)
+				if p._seat then
+					p._seat.grab(part)
+				else
+					p._late = p._late or {}
+					p._late[#p._late + 1] = part
+				end
+			end
+
+			local function scale() return p._sheet.K or 1 end
+
+			local function newSlot(entry)
+				local k = scale()
+				local out = math.floor(6 * k)
+				local round = UDim.new(0, math.floor(6 * Settings.Roundness * k + 0.5))
+				local s = { entry = entry, key = entry.key, version = version, gone = false, fresh = true, high = 0, y = nil, sig = nil, wide = 0, pad = math.floor(3 * k) }
+				local spread = { Position = UDim2.fromOffset(-out, 0), Size = UDim2.new(1, out * 2, 1, 0) }
+				s.root = New(clickable and "TextButton" or "Frame", { Name = "Item", BackgroundTransparency = 1, Parent = body })
+				s.glow = New("Frame", { Name = "Glow", Position = spread.Position, Size = spread.Size, BackgroundTransparency = 0.86, Visible = false, Parent = s.root })
+				New("UICorner", { CornerRadius = round, Parent = s.glow })
+				s.line = New("UIStroke", { Thickness = 1, Transparency = 0.35, Enabled = false, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = s.glow })
+				if clickable then
+					local root, hover = s.root, New("Frame", { Name = "Hover", Position = spread.Position, Size = spread.Size, BackgroundColor3 = WHITE, BackgroundTransparency = 1, Parent = s.root })
+					New("UICorner", { CornerRadius = round, Parent = hover })
+					root.Text = ""
+					root.MouseEnter:Connect(Guard(function() Spring(hover, { BackgroundTransparency = 0.93 }, Presets.Smooth) end))
+					root.MouseLeave:Connect(Guard(function() Spring(hover, { BackgroundTransparency = 1 }, Presets.Smooth) end))
+					root.MouseButton1Click:Connect(Tap(Guard(function()
+						local e = s.entry
+						if s.gone or not e then return end
+						if o.Selectable == true then p:Select(p.Selected ~= e.item and e.key or nil) end
+						if type(o.OnClick) == "function" then Spawn(o.OnClick, e.item, e.at.Model) end
+					end, "OnClick")))
+					grab(root)
+				end
+				s.body = New("Frame", { Name = "Rows", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, s.pad), Size = UDim2.new(1, 0, 1, -s.pad * 2), Parent = s.root })
+				s.rows = rowset(s.body, setmetatable({ Tokens = lookup(s) }, { __index = o }), function() return p.Shown and not s.fresh end, grab)
+				s.rows.build(template(entry.item), k, false)
+				local top = s.rows.Rows[1]
+				if top and top.cells then
+					for _, c in ipairs(top.cells) do
+						if c.where ~= "Right" then c.default = "Text" end
+					end
+				end
+				s.fade = GroupFade({ s.root })
+				return s
+			end
+
+			local function trash(s)
+				if slots[s.key] == s then slots[s.key] = nil end
+				s.gone = true
+				s.root:Destroy()
+			end
+
+			local function retire(s)
+				if s.root.Parent == nil then return end
+				if not pooled or s.version ~= version or #spare >= math.max(12, shown) or p._sheet.Fade.A > 0.001 then
+					trash(s)
+					return
+				end
+				if slots[s.key] == s then slots[s.key] = nil end
+				s.root.Visible = false
+				spare[#spare + 1] = s
+			end
+
+			local function wipe()
+				for _, s in pairs(copyOf(slots)) do trash(s) end
+				for _, s in ipairs(spare) do s.root:Destroy() end
+				spare = {}
+			end
+
+			local function leave(s, now)
+				if s.gone then return end
+				s.gone = true
+				s.root.ZIndex = 0
+				if now or o.Fade == false then
+					trash(s)
+					return
+				end
+				Spring(s.fade, { A = 1 }, Presets.Snappy, function()
+					if s.gone then retire(s) end
+				end)
+			end
+
+			local function lay(s, width)
+				s.wide = width
+				s.high = s.rows.place(width) + s.pad * 2
+				s.root.Size = UDim2.fromOffset(width, s.high)
+			end
+
+			local function mark(s)
+				local e = s.entry
+				local at, h = e.at, o.Highlight
+				if type(h) == "function" then
+					local ok, got = attempt("Highlight", h, e.item, at.Model)
+					h = ok and got or false
+				elseif at.Player ~= LocalPlayer then
+					h = false
+				elseif h == nil then
+					h = "Accent"
+				end
+				if h == true then h = "Accent" end
+				local chosen = p.Selected ~= nil and p.Selected == e.item
+				local color = chosen and colorOf(o.SelectedColor, at, "Accent") or h and colorOf(h, at, "Accent") or nil
+				if color and s.glow.BackgroundColor3 ~= color then
+					s.glow.BackgroundColor3 = color
+					s.line.Color = color
+				end
+				if s.glow.Visible ~= (color ~= nil) then s.glow.Visible = color ~= nil end
+				if s.line.Enabled ~= chosen then s.line.Enabled = chosen end
+			end
+
+			local function glide(s, y, jump)
+				if s.y == y then return end
+				s.y = y
+				local goal = { Position = UDim2.fromOffset(0, y) }
+				if jump then Snap(s.root, goal) else Spring(s.root, goal, Presets.Smooth) end
+			end
+
+			local function note(name, spec, y, gap, on)
+				local n = notes[name]
+				if not on then
+					if n then n.root.Visible = false end
+					return y, 0
+				end
+				if not n or n.spec ~= spec then
+					if n then n.root:Destroy() end
+					n = { spec = spec, y = nil, root = New("Frame", { Name = name, BackgroundTransparency = 1, Parent = body }) }
+					n.rows = rowset(n.root, o, function() return false end, grab)
+					n.rows.build({ type(spec) == "table" and spec or { Text = spec, Color = "Muted", Size = 12 } }, scale(), false)
+					notes[name] = n
+				end
+				local ok = attempt(name, n.rows.fill, about, p)
+				if not ok then return y, 0 end
+				local need = n.rows.measure()
+				local width = wide > 0 and wide or need
+				local high = n.rows.place(width)
+				local jump = not n.root.Visible or n.y == nil
+				n.root.Visible = true
+				n.root.Size = UDim2.fromOffset(width, high)
+				if y > 0 then y = y + gap end
+				if n.y ~= y or jump then
+					n.y = y
+					if jump then Snap(n.root, { Position = UDim2.fromOffset(0, y) }) else Spring(n.root, { Position = UDim2.fromOffset(0, y) }, Presets.Smooth) end
+				end
+				return y + high, need
+			end
+
+			local spec
+			local function draw(frame)
+				if frame ~= body then return false end
+				local k = scale()
+				if not p.Shown then wipe() end
+				local press = o.Selectable == true or type(o.OnClick) == "function"
+				if press ~= clickable then
+					clickable = press
+					version = version + 1
+				end
+				local still = quiet or not p.Shown or clock - last > math.max(0.6, (tonumber(o.Update) or 0.2) * 2.5)
+				local gap = math.floor((tonumber(o.Gap) or 0) * k + 0.5)
+				local y, need, kept = 0, 0, {}
+
+				for i = 1, shown do
+					local e = entries[i]
+					e.rank = i
+					local s = slots[e.key]
+					if s and s.version ~= version then
+						trash(s)
+						s = nil
+					end
+					local new = s == nil
+					if not s then
+						s = table.remove(spare)
+						if s and s.version ~= version then
+							s.root:Destroy()
+							s = nil
+						end
+						if s then
+							s.key, s.entry, s.y, s.sig, s.gone, s.fresh = e.key, e, nil, nil, false, true
+							s.root.Visible = true
+							for _, r in ipairs(s.rows.Rows) do r.value = nil end
+						else
+							s = newSlot(e)
+						end
+						slots[e.key] = s
+					end
+					kept[e.key] = true
+					s.entry = e
+					attempt("Row", s.rows.fill, e.at, p)
+					if frame ~= body or p.Destroyed then return false end
+					mark(s)
+					local wants, sig = s.rows.measure()
+					need = math.max(need, wants)
+					local width = wide > 0 and wide or wants
+					if s.sig ~= sig or s.wide ~= width then
+						s.sig = sig
+						lay(s, width)
+					end
+					if i > 1 then y = y + gap end
+					if new then
+						s.root.ZIndex = 1
+						if still then glide(s, y, true) else
+							glide(s, y + math.floor(8 * k), true)
+							glide(s, y)
+						end
+						if quiet or o.Fade == false then
+							Snap(s.fade, { A = 0 })
+						else
+							Snap(s.fade, { A = 1 })
+							Spring(s.fade, { A = 0 }, Presets.Smooth)
+						end
+						s.fresh = false
+					else
+						if s.gone then
+							s.gone = false
+							s.root.ZIndex = 1
+							Spring(s.fade, { A = 0 }, Presets.Smooth)
+						end
+						glide(s, y, still)
+					end
+					y = y + s.high
+				end
+				for key, s in pairs(copyOf(slots)) do
+					if not kept[key] then leave(s, still) end
+				end
+
+				local wants
+				local none = o.Empty
+				if none == nil then none = players and "Nobody here" or "Nothing here yet" end
+				y, wants = note("Empty", none, y, 0, count == 0 and none ~= false)
+				need = math.max(need, wants)
+				local more = o.More
+				if more == nil then more = "+{more} more" end
+				y, wants = note("More", more, y, math.floor(3 * k), count > shown and more ~= false)
+				need = math.max(need, wants)
+
+				quiet, last = false, clock
+				spec.Width = need / k
+				if y == 0 then return false end
+				return y / k
+			end
+
+			local function rows()
+				spec = {
+					Height = 0, Width = 0, Update = draw,
+					Build = function(frame, _, card)
+						if card ~= p then
+							card.Count, card.Selected = p.Count, p.Selected
+							p = card
+						end
+						body, wide, slots, spare, notes = frame, 0, {}, {}, {}
+						quiet = card.Shown
+						frame:GetPropertyChangedSignal("Size"):Connect(Guard(function()
+							local w = frame.Size.X.Offset
+							if frame ~= body or w == wide then return end
+							wide = w
+							for _, s in pairs(slots) do lay(s, w) end
+							for _, n in pairs(notes) do
+								if n.root.Visible then n.root.Size = UDim2.fromOffset(w, n.rows.place(w)) end
+							end
+						end))
+					end,
+				}
+				local out = {}
+				local function join(list)
+					if list == nil then return end
+					for _, r in ipairs(type(list) == "table" and list or { list }) do out[#out + 1] = r end
+				end
+				join(o.Rows)
+				out[#out + 1] = spec
+				join(o.Footer)
+				return out
+			end
+
+			keep = o.Filter
+			o.Filter = nil
+			o.Tokens = tokensFor(o.Tokens)
+			p = { Count = 0, Selected = nil, Shown = false, Destroyed = false }
+			local list = panel(o, "List", { rows = rows, before = before, least = 190, most = 340 })
+			if p ~= list then
+				list.Count, list.Selected = p.Count, p.Selected
+				p = list
+			end
+
+			local set = list._set
+			function list._set(changes)
+				if list.Destroyed or type(changes) ~= "table" then return end
+				local rest, more = {}, false
+				for key, v in pairs(changes) do
+					if key == "Filter" then
+						keep = v
+					elseif MINE[key] then
+						o[key] = v
+						if key == "Row" then o.ItemRows = nil elseif key == "ItemRows" then o.Row = nil end
+						if key == "Row" or key == "ItemRows" or key == "Sort" and o.Row == nil and o.ItemRows == nil then version = version + 1 end
+					else
+						rest[key] = key == "Tokens" and tokensFor(v) or v
+						more = true
+					end
+				end
+				due = 0
+				if more then set(rest) else list._step(true) end
+			end
+			function list:Clear(...)
+				if list.Destroyed then return end
+				local from, rest, more = base(), {}, false
+				for _, key in ipairs({ ... }) do
+					if key == "Filter" then
+						keep = from.Filter
+					elseif MINE[key] then
+						o[key] = from[key]
+						version = version + 1
+					elseif key ~= "Target" then
+						o[key] = nil
+						rest[key] = from[key]
+						more = true
+					end
+				end
+				due = 0
+				if more then
+					rest.Tokens = rest.Tokens or given
+					set(rest)
+				else
+					list._step(true)
+				end
+			end
+			function list._zoom()
+				if list.Destroyed or list.Shown or next(slots) == nil then return end
+				for _, s in pairs(copyOf(slots)) do
+					if s.gone then trash(s) elseif s.fade.A > 0 and list._sheet.Fade.A < 0.001 then Snap(s.fade, { A = 0 }) end
+				end
+			end
+
+			local function own(what)
+				if type(o.Items) == "table" and typeof(o.Items) ~= "Instance" then return o.Items end
+				Report("List", what .. " only works when Items is a table. Start the list with Items = {}")
+				return nil
+			end
+			function list:Refresh()
+				due = 0
+				list._step(true)
+			end
+			function list:SetItems(items) list._set({ Items = items }) end
+			function list:Add(item, index)
+				local items = own("Add")
+				if not items or item == nil then return end
+				local n = tonumber(index)
+				if n then table.insert(items, math.clamp(math.floor(n), 1, #items + 1), item) else items[#items + 1] = item end
+				list:Refresh()
+				return item
+			end
+			function list:Remove(which)
+				local items = own("Remove")
+				if not items or which == nil then return false end
+				for key, item in pairs(items) do
+					local id = nil
+					if plain(item) then
+						if type(o.Key) == "function" then id = o.Key(item) elseif type(o.Key) == "string" then id = field(item, o.Key) else id = field(item, "Id") end
+					end
+					if item == which or id == which or type(which) == "string" and nameOf(item) == which then
+						if type(key) == "number" and #items > 0 then table.remove(items, key) else items[key] = nil end
+						list:Refresh()
+						return true
+					end
+				end
+				return false
+			end
+			function list:RemoveAll()
+				local items = own("RemoveAll")
+				if not items then return end
+				for key in pairs(copyOf(items)) do items[key] = nil end
+				list:Refresh()
+			end
+			function list:Select(which)
+				if list.Destroyed then return end
+				local had = list.Selected
+				o.Selected = which
+				if which == nil then list.Selected = nil end
+				due = 0
+				if which ~= nil then attempt("Select", refresh, true) end
+				if list.Selected ~= had and type(o.OnSelect) == "function" then Spawn(o.OnSelect, list.Selected) end
+				list._step(true)
+			end
+			function list:GetItems()
+				local out = {}
+				for i = 1, math.min(shown, #entries) do out[i] = entries[i].item end
+				return out
+			end
+			list:Refresh()
+			return list
+		end
+
+		function Library:AddList(o)
+			local all = base()
+			if type(o) ~= "table" or typeof(o) == "Instance" then o = { Items = o } end
+			for key, v in pairs(o) do all[key] = v end
+			start()
+			return build(all)
+		end
+	end
+
+	do
+		local function lower(v, fallback)
+			return type(v) == "string" and v:lower() or fallback
+		end
+
+		local function keyOf(k)
+			if k == nil or k == false then return nil end
+			local code = asKey(k)
+			if typeof(code) == "EnumItem" then return code end
+			Report("ActionBar", "Key \"" .. tostring(k) .. "\" isn't a key name. Use one from Enum.KeyCode, like \"F\"")
+			return nil
+		end
+
+		local function lockOf(opt)
+			if type(opt.IsLocked) ~= "function" or opt:IsLocked() ~= true then return nil, nil end
+			for _, w in ipairs(Library.Windows) do
+				for _, tab in ipairs(w.Tabs) do
+					for _, sec in ipairs(tab.Sections) do
+						for _, item in ipairs(sec._items) do
+							if item == opt then return opt._lock or sec._lock or tab._lock or newLock(false), w end
+						end
+					end
+				end
+			end
+			return opt._lock or newLock(false), nil
+		end
+
+		local function inkOn(c)
+			return c.R * 0.3 + c.G * 0.59 + c.B * 0.11 > 0.5 and Color3.fromRGB(16, 14, 20) or Theme.Text
+		end
+
+		local function countdown(left)
+			local s = math.max(math.ceil(left), 1)
+			return s >= 60 and string.format("%d:%02d", math.floor(s / 60), s % 60) or tostring(s)
+		end
+
+		local DIGITS = { Zero = "0", One = "1", Two = "2", Three = "3", Four = "4", Five = "5", Six = "6", Seven = "7", Eight = "8", Nine = "9" }
+		local HARD = { Toggle = true, Hold = true, Line = true, Key = true, KeyLabel = true, Font = true, TextSize = true, IconSize = true, ImageCorner = true }
+
+		local function clear(parent)
+			local list = {}
+			for _, c in ipairs(parent:GetChildren()) do list[#list + 1] = c end
+			for _, c in ipairs(list) do c:Destroy() end
+		end
+
+		local function actionBar(o)
+			local b = blank("ActionBar")
+			local touch = Handheld()
+			local items, touches, conns = {}, {}, {}
+			local known, keeping, placed, shape = nil, false, o.Position, nil
+			local seat, show
+			local k, S, radius, padX, padY, gap, fit, room = 1, 44, 12, 8, 8, 8, 1, nil
+			local mode = "below"
+
+			o.Image = nil
+			local c = sheet(o, hud(), { live = function() return b.Shown end })
+			local card = c.Card
+			local cardCorner = card:FindFirstChildOfClass("UICorner")
+			local holder = New("Frame", { Name = "Buttons", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = card })
+			card.Visible = false
+			card.Active = touch and o.Draggable ~= false
+			b.Card, b.Gui = card, hudGui
+
+			local function here()
+				local at = locate(LocalPlayer) or { Target = LocalPlayer }
+				at.Distance = 0
+				return at
+			end
+
+			local function linkOf(item)
+				local flag = item.spec.Toggle
+				if type(flag) ~= "string" then return nil end
+				local opt = Library.Options[flag]
+				return type(opt) == "table" and opt.Type == "Toggle" and opt or nil
+			end
+
+			local function isOn(item, at)
+				local spec = item.spec
+				if type(spec.Toggle) == "string" then
+					local opt = linkOf(item)
+					return opt ~= nil and opt:Get() == true
+				end
+				if spec.Toggle then return item.on end
+				if spec.On ~= nil then return value(spec.On, at) and true or false end
+				return item.on
+			end
+
+			local function squeeze(item, instant)
+				local v = item.view
+				if not v or v.wide == 0 then return end
+				local down = item.held
+				for _, t in ipairs(touches) do if t.item == item and not t.moved then down = true end end
+				local cut = down and math.floor(5 * k + 0.5) or 0
+				local size = UDim2.fromOffset(v.wide - cut, S - cut)
+				if instant then
+					Snap(v.plate, { Size = size })
+				else
+					Spring(v.plate, { Size = size }, down and Presets.Fast or Presets.Bouncy)
+				end
+				if v.pic and v.side > 0 then
+					local side = math.floor(v.side * (down and 0.9 or 1) + 0.5)
+					if instant then Snap(v.pic, { Size = UDim2.fromOffset(side, side) }) else Spring(v.pic, { Size = UDim2.fromOffset(side, side) }, down and Presets.Fast or Presets.Bouncy) end
+				end
+			end
+
+			local function flash(item)
+				local v = item.view
+				if not v or Settings.ReduceMotion then return end
+				Snap(v.flash, { BackgroundTransparency = 0.72 })
+				Spring(v.flash, { BackgroundTransparency = 1 }, Presets.Gentle)
+			end
+
+			local function sweep(item)
+				local v = item.view
+				if not v then return end
+				local left = item.ends - clock
+				local busy = left > 0 and item.total > 0
+				if v.dim.Visible ~= busy then
+					v.dim.Visible, v.count.Visible = busy, busy
+					local swap = v.inside and v.pic ~= nil
+					if v.pic then v.pic.ImageTransparency = busy and (swap and 1 or 0.8) or 0 end
+					if v.inside and v.label then v.label.TextTransparency = busy and (swap and 0.45 or 0.85) or 0 end
+				end
+				if not busy then
+					if item.ends > 0 then
+						item.ends = 0
+						flash(item)
+						if type(item.spec.OnReady) == "function" then Spawn(item.spec.OnReady, item.handle) end
+					end
+					return
+				end
+				local f = math.clamp(math.floor(left / item.total * 200 + 0.5) / 200, 0.005, 0.99)
+				if v.filled ~= f then
+					v.filled = f
+					v.tone.Transparency = NumberSequence.new({ nkp(0, 0.38), nkp(f, 0.38), nkp(f + 0.004, 1), nkp(1, 1) })
+				end
+				local text = countdown(left)
+				if v.count.Text ~= text then v.count.Text = text end
+			end
+
+			local function cool(item, seconds)
+				seconds = tonumber(seconds)
+				if not seconds or seconds ~= seconds then return end
+				item.total = math.max(seconds, 0)
+				item.ends = seconds > 0 and clock + seconds or 0
+				sweep(item)
+			end
+
+			local function setOn(item, on, silent, asked)
+				local spec = item.spec
+				if type(spec.Toggle) == "string" then
+					local opt = linkOf(item)
+					if not opt then
+						Report("ActionBar", "there's no toggle with the flag \"" .. spec.Toggle .. "\" yet")
+						return false
+					end
+					local lock, win = lockOf(opt)
+					if lock and (on or asked) then
+						if asked then
+							LockClicked(win, lock)
+							local v = item.view
+							if v then
+								Snap(v.lock, { Position = v.lockAt + UDim2.fromOffset(5, 0) })
+								Spring(v.lock, { Position = v.lockAt }, SHAKE)
+							end
+						end
+						return false
+					end
+					if (opt:Get() == true) == on then return true end
+					opt:Set(on, silent)
+					if lock then return true end
+				else
+					if item.on == on then return true end
+					item.on = on
+					if item.option then
+						item.option.Value = on
+						Library.Flags[spec.Flag] = on
+						if Library._flagged then Library._flagged() end
+					end
+					if not spec.Toggle then return true end
+				end
+				if not silent and type(spec.Callback) == "function" then Spawn(spec.Callback, on, item.handle) end
+				return true
+			end
+
+			local function ready(item)
+				return not item.gone and not item.line and item.ends <= clock and not value(item.spec.Disabled, here())
+			end
+
+			local function release(item, id)
+				if id ~= nil then
+					item.holders[id] = nil
+					if next(item.holders) ~= nil then return end
+				else
+					item.holders = {}
+				end
+				if not item.held then return end
+				item.held = false
+				local spec = item.spec
+				if item.toggled then
+					setOn(item, false)
+				elseif type(item.call) == "function" then
+					Spawn(item.call, false, item.handle)
+				end
+				item.toggled, item.call = false, nil
+				if spec.Cooldown ~= nil then cool(item, value(spec.Cooldown, here())) end
+				squeeze(item)
+				b._step(true)
+			end
+
+			local function hold(item, id)
+				if not item.held then
+					if not ready(item) then return false end
+					if item.spec.Toggle then
+						if not setOn(item, true, false, true) then return false end
+						item.toggled = true
+					else
+						item.call = item.spec.Callback
+						if type(item.call) == "function" then Spawn(item.call, true, item.handle) end
+					end
+					item.held = true
+					flash(item)
+				end
+				item.holders[id] = true
+				squeeze(item)
+				b._step(true)
+				return true
+			end
+
+			local function press(item)
+				if not ready(item) then return end
+				local spec = item.spec
+				if spec.Hold then
+					if hold(item, "press") then release(item, "press") end
+					return
+				end
+				if spec.Toggle then
+					if not setOn(item, not isOn(item, here()), false, true) then return end
+				elseif type(spec.Callback) == "function" then
+					Spawn(spec.Callback, true, item.handle)
+				end
+				flash(item)
+				if spec.Cooldown ~= nil then cool(item, value(spec.Cooldown, here())) end
+				b._step(true)
+			end
+
+			local function letGo()
+				for i = #touches, 1, -1 do
+					local item = touches[i].item
+					table.remove(touches, i)
+					squeeze(item)
+				end
+				for _, item in ipairs(items) do if item.held then release(item) end end
+			end
+
+			local function forget(item)
+				for i = #touches, 1, -1 do if touches[i].item == item then table.remove(touches, i) end end
+				if item.held then release(item) end
+				item.gone = true
+				if item.option and Library.Options[item.flag] == item.option then Library.Options[item.flag] = nil end
+				item.option = nil
+			end
+
+			local function saveSwitch(item)
+				local spec = item.spec
+				if item.option and (item.flag ~= spec.Flag or spec.Toggle ~= true) then
+					if Library.Options[item.flag] == item.option then Library.Options[item.flag] = nil end
+					item.option = nil
+				end
+				if item.option or spec.Toggle ~= true or spec.Flag == nil or Library.Options[spec.Flag] ~= nil then return end
+				local opt = { Type = "Toggle", Value = item.on }
+				function opt:Get() return item.on end
+				function opt:Set(v, silent)
+					setOn(item, v and true or false, silent)
+					b._step(true)
+				end
+				item.option, item.flag = opt, spec.Flag
+				Library.Options[spec.Flag] = opt
+				Library.Flags[spec.Flag] = item.on
+				if Library._flagged then Library._flagged() end
+			end
+
+			local function parts(spec)
+				return (spec.Text ~= nil and "t" or "") .. (spec.Icon ~= nil and "i" or "") .. (spec.Image ~= nil and "m" or "")
+			end
+
+			local function settle(item, rebuild)
+				item.key = keyOf(item.spec.Key)
+				if item.held and not item.spec.Hold then release(item) end
+				saveSwitch(item)
+				if rebuild then b._rebuild() else b._step(true) end
+			end
+
+			local function makeItem(raw)
+				local spec = type(raw) == "table" and copyOf(raw) or { Text = raw }
+				if spec.Text == nil then spec.Text = spec.Name end
+				local item = {
+					raw = raw, spec = spec, line = spec.Line ~= nil and spec.Line ~= false, on = spec.Toggle == true and spec.Default == true, held = false, holders = {},
+					toggled = false, call = nil, ends = 0, total = 0, view = nil, over = false, seen = false, gone = false, option = nil, flag = nil, key = keyOf(spec.Key),
+					text = "", lit = false, wide = 0, handle = nil,
+				}
+				local h = { Type = "ActionButton", Options = spec }
+				function h:Set(changes)
+					if item.gone or type(changes) ~= "table" then return end
+					local was, hard = parts(spec), false
+					for key, v in pairs(changes) do
+						spec[key] = v
+						if HARD[key] then hard = true end
+					end
+					settle(item, hard or was ~= parts(spec))
+				end
+				function h:Clear(...)
+					if item.gone then return end
+					for _, key in ipairs({ ... }) do spec[key] = nil end
+					settle(item, true)
+				end
+				function h:SetOn(on, silent)
+					if item.gone then return end
+					setOn(item, on and true or false, silent == true)
+					b._step(true)
+				end
+				function h:IsOn() return isOn(item, here()) end
+				function h:Press() press(item) end
+				function h:StartCooldown(seconds)
+					if item.gone then return end
+					if seconds == nil then seconds = value(spec.Cooldown, here()) end
+					cool(item, seconds)
+				end
+				item.handle = h
+				saveSwitch(item)
+				return item
+			end
+
+			local function sameName(item, raw)
+				local spec = item.spec
+				if type(raw) ~= "table" then return raw == spec.Text and spec.Text ~= nil end
+				if raw.Id ~= nil or spec.Id ~= nil then return raw.Id == spec.Id end
+				local name = raw.Text ~= nil and raw.Text or raw.Name
+				return type(name) == "string" and name == spec.Text and raw.Toggle == spec.Toggle
+			end
+
+			local function adopt(item, raw)
+				local fresh = type(raw) == "table" and copyOf(raw) or { Text = raw }
+				if fresh.Text == nil then fresh.Text = fresh.Name end
+				for key in pairs(copyOf(item.spec)) do item.spec[key] = nil end
+				for key, v in pairs(fresh) do item.spec[key] = v end
+				item.raw, item.key = raw, keyOf(fresh.Key)
+				item.line = fresh.Line ~= nil and fresh.Line ~= false
+				if item.held and not fresh.Hold then release(item) end
+				saveSwitch(item)
+			end
+
+			local function sync()
+				known = o.Buttons
+				local list = type(known) == "table" and known or {}
+				local old, new, used = items, {}, {}
+				local function pair(i, raw, same)
+					for _, item in ipairs(old) do
+						if not used[item] and same(item, raw) then
+							new[i], used[item] = item, true
+							return
+						end
+					end
+				end
+				for i, raw in ipairs(list) do pair(i, raw, function(item) return type(raw) == "table" and item.raw == raw end) end
+				for i, raw in ipairs(list) do
+					if not new[i] then pair(i, raw, function(item) return not item.line and sameName(item, raw) end) end
+				end
+				for _, item in ipairs(old) do if not used[item] then forget(item) end end
+				for i, raw in ipairs(list) do
+					if not new[i] then new[i] = makeItem(raw) elseif not keeping or new[i].raw ~= raw then adopt(new[i], raw) end
+				end
+				items, keeping = new, false
+			end
+
+			local function begin(item, input)
+				if not b.Shown or input.UserInputState ~= nil and input.UserInputState ~= Enum.UserInputState.Begin then return end
+				for i = #touches, 1, -1 do
+					local t = touches[i]
+					if t and (t.input == input or t.input.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1) then
+						table.remove(touches, i)
+						if t.hold then release(t.item, t.input) else squeeze(t.item) end
+					end
+				end
+				local spec = item.spec
+				local t = { item = item, input = input, x = input.Position.X, y = input.Position.Y, moved = false, hold = spec.Hold == true }
+				if t.hold then
+					if not hold(item, input) then return end
+					Delay(0, function()
+						if seat.pull and seat.pull.input == input then seat.pull = nil end
+					end)
+				end
+				touches[#touches + 1] = t
+				squeeze(item)
+			end
+
+			local function makeView(item)
+				local spec = item.spec
+				item.over = false
+				local v = { wide = 0, side = 0, inside = false, lockAt = UDim2.new(), filled = -1, base = nil, ink = nil, tint = nil, edge = nil, mark = nil, placed = false, pic = nil, label = nil, pill = nil, cap = nil }
+				item.view = v
+				v.cell = New("Frame", { Name = "Button", BackgroundTransparency = 1, Visible = false, Parent = holder })
+				if item.line then
+					v.bar = New("Frame", { BackgroundTransparency = 0.35, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), Parent = v.cell })
+					return
+				end
+				local plateColor = Theme.Element
+				v.plate = New("Frame", {
+					Name = "Plate", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = plateColor,
+					BackgroundTransparency = math.clamp(tonumber(o.ButtonTransparency) or 0, 0, 1), Parent = v.cell,
+				})
+				local function round(parent) New("UICorner", { CornerRadius = UDim.new(0, radius), Parent = parent }) end
+				round(v.plate)
+				Shade(v.plate, 0.12)
+				v.line = New("UIStroke", { Thickness = 1, Transparency = 0.4, Color = Theme.Stroke, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = v.plate })
+				v.flash = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, ZIndex = 2, Parent = v.plate })
+				round(v.flash)
+
+				local hasPic = spec.Icon ~= nil or spec.Image ~= nil
+				local hasText = spec.Text ~= nil
+				v.inside = hasText and (not hasPic or mode == "beside")
+				if hasPic then
+					v.side = math.floor((tonumber(spec.IconSize) or tonumber(o.IconSize) or S / k * (v.inside and 0.4 or 0.46)) * k + 0.5)
+					v.pic = New("ImageLabel", {
+						BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(v.side, v.side), ScaleType = Enum.ScaleType.Fit, ZIndex = 3, Parent = v.cell,
+					})
+					if tonumber(spec.ImageCorner) then New("UICorner", { CornerRadius = UDim.new(0, spec.ImageCorner * k), Parent = v.pic }) end
+				end
+				if v.inside or hasText and mode == "below" then
+					local f, gauge = fontOf(spec.Font or o.Font, v.inside and "Bold" or "Medium")
+					v.gauge = gauge
+					v.label = New("TextLabel", {
+						Text = "", FontFace = f, TextSize = math.max(math.floor((tonumber(spec.TextSize) or tonumber(o.TextSize) or (v.inside and 13 or touch and 12 or 11)) * k + 0.5), 4),
+						TextXAlignment = v.inside and v.pic and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3, Parent = v.cell,
+					})
+					local rim = o.TextOutline
+					if rim == nil then rim = o.Background == false and not v.inside end
+					if rim then New("UIStroke", { Color = typeof(rim) == "Color3" and rim or BLACK, Thickness = math.max(1.2 * k, 1), Transparency = 0.25, Parent = v.label }) end
+				end
+				if spec.Toggle and o.Marks ~= false then
+					v.pip = New("Frame", { Name = "Mark", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(math.floor(8 * k), 2), ZIndex = 3, Parent = v.cell })
+					New("UICorner", { CornerRadius = UDim.new(1, 0), Parent = v.pip })
+				end
+
+				v.dim = New("Frame", { Name = "Cooldown", Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, Visible = false, ZIndex = 4, Parent = v.plate })
+				round(v.dim)
+				v.tone = New("UIGradient", { Rotation = 90, Parent = v.dim })
+				v.count = New("TextLabel", {
+					Text = "", FontFace = Fonts.Bold, TextSize = math.max(math.floor(15 * k + 0.5), 4), AnchorPoint = Vector2.new(0.5, 0.5),
+					TextColor3 = WHITE, Visible = false, ZIndex = 5, Parent = v.cell,
+				})
+				New("UIStroke", { Color = BLACK, Thickness = 1, Transparency = 0.5, Parent = v.count })
+
+				local function tag(name, size, font)
+					local f = New("Frame", { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, ZIndex = 6, Parent = v.cell })
+					New("UICorner", { CornerRadius = UDim.new(1, 0), Parent = f })
+					local text = New("TextLabel", { Text = "", FontFace = font, TextSize = math.max(math.floor(size * k + 0.5), 4), Size = UDim2.fromScale(1, 1), Parent = f })
+					return f, text
+				end
+				v.badge, v.badgeText = tag("Badge", 10, Fonts.Bold)
+				v.badgeLine = New("UIStroke", { Thickness = math.max(1.5 * k, 1), Parent = v.badge })
+				v.lock = New("Frame", { Name = "Lock", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(math.floor(16 * k), math.floor(16 * k)), Visible = false, ZIndex = 6, Parent = v.cell })
+				New("UICorner", { CornerRadius = UDim.new(1, 0), Parent = v.lock })
+				New("UIStroke", { Thickness = 1, Transparency = 0.3, Bind = { Color = "Stroke" }, Parent = v.lock })
+				v.lockIcon = DrawIcon(v.lock, "lock", 10 * k, Theme.SubText)
+				v.lockIcon.Holder.AnchorPoint = Vector2.new(0.5, 0.5)
+				v.lockIcon.Holder.Position = UDim2.fromScale(0.5, 0.5)
+				if item.key and not touch and spec.KeyLabel ~= false and o.KeyLabels ~= false then
+					v.cap = New("TextLabel", {
+						Name = "Key", Text = DIGITS[item.key.Name] or Extra.Short(item.key), FontFace = Fonts.Bold, TextSize = math.max(math.floor(9 * k + 0.5), 4), ZIndex = 6,
+						TextXAlignment = radius >= math.floor(S / 2) and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = v.cell,
+					})
+				end
+
+				v.hit = New("TextButton", { Name = "Hit", Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 10, Parent = v.cell })
+				v.hit.MouseEnter:Connect(Guard(function()
+					item.over = not touch
+					b._step(true)
+				end))
+				v.hit.MouseLeave:Connect(Guard(function()
+					item.over = false
+					b._step(true)
+				end))
+				v.hit.InputBegan:Connect(Guard(function(input) if IsPointer(input) then begin(item, input) end end))
+				if not spec.Hold then seat.grab(v.hit) end
+			end
+
+			local function build()
+				if o.Buttons ~= known then sync() end
+				o.Image = nil
+				local a = c.Fade.A
+				c.Fade.A = 0
+				c.build({})
+				k = c.K * fit
+				S = math.max(math.floor((tonumber(o.ButtonSize) or (touch and 52 or 44)) * k + 0.5), 12)
+				gap = math.floor((tonumber(o.Gap) or 8) * k + 0.5)
+				local px, py = o.Padding, o.Padding
+				if type(px) == "table" then px, py = px.X or px[1], px.Y or px[2] elseif typeof(px) == "Vector2" then px, py = px.X, px.Y end
+				padX, padY = math.floor((tonumber(px) or 8) * k + 0.5), math.floor((tonumber(py) or 8) * k + 0.5)
+				mode = lower(o.Labels, "below")
+				if mode ~= "below" and mode ~= "beside" and mode ~= "none" then
+					Report("ActionBar", "Labels \"" .. tostring(o.Labels) .. "\" isn't one of Below, Beside or None")
+					mode = "below"
+				end
+				local form = lower(o.Shape, "round")
+				if form ~= "round" and form ~= "square" and form ~= "circle" then
+					Report("ActionBar", "Shape \"" .. tostring(o.Shape) .. "\" isn't one of Round, Square or Circle")
+					form = "round"
+				end
+				radius = form == "circle" and math.floor(S / 2) or math.floor((form == "square" and 4 or 12) * Settings.Roundness * k + 0.5)
+				if tonumber(o.ButtonCorner) then radius = math.floor(o.ButtonCorner * k + 0.5) end
+				if cardCorner and o.Corner == nil then cardCorner.CornerRadius = UDim.new(0, math.min(radius, math.floor(18 * k)) + math.min(padX, padY)) end
+				card.ClipsDescendants = o.Background ~= false
+				clear(holder)
+				for _, item in ipairs(items) do makeView(item) end
+				shape = nil
+				c.Fade.A = a
+				if o.Position == nil and placed ~= nil then seat.put("Bottom") end
+				placed = o.Position
+			end
+			function b._rebuild()
+				if b.Destroyed then return end
+				build()
+				b._step(true)
+			end
+
+			local function change(obj, props, instant)
+				if instant then Snap(obj, props) else Spring(obj, props, Presets.Smooth) end
+			end
+
+			local function draw(item, at)
+				local spec, v = item.spec, item.view
+				item.seen = passes(spec.ShowIf, at)
+				if not v then return end
+				if item.line then
+					local color = colorOf(spec.Line ~= true and spec.Line or spec.Color, at, "Stroke")
+					if v.bar.BackgroundColor3 ~= color then v.bar.BackgroundColor3 = color end
+					return
+				end
+				local instant = not b.Shown or v.base == nil
+				local linked = type(spec.Toggle) == "string"
+				local opt = linkOf(item)
+				local lock = opt and lockOf(opt)
+				local off = value(spec.Disabled, at) and true or false
+				if item.held and (off or not item.seen) then release(item) end
+				local dim = off or lock ~= nil or linked and opt == nil
+				local lit = item.held or isOn(item, at)
+				item.lit = lit
+
+				local text = spec.Text ~= nil and textOf(spec.Text, at, o.Tokens, spec.Short) or ""
+				item.text = text
+				if v.label and v.label.Text ~= text then v.label.Text = text end
+				if v.pic then
+					local img = portrait(spec.Image ~= nil and spec.Image or spec.Icon, at)
+					if img and v.pic.Image ~= img then v.pic.Image = img end
+					if v.pic.Visible ~= (img ~= nil) then v.pic.Visible = img ~= nil end
+				end
+
+				local idle = colorOf(spec.Color or o.ButtonColor, at, "Element")
+				local bright = colorOf(spec.ActiveColor or o.ActiveColor, at, "Accent")
+				local base = lit and bright or idle
+				if dim then base = base:Lerp(Theme.Background, 0.55) elseif item.over then base = base == Theme.Element and Theme.Hover or base:Lerp(WHITE, 0.12) end
+				local ink = lit and inkOn(bright) or inkOn(idle)
+				local tint = spec.IconColor ~= nil and colorOf(spec.IconColor, at, "Text") or spec.Image ~= nil and WHITE or ink
+				local under = lit and Theme.Text or Theme.SubText
+				local back = o.Background == false and BLACK or colorOf(o.Background, at, "Background")
+				if o.Background == false then
+					under = Theme.Text
+				elseif o.Background ~= nil and o.Background ~= true then
+					under = inkOn(back):Lerp(back, lit and 0 or 0.3)
+				end
+				local words = spec.TextColor ~= nil and colorOf(spec.TextColor, at, "Text") or v.inside and ink or under
+				if dim then
+					ink, words = Theme.Muted, Theme.Muted
+					tint = tint:Lerp(Theme.Background, 0.55)
+				end
+				local edge = lit and not dim and bright:Lerp(WHITE, 0.35) or Theme.Stroke
+				if v.base ~= base then
+					v.base = base
+					change(v.plate, { BackgroundColor3 = base }, instant)
+				end
+				if v.edge ~= edge then
+					v.edge = edge
+					change(v.line, { Color = edge }, instant)
+				end
+				if v.pic and v.tint ~= tint then
+					v.tint = tint
+					change(v.pic, { ImageColor3 = tint }, instant)
+				end
+				if v.label and v.ink ~= words then
+					v.ink = words
+					change(v.label, { TextColor3 = words }, instant)
+				end
+				if v.pip then
+					local mark = lit and ink or Theme.Muted
+					if v.mark ~= mark or v.long ~= lit then
+						v.mark, v.long = mark, lit
+						change(v.pip, { BackgroundColor3 = mark, Size = UDim2.fromOffset(math.floor((lit and 16 or 6) * k), math.max(math.floor(2 * k + 0.5), 2)) }, instant)
+					end
+				end
+				if v.cap then
+					local small = dim and Theme.Muted or lit and ink or Theme.SubText
+					if v.cap.TextColor3 ~= small then v.cap.TextColor3 = small end
+				end
+
+				if v.lock.Visible ~= (lock ~= nil) then v.lock.Visible = lock ~= nil end
+				if lock then
+					v.lock.BackgroundColor3 = Theme.Raised
+					v.lockIcon:Paint(lock.premium and Theme.Accent:Lerp(WHITE, 0.3) or Theme.SubText)
+				end
+				local badge = value(spec.Badge, at)
+				local pill = ""
+				if badge ~= nil and badge ~= false and badge ~= true then pill = textOf(badge, at, o.Tokens, true) end
+				local has = lock == nil and (badge == true or pill ~= "")
+				if has then
+					local color = colorOf(spec.BadgeColor or o.BadgeColor, at, "Danger")
+					v.badge.BackgroundColor3 = color
+					v.badgeText.TextColor3 = inkOn(color)
+					v.badgeLine.Color = back
+					if v.pill ~= pill then
+						v.pill = pill
+						v.badgeText.Text = pill
+						local high = pill == "" and math.floor(9 * k + 0.5) or v.badgeText.TextSize + math.floor(5 * k + 0.5)
+						local wide = pill == "" and high or math.max(math.ceil(TextService:GetTextSize(pill, v.badgeText.TextSize, Enum.Font.GothamBold, Vector2.new(400, 100)).X) + math.floor(7 * k), high)
+						v.badge.Size = UDim2.fromOffset(wide, high)
+						v.badgeWide = wide
+						shape = nil
+					end
+				end
+				if v.badge.Visible ~= has then v.badge.Visible = has end
+				sweep(item)
+			end
+
+			local function sizes(list)
+				local widest, any, high = 0, false, 0
+				local limit = tonumber(o.LabelWidth)
+				for _, item in ipairs(list) do
+					local v = item.view
+					if not item.line then
+						local long = 0
+						if v.label and item.text ~= "" then
+							if v.sized ~= item.text then
+								v.sized = item.text
+								v.long2 = math.ceil(TextService:GetTextSize(item.text, v.label.TextSize, v.gauge, Vector2.new(4000, 400)).X * 1.03) + 2
+							end
+							long = v.long2
+						end
+						v.text = long
+						if v.inside then
+							v.text = math.min(long, (limit or 130) * k)
+							local content = v.text + (v.pic and v.side + (v.text > 0 and math.floor(7 * k) or 0) or 0)
+							v.wide = math.max(S, content + math.floor((v.pic and 22 or 20) * k))
+							v.content = content
+							item.wide = v.wide
+						else
+							v.wide = S
+							v.text = math.min(long, limit and limit * k or S * 1.45)
+							item.wide = math.max(S, v.text)
+							widest = math.max(widest, item.wide)
+							if long > 0 then
+								any = true
+								high = math.max(high, v.label.TextSize + math.floor(5 * k))
+							end
+						end
+					end
+				end
+				for _, item in ipairs(list) do
+					if not item.line and not item.view.inside then item.wide = widest end
+				end
+				return any and high or 0
+			end
+
+			local function gather()
+				local list = {}
+				for _, item in ipairs(items) do
+					if item.seen and item.view then
+						if not item.line or #list > 0 and not list[#list].line then list[#list + 1] = item end
+					end
+				end
+				if #list > 0 and list[#list].line then list[#list] = nil end
+				return list
+			end
+
+			local function flow(list, most)
+				local rows, row, x = {}, { items = {}, wide = 0, rule = nil }, 0
+				for i, item in ipairs(list) do
+					local w = item.line and 1 or item.wide
+					local lead = #row.items > 0 and gap or 0
+					local after = list[i + 1]
+					local need = x + lead + w + (item.line and after and gap + after.wide or 0)
+					if #row.items > 0 and need > most then
+						rows[#rows + 1] = row
+						row, x, lead = { items = {}, wide = 0, rule = nil }, 0, 0
+					end
+					if not (item.line and #row.items == 0) then
+						row.items[#row.items + 1] = item
+						x = x + lead + w
+						row.wide = x
+					end
+				end
+				if #row.items > 0 then rows[#rows + 1] = row end
+				return rows
+			end
+
+			local function grid(list, cols, each)
+				local rows, row = {}, { items = {}, wide = 0, rule = nil }
+				for _, item in ipairs(list) do
+					if item.line or #row.items >= cols then
+						if #row.items > 0 then rows[#rows + 1] = row end
+						row = { items = {}, wide = 0, rule = item.line and item or nil }
+					end
+					if not item.line then
+						row.items[#row.items + 1] = item
+						row.wide = #row.items * each + (#row.items - 1) * gap
+					end
+				end
+				if #row.items > 0 then rows[#rows + 1] = row end
+				return rows
+			end
+
+			local function arrange()
+				local screen = hudGui.AbsoluteSize
+				if room ~= screen then
+					room = screen
+					if fit < 1 then
+						fit = 1
+						b._rebuild()
+						return
+					end
+				end
+				local list = gather()
+				local labels = sizes(list)
+				local sig = math.floor(screen.X) .. "x" .. math.floor(screen.Y)
+				for _, item in ipairs(list) do sig = sig .. "|" .. item.wide .. "," .. (item.line and "l" or item.view.wide .. "," .. item.view.text .. "," .. tostring(item.view.badgeWide)) end
+				for i, item in ipairs(items) do sig = sig .. (item.seen and "1" or "0") .. (i % 8 == 0 and " " or "") end
+				if sig == shape then return end
+				shape = sig
+
+				local wideMost = screen.X >= 1 and math.max(screen.X - 24 - padX * 2, S) or math.huge
+				local highMost = screen.Y >= 1 and math.max(screen.Y - 24 - padY * 2, S) or math.huge
+				local each = 0
+				for _, item in ipairs(list) do if not item.line then each = math.max(each, item.wide) end end
+				local cols = tonumber(o.Columns) and math.max(math.floor(o.Columns), 1) or o.Vertical and 1 or nil
+				local rowHigh = S + labels
+				local rows
+				local function height(set)
+					local y = 0
+					for i, row in ipairs(set) do y = y + (i > 1 and gap or 0) + (row.rule and i > 1 and gap + 1 or 0) + rowHigh end
+					return y
+				end
+				if cols then
+					while cols > 1 and cols * each + (cols - 1) * gap > wideMost do cols = cols - 1 end
+					rows = grid(list, cols, each)
+					while not tonumber(o.Columns) and height(rows) > highMost and cols < #list and (cols + 1) * each + cols * gap <= wideMost do
+						cols = cols + 1
+						rows = grid(list, cols, each)
+					end
+				else
+					rows = flow(list, wideMost)
+				end
+
+				local W = 0
+				for _, row in ipairs(rows) do W = math.max(W, row.wide) end
+				local over = screen.Y >= 1 and math.max((W + padX * 2) / math.max(screen.X - 24, 1), (height(rows) + padY * 2) / math.max(screen.Y - 28, 1)) or 0
+				if over > 1.001 and fit > 0.5 then
+					fit = math.max(fit / over * 0.98, 0.5)
+					b._rebuild()
+					return
+				end
+				local used = {}
+				local function put(item, x, y, w, h)
+					used[item] = true
+					local v = item.view
+					local pos = UDim2.fromOffset(padX + x, padY + y)
+					v.cell.Size = UDim2.fromOffset(w, h)
+					if v.placed and b.Shown and v.cell.Visible then Spring(v.cell, { Position = pos }, Presets.Smooth) else Snap(v.cell, { Position = pos }) end
+					v.placed = true
+				end
+				local y = 0
+				for i, row in ipairs(rows) do
+					if i > 1 then
+						y = y + gap
+						if row.rule then
+							put(row.rule, 0, y, W, 1)
+							y = y + 1 + gap
+						end
+					end
+					local x = cols and 0 or math.floor((W - row.wide) / 2)
+					for _, item in ipairs(row.items) do
+						local w = item.line and 1 or cols and each or item.wide
+						local v = item.view
+						if item.line then
+							put(item, x, y + math.floor(S * 0.18), 1, math.floor(S * 0.64))
+						else
+							put(item, x, y, w, rowHigh)
+							if v.inside and cols then v.wide = w end
+							local mid = math.floor(w / 2)
+							v.plate.Position = UDim2.fromOffset(w / 2, S / 2)
+							v.count.Position = UDim2.fromOffset(mid, math.floor(S / 2))
+							v.count.Size = UDim2.fromOffset(v.wide, S)
+							if v.inside then
+								local from = cols and v.pic and math.floor(11 * k) or math.floor((w - v.content) / 2)
+								if v.pic then
+									v.pic.Position = UDim2.fromOffset(from + v.side / 2, S / 2)
+									v.count.Position = UDim2.fromOffset(math.floor(from + v.side / 2), math.floor(S / 2))
+									from = from + v.side + math.floor(7 * k)
+								end
+								v.label.Position = UDim2.fromOffset(from, 0)
+								v.label.Size = UDim2.fromOffset(v.text, S)
+							else
+								if v.pic then v.pic.Position = UDim2.fromOffset(w / 2, S / 2) end
+								if v.label then
+									v.label.Position = UDim2.fromOffset(math.floor((w - v.text) / 2), S + math.floor(3 * k))
+									v.label.Size = UDim2.fromOffset(v.text, math.max(rowHigh - S - math.floor(3 * k), 0))
+								end
+							end
+							if v.pip then v.pip.Position = UDim2.fromOffset(w / 2, S - math.floor(5 * k)) end
+							local left, right = (w - v.wide) / 2, (w + v.wide) / 2
+							local inset = o.Shape and lower(o.Shape) == "circle" and math.floor(S * 0.1) or math.floor(3 * k)
+							v.badge.Position = UDim2.fromOffset(math.floor(right - inset - math.max((v.badgeWide or 0) / 2 - 6 * k, 0)), inset)
+							v.lockAt = UDim2.fromOffset(math.floor(right - inset), inset)
+							Snap(v.lock, { Position = v.lockAt })
+							if v.cap then
+								local round = radius >= math.floor(S / 2)
+								local side = math.floor((round and S * 0.2 or math.min(radius * 0.3, 6 * k) + 3 * k) + 0.5)
+								v.cap.Position = UDim2.fromOffset(math.floor(left) + side, math.floor((round and 3 or 4) * k + 0.5))
+								v.cap.Size = UDim2.fromOffset(math.max(v.wide - side * 2, 0), v.cap.TextSize + 2)
+							end
+							squeeze(item, true)
+						end
+						x = x + w + gap
+					end
+					y = y + rowHigh
+				end
+				for _, item in ipairs(items) do
+					if item.view and item.view.cell.Visible ~= (used[item] == true) then item.view.cell.Visible = used[item] == true end
+				end
+				b._count = #list
+				seat.size(W + padX * 2, y + padY * 2, not b.Shown)
+			end
+
+			local function fits()
+				local v = lower(o.ShowOn, "all")
+				if v == "touch" then return touch end
+				if v == "pc" then return not touch end
+				if v ~= "all" then Report("ActionBar", "ShowOn \"" .. tostring(o.ShowOn) .. "\" isn't one of All, Touch or PC") end
+				return true
+			end
+
+			local function stillDown(t)
+				local input = t.input
+				local ok, state = pcall(function() return input.UserInputState end)
+				if ok and (state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel) then return false end
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					local ok2, down = pcall(function() return UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) end)
+					if ok2 and down == false then return false end
+				end
+				return true
+			end
+
+			local function sweepStuck()
+				for i = #touches, 1, -1 do
+					local t = touches[i]
+					if t and not stillDown(t) then
+						table.remove(touches, i)
+						if t.hold then release(t.item, t.input) else squeeze(t.item) end
+					end
+				end
+				for _, item in ipairs(items) do
+					if item.held then
+						for id in pairs(copyOf(item.holders)) do
+							if typeof(id) == "EnumItem" then
+								local ok, down = pcall(function() return UserInputService:IsKeyDown(id) end)
+								if ok and down == false then release(item, id) end
+							end
+						end
+					end
+				end
+			end
+
+			local function update()
+				local at = here()
+				local on = b._wanted and fits() and not waiting(o) and passes(o.ShowIf, at)
+				if b.Destroyed then return end
+				if on then
+					sweepStuck()
+					local any = false
+					for _, item in ipairs(copyOf(items)) do
+						if not item.gone then
+							draw(item, at)
+							any = any or item.seen and not item.line
+						end
+						if b.Destroyed then return end
+					end
+					on = any
+				end
+				if on then
+					c.paint(at)
+					arrange()
+				else
+					letGo()
+				end
+				show(on, at)
+				if on and type(o.OnUpdate) == "function" then o.OnUpdate(LocalPlayer, b, at.Model) end
+			end
+
+			function b._zoom()
+				if b.Destroyed then return end
+				for _, item in ipairs(items) do
+					if item.ends > 0 then sweep(item) end
+				end
+			end
+
+			seat = dock(card, o, b, "Bottom")
+			show = shower(b, o, c.Fade, function(on) seat.show(on) end)
+			b._sheet, b._seat = c, seat
+			build()
+			c.Fade.A = 1
+
+			local function inside(t, i)
+				local v = t.item.view
+				if not v or not v.cell.Visible then return false end
+				local p, z = v.cell.AbsolutePosition, v.cell.AbsoluteSize
+				local x, y, slop = i.Position.X, i.Position.Y, 12
+				return x >= p.X - slop and x <= p.X + z.X + slop and y >= p.Y - slop and y <= p.Y + z.Y + slop
+			end
+
+			conns[1] = UserInputService.InputBegan:Connect(Guard(function(input, processed)
+				if processed or not b.Shown or input.KeyCode == nil or input.KeyCode == Enum.KeyCode.Unknown then return end
+				if UserInputService:GetFocusedTextBox() then return end
+				for _, item in ipairs(copyOf(items)) do
+					if item.key == input.KeyCode and item.seen and not item.gone then
+						if item.spec.Hold then hold(item, input.KeyCode) else press(item) end
+					end
+				end
+			end))
+			conns[2] = UserInputService.InputChanged:Connect(Guard(function(i)
+				for n = #touches, 1, -1 do
+					local t = touches[n]
+					if t then
+						local finger = t.input.UserInputType == Enum.UserInputType.Touch
+						if finger and i == t.input or not finger and i.UserInputType == Enum.UserInputType.MouseMovement then
+							if t.hold then
+								if not inside(t, i) then
+									table.remove(touches, n)
+									release(t.item, t.input)
+								end
+							elseif not t.moved then
+								local dx, dy, far = i.Position.X - t.x, i.Position.Y - t.y, finger and 100 or 36
+								if o.Draggable ~= false and dx * dx + dy * dy >= far or not inside(t, i) then
+									t.moved = true
+									squeeze(t.item)
+								end
+							end
+						end
+					end
+				end
+			end))
+			conns[3] = UserInputService.InputEnded:Connect(Guard(function(i)
+				if i.KeyCode ~= nil and i.KeyCode ~= Enum.KeyCode.Unknown then
+					for _, item in ipairs(copyOf(items)) do
+						if item.held and item.holders[i.KeyCode] then release(item, i.KeyCode) end
+					end
+				end
+				for n = #touches, 1, -1 do
+					local t = touches[n]
+					if t and (i == t.input or t.input.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseButton1) then
+						table.remove(touches, n)
+						squeeze(t.item)
+						if t.hold then
+							release(t.item, t.input)
+						elseif not t.moved and b.Shown and inside(t, i) and not (i.UserInputState ~= nil and i.UserInputState == Enum.UserInputState.Cancel) then
+							press(t.item)
+						end
+					end
+				end
+			end))
+			pcall(function() conns[4] = UserInputService.WindowFocusReleased:Connect(Guard(letGo)) end)
+
+			handle(b, o, {
+				update = update, every = 0.1,
+				build = function()
+					fit = 1
+					build()
+				end, soft = { Position = true, Draggable = true, ShowOn = true },
+				defaults = function() return type(Library.ActionBarDefaults) == "table" and Library.ActionBarDefaults or {} end,
+				changed = function(changes)
+					if changes.Buttons ~= nil then known = nil end
+					if changes.Position ~= nil then
+						seat.put(changes.Position)
+						placed = changes.Position
+					end
+					if changes.Draggable ~= nil then card.Active = touch and changes.Draggable ~= false end
+				end,
+				destroy = function()
+					letGo()
+					for _, item in ipairs(items) do forget(item) end
+					for _, conn in pairs(conns) do conn:Disconnect() end
+					seat.leave()
+					card:Destroy()
+				end,
+			})
+			b.SetRows, b.SetRow, b.SetTarget = nil, nil, nil
+
+			local function find(which)
+				if type(which) == "number" then return items[which], which end
+				for i, item in ipairs(items) do
+					if which ~= nil and item.spec.Id == which then return item, i end
+				end
+				for i, item in ipairs(items) do
+					if which ~= nil and (item.spec.Text == which or item.handle == which) then return item, i end
+				end
+				return nil, nil
+			end
+			function b:SetPosition(v) b._set({ Position = v }) end
+			function b:SetButtons(list) b._set({ Buttons = type(list) == "table" and list or {} }) end
+			function b:AddButton(button, at)
+				if b.Destroyed or button == nil then return nil end
+				local list = {}
+				for i, item in ipairs(items) do list[i] = item.raw end
+				at = math.clamp(math.floor(tonumber(at) or #list + 1), 1, #list + 1)
+				table.insert(list, at, button)
+				keeping = true
+				b._set({ Buttons = list })
+				return items[at] and items[at].handle
+			end
+			function b:RemoveButton(which)
+				local _, i = find(which)
+				if not i then return false end
+				local list = {}
+				for n, item in ipairs(items) do if n ~= i then list[#list + 1] = item.raw end end
+				keeping = true
+				b._set({ Buttons = list })
+				return true
+			end
+			function b:GetButton(which)
+				local item = find(which)
+				return item and not item.line and item.handle or nil
+			end
+			b._step(true)
+			return b
+		end
+
+		Library.ActionBarDefaults = {}
+		function Library:AddActionBar(o)
+			local all = type(Library.ActionBarDefaults) == "table" and copyOf(Library.ActionBarDefaults) or {}
+			o = type(o) == "table" and o or {}
+			if o.Buttons == nil and o[1] ~= nil then o = { Buttons = o } end
+			for key, v in pairs(o) do all[key] = v end
+			start()
+			return actionBar(all)
+		end
+	end
+
+	function Extra.ClearOverlays()
+		for g in pairs(copyOf(groups)) do g:Destroy() end
+		for b in pairs(copyOf(boards)) do b:Destroy() end
+		if hudGui then hudGui:Destroy() end
+		hudGui = nil
+	end
+end
+Extra.Overlays()
+
 function Library:Unload()
+	Extra.ClearOverlays()
 	for i = #self.Windows, 1, -1 do
 		local w = self.Windows[i]
 		pcall(function() w:Destroy(true) end)
@@ -10544,10 +14437,11 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.9",
+		Version = "2.10",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"On screen tab: player cards, a target card, panels, lists and an action bar",
 			"Turn Aim Assist off and its settings fold away",
 			"Range sliders and progress bars (try Run the job)",
 			"Settings tab: theme, accent colour, menu key and more",
@@ -10695,6 +14589,142 @@ Look:AddParagraph({
 	Content = "Pick a theme or your own accent colour in the Settings tab, and watch every surface, gradient and glow re-tint with a spring.",
 })
 Look:AddLabel("Press RightShift to show or hide the window. On phones and tablets, the floating NYX button does the same.")
+
+--// On screen
+local Screen = Window:AddTab({ Name = "On screen", Icon = "layers", Description = "Cards, panels, lists and quick buttons" })
+
+local Cards = Screen:AddSection({ Name = "Player cards", Icon = "users", Side = "Left" })
+Cards:AddToggle({
+	Name = "Show player cards", Default = false, Flag = "Cards",
+	Tooltip = "A card next to everyone in the server, you included.",
+})
+Cards:AddDropdown({ Name = "Side", Options = { "Top", "Bottom", "Left", "Right" }, Default = "Top", Flag = "CardSide", ShowIf = "Cards" })
+Cards:AddSlider({ Name = "Card distance", Min = 50, Max = 5000, Default = 2000, Increment = 50, Suffix = "m", Flag = "CardRange", ShowIf = "Cards" })
+local PlayerCards = Nyx:AddPlayerBillboards({
+	IncludeSelf = true,
+	ShowIf = "Cards",
+	Side = function() return Nyx.Flags.CardSide end,
+	MaxDistance = function() return Nyx.Flags.CardRange end,
+	Rows = {
+		{ "{name}", "{distance}m" },
+		{ { { Icon = "heart", Text = "{health}" } }, "{tool}" },
+		{ Bar = "Health" },
+	},
+})
+Cards:AddToggle({
+	Name = "Shrink with distance", Default = true, Flag = "CardShrink", ShowIf = "Cards",
+	Tooltip = "Cards get smaller the further away someone is.",
+	Callback = function(on) PlayerCards:Set({ ScaleWithDistance = on }) end,
+})
+
+local Info = Screen:AddSection({ Name = "Panels and lists", Icon = "layout-list", Side = "Right" })
+Info:AddToggle({ Name = "Session panel", Default = false, Flag = "SessionPanel", Tooltip = "Drag it anywhere, or click its title to fold it." })
+Info:AddToggle({ Name = "Players near you", Default = false, Flag = "NearbyList", Tooltip = "Sorts itself. Click someone to put them on the target card." })
+Info:AddToggle({ Name = "Spawn timers", Default = false, Flag = "SpawnList", Tooltip = "Soonest first. Click a line to restart its timer." })
+
+Nyx:AddPanel({
+	Title = "Session",
+	Icon = "timer",
+	ShowIf = "SessionPanel",
+	Flag = "SessionSpot",
+	Rows = {
+		{ "Playing for", "{session}" },
+		{ "Players", "{players}" },
+		{ "FPS", "{fps}" },
+		{ "Ping", "{ping} ms" },
+	},
+})
+
+local Card = Nyx:AddTargetCard({
+	Pick = "Nearest",
+	KeepLast = true,
+	Empty = "Nobody to show",
+	ShowIf = "TargetCard",
+	Flag = "TargetSpot",
+	Buttons = {
+		{ Text = "Copy name", Icon = "copy", Primary = true, Callback = function(player)
+			if setclipboard then setclipboard(player.Name) end
+			Nyx:Notify({ Title = "Copied", Content = "`" .. player.Name .. "` is on your clipboard.", Type = "success" })
+		end },
+		{ Text = "Let go", Icon = "x", ShowIf = function() return Nyx.Flags.TargetPlayer ~= nil end, Callback = function() Nyx.Options.TargetPlayer:Set(nil) end },
+	},
+})
+
+local Follow = Screen:AddSection({ Name = "Target card", Icon = "crosshair", Side = "Left" })
+Follow:AddToggle({ Name = "Show target card", Default = false, Flag = "TargetCard", Tooltip = "Health, team, tool and distance of one player." })
+Follow:AddDropdown({
+	Name = "Follows", Options = { "Nearest", "Mouse", "Crosshair" }, Default = "Nearest", Flag = "TargetPick", ShowIf = "TargetCard",
+	Callback = function(pick) Card:Set({ Pick = pick }) end,
+})
+Follow:AddPlayerDropdown({
+	Name = "Or one player", IncludeSelf = true, Flag = "TargetPlayer", ShowIf = "TargetCard",
+	Callback = function(player) Card:SetTarget(player) end,
+})
+
+Nyx:AddList({
+	Title = "Near you",
+	Icon = "users",
+	TitleRight = "{count}",
+	Max = 5,
+	Gap = 4,
+	Position = "Left",
+	ShowIf = "NearbyList",
+	Flag = "NearbySpot",
+	ItemRows = {
+		{ { { Image = "Avatar", IconSize = 18, ImageCorner = 9 }, "{name}" }, "{distance}m" },
+		{ Bar = "Health" },
+	},
+	OnClick = function(player)
+		Nyx.Options.TargetCard:Set(true)
+		Nyx.Options.TargetPlayer:Set(player.Name)
+	end,
+})
+
+local Spawns = Nyx:AddList({
+	Title = "Spawns",
+	Icon = "skull",
+	Sort = "countdown:Ends",
+	Done = "Spawned",
+	ShowIf = "SpawnList",
+	Flag = "SpawnSpot",
+	Items = {
+		{ Name = "Dragon", Ends = os.time() + 95 },
+		{ Name = "Golem", Ends = os.time() + 610 },
+		{ Name = "Slime king", Ends = os.time() + 30 },
+	},
+	Row = { "{name}", { Text = "{countdown:Ends}", Color = function(boss) return boss.Ends <= os.time() and "Success" or "Accent" end } },
+	OnClick = function(boss) boss.Ends = os.time() + 120 end,
+})
+Info:AddButton({ Name = "Add a random spawn", ShowIf = "SpawnList", Callback = function()
+	Spawns:Add({ Name = "Chest " .. math.random(1, 99), Ends = os.time() + math.random(20, 300) })
+end })
+
+local Quick = Screen:AddSection({ Name = "Action bar", Icon = "gamepad-2", Side = "Right" })
+Quick:AddToggle({ Name = "Show action bar", Default = false, Flag = "Bar", Tooltip = "Quick buttons that stay on screen. Made for phones, and you can drag them anywhere." })
+local Bar = Nyx:AddActionBar({
+	ShowIf = "Bar",
+	Flag = "BarSpot",
+	Buttons = {
+		{ Text = "Aim", Icon = "crosshair", Toggle = "AimEnabled" },
+		{ Text = "Silent", Icon = "target", Toggle = "SilentAim" },
+		{ Text = "Cards", Icon = "users", Toggle = "Cards" },
+		{ Line = true },
+		{ Text = "Dash", Icon = "wind", Key = "Q", Cooldown = 5, Callback = function() print("Dash") end },
+		{ Text = "Up", Icon = "chevron-up", Hold = true, Callback = function(held) print("Going up:", held) end },
+	},
+})
+Quick:AddDropdown({
+	Name = "Button shape", Options = { "Round", "Square", "Circle" }, Default = "Round", Flag = "BarShape", ShowIf = "Bar",
+	Callback = function(shape) Bar:Set({ Shape = shape }) end,
+})
+Quick:AddDropdown({
+	Name = "Labels", Options = { "Below", "Beside", "None" }, Default = "Below", Flag = "BarLabels", ShowIf = "Bar",
+	Callback = function(where) Bar:Set({ Labels = where }) end,
+})
+Quick:AddToggle({
+	Name = "Vertical", Default = false, Flag = "BarVertical", ShowIf = "Bar",
+	Callback = function(on) Bar:Set({ Vertical = on }) end,
+})
 
 --// Premium
 local Premium = Window:AddTab({ Name = "Premium", Icon = "crown", Description = "Unlocked with a key", Premium = true })

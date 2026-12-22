@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.9.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.10.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -24,6 +24,7 @@ Version 2.9.0. This file lists every option, method and field the library has, w
 **Saving**
 - [Flags](#flags)
 - [Configs](#configs)
+- [Where things are saved](#where-things-are-saved)
 - [Config manager](#config-manager)
 
 **Menu extras**
@@ -35,6 +36,13 @@ Version 2.9.0. This file lists every option, method and field the library has, w
 - [Search](#search)
 - [Keybind list](#keybind-list)
 - [Watermark](#watermark)
+- [Billboards](#billboards): cards that float next to players and objects
+  - [What it attaches to](#what-it-attaches-to), [where it sits](#where-it-sits), [rows](#rows), [text shortcuts](#text-shortcuts), [bars](#bars)
+  - [The card's look](#the-cards-look), [size and distance](#size-and-distance), [colors](#colors-in-billboards), [showing and hiding](#showing-and-hiding-billboards), [your own rows](#rows-you-draw-yourself), [changing them later](#changing-billboards-later)
+- [Panels](#panels): [options](#panel-options), [buttons](#buttons-in-panels), [changing them later](#changing-panels-later)
+- [Target card](#target-card)
+- [Live lists](#live-lists)
+- [Action bar](#action-bar)
 - [Your own icon](#your-own-icon)
 
 **Who can use what**
@@ -104,6 +112,8 @@ The files:
 | `Nyx_Demo.lua` | The demo, with the library built in, for pasting and running. Don't load it from your script. |
 | `starter.lua` | An empty menu to start from. |
 | `examples/demo.lua` | The demo menu on its own. It uses every feature. |
+| `examples/billboards.lua` | Seven ready-made [billboard](#billboards) styles to try and copy. |
+| `examples/overlays.lua` | Ready-made [panels](#panels), a [target card](#target-card), [lists](#live-lists) and an [action bar](#action-bar) to try and copy. |
 | `icons.html` | Search every icon name in your browser. |
 
 ---
@@ -183,6 +193,7 @@ local Window = Nyx:CreateWindow({
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `Title` | string | `"Nyx"` | The window title. Also shown on the startup card and the floating button. |
+| `SaveId` | string | the title | Names this script's own save folder, so its configs and saved key never mix with another script's. See [Where things are saved](#where-things-are-saved). |
 | `Subtitle` | string | the game's name | Small text under the title. |
 | `Icon` | string or number | the Nyx logo | Your script's logo: an [icon name](#icons), an `"rbxassetid://..."` image, or an image id number. See [Your own icon](#your-own-icon). |
 | `Size` | `Vector2` or `UDim2` | `720 x 480` | The window size in pixels. A `UDim2` uses only its offsets. If either side is under 200, the default is used. The window shrinks by itself on small screens. |
@@ -905,7 +916,7 @@ Nyx:LoadConfig("Legit")       -- set every flagged element back, running callbac
 
 | Function | Returns | What it does |
 |---|---|---|
-| `Nyx:SaveConfig(name)` | `true`, or `false, reason` | Saves every flag to `NyxUI/<name>.json`. Saving to a name that exists overwrites it. |
+| `Nyx:SaveConfig(name)` | `true`, or `false, reason` | Saves every flag to `<name>.json` in [this script's folder](#where-things-are-saved). Saving to a name that exists overwrites it. |
 | `Nyx:LoadConfig(name)` | `true`, or `false, reason` | Sets every flagged element to the saved value, running its callback. Flags not in the file are left as they are. |
 | `Nyx:GetConfig()` | string | Every flag as a JSON string, without saving it. |
 | `Nyx:ListConfigs()` | list of strings | Every saved config name, sorted A to Z. An empty list if there are none or the executor has no `listfiles`. |
@@ -929,17 +940,43 @@ The `reason` strings, so you can tell people what went wrong:
 
 **What's saved.** Toggles, sliders, dropdowns, textboxes, keybinds and colours. Colours and keys are stored in a form that loads back exactly.
 
-**The folder.** Everything goes in `Nyx.ConfigFolder`, which is `"NyxUI"` unless you change it. Set it before saving or loading anything, ideally on the line after loading Nyx:
+### Where things are saved
+
+Every script gets its own folder, so configs, the starred config and the saved key from one script never show up in another. You don't have to do anything: the folder is named after your window's `Title`.
+
+```
+NyxUI/
+  My Hub/
+    Legit.json
+    autoload.txt
+    key.key
+  Another Script/
+    Legit.json
+```
+
+**Set a `SaveId` if you share your script.** Two people can pick the same title, and changing your title starts a new, empty folder. A `SaveId` fixes both. Put your name in it so nobody else has the same one, and never change it:
 
 ```lua
-Nyx.ConfigFolder = "MyHub"
+local Window = Nyx:CreateWindow({
+	Title = "My Hub v1.2",
+	SaveId = "yourname-myhub",
+})
 ```
 
 | File | What it is |
 |---|---|
 | `<folder>/<name>.json` | A config. |
 | `<folder>/autoload.txt` | The autoload config's name. |
-| `<folder>/key.key` | A saved key, with [`Save = true`](#key-system). The name comes from `SaveAs`. |
+| `<folder>/key.key` | A saved key, from the [key system](#key-system). The name comes from `SaveAs`. |
+| `<folder>/version.txt` | The last [update notice](#update-notice) shown. The name comes from `SaveAs`. |
+
+- `Nyx.ConfigFolder` holds the folder in use, like `"NyxUI/yourname-myhub"`. It's worked out in `CreateWindow`, so save and load after that line.
+- If the title or `SaveId` has characters that can't go in a folder name, they're left out and a short code is added, so `"Rob's Hub"` and `"Robs Hub"` still get different folders.
+- All the windows in one script share the first window's folder, because they share flags.
+- To keep separate configs per game too, add the game to it: `SaveId = "yourname-myhub-" .. game.GameId`.
+- To choose the whole path yourself, set `Nyx.ConfigFolder = "MyHub"` on the line after loading Nyx. Nyx then uses exactly that folder and ignores `SaveId`.
+
+**Coming from 2.9 or older?** Those versions kept every script's files together in `NyxUI`. They aren't moved, because there's no way to tell which script they belong to. People save their configs and enter their key once more. To bring an old config back by hand, move its `.json` file from `NyxUI` into the script's folder.
 
 ### Config manager
 
@@ -1283,6 +1320,939 @@ The demo's **Features** tab has a control for each of these.
 
 ---
 
+## Billboards
+
+A billboard is a card that floats next to a player, a character or any object in the game, and keeps itself up to date.
+
+```lua
+Nyx:AddPlayerBillboards({
+	Side = "Top",
+	Rows = {
+		{ "{name}", "{distance}m" },
+		{ "{tool}", { Text = "${stat:Cash}", Color = "Success" } },
+	},
+})
+```
+
+That puts a card over every other player: name on the left and distance on the right, then what they're holding and their cash.
+
+| Call | What it does |
+|---|---|
+| `Nyx:AddPlayerBillboards(options)` | A card for every player. Handles people joining, leaving and respawning. |
+| `Nyx:AddBillboard(options)` | One card, for one player or object. |
+
+You can make them before or after your window, or with no window at all. They're removed when your last window is closed for good and by `Nyx:Unload()`. Minimizing the menu leaves them up.
+
+**Want something ready-made?** [`examples/billboards.lua`](examples/billboards.lua) has seven finished styles you can switch between in game. Run it, pick one, and copy its table into your script.
+
+### What it attaches to
+
+`Target` is only for `AddBillboard`.
+
+| `Target` | The card follows |
+|---|---|
+| A `Player` | Their character. Hides while they have none, comes back when they respawn, and is removed when they leave. |
+| A string | The player with that username. |
+| A `Model` | The whole model, measured from its edges. |
+| A `BasePart` or `Attachment` | That part or point. |
+| Any other instance, like a `Tool` | The first part found inside it. |
+| A function | Whatever it returns, checked on every update. Return `nil` to hide the card. |
+
+If you `Destroy()` the object, its card goes too.
+
+```lua
+Nyx:AddBillboard({ Target = workspace.Chest, Side = "Right", Rows = { { "Rare chest", "{distance}m" } } })
+```
+
+### Where it sits
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Side` | string or function | `"Top"` | `"Top"`, `"Bottom"`, `"Left"`, `"Right"` or `"Center"`. `"Above"`, `"Below"` and `"Middle"` work too. Left and right are as you see it on screen. |
+| `Gap` | number | `6` | Pixels between the target and the card. |
+| `Offset` | number or `Vector3` | `0` | A number pushes the card that many studs further out. A `Vector3` moves it by that much, seen from your camera (X right, Y up). |
+| `Nudge` | `Vector2` | - | Moves the card by pixels, X right and Y down. |
+| `AlwaysOnTop` | boolean | `true` | `false` lets walls hide the card. |
+
+### Rows
+
+`Rows` is a list, drawn from top to bottom. Each row is one of these:
+
+| Row | Example |
+|---|---|
+| One piece of text | `"{name}"` |
+| Left and right | `{ "{name}", "{distance}m" }` |
+| Left, center and right | `{ "HP", "{health}", "{percent}%" }` |
+| Named sides, any you like | `{ Left = "a", Center = "b", Right = "c" }` |
+| [Bar](#bars) | `{ Bar = "Health" }` |
+| [Buttons](#buttons-in-panels), for panels only | `{ Buttons = { { Text = "Stop", Callback = stop } } }` |
+| Divider line | `{ Line = true }`, or `{ Line = "Accent" }` for a color |
+| [Your own drawing](#rows-you-draw-yourself) | `{ Height = 30, Build = function(frame, target) end }` |
+
+**Each side** can be text, a number, a function, a table with options, or a list of those placed next to each other:
+
+```lua
+Rows = {
+	{ "{name}", function(player) return player.AccountAge .. " days" end },
+	{
+		Left = { { Icon = "heart", Text = "{health}" }, { Icon = "sword", Text = "{tool}" } },
+		Right = { Text = "VIP", Color = "Warning", Bold = true },
+	},
+}
+```
+
+Options for a piece of text:
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Text` | string, number or function | - | What it says. Can use [shortcuts](#text-shortcuts). An empty text or `nil` takes up no space. |
+| `Color` | [color](#colors-in-billboards) | see below | The text and icon color. |
+| `Size` | number | `15` for the main text in row 1, `13` elsewhere | Text size. |
+| `Bold` | boolean | see below | Bold text. |
+| `Font` | string, `Enum.Font` or `Font` | the card's `Font` | `"Regular"`, `"Medium"`, `"Bold"`, `"Heavy"`, `"Mono"`, or any Roblox font. |
+| `Icon` | string or number | - | An [icon name](#icons) or image id, before the text. |
+| `Image` | string or number | - | Like `Icon`, but keeps its own colors. `"Avatar"` is the player's face. |
+| `IconSize` | number | a bit over the text size | Size of the icon or image. |
+| `IconColor` | [color](#colors-in-billboards) | the text color | A different color for the icon. |
+| `Short` | boolean | `false` | Shortens big numbers from shortcuts and functions: `1,234,567` becomes `1.23M`. |
+| `ImageCorner` | number | `0` | Rounds the corners of the icon or image. |
+| `RichText` | boolean | `false` | Reads tags like `<b>`. Leave it off for text that players choose, like names. |
+| `ShowIf` | flag or function | - | Hides this piece. See [Showing and hiding](#showing-and-hiding-billboards). |
+
+- Row 1 has bold bright text on the left and center, and soft grey on the right. Other rows are the reverse: grey on the left and center, bold accent color on the right.
+- `Color`, `Size`, `Bold` and `Font` can also go on the row itself, to set every piece in it.
+- `Height` on a row sets its height in pixels.
+- `ShowIf` on a row hides the whole row. A row with nothing in it hides by itself.
+
+### Text shortcuts
+
+Put these in any text. They update by themselves.
+
+| Shortcut | Becomes |
+|---|---|
+| `{name}` | Display name, or the object's name. |
+| `{username}` | Username, or the object's name. |
+| `{distance}` | Studs between you and it, as a whole number. |
+| `{health}`, `{maxhealth}` | Health numbers. `-` without a humanoid. |
+| `{percent}` | Health from `0` to `100`. Add your own `%`. |
+| `{tool}` | The tool being held, or `Nothing`. |
+| `{team}` | Team name, or `No team`. |
+| `{stat:Cash}` | The `Cash` value in the player's `leaderstats`. Any stat name works. `-` if it isn't there. |
+| `{gained:Cash}` | How much that stat went up since Nyx first saw it. |
+| `{rate:Cash}` | That, per hour. |
+| `{session}` | How long your script has been running, like `12:05` or `1:12:05`. |
+| `{time}`, `{time:12}` | The clock, like `18:30` or `6:30 PM`. |
+| `{fps}`, `{ping}`, `{players}` | Your FPS, your ping in milliseconds, and how many people are in the server. |
+| `{attr:Level}` | The `Level` attribute on the player, or on their character. `-` if it isn't there. |
+
+Numbers get commas, so `12146` shows as `12,146`. An unknown shortcut is shown as you typed it.
+
+**Make your own** with `Tokens`. Each one is a value, or a function that gets the target, its character and whatever comes after the colon:
+
+```lua
+Nyx:AddPlayerBillboards({
+	Tokens = {
+		age = function(player) return player.AccountAge end,
+		item = function(player, character, name) return player.Backpack:FindFirstChild(name) and "Yes" or "No" end,
+	},
+	Rows = { { "{name}", "{age} days" }, { "Has key", "{item:Key}" } },
+})
+```
+
+### Bars
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Bar` | `"Health"`, number or function | - | How full it is, from `0` to `1`. `"Health"` follows the target's health. `nil` hides the bar. |
+| `Max` | number or function | `1` | The full amount, so `Bar = 30, Max = 60` is half. |
+| `Color` | [color](#colors-in-billboards) | accent, or green to red for health | The filled part. |
+| `Color2` | [color](#colors-in-billboards) | - | Makes the filled part a gradient. |
+| `Track` | [color](#colors-in-billboards) | dark grey | The empty part. |
+| `Height` | number | `4` | Pixels. |
+| `Corner` | number | fully round | Corner radius. |
+
+### The card's look
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Background` | [color](#colors-in-billboards) or `false` | the theme's background | `false` leaves only the text, with a dark edge so it stays readable. |
+| `Background2` | [color](#colors-in-billboards) | - | Makes the background a gradient. |
+| `GradientRotation` | number | `90` | Direction of the background and outline gradients, in degrees. `0` is left to right. |
+| `Transparency` | number | `0.08` | How see-through the background is, from `0` to `1`. |
+| `Flat` | boolean | `false` | `true` removes the soft shading at the bottom. |
+| `Outline` | [color](#colors-in-billboards) or `false` | the theme's stroke | The line around the card. |
+| `Outline2` | [color](#colors-in-billboards) | - | Makes the outline a gradient. |
+| `OutlineThickness` | number | `1` | Pixels. |
+| `OutlineTransparency` | number | `0.2` | From `0` to `1`. |
+| `Corner` | number | `10` | Corner radius. |
+| `Padding` | number, `{ x, y }` or `Vector2` | `{ 11, 7 }` | Space inside the edges. |
+| `RowGap` | number | `2` | Space between rows. |
+| `ColumnGap` | number | `16` | Smallest space between left and right. |
+| `Width` | number | fits the text | A fixed width for the rows. |
+| `MinWidth`, `MaxWidth` | number | `90`, `260` | Limits when the width fits the text. Longer text is cut with `...`. |
+| `Font` | string, `Enum.Font` or `Font` | the menu's font | For all text on the card. |
+| `TextOutline` | boolean or `Color3` | only with no background | A dark edge around the text, or one in your color. |
+| `Scale` | number | `1`, or `0.88` on phones | The size of everything up close, from `0.3` to `5`. Far away it [gets smaller](#size-and-distance). |
+| `Image` | string, number or function | - | A picture beside the rows: `"Avatar"`, an [icon name](#icons) or an image id. |
+| `ImageSide` | string | `"Left"` | `"Left"` or `"Right"`. |
+| `ImageSize` | number | the height of the rows, 24 to 64 | Pixels. |
+| `ImageCorner` | number | `7` | Corner radius. |
+| `ImageColor` | [color](#colors-in-billboards) | white | Tints the picture. |
+| `Fade` | boolean | `true` | `false` turns off the fade in and out and the bar animation. |
+
+### Size and distance
+
+Cards get smaller as you move away, so they don't look huge next to a player or object far off. On a normal character, a card is about 70% of its size at 100 studs, 50% at 200 and 30% at 1000. Cards on small objects shrink sooner, and on big objects later.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `ScaleWithDistance` | boolean or function | `true` | `false` keeps one size at any distance. A function gets `(distance, target)` and returns the size, where `1` is full size. |
+| `FullSizeDistance` | number | worked out from the target's height | The distance in studs where shrinking starts. It's about 40 for a normal character, less for small objects and more for big ones (24 to 160). |
+| `ShrinkRate` | number | `0.4` | How fast it shrinks, from `0` to `1`. `1` shrinks exactly as fast as the object does on screen: half as big at twice the distance. Lower keeps text readable for longer. |
+| `MinScale` | number | `0.3` | The smallest it gets. Raise it to keep far cards readable, lower it to let them nearly vanish. |
+| `MaxScale` | number | `1` | The biggest it gets. Above `1`, cards also grow when you're very close. |
+
+```lua
+Nyx:AddBillboard({ Target = workspace.Chest, ShrinkRate = 1, MinScale = 0.1 })
+```
+
+Here the distance is measured from your camera, and zooming in counts as being closer. `{distance}`, `MaxDistance` and `MinDistance` measure from your character.
+
+### Colors in billboards
+
+Every color option takes any of these:
+
+| Value | Meaning |
+|---|---|
+| `Color3.fromRGB(...)` | That color. |
+| `"Accent"`, `"Accent2"`, `"Success"`, `"Warning"`, `"Danger"`, `"Text"`, `"SubText"`, `"Muted"`, `"Stroke"`, `"Background"` | A [theme](#themes) color. Changes with the theme. |
+| `"Team"` | The player's team color. The normal color if they have no team. |
+| `"Health"` | Green when full, yellow at half, red when empty. |
+| A function | Gets the target and its character, and returns any of the above. |
+
+### Showing and hiding billboards
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Visible` | boolean | `true` | `false` starts hidden. |
+| `ShowIf` | flag or function | - | A flag rule like in [Show and hide elements](#show-and-hide-elements), such as `ShowIf = "Esp"`. A function gets `(flags, target, character)`. |
+| `MaxDistance` | number or function | no limit | Hides cards further away than this, in studs. |
+| `MinDistance` | number or function | no limit | Hides cards closer than this. |
+| `Filter` | function | - | Gets `(target, character)`. Return `true` to show the card. |
+| `WaitForKey` | boolean | `true` | Stays hidden during the startup animation, on your key screen and in unsupported games. `false` shows it anyway. |
+| `Update` | number | `0.1` | Seconds between updates. The smallest is `0.03`. The card itself always follows smoothly. |
+
+Only for `AddPlayerBillboards`:
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Team` | string | `"All"` | `"All"`, `"Enemies"` or `"Allies"`. Someone with no team counts as an enemy. |
+| `IncludeSelf` | boolean | `false` | `true` gives you a card too. |
+| `Each` | function | - | Gets a player and returns options for only their card. |
+
+This connects cards to your menu, with no callbacks needed:
+
+```lua
+Section:AddToggle({ Name = "Player cards", Flag = "Cards" })
+Section:AddDropdown({ Name = "Side", Options = { "Top", "Bottom", "Left", "Right" }, Default = "Top", Flag = "Side" })
+Section:AddSlider({ Name = "Distance", Min = 50, Max = 2000, Default = 500, Flag = "Range" })
+
+Nyx:AddPlayerBillboards({
+	ShowIf = "Cards",
+	Side = function() return Nyx.Flags.Side end,
+	MaxDistance = function() return Nyx.Flags.Range end,
+	Each = function(player)
+		if player.Name == "MyFriend" then
+			return { Outline = "Success", Rows = { { "{name}", "Friend" } } }
+		end
+	end,
+})
+```
+
+### Rows you draw yourself
+
+For anything the other rows can't do. You get an empty `Frame` as wide as the card:
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Build` | function | - | Runs once, with `(frame, target, card)`. Put anything you like in the frame. |
+| `Update` | function | - | Runs on every update, with `(frame, target, character)`. Return `false` to hide the row, or a number to change its height. |
+| `Height` | number | `20` | Pixels, times `Scale`. |
+| `Width` | number | - | Makes the card at least this wide. |
+
+`Build` runs again if the card's options or rows change, because the rows are made again.
+
+### Changing billboards later
+
+`AddBillboard` returns a card and `AddPlayerBillboards` returns a group.
+
+| Method | On | What it does |
+|---|---|---|
+| `:Set(options)` | both | Changes any options, and keeps the rest: `card:Set({ Scale = 1.5, Outline = "Danger" })`. |
+| `:SetRows(rows)`, `:SetSide(side)`, `:SetVisible(on)` | both | Shorter ways to change one thing. |
+| `:Refresh()` | both | Updates now instead of at the next update. |
+| `:Destroy()` | both | Removes it for good. A group also stops watching for new players. |
+| `:SetRow(number, row)` | card | Changes one row, or adds one after the last. `nil` removes it. |
+| `:SetTarget(target)` | card | Follows something else. |
+| `:Clear(name, ...)` | card | Puts options back to their defaults: `card:Clear("MaxDistance", "Outline")`. |
+| `:Get(player)` | group | That player's card, or `nil`. |
+
+| Field | On | What it is |
+|---|---|---|
+| `Shown` | card | `true` while it's showing. |
+| `Target` | card | The player or object it's following now. |
+| `Gui`, `Card` | card | The `BillboardGui` and the card's `Frame`, if you want to add to them. |
+| `Options` | both | The options in use. Change them with `:Set`. |
+| `Cards` | group | Every card, by player. |
+| `Destroyed` | both | `true` after `:Destroy()`. |
+
+Three more options run your own code: `OnShow(target, card)`, `OnHide(target, card)` and `OnUpdate(target, card, character)`. In `OnHide`, the target can be `nil`.
+
+### Defaults for every billboard
+
+`Nyx.BillboardDefaults` holds options for every card you make after setting it. Options on a card itself win.
+
+```lua
+Nyx.BillboardDefaults = { ShrinkRate = 0.7, MinScale = 0.2, MaxDistance = 1000, Corner = 4 }
+```
+
+### Billboard tips
+
+- **It covers the game's own name tag.** Move the card with `Offset = 1`, or put it on another side.
+- **Lots of players?** Set `MaxDistance`, or raise `Update` to `0.25`.
+- **Functions run on every update for every card,** so keep them quick. If one errors, that card keeps its last text and the error goes to the console once. See [Errors and debugging](#errors-and-debugging).
+
+## Panels
+
+A panel is a small box that stays on screen, like session stats, cash per hour or a farm timer. People can drag it anywhere and click its title to fold it away.
+
+```lua
+Nyx:AddPanel({
+	Title = "Session",
+	Icon = "timer",
+	Rows = {
+		{ "Cash", "${stat:Cash}" },
+		{ "Per hour", { Text = "${rate:Cash}", Color = "Success", Short = true } },
+		{ "Playing for", "{session}" },
+	},
+})
+```
+
+Panels use the same rows as billboards, so everything in [Rows](#rows), [Text shortcuts](#text-shortcuts), [Bars](#bars), [The card's look](#the-cards-look) and [Colors in billboards](#colors-in-billboards) works here too. This section covers what's different.
+
+The [target card](#target-card) and [live lists](#live-lists) are panels as well, and take every option here.
+
+### Panel options
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Title` | string or function | - | The heading. Without one, the panel starts at its first row and can't be folded. |
+| `Icon` | string or number | - | An [icon name](#icons) or image id before the title. |
+| `TitleRight` | text, table or list | - | Something on the right of the title, like `"{fps} FPS"`. Takes the same things as a side of a row. |
+| `TitleColor`, `TitleSize` | [color](#colors-in-billboards), number | text color, `13` | The look of the title. |
+| `Rows` | table | your name and play time | See [Rows](#rows). |
+| `Position` | string, `UDim2` or `Vector2` | `"Right"` | `"TopLeft"`, `"Top"`, `"TopRight"`, `"Left"`, `"Center"`, `"Right"`, `"BottomLeft"`, `"Bottom"` or `"BottomRight"`. Panels in the same spot stack neatly, and keep clear of the floating button, the [watermark](#watermark) and the [keybind list](#keybind-list). A `UDim2` or `Vector2` puts the top left corner exactly there. |
+| `Draggable` | boolean | `true` | `false` keeps it in place. |
+| `Collapsible` | boolean | `true` | `false` stops clicks on the title from folding it. |
+| `Collapsed` | boolean | `false` | `true` starts folded. |
+| `Flag` | string | - | Saves where it was dragged, and whether it's folded, with your [configs](#configs). |
+| `Target` | see [What it attaches to](#what-it-attaches-to) | you | Who `{name}`, `{health}`, `{stat:...}` and the others are about. |
+| `MinWidth`, `MaxWidth` | number | `150`, `320` | Limits when the width fits the text. |
+| `Padding` | number, `{ x, y }` or `Vector2` | `{ 12, 10 }` | Space inside the edges. |
+| `Update` | number | `0.2` | Seconds between updates. |
+| `Visible`, `ShowIf`, `Filter` | | | Same as [billboards](#showing-and-hiding-billboards). |
+| `OnMove` | function | - | Runs with `(position, panel)` after a drag. |
+| `OnCollapse` | function | - | Runs with `(folded, panel)`. |
+| `OnShow`, `OnHide`, `OnUpdate` | function | - | Same as [billboards](#changing-billboards-later). |
+
+Billboard options about the game world do nothing on a panel: `Side`, `Gap`, `Offset`, `Nudge`, `AlwaysOnTop`, `MaxDistance`, `MinDistance` and [size and distance](#size-and-distance).
+
+A panel always stays fully on screen, also when the window is resized or a phone is turned.
+
+### Buttons in panels
+
+A row can be made of buttons. They share the width equally.
+
+```lua
+Nyx:AddPanel({
+	Title = "Auto farm",
+	Icon = "zap",
+	Rows = {
+		{ "Wave {wave}", "{done}%" },
+		{ Bar = function() return Done / 100 end, Color = "Accent", Color2 = "Accent2", Height = 6 },
+		{ Buttons = {
+			{ Text = "Pause", Icon = "pause", Primary = true, Callback = function() Paused = not Paused end },
+			{ Text = "Stop", Danger = true, Callback = function() Running = false end },
+		} },
+	},
+	Tokens = {
+		wave = function() return Wave end,
+		done = function() return Done end,
+	},
+})
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Text` | string or function | - | The label. Can use [shortcuts](#text-shortcuts). |
+| `Callback` | function | - | Runs with `(target, character)` when clicked. |
+| `Icon`, `Image`, `IconSize` | | - | A picture before the label. Leave out `Text` for only an icon. |
+| `Primary` | boolean | `false` | Fills the button with the accent color. |
+| `Danger` | boolean | `false` | Fills it with red. |
+| `Color`, `TextColor` | [color](#colors-in-billboards) | dark, and one that's easy to read on it | Your own colors. |
+| `Size`, `Font`, `Corner` | | `12`, bold, `7` | Text size, font and corner radius. |
+| `ShowIf` | flag or function | - | Hides the button. The others fill the space. |
+
+`Height` on the row sets how tall the buttons are. It's `28` if you leave it out.
+
+**Any row can be clicked too.** Give it `OnClick`:
+
+```lua
+{ "Kills", "{stat:Kills}", OnClick = function(target, character) print("clicked") end }
+```
+
+Buttons and `OnClick` only work on screen: in panels, target cards and lists. Billboards show them, but can't be clicked.
+
+### Changing panels later
+
+Panels have the same methods as a [billboard card](#changing-billboards-later): `:Set`, `:SetRows`, `:SetRow`, `:SetVisible`, `:SetTarget`, `:Refresh`, `:Clear` and `:Destroy`. They also have:
+
+| Method | What it does |
+|---|---|
+| `:SetPosition(position)` | Moves it. Takes the same values as `Position`. |
+| `:SetCollapsed(folded)` | Folds or opens it. |
+
+| Field | What it is |
+|---|---|
+| `Shown` | `true` while it's on screen. |
+| `Collapsed` | `true` while it's folded. |
+| `Card`, `Gui` | The panel's `Frame` and the `ScreenGui` it's in. |
+| `Options` | The options in use. Change them with `:Set`. |
+
+`SetRow` counts your own rows, so row 1 is the first one under the title.
+
+`Nyx.PanelDefaults` holds options for every panel you make after setting it, like [`Nyx.BillboardDefaults`](#defaults-for-every-billboard).
+
+### Panel tips
+
+- **To save the position,** give it a `Flag` and make the panel before you load a config.
+- **Panels wait for your key system.** Panels, billboards and everything else on screen stay hidden during the startup animation, on the key screen and in unsupported games. `WaitForKey = false` shows one anyway.
+- **Panels go away with the menu** when it's closed for good, and stay when it's minimized. To show one only while the menu is open, use `ShowIf = function() return Window.Visible end`.
+
+## Target card
+
+A target card is a bigger [panel](#panels) about one player or object: their picture, name, distance, team, health and what they're holding. It follows whoever you tell it to, or picks someone by itself.
+
+```lua
+Section:AddPlayerDropdown({ Name = "Player", Flag = "Selected" })
+
+Nyx:AddTargetCard({
+	From = "Selected",
+	Empty = "Pick a player",
+	Stats = { "Cash", "Kills" },
+	Buttons = {
+		{ Text = "Copy name", Icon = "copy", Callback = function(player) setclipboard(player.Name) end },
+	},
+})
+```
+
+That card follows the player dropdown, and says "Pick a player" until someone is chosen.
+
+It takes **every [panel](#panels) option** too, like `Title`, `Icon`, `Position`, `Flag` to remember where it was dragged, `ShowIf`, `Scale` and all the colors. It starts at the top center instead of the right.
+
+`Nyx:AddTargetCard()` with no options shows the nearest player. `Nyx:AddTargetCard(player)` shows that one.
+
+### Who the card shows
+
+Nyx uses the first of these that you set:
+
+| Option | Type | Who it shows |
+|---|---|---|
+| `Target` | player, object, username or function | Exactly that one. Takes everything a [billboard's `Target`](#what-it-attaches-to) takes. A function runs on every update. |
+| `Pick` | string, function or `false` | Someone chosen automatically. See below. |
+| `From` | flag name, or an element | Whoever is selected in that [player dropdown](#player-dropdown). Any flag that holds a username or a player works. |
+| none of them | | The nearest player, like `Pick = "Nearest"`. |
+
+| `Pick` | Chooses |
+|---|---|
+| `"Nearest"` | The closest one to your character. |
+| `"Mouse"` | The closest one to your mouse, on screen. |
+| `"Crosshair"` | The closest one to the middle of the screen. Best for phones. |
+| A function | Gets a list of everyone who qualifies, nearest first. Return one of them, or `nil` for nobody. |
+| `false` | Nobody, until you call `card:Lock(player)`. |
+
+**A dropdown with `Multi = true`** shows the first selected player who's there. Add `Pick` to choose between the selected ones, such as `From = "Selected", Pick = "Nearest"`.
+
+These narrow down who can be shown:
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Range` | number or function | no limit | Only targets within this many studs of your character. |
+| `Team` | string | `"All"` | `"All"`, `"Enemies"` or `"Allies"`. Someone with no team counts as an enemy. Objects always pass. |
+| `Filter` | function | - | Gets `(target, character)`. Return `true` to allow it. |
+
+And these are only for `Pick`:
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Among` | folder, list or function | every player | Pick from these instead, like `Among = workspace.Enemies` for everything inside that folder. A function returns a folder or a list. Not used together with `From`. |
+| `Radius` | number or function | `200` | For `"Mouse"` and `"Crosshair"`: how close it has to be on screen, in pixels. |
+| `Hold` | number | `0.3` | Seconds someone new has to stay the best choice before the card switches to them, so it doesn't flicker between two people. |
+| `KeepLast` | boolean | `false` | `true` keeps showing the last target when nobody is near the mouse or crosshair. |
+| `IncludeSelf` | boolean | `false` | `true` lets it pick you. |
+| `IncludeDead` | boolean | `false` | `true` lets it pick targets with no health left. |
+
+**When there's nobody to show,** the card hides. Set `Empty` to show something instead: a text, or a whole [row](#rows) like `Empty = { "Nobody", "yet" }`. Everything else on the card except the title is hidden meanwhile.
+
+A chosen player who respawns stays on the card, with "Respawning" in place of the distance. If the target leaves or is destroyed, the card goes empty but isn't removed.
+
+### What's on the card
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Hide` | string or list | - | Leaves parts out: `"Avatar"`, `"Name"`, `"Distance"`, `"Username"`, `"Team"`, `"Health"`, `"Tool"`. |
+| `More` | list of [rows](#rows) | - | Your own rows, under the normal ones. |
+| `Stats` | list | - | A line for each `leaderstats` value. See below. |
+| `Buttons` | list | - | Buttons at the bottom, made like the [buttons in a panel](#buttons-in-panels). `Callback` gets `(target, character)` of whoever is on the card when it's pressed. |
+| `ButtonsPerRow` | number | `3` | How many buttons fit next to each other, from `1` to `8`. |
+| `ButtonHeight` | number | `28` | Pixels. |
+| `Rows` | list of [rows](#rows) | - | Replaces the normal content with your own. `More`, `Stats` and `Buttons` are still added under it. |
+| `Image` | string, number or `false` | `"Avatar"` | The picture. `false` removes it. With your own `Rows` there's no picture unless you set one. |
+| `ImageSize` | number | `58` | Pixels. |
+| `ImageSide` | string | `"Left"` | `"Left"` or `"Right"`. |
+| `Transition` | boolean | `true` | `false` turns off the short fade when the target changes. |
+
+Team, username, health and tool only show for targets that have them, so an object just gets its name and distance.
+
+Each entry in `Stats` is a name, or a table:
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Stat` | string | needed | The name in `leaderstats`. Shows `-` if the player doesn't have it. |
+| `Text` | string | the stat's name | The label on the left. |
+| `Before`, `After` | string | - | Added around the number, like `Before = "$"`. |
+| `Short` | boolean | `false` | `true` turns `1,250,000` into `1.25M`. |
+| `Color` | [color](#colors-in-billboards) | accent | The number's color. |
+| `Icon`, `IconColor` | icon, [color](#colors-in-billboards) | - | An icon before the label. |
+| `ShowIf` | flag or function | - | Hides the line. |
+
+```lua
+Stats = { "Kills", { Stat = "Cash", Text = "Money", Before = "$", Short = true, Icon = "coins", Color = "Success" } }
+```
+
+### Locking and changing the target
+
+A target card has every [panel](#panels) method, and these:
+
+| Method | Returns | What it does |
+|---|---|---|
+| `card:Lock(target)` | `true` or `false` | Stays on that player or object, whatever the other options say. Takes a player, an object or a username. With nothing, it locks whoever is on the card now. |
+| `card:Unlock()` | - | Goes back to choosing. Happens by itself when the locked target leaves or is destroyed. |
+| `card:SetTarget(target)` | - | Same as the `Target` option. `card:SetTarget(nil)` goes back to `Pick` or `From`. |
+
+| Field | What it is |
+|---|---|
+| `card.Target` | Who is on the card now, or `nil`. |
+| `card.Locked` | The locked target, or `nil`. |
+
+Use `card.Target` to read the target. `card.Options.Target` and `card.Options.Filter` are used by Nyx itself.
+
+`OnTarget(new, old, card)` runs when the target changes. Either one can be `nil`. It keeps running while the card is hidden with `Visible` or `ShowIf`, and starts after the key screen.
+
+```lua
+local card = Nyx:AddTargetCard({
+	Pick = "Mouse",
+	KeepLast = true,
+	OnTarget = function(new) print("Looking at", new and new.Name or "nobody") end,
+})
+Section:AddKeybind({ Name = "Lock target", Default = "T", Mode = "Toggle", Callback = function(on)
+	if on then card:Lock() else card:Unlock() end
+end })
+```
+
+`Nyx.TargetDefaults` holds options for every target card you make after setting it. `Nyx.PanelDefaults` applies to them too, and options on the card itself win.
+
+- **Functions with `Empty`:** while there's no target, functions for things like `Outline`, `ShowIf` and `OnUpdate` get `nil` as the target.
+- **It only shows information.** Nyx doesn't move your camera, mouse or character.
+
+## Live lists
+
+A live list is a [panel](#panels) with one line per item. It fills, sorts and updates itself, and lines slide when the order changes. Use it for leaderboards, nearby players, items on the ground, and boss or spawn timers.
+
+```lua
+Nyx:AddList({
+	Title = "Richest",
+	Icon = "trophy",
+	Sort = "stat:Cash",
+	Max = 5,
+})
+```
+
+That's a full leaderboard: every player, ranked by the `Cash` in their `leaderstats`, with your own line highlighted. `Nyx:AddList()` with no options lists the players nearest to you.
+
+It takes **every [panel](#panels) option** too, like `Title`, `Icon`, `Position`, `Flag` to remember where it was dragged, `ShowIf`, `Scale` and all the colors. Three of them differ: `Filter` is about the items, `MinWidth` starts at `190` and `MaxWidth` at `340`.
+
+### What a list shows
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Items` | see below | `"Players"` | What to list. |
+| `Max` | number, function or `false` | `8` | The most lines at once. `false` shows them all. |
+| `Filter` | function | - | Gets `(item, character)`. Return `true` to list it. |
+| `Range` | number or function | no limit | Only items within this many studs of your character. Items without a position are left out. |
+| `Team` | string | `"All"` | `"All"`, `"Enemies"` or `"Allies"`. Someone with no team counts as an enemy. Only for players. |
+| `IncludeSelf` | boolean | `true` | `false` leaves you out of a player list. |
+
+| `Items` | Lists |
+|---|---|
+| `"Players"` | Everyone in the server. |
+| An object, like `workspace.Drops` | Everything directly inside it. |
+| A table | Its entries: your own tables, players, objects, or plain text. You can change the table whenever you want and the list follows. |
+| A function | Runs a few times a second and returns any table like that. |
+
+**Your own tables** look like `{ Name = "Dragon", Level = 40 }`. The names inside are up to you. Two of them mean something to Nyx:
+
+- `Name` is the text of the line if you don't set `Row`.
+- `Target` ties the entry to a player, a username, an object, a `Vector3` or a `CFrame`. Then `Range`, `{distance}` and sorting by distance work. With a player or an object, so do `{health}`, `{stat:Cash}` and the rest.
+
+### Lines in a list
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Row` | [row](#rows) or function | see below | One row for every item. |
+| `ItemRows` | list of [rows](#rows) or function | - | Several rows for every item, [bars](#bars) and [buttons](#buttons-in-panels) included. Used instead of `Row`. |
+| `Gap` | number | `0` | Pixels between items. |
+| `Highlight` | [color](#colors-in-billboards), function or `false` | accent | Colors the background of your own line. A function gets `(item, character)` for every item and returns a color, or `nil` for none. |
+| `Rows` | list of [rows](#rows) | - | Your own rows above the list. |
+| `Footer` | list of [rows](#rows) | - | Your own rows under the list. |
+| `More` | text, [row](#rows) or `false` | `"+{more} more"` | Shown when there are more items than `Max`. |
+| `Empty` | text, [row](#rows) or `false` | `"Nobody here"` or `"Nothing here yet"` | Shown when there are no items. `false` hides the whole panel until there are. |
+
+**Without `Row`,** a line shows the name on the left. On the right it shows what you sort by, with the place in front of the name. Without a sort, or when sorting by distance or name, players and objects show their distance. Your own tables show their `Value`, a countdown to `Ends`, or their distance, whichever they have.
+
+Every function in `Row` and `ItemRows` gets `(item, character)`, and so do a button's `Callback` and a row's `OnClick`. For your own tables, `character` is the one from `Target`, or `nil`.
+
+```lua
+Nyx:AddList({
+	Title = "Drops",
+	Items = {
+		{ Name = "Ruby", Rarity = "Rare" },
+		{ Name = "Old boot", Rarity = "Junk" },
+	},
+	Row = { "{name}", { Text = "{Rarity}", Color = function(item) return item.Rarity == "Rare" and "Warning" or "Muted" end } },
+})
+```
+
+`Row` and `ItemRows` can also be a function that returns the rows, for items that need a different layout. It runs when a line is made, not on every update.
+
+### Shortcuts in lists
+
+All [text shortcuts](#text-shortcuts) work and are about the item of that line. These are extra:
+
+| Shortcut | Becomes |
+|---|---|
+| `{Rarity}` | That field of your own table. Any name works, capitals don't matter, and a function is called with the item. `-` if it isn't there. |
+| `{rank}` | The place in the list, starting at `1`. |
+| `{countdown:Ends}` | Time left until `Ends`, like `4:05` or `1:04:05`. Then `Ready`. |
+| `{score}` | The value the item was sorted by. |
+| `{count}`, `{shown}`, `{more}` | How many items there are, how many are on screen, and the difference. These also work in `Title`, `TitleRight`, `Rows`, `Footer` and `More`. |
+
+If two have the same name, your `Tokens` win, then the table's own fields, then Nyx's shortcuts.
+
+**Countdowns** read a field of your table, or an attribute on the object, player or character. The value is the moment it ends, as `os.time() + 300`. A number under 1,000,000 is taken as seconds left instead, for when your game already counts down. `-` means there's no such value.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Done` | string or function | `"Ready"` | The text when a countdown is over. A function gets `(item, character)`. |
+
+### Sorting a list
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Sort` | string, function or `false` | distance for players and objects, your own order for tables | What to sort by. |
+| `Order` | string | see below | `"Up"` puts the lowest first, `"Down"` the highest. |
+
+| `Sort` | Sorts by | Without `Order` |
+|---|---|---|
+| `"distance"` | How far away it is. | nearest first |
+| `"name"`, `"username"`, `"team"`, `"tool"` | That text. | A to Z |
+| `"countdown:Ends"` | Time left. | soonest first |
+| `"stat:Cash"`, `"gained:Cash"`, `"rate:Cash"`, `"attr:Level"` | That number. | highest first |
+| `"health"`, `"maxhealth"`, `"percent"` | Health. | highest first |
+| `"Level"` | That field of your own tables. For players and objects, the stat or attribute with that name. | highest first, or A to Z for text |
+| A function | What it returns for `(item, character)`. | highest first, or A to Z for text |
+| `false` | Nothing. Keeps the order of `Items`. | |
+
+Text with a number in it, like `"1,200"`, `"$50"` or `"1.5M"`, sorts as that number. Items with the same value keep the order of `Items`, and items without a value go last.
+
+### Clicking and selecting in lists
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `OnClick` | function | - | Runs with `(item, character)` when a line is clicked. |
+| `Selectable` | boolean | `false` | `true` lets a click select a line. Clicking it again clears it. |
+| `Selected` | item, name or key | - | What's selected at the start. |
+| `SelectedColor` | [color](#colors-in-billboards) | accent | The background and outline of the selected line. |
+| `OnSelect` | function | - | Runs with the item when the selection changes, or with `nil` when it's cleared. |
+
+An item stays selected while it's filtered out or past `Max`. When it's gone from `Items`, the selection clears.
+
+### Changing lists later
+
+A list has every [panel](#changing-panels-later) method, and these. `:Set` works for every option on this page, like `list:Set({ Sort = "stat:Kills", Max = 10 })`.
+
+| Method | Returns | What it does |
+|---|---|---|
+| `list:SetItems(items)` | - | Same as the `Items` option. |
+| `list:Add(item, place)` | the item | Adds it to your table. `place` is where, or the end if you leave it out. |
+| `list:Remove(item)` | `true` or `false` | Removes it from your table. Takes the item, its name, its `Id` or its `Key`. |
+| `list:RemoveAll()` | - | Empties your table. |
+| `list:Select(item)` | - | Selects an item, or its name or key. `list:Select(nil)` clears it. |
+| `list:GetItems()` | table | The items on screen, from top to bottom. |
+
+`Add`, `Remove` and `RemoveAll` only work when `Items` is a table, and they change that same table.
+
+| Field | What it is |
+|---|---|
+| `list.Selected` | The selected item, or `nil`. |
+| `list.Count` | How many items there are, also the ones past `Max`. |
+
+`Nyx.ListDefaults` holds options for every list you make after setting it. `Nyx.PanelDefaults` applies to them too, and options on the list itself win.
+
+### List recipes
+
+**Nearby players with health.** Click one to select it.
+
+```lua
+local nearby = Nyx:AddList({
+	Title = "Nearby",
+	Icon = "users",
+	TitleRight = "{count}",
+	IncludeSelf = false,
+	Range = 300,
+	Max = 5,
+	Gap = 4,
+	MinWidth = 230,
+	Selectable = true,
+	ItemRows = {
+		{ { { Image = "Avatar", IconSize = 18 }, "{name}" }, "{distance}m" },
+		{ Bar = "Health" },
+	},
+	OnSelect = function(player) print("Selected", player and player.Name or "nobody") end,
+})
+```
+
+**Spawn timers.** Change `Ends` when something is defeated, and the line moves by itself.
+
+```lua
+local bosses = {
+	{ Name = "Dragon", Ends = os.time() + 90 },
+	{ Name = "Golem", Ends = os.time() + 600 },
+}
+
+local timers = Nyx:AddList({
+	Title = "Spawns",
+	Icon = "skull",
+	Items = bosses,
+	Sort = "countdown:Ends",
+	Done = "Spawned",
+	Row = { "{name}", { Text = "{countdown:Ends}", Color = function(boss) return boss.Ends <= os.time() and "Success" or "Accent" end } },
+})
+
+bosses[1].Ends = os.time() + 300
+timers:Add({ Name = "Slime king", Ends = os.time() + 45 })
+```
+
+**Items on the ground.** Replace `workspace.Drops` with the folder your game uses.
+
+```lua
+Nyx:AddList({
+	Title = "Drops",
+	Icon = "package",
+	Items = workspace.Drops,
+	Filter = function(item) return item:IsA("BasePart") or item:IsA("Model") end,
+	Range = 500,
+	Row = { "{name}", "{distance}m" },
+	Empty = false,
+})
+```
+
+### List tips
+
+- **New tables every time?** When `Items` is a function that builds its tables again on each call, Nyx recognizes them by their `Id` or `Name`, so lines can still slide. If yours use another field, set `Key = "Uid"`, or a function that gets the item and returns something unique.
+- **It's cheap.** Items are collected, filtered and sorted about 5 times a second at most, even with a lower `Update`, and lines are reused.
+- **Errors don't break it.** If one of your functions errors, you get one message about it and the rest of the list keeps working. If `Items` errors, the last list stays.
+
+## Action bar
+
+A strip of quick buttons that stays on screen. It's made for phone players, who can't use keybinds, and it works just as well on PC.
+
+```lua
+Nyx:AddActionBar({
+	Buttons = {
+		{ Text = "Fly", Icon = "plane", Toggle = "Fly" },
+		{ Text = "Up", Icon = "chevron-up", Hold = true, Callback = function(held) GoingUp = held end },
+		{ Text = "Dash", Icon = "wind", Key = "Q", Cooldown = 5, Callback = function() print("dash") end },
+	},
+})
+```
+
+`Toggle = "Fly"` is the flag of a toggle in your menu. The button and the toggle always show the same thing, whichever one is clicked.
+
+You can make bars before or after your window, and as many as you like. People can drag a bar anywhere, also by its buttons (except hold buttons). A drag never counts as a click.
+
+### Action bar buttons
+
+`Buttons` is a list. Each button is a table with any of these. A plain string works too, as a button with only that text.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Text` | string or function | - | The label. Can use [shortcuts](#text-shortcuts). Without a picture, it's shown on the button itself. |
+| `Icon`, `Image` | string, number or function | - | An [icon name](#icons) or image id. `"Avatar"` is the player's picture. `Icon` takes the color of the text, `Image` keeps its own colors. |
+| `Callback` | function | - | Runs with `(on, button)`. `on` is always `true` for a normal button. |
+| `Toggle` | string or `true` | - | A string links the button to the menu toggle with that [flag](#flags). `true` makes a switch that lives only on the bar. |
+| `Default` | boolean | `false` | Starting state for `Toggle = true`. |
+| `Flag` | string | - | Saves a `Toggle = true` switch with your [configs](#configs). |
+| `Hold` | boolean | `false` | Runs `Callback(true)` when pressed and `Callback(false)` when let go. With a `Toggle`, it's on only while held. |
+| `Key` | `Enum.KeyCode` or string | - | A keyboard key that does the same as clicking, like `"Q"`. Shown in the corner of the button on PC. |
+| `KeyLabel` | boolean | `true` | `false` hides that letter. |
+| `Cooldown` | number or function | - | Seconds before it can be pressed again, with a countdown on the button. For a hold button it starts when it's let go. |
+| `OnReady` | function | - | Runs with `(button)` when the cooldown ends. |
+| `Badge` | text, number, `true` or function | - | A small bubble in the corner, like `3`. Long numbers are shortened to `1.2K`. `true` is only a dot. `false`, `nil` or `""` hides it. |
+| `On` | function | - | For a button without `Toggle`: lights it up while the function returns `true`. |
+| `Disabled` | boolean or function | `false` | Dims the button and ignores presses. |
+| `ShowIf` | flag or function | - | Hides the button, and the others close the gap. See [Show and hide elements](#show-and-hide-elements). |
+| `Color`, `ActiveColor` | [color](#colors-in-billboards) | the theme's button color, the accent | The button when it's off, and when it's on or held. |
+| `IconColor`, `TextColor`, `BadgeColor` | [color](#colors-in-billboards) | picked to be readable, red for the badge | Your own colors for the parts. |
+| `IconSize`, `TextSize`, `Font`, `ImageCorner` | | the bar's | The look of this one button. |
+| `Id` | string or number | - | A name for your code, for when the text changes. |
+| `Line` | `true` or [color](#colors-in-billboards) | - | `{ Line = true }` is a line between buttons instead of a button. |
+
+Functions here get `(player, character)`, which are you, and run on every update (10 times a second, see `Update` below).
+
+**Linked toggles.** Clicking the button does the same as clicking the toggle: its own `Callback` runs, its flag changes, and it saves with configs. A `Callback` on the button runs too, but only when the change came from the bar. The toggle can be made before or after the bar. Until it exists, the button is dimmed.
+
+**Locked toggles stay locked.** The button gets a small lock, and pressing it does what pressing the toggle does: it shows the reason or opens the key card. See [Locks](#locks).
+
+**Hold buttons always let go.** That's also when the finger slides off, the bar hides or is removed, the button is disabled, or the game loses focus. Several can be held at once, with a finger each.
+
+**Keys** work while the bar is on screen. They're ignored while someone is typing, and when Roblox already used the key for something else.
+
+### Action bar options
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Buttons` | table | - | See above. A bar with nothing to show is hidden. |
+| `Position` | string, `UDim2` or `Vector2` | `"Bottom"` | Same as for [panels](#panels). Bars and panels in the same spot stack. |
+| `ShowOn` | string | `"All"` | `"Touch"` shows it only on phones and tablets, `"PC"` only on computers. |
+| `Vertical` | boolean | `false` | Stacks the buttons in a column. |
+| `Columns` | number | - | Makes a grid with this many buttons next to each other. |
+| `Shape` | string | `"Round"` | `"Round"`, `"Square"` or `"Circle"`. |
+| `ButtonCorner` | number | from `Shape` | Your own corner radius for the buttons. |
+| `Labels` | string | `"Below"` | Where the text goes when there's a picture: `"Below"` the button, `"Beside"` the picture, or `"None"`. |
+| `LabelWidth` | number | `1.45` times the button, or `130` beside | The widest a label can get. Longer text is cut with `...`. |
+| `ButtonSize` | number | `44`, or `52` on phones | How tall the buttons are, and how wide unless they have text on them. |
+| `IconSize`, `TextSize` | number | from `ButtonSize`; `11` below (`12` on phones), `13` on the button | For all buttons. |
+| `Gap` | number | `8` | Space between buttons. |
+| `Padding` | number, `{ x, y }` or `Vector2` | `8` | Space around the buttons. |
+| `ButtonColor`, `ActiveColor`, `BadgeColor` | [color](#colors-in-billboards) | the theme's | For all buttons. A button's own color wins. |
+| `ButtonTransparency` | number | `0` | How see-through the buttons are, from `0` to `1`. |
+| `Marks` | boolean | `true` | The small line on switches. `false` hides it. |
+| `KeyLabels` | boolean | `true` | `false` hides the key on every button. |
+| `Draggable` | boolean | `true` | `false` keeps it in place. |
+| `Flag` | string | - | Saves where it was dragged with your [configs](#configs). |
+| `Visible`, `ShowIf`, `WaitForKey` | | | Same as for [panels](#panels). |
+| `Tokens` | table | - | Your own [shortcuts](#text-shortcuts). |
+| `Update` | number | `0.1` | Seconds between updates. |
+| `OnMove` | function | - | Runs with `(position, bar)` after a drag. |
+| `OnShow`, `OnHide`, `OnUpdate` | function | - | Run with `(player, bar)`. |
+
+**The look.** Bars also take these from [the card's look](#the-cards-look): `Background`, `Background2`, `GradientRotation`, `Transparency`, `Flat`, `Outline`, `Outline2`, `OutlineThickness`, `OutlineTransparency`, `Corner`, `Font`, `TextOutline`, `Scale` and `Fade`. `Background = false` leaves only the buttons floating. `Corner` follows the buttons' corners if you leave it out.
+
+A bar that's too long for the screen wraps onto more rows. If that still doesn't fit, everything gets smaller, down to half size.
+
+### Changing an action bar later
+
+`AddActionBar` returns the bar.
+
+| Method | What it does |
+|---|---|
+| `:Set(options)` | Changes any options, and keeps the rest. |
+| `:Clear(name, ...)` | Puts options back to their defaults. |
+| `:SetButtons(list)` | Replaces the buttons. A button with the same `Id`, or the same `Text` and `Toggle`, keeps its state and cooldown. |
+| `:AddButton(button, number)` | Adds one and returns it. `number` is its place. Leave it out to add it at the end. |
+| `:RemoveButton(which)` | Removes one. Takes its `Text`, `Id` or place. Returns `false` if there's no such button. |
+| `:GetButton(which)` | Returns one button, or `nil`. |
+| `:SetPosition(position)`, `:SetVisible(on)` | Shorter ways to change one thing. |
+| `:Refresh()` | Updates now. |
+| `:Destroy()` | Removes it for good. |
+
+What `:GetButton` and `:AddButton` return, and what callbacks get as `button`:
+
+| Method | What it does |
+|---|---|
+| `:Set(options)` | Changes any of its options: `button:Set({ Text = "Stop", Color = "Danger" })`. |
+| `:Clear(name, ...)` | Removes options: `button:Clear("Color", "Badge")`. |
+| `:SetOn(on, silent)` | Turns a switch or linked toggle on or off. `silent` skips the callbacks. A locked toggle can't be turned on. |
+| `:IsOn()` | `true` while it's on or lit up. |
+| `:Press()` | Does what a click does. Locks, `Disabled` and the cooldown still count. |
+| `:StartCooldown(seconds)` | Starts a cooldown, or ends it with `0`. Without a number it uses the button's own. |
+
+The bar has the same fields as a panel: `Shown`, `Card`, `Gui`, `Options` and `Destroyed`.
+
+`Nyx.ActionBarDefaults` holds options for every bar you make after setting it:
+
+```lua
+Nyx.ActionBarDefaults = { Shape = "Circle", ButtonSize = 50 }
+```
+
+### Action bar recipes
+
+**Menu toggles for phone players.** Round floating buttons, only on touch screens. `Fly` and `Noclip` are the flags of two toggles in your menu.
+
+```lua
+Nyx:AddActionBar({
+	ShowOn = "Touch",
+	Position = "Right",
+	Shape = "Circle",
+	Columns = 2,
+	Background = false,
+	Flag = "PhoneButtons",
+	Buttons = {
+		{ Text = "Fly", Icon = "plane", Toggle = "Fly" },
+		{ Text = "Noclip", Icon = "eye", Toggle = "Noclip" },
+		{ Text = "Up", Icon = "chevron-up", Hold = true, Callback = function(held) GoingUp = held end },
+		{ Text = "Down", Icon = "chevron-down", Hold = true, Callback = function(held) GoingDown = held end },
+	},
+})
+```
+
+**Skills with cooldowns.** Number keys on PC, taps on phones, and a badge that counts what's left.
+
+```lua
+local Potions = 3
+
+Nyx:AddActionBar({
+	Buttons = {
+		{ Text = "Slash", Icon = "sword", Key = "One", Cooldown = 3, Callback = function() print("slash") end },
+		{ Text = "Guard", Icon = "shield", Key = "Two", Hold = true, Cooldown = 6, Callback = function(held) print("guard", held) end },
+		{ Line = true },
+		{
+			Text = "Potion", Icon = "heart", Key = "Three", ActiveColor = "Success", Cooldown = 10,
+			Badge = function() return Potions end,
+			Disabled = function() return Potions == 0 end,
+			Callback = function() Potions = Potions - 1 end,
+		},
+	},
+})
+```
+
+### Action bar tips
+
+- **On phones, stay away from the bottom corners.** Roblox puts its movement stick on the left and the jump button on the right.
+- **To save the position,** give the bar a `Flag` and make it before you load a config.
+- **Bars go away with the menu** when it's closed for good, and stay when it's minimized, like [panels](#panels).
+- **Is the button's text too long?** Set `LabelWidth`, or use `Labels = "None"` with clear icons.
 ## Your own icon
 
 Use your own logo instead of the Nyx one:
@@ -1368,7 +2338,7 @@ local Window = Nyx:CreateWindow({
 | `Note` | string | - | Text under the heading. |
 | `Placeholder` | string | `"Paste your key here"` | Grey text in the empty key box. |
 | `Link` | string | - | Adds a **Get key** button that copies this link. |
-| `Save` | boolean | `false` | Remembers a working key, so people don't type it every time. |
+| `Save` | boolean | `true` | Remembers a working key on this device, so people don't type it every time. Only this script can see it ([its own folder](#where-things-are-saved)). `false` asks every time. |
 | `SaveAs` | string | `"key"` | The saved key's file name: `<ConfigFolder>/<SaveAs>.key`. |
 | `OnSuccess` | function | - | `function(key)`, called when a key is accepted. |
 | `OnForget` | function | - | `function()`, called when the user logs out of their key. |
@@ -2066,6 +3036,12 @@ Keep the element (`local Fly = Section:AddToggle(...)`) and call `Fly:Get()`, or
 **How do I save settings between runs?**
 Give each element a `Flag`, then add `Tab:AddConfigManager()`. People can save, load and star a config to load every time.
 
+**Can another script load my configs or my saved key by accident?**
+Not if its title or `SaveId` is different, because each one has its own folder. If you share your script, set a `SaveId`, in case someone else picks the same title. See [Where things are saved](#where-things-are-saved).
+
+**My saved configs disappeared.**
+The script's title or `SaveId` changed, or they were saved with Nyx 2.9 or older. Each name has its own folder. See [Where things are saved](#where-things-are-saved).
+
 **Why didn't my config save?**
 The executor needs `writefile`. `Nyx:SaveConfig` returns `false` and the [reason](#configs).
 
@@ -2098,6 +3074,14 @@ Every public function and value. Links go to the full description.
 | Name | Returns | What it is |
 |---|---|---|
 | `Nyx:CreateWindow(options)` | window | Makes a window. [Window](#window) |
+| `Nyx:AddPanel(options)` | panel | A draggable box that stays on screen. [Panels](#panels) |
+| `Nyx:AddTargetCard(options)` | panel | A panel about one player or object. [Target card](#target-card) |
+| `Nyx:AddList(options)` | panel | A list that fills and sorts itself. [Live lists](#live-lists) |
+| `Nyx:AddActionBar(options)` | bar | Quick buttons on screen. [Action bar](#action-bar) |
+| `Nyx.PanelDefaults`, `Nyx.TargetDefaults`, `Nyx.ListDefaults`, `Nyx.ActionBarDefaults` | table | Options for every panel, target card, list or action bar made after setting them. |
+| `Nyx.BillboardDefaults` | table | Options for every billboard made after setting it. [Billboards](#defaults-for-every-billboard) |
+| `Nyx:AddPlayerBillboards(options)` | group | A floating card for every player. [Billboards](#billboards) |
+| `Nyx:AddBillboard(options)` | card | A floating card for one player or object. [Billboards](#billboards) |
 | `Nyx:Notify(options or text)` | `{ Dismiss }` | Shows a notification. [Notifications](#notifications) |
 | `Nyx:Configure(settings)` | `Nyx` | Changes library settings. [Configure](#nyxconfigure) |
 | `Nyx:SetTheme(name or colours)` | - | Changes colours. [Themes](#themes) |
@@ -2109,7 +3093,7 @@ Every public function and value. Links go to the full description.
 | `Nyx:SetAutoload(name)` | `ok, reason` | [Configs](#configs) |
 | `Nyx:GetAutoload()` | string or nil | [Configs](#configs) |
 | `Nyx:CheckFeatures(list)` | `ok, missing, rows` | [Script requirements](#script-requirements) |
-| `Nyx:Unload()` | - | Removes every window, notification and connection. |
+| `Nyx:Unload()` | - | Removes every window, billboard, panel, list, action bar, notification and connection. |
 | `Nyx.Spring(object, props, preset, done)` | - | [Animation](#animation) |
 | `Nyx.Snap(object, props)` | - | [Animation](#animation) |
 | `Nyx.Icon(parent, name, size, color)` | `{ Holder, :Paint(color) }` | [Icons](#icons) |
@@ -2117,7 +3101,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.Lite()` | boolean | [Phones and tablets](#phones-and-tablets) |
 | `Nyx.Flags` | table | Flag name to value. [Flags](#flags) |
 | `Nyx.Options` | table | Flag name to element. [Flags](#flags) |
-| `Nyx.ConfigFolder` | string | `"NyxUI"`. [Configs](#configs) |
+| `Nyx.ConfigFolder` | string | The folder this script saves in: `"NyxUI/<SaveId or title>"` once a window exists. [Where things are saved](#where-things-are-saved) |
 | `Nyx.Settings` | table | The current [Configure](#nyxconfigure) values. |
 | `Nyx.Theme` | table | The colours in use. [Themes](#themes) |
 | `Nyx.Themes` | table | Named themes. [Themes](#themes) |
@@ -2130,7 +3114,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.9.0"`. |
+| `Nyx.Version` | string | `"2.10.0"`. |
 
 ### Window
 

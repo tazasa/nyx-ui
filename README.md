@@ -62,8 +62,13 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Settings section | One line adds theme, accent colour, menu key, search, watermark, keybind list, notification corner, reduced motion and effects, all saved with configs. |
 | Dialogs | Confirm pop-ups with your own buttons, plus a "What's new" notice that shows once after each update. |
 | Notifications | Toasts with a type tag, a glowing progress bar, and a pause when hovered. |
+| Billboards | Cards that float above, below or beside players and objects, with your own text, bars, icons and colors. |
+| Panels | Draggable boxes for session stats, cash per hour or a farm timer, with bars and buttons. |
+| Target card | Picture, health, team and distance of one player, picked by hand, by distance, or by where you aim. |
+| Live lists | Leaderboards, nearby players and spawn timers that fill and sort themselves. |
+| Action bar | Quick on-screen buttons for phones and PC, with cooldowns, hold buttons and links to your toggles. |
 | Mobile | Floating button, touch controls, the window scales to the screen. |
-| Configs | Flag any element and save or load every value with one call, or drop in a full config manager (save, load, delete, autoload) with one line. |
+| Configs | Flag any element and save or load every value with one call, or drop in a full config manager (save, load, delete, autoload) with one line. Each script saves in its own folder, so nothing mixes. |
 | Search | A search bar that finds any element or tab across the menu and jumps straight to it. |
 | Keybind list | A draggable card listing every bound key, lit up while a key is held or toggled on. |
 | Watermark | Your logo, FPS, ping, time and more in a corner. You decide who can hide it, down to per-plan rules. |
@@ -77,6 +82,8 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | `Nyx_Library.lua` | **The library. This is the only file your `loadstring` line should load.** |
 | `starter.lua` | A clean template to start your own script from. |
 | `examples/demo.lua` | The demo menu, using every element. |
+| `examples/billboards.lua` | Seven ready-made player card styles to try and copy. |
+| `examples/overlays.lua` | Ready-made panels, target card, lists and action bar to try and copy. |
 | `Nyx_Demo.lua` | The demo, with the library built in, for pasting and running. Don't load it from your script. Rebuild it with `python tools/build.py`. |
 | `icons.html` | Search every icon by name. |
 | `DOCS.md` | Full documentation. |
