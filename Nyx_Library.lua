@@ -1,4 +1,4 @@
---[[ Nyx UI v2.14.0
+--[[ Nyx UI v2.14.1
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.14.0",
+	Version = "2.14.1",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -5266,13 +5266,15 @@ local function ExecutorPanel(parent, win, onClose, gate, onAnyway)
 		local ready, list, long = 0, {}, 0
 		for i, c in ipairs(checks) do
 			if c.Ok then ready = ready + 1 end
-			list[i] = { c = c, i = i, rank = c.Ok and 4 or c.Vital and 1 or c.Required and 2 or 3 }
+			list[i] = { c = c, i = i, rank = (c.Ok and 3 or 0) + (c.Vital and 1 or c.Required and 2 or 3) }
 			long = long + 1 + (c.Why and not c.Ok and math.ceil(#c.Why / 46) * 0.6 or 0)
 		end
 		table.sort(list, function(a, b)
 			if a.rank ~= b.rank then return a.rank < b.rank end
 			return a.i < b.i
 		end)
+		local split = ready < #checks
+		if split then long = long + (ready > 0 and 1.7 or 0.85) end
 		local cap = Caption(card, "WHAT THIS SCRIPT NEEDS", 4)
 		New("TextLabel", {
 			Text = ready .. " OF " .. #checks .. " READY", FontFace = Fonts.Mono, TextSize = 10,
@@ -5285,15 +5287,24 @@ local function ExecutorPanel(parent, win, onClose, gate, onAnyway)
 		Corner(fill, "full")
 		New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 0.45), nkp(1, 0) }), Parent = fill })
 		react(fill, function() fill.BackgroundColor3 = Theme[info.Color] end)
+		if vital then
+			local note = New("TextLabel", {
+				RichText = true, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 1,
+				Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Bind = { TextColor3 = "SubText" }, Parent = box,
+			})
+			react(note, function()
+				note.Text = '<b><font color="#' .. Theme.Accent:Lerp(WHITE, 0.25):ToHex() .. '">Vital</font></b> means the script can\'t work without it.'
+			end)
+		end
 
 		local ROW = 26
 		local tall = parent.AbsoluteSize.Y
 		if tall < 10 then tall = 480 end
-		local fits = math.clamp(math.floor((tall - 330) / ROW), 3, 8)
+		local fits = math.clamp(math.floor((tall - (vital and 354 or 330)) / ROW), 3, 8)
 		local holder
 		if long > fits + 0.5 then
 			local view = New("Frame", {
-				Size = UDim2.new(1, 0, 0, math.floor((fits + 0.5) * ROW)), BackgroundTransparency = 1, LayoutOrder = 1, Parent = box,
+				Size = UDim2.new(1, 0, 0, math.floor((fits + 0.5) * ROW)), BackgroundTransparency = 1, LayoutOrder = 2, Parent = box,
 			})
 			holder = New("ScrollingFrame", {
 				Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -5303,13 +5314,20 @@ local function ExecutorPanel(parent, win, onClose, gate, onAnyway)
 			Pad(holder, 0, 0, 9, 0)
 		else
 			holder = New("Frame", {
-				Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1, Parent = box,
+				Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 2, Parent = box,
 			})
 		end
 		List(holder, 0)
 		for n, it in ipairs(list) do
 			local c = it.c
 			local tone = toneOf(c)
+			n = n * 2
+			if split and (n == 2 or c.Ok and not list[n / 2 - 1].c.Ok) then
+				New("TextLabel", {
+					Text = c.Ok and "READY" or "MISSING", FontFace = Fonts.Bold, TextSize = 10, Size = UDim2.new(1, 0, 0, 22),
+					TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = n - 1, Bind = { TextColor3 = "Muted" }, Parent = holder,
+				})
+			end
 			local into, order = holder, n
 			if c.Why and not c.Ok then
 				into, order = New("Frame", {
@@ -5334,17 +5352,29 @@ local function ExecutorPanel(parent, win, onClose, gate, onAnyway)
 				detail = c.Key
 			end
 			local label = New("TextLabel", {
-				Text = c.Name, RichText = detail ~= nil, TextSize = 13, Size = UDim2.new(1, -88, 1, 0), Position = UDim2.fromOffset(24, 0),
+				Text = c.Name, RichText = detail ~= nil, TextSize = 13, Size = UDim2.new(1, -80, 1, 0), Position = UDim2.fromOffset(24, 0),
+				FontFace = c.Vital and Fonts.Bold or Fonts.Medium,
 				TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
 			})
 			local right = New("TextLabel", {
-				Text = c.Ok and "Ready" or c.Vital and "Vital" or c.Required and "Missing" or "Optional", FontFace = Fonts.Medium, TextSize = 11,
-				Size = UDim2.new(0, 60, 1, 0), AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0),
-				TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = WHITE, Parent = row,
+				Text = c.Vital and "Vital" or c.Required and "Needed" or "Optional", FontFace = c.Vital and Fonts.Bold or Fonts.Medium, TextSize = 11,
+				Size = c.Vital and UDim2.fromOffset(42, 18) or UDim2.new(0, 60, 1, 0), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5),
+				TextXAlignment = c.Vital and Enum.TextXAlignment.Center or Enum.TextXAlignment.Right, TextColor3 = WHITE, Parent = row,
 			})
+			local edge
+			if c.Vital then
+				Corner(right, "full")
+				edge = New("UIStroke", { Thickness = 1, Transparency = 0.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = right })
+				right.BackgroundTransparency = 0.84
+			end
 			react(row, function()
 				ic:Paint(Theme[tone]:Lerp(WHITE, 0.15))
-				right.TextColor3 = not c.Ok and c.Required and Theme[tone]:Lerp(WHITE, 0.25) or Theme.Muted
+				if edge then
+					local col = c.Ok and Theme.Accent or Theme.Danger
+					right.BackgroundColor3, edge.Color, right.TextColor3 = col, col, col:Lerp(WHITE, 0.35)
+				else
+					right.TextColor3 = not c.Ok and c.Required and Theme[tone]:Lerp(WHITE, 0.25) or Theme.Muted
+				end
 				if detail then
 					label.Text = esc(c.Name) .. '  <font family="' .. Fonts.Mono.Family .. '" size="11" color="#'
 						.. Theme.Muted:ToHex() .. '">' .. esc(detail) .. "</font>"

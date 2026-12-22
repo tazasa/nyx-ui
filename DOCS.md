@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.14.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.14.1. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -2891,7 +2891,7 @@ If something in the main list or `Vital` is missing, a message names it a moment
 | `Optional` | boolean | `true` marks it as optional. The same as putting it in the `Optional` list. |
 | `Check` | function | Your own check. Return `true` if it's there. |
 
-- The pop-up lists every requirement, missing ones first, with a count of how many are ready.
+- The pop-up lists every requirement, with a count of how many are ready. Missing ones come first. Each line says **Vital**, **Needed** or **Optional**, and its icon shows whether the executor has it.
 
 ### Vital features
 
@@ -2908,9 +2908,11 @@ Requires = {
 },
 ```
 
+In the pop-up, vital ones have a bold name and a **Vital** badge, and come before the others. A line above the list explains what the badge means. Nothing gets that badge unless you mark it yourself: everything in the main list says **Needed**.
+
 If a vital one is missing:
 
-- The badge turns red and the pop-up says **Unsupported**. Vital ones are at the top, marked **Vital**.
+- The badge turns red and the pop-up says **Unsupported**, with the missing vital ones at the top in red.
 - `Window.ExecutorSupport` is `"Unsupported"`.
 - A red message names what's missing. People can still use the menu, unless you turn on blocking.
 
@@ -3595,7 +3597,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.14.0"`. |
+| `Nyx.Version` | string | `"2.14.1"`. |
 
 ### Window
 
