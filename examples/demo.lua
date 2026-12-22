@@ -37,10 +37,11 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.9",
+		Version = "2.10",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"On screen tab: player cards, a target card, panels, lists and an action bar",
 			"Turn Aim Assist off and its settings fold away",
 			"Range sliders and progress bars (try Run the job)",
 			"Settings tab: theme, accent colour, menu key and more",
@@ -188,6 +189,142 @@ Look:AddParagraph({
 	Content = "Pick a theme or your own accent colour in the Settings tab, and watch every surface, gradient and glow re-tint with a spring.",
 })
 Look:AddLabel("Press RightShift to show or hide the window. On phones and tablets, the floating NYX button does the same.")
+
+--// On screen
+local Screen = Window:AddTab({ Name = "On screen", Icon = "layers", Description = "Cards, panels, lists and quick buttons" })
+
+local Cards = Screen:AddSection({ Name = "Player cards", Icon = "users", Side = "Left" })
+Cards:AddToggle({
+	Name = "Show player cards", Default = false, Flag = "Cards",
+	Tooltip = "A card next to everyone in the server, you included.",
+})
+Cards:AddDropdown({ Name = "Side", Options = { "Top", "Bottom", "Left", "Right" }, Default = "Top", Flag = "CardSide", ShowIf = "Cards" })
+Cards:AddSlider({ Name = "Card distance", Min = 50, Max = 5000, Default = 2000, Increment = 50, Suffix = "m", Flag = "CardRange", ShowIf = "Cards" })
+local PlayerCards = Nyx:AddPlayerBillboards({
+	IncludeSelf = true,
+	ShowIf = "Cards",
+	Side = function() return Nyx.Flags.CardSide end,
+	MaxDistance = function() return Nyx.Flags.CardRange end,
+	Rows = {
+		{ "{name}", "{distance}m" },
+		{ { { Icon = "heart", Text = "{health}" } }, "{tool}" },
+		{ Bar = "Health" },
+	},
+})
+Cards:AddToggle({
+	Name = "Shrink with distance", Default = true, Flag = "CardShrink", ShowIf = "Cards",
+	Tooltip = "Cards get smaller the further away someone is.",
+	Callback = function(on) PlayerCards:Set({ ScaleWithDistance = on }) end,
+})
+
+local Info = Screen:AddSection({ Name = "Panels and lists", Icon = "layout-list", Side = "Right" })
+Info:AddToggle({ Name = "Session panel", Default = false, Flag = "SessionPanel", Tooltip = "Drag it anywhere, or click its title to fold it." })
+Info:AddToggle({ Name = "Players near you", Default = false, Flag = "NearbyList", Tooltip = "Sorts itself. Click someone to put them on the target card." })
+Info:AddToggle({ Name = "Spawn timers", Default = false, Flag = "SpawnList", Tooltip = "Soonest first. Click a line to restart its timer." })
+
+Nyx:AddPanel({
+	Title = "Session",
+	Icon = "timer",
+	ShowIf = "SessionPanel",
+	Flag = "SessionSpot",
+	Rows = {
+		{ "Playing for", "{session}" },
+		{ "Players", "{players}" },
+		{ "FPS", "{fps}" },
+		{ "Ping", "{ping} ms" },
+	},
+})
+
+local Card = Nyx:AddTargetCard({
+	Pick = "Nearest",
+	KeepLast = true,
+	Empty = "Nobody to show",
+	ShowIf = "TargetCard",
+	Flag = "TargetSpot",
+	Buttons = {
+		{ Text = "Copy name", Icon = "copy", Primary = true, Callback = function(player)
+			if setclipboard then setclipboard(player.Name) end
+			Nyx:Notify({ Title = "Copied", Content = "`" .. player.Name .. "` is on your clipboard.", Type = "success" })
+		end },
+		{ Text = "Let go", Icon = "x", ShowIf = function() return Nyx.Flags.TargetPlayer ~= nil end, Callback = function() Nyx.Options.TargetPlayer:Set(nil) end },
+	},
+})
+
+local Follow = Screen:AddSection({ Name = "Target card", Icon = "crosshair", Side = "Left" })
+Follow:AddToggle({ Name = "Show target card", Default = false, Flag = "TargetCard", Tooltip = "Health, team, tool and distance of one player." })
+Follow:AddDropdown({
+	Name = "Follows", Options = { "Nearest", "Mouse", "Crosshair" }, Default = "Nearest", Flag = "TargetPick", ShowIf = "TargetCard",
+	Callback = function(pick) Card:Set({ Pick = pick }) end,
+})
+Follow:AddPlayerDropdown({
+	Name = "Or one player", IncludeSelf = true, Flag = "TargetPlayer", ShowIf = "TargetCard",
+	Callback = function(player) Card:SetTarget(player) end,
+})
+
+Nyx:AddList({
+	Title = "Near you",
+	Icon = "users",
+	TitleRight = "{count}",
+	Max = 5,
+	Gap = 4,
+	Position = "Left",
+	ShowIf = "NearbyList",
+	Flag = "NearbySpot",
+	ItemRows = {
+		{ { { Image = "Avatar", IconSize = 18, ImageCorner = 9 }, "{name}" }, "{distance}m" },
+		{ Bar = "Health" },
+	},
+	OnClick = function(player)
+		Nyx.Options.TargetCard:Set(true)
+		Nyx.Options.TargetPlayer:Set(player.Name)
+	end,
+})
+
+local Spawns = Nyx:AddList({
+	Title = "Spawns",
+	Icon = "skull",
+	Sort = "countdown:Ends",
+	Done = "Spawned",
+	ShowIf = "SpawnList",
+	Flag = "SpawnSpot",
+	Items = {
+		{ Name = "Dragon", Ends = os.time() + 95 },
+		{ Name = "Golem", Ends = os.time() + 610 },
+		{ Name = "Slime king", Ends = os.time() + 30 },
+	},
+	Row = { "{name}", { Text = "{countdown:Ends}", Color = function(boss) return boss.Ends <= os.time() and "Success" or "Accent" end } },
+	OnClick = function(boss) boss.Ends = os.time() + 120 end,
+})
+Info:AddButton({ Name = "Add a random spawn", ShowIf = "SpawnList", Callback = function()
+	Spawns:Add({ Name = "Chest " .. math.random(1, 99), Ends = os.time() + math.random(20, 300) })
+end })
+
+local Quick = Screen:AddSection({ Name = "Action bar", Icon = "gamepad-2", Side = "Right" })
+Quick:AddToggle({ Name = "Show action bar", Default = false, Flag = "Bar", Tooltip = "Quick buttons that stay on screen. Made for phones, and you can drag them anywhere." })
+local Bar = Nyx:AddActionBar({
+	ShowIf = "Bar",
+	Flag = "BarSpot",
+	Buttons = {
+		{ Text = "Aim", Icon = "crosshair", Toggle = "AimEnabled" },
+		{ Text = "Silent", Icon = "target", Toggle = "SilentAim" },
+		{ Text = "Cards", Icon = "users", Toggle = "Cards" },
+		{ Line = true },
+		{ Text = "Dash", Icon = "wind", Key = "Q", Cooldown = 5, Callback = function() print("Dash") end },
+		{ Text = "Up", Icon = "chevron-up", Hold = true, Callback = function(held) print("Going up:", held) end },
+	},
+})
+Quick:AddDropdown({
+	Name = "Button shape", Options = { "Round", "Square", "Circle" }, Default = "Round", Flag = "BarShape", ShowIf = "Bar",
+	Callback = function(shape) Bar:Set({ Shape = shape }) end,
+})
+Quick:AddDropdown({
+	Name = "Labels", Options = { "Below", "Beside", "None" }, Default = "Below", Flag = "BarLabels", ShowIf = "Bar",
+	Callback = function(where) Bar:Set({ Labels = where }) end,
+})
+Quick:AddToggle({
+	Name = "Vertical", Default = false, Flag = "BarVertical", ShowIf = "Bar",
+	Callback = function(on) Bar:Set({ Vertical = on }) end,
+})
 
 --// Premium
 local Premium = Window:AddTab({ Name = "Premium", Icon = "crown", Description = "Unlocked with a key", Premium = true })
