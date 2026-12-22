@@ -28,8 +28,10 @@ local Window = Nyx:CreateWindow({
 		UpgradeLink = "https://example.com/upgrade",
 	},
 
+	SliderTyping = true,
 	Requires = {
 		"readfile", "writefile", "setclipboard",
+		Vital = { { "getgenv", Why = "Nyx uses it to keep only one menu open." } },
 		Optional = { "request", "Drawing", "getconnections", "queue_on_teleport" },
 	},
 
@@ -37,10 +39,12 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.11",
+		Version = "2.12",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"Click the number on a slider to type it",
+			"Settings tab: see what people get on an unsupported executor",
 			"Player cards stay readable from far away, and can be a plain list",
 			"On screen tab: player cards, a target card, panels, lists and an action bar",
 			"Turn Aim Assist off and its settings fold away",
@@ -402,6 +406,19 @@ Settings:AddConfigManager({ Side = "Left" })
 local Access = Settings:AddSection({ Name = "Access", Icon = "key", Side = "Left" })
 Access:AddButton({ Name = "Enter a key", Callback = function() Window:OpenKey() end })
 Access:AddButton({ Name = "See plans", Callback = function() Window:OpenPlans() end })
+Access:AddButton({
+	Name = "Unsupported executor", Tooltip = "Shows the card people get when a vital function is missing. Close brings you back here.",
+	Callback = function()
+		Nyx:CreateWindow({
+			Title = "Example script", Intro = false,
+			Requires = {
+				"writefile", "Drawing",
+				Vital = { { Name = "a made-up function", Why = "This one doesn't exist, so the example is always blocked.", Check = function() return false end } },
+			},
+			BlockUnsupported = true,
+		})
+	end,
+})
 Access:AddDropdown({
 	Name = "Preview a plan", Options = { "Free", "Premium", "Pro", "Ultra" }, Default = "Free",
 	Callback = function(plan) Window:SetPlan(plan) end,
