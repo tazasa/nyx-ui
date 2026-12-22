@@ -18,6 +18,7 @@ Version 2.9.0. This file lists every option, method and field the library has, w
 - [Sections](#sections)
 - [Elements](#elements): [the rules every element follows](#rules-every-element-follows), [when callbacks run](#when-callbacks-run)
   - [Button](#button), [Toggle](#toggle), [Slider](#slider), [Range slider](#range-slider), [Dropdown](#dropdown), [Player dropdown](#player-dropdown), [Textbox](#textbox), [Keybind](#keybind), [Color picker](#color-picker), [Label](#label), [Paragraph](#paragraph), [Progress bar](#progress-bar), [Divider](#divider)
+  - [Stopping callback spam](#stopping-callback-spam)
   - [Show and hide elements](#show-and-hide-elements)
 
 **Saving**
@@ -67,17 +68,22 @@ Version 2.9.0. This file lists every option, method and field the library has, w
 
 There are four ways to run Nyx. Pick one.
 
+> **Load `Nyx_Library.lua`, not `Nyx_Demo.lua`.** The file name at the end of your `loadstring` line must be `Nyx_Library.lua`. `Nyx_Demo.lua` is only a showcase: it opens the demo menu and doesn't give your script the library.
+
+| | Line |
+|---|---|
+| **Right** | `loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()` |
+| **Wrong** | `loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Demo.lua"))()` |
+
 **1. Load it from GitHub (the usual way for a script you share).** Put this line at the top of your script:
 
 ```lua
 local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 ```
 
-This line only works while the `tazasa/nyx-ui` repository is public: Roblox can't sign in to GitHub, so a private repository gives `HttpGet` an error page instead of the library.
-
 `starter.lua` is a ready template that already does this. Copy it and fill in your own tabs.
 
-**2. Paste and run.** Paste all of `Nyx.lua` into your executor and run it. That file holds the library *and* the demo menu. To make it yours, delete the demo code under the `--// YOUR SCRIPT` line and write your own there. `Nyx` is already defined at that point.
+**2. Try the demo.** Paste all of `Nyx_Demo.lua` into your executor and run it. That file holds the library *and* the demo menu, so it needs no `loadstring` line. If you want your whole script in one file, you can build on it: delete the demo code under the `--// YOUR SCRIPT` line and write your own there. `Nyx` is already defined at that point.
 
 **3. From a file.** If `Nyx_Library.lua` is in your executor's workspace folder:
 
@@ -87,14 +93,14 @@ local Nyx = loadstring(readfile("Nyx_Library.lua"))()
 
 **4. In Roblox Studio.** Put the contents of `Nyx_Library.lua` in a ModuleScript and `require` it from a LocalScript.
 
-> Running `Nyx_Library.lua` by itself makes no menu, because it is only the library. After 1.5 seconds Nyx shows a notification saying so. Run `Nyx.lua` or your own script instead.
+> Running `Nyx_Library.lua` by itself makes no menu, because it is only the library. After 1.5 seconds Nyx shows a notification saying so. Run your own script instead, or `Nyx_Demo.lua` to see the demo.
 
 The files:
 
 | File | What it is |
 |---|---|
-| `Nyx_Library.lua` | The library. This is what you load. |
-| `Nyx.lua` | The library and the demo in one file, for pasting. |
+| `Nyx_Library.lua` | **The library. This is the only file your `loadstring` line should load.** |
+| `Nyx_Demo.lua` | The demo, with the library built in, for pasting and running. Don't load it from your script. |
 | `starter.lua` | An empty menu to start from. |
 | `examples/demo.lua` | The demo menu on its own. It uses every feature. |
 | `icons.html` | Search every icon name in your browser. |
@@ -411,6 +417,136 @@ For every element:
 - **Callbacks run in their own thread**, so you can use `task.wait()` inside one without freezing the menu.
 - **An error inside a callback is caught.** It's printed to the console with the element's name, and the menu keeps working. See [Errors and debugging](#errors-and-debugging).
 - [Loading a config](#configs) calls `:Set()` on each element, so callbacks run then too.
+
+### Stopping callback spam
+
+Some callbacks run many times in a row. That's on purpose: it's what makes a speed slider change your speed *while* you drag. But anything noisy or slow inside them runs that many times too, like a `print`, a notification, a teleport, a remote call, or saving a file. Dragging a speed slider from 69 to 51 prints about 15 lines.
+
+**How often each callback runs:**
+
+| Element | Runs | If the callback does something noisy or slow |
+|---|---|---|
+| Slider | on every step while dragging | Wait for the drag to settle (below). |
+| Range slider | on every step of either handle while dragging | Wait for the drag to settle. |
+| Color picker | on every frame while dragging | Wait for the drag to settle. |
+| Dropdown with `Multi` | once per option clicked, so picking 4 options runs it 4 times | Wait for the picking to settle. |
+| Player dropdown | when picked, and again when the chosen player leaves | Usually fine as it is. |
+| Button | once per click, so fast clicking runs it many times | Use a cooldown (below). |
+| Toggle, Dropdown, Textbox | once per change | Fine as it is. |
+| Keybind | once per press (press and release in Hold mode) | Fine as it is. Use a cooldown if pressing fast is a problem. |
+
+**The rule:** put quick things (setting `WalkSpeed`, changing a colour) straight in the callback so they stay live. Put slow or noisy things behind one of the two helpers below.
+
+**Helper 1: wait until it settles.** Paste this once near the top of your script:
+
+```lua
+local function settled(seconds, fn)
+	local pending
+	return function(...)
+		local args = table.pack(...)
+		if pending then task.cancel(pending) end
+		pending = task.delay(seconds, function()
+			pending = nil
+			fn(table.unpack(args, 1, args.n))
+		end)
+	end
+end
+```
+
+`settled(0.3, fn)` gives you a function that waits until it hasn't been called for 0.3 seconds, then runs `fn` once with the last values it got. Each element below uses it.
+
+**Slider:** speed changes live, the message prints once when you stop dragging.
+
+```lua
+local announce = settled(0.3, function(speed)
+	print("Selected speed:", speed)
+end)
+
+Section:AddSlider({
+	Name = "Walk speed", Min = 16, Max = 100, Default = 16,
+	Callback = function(speed)
+		local character = game.Players.LocalPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid then humanoid.WalkSpeed = speed end
+		announce(speed)
+	end,
+})
+```
+
+If the whole callback is slow (a teleport, a remote), wrap all of it instead: `Callback = settled(0.3, function(v) ... end)`.
+
+**Range slider:** both numbers come through.
+
+```lua
+Section:AddRangeSlider({
+	Name = "ESP distance", Min = 0, Max = 1000, Default = { 50, 400 },
+	Callback = settled(0.3, function(low, high)
+		print("Drawing players from", low, "to", high)
+	end),
+})
+```
+
+**Color picker:** recolour live, save once.
+
+```lua
+local saveColor = settled(0.5, function(color)
+	Nyx:SaveConfig("autosave")
+end)
+
+Section:AddColorPicker({
+	Name = "ESP color", Default = Color3.fromRGB(255, 80, 110), Flag = "EspColor",
+	Callback = function(color)
+		for _, box in ipairs(espBoxes) do box.Color = color end
+		saveColor(color)
+	end,
+})
+```
+
+**Multi dropdown:** runs once after people stop clicking options.
+
+```lua
+Section:AddDropdown({
+	Name = "Show", Multi = true, Options = { "Boxes", "Names", "Health", "Tracers" },
+	Callback = settled(0.4, function(list)
+		print("Showing:", table.concat(list, ", "))
+	end),
+})
+```
+
+**Helper 2: a cooldown, for buttons and keys.** Runs straight away, then ignores more clicks until the time is up:
+
+```lua
+local function cooldown(seconds, fn)
+	local ready = true
+	return function(...)
+		if not ready then return end
+		ready = false
+		task.delay(seconds, function() ready = true end)
+		fn(...)
+	end
+end
+
+Section:AddButton({
+	Name = "Teleport to spawn",
+	Callback = cooldown(2, function()
+		print("Teleporting")
+	end),
+})
+
+Section:AddKeybind({
+	Name = "Dash", Default = Enum.KeyCode.Q,
+	Callback = cooldown(1, function()
+		print("Dash")
+	end),
+})
+```
+
+Notes:
+
+- Both helpers work with every element's callback, and with anything else in your script that fires a lot.
+- `settled` runs `fn` in a new thread, a moment after the last change. If you want something to happen *the moment* you let go of a slider, that isn't built in; `settled(0.15, ...)` is close.
+- A config load or a `:Set()` call counts as one change, so the settled function runs once for it.
+- Use 0.2 to 0.5 seconds for `settled`. Shorter can fire in the middle of a slow drag; longer feels laggy.
 
 ### Button
 
@@ -1728,7 +1864,10 @@ Nyx:CreateWindow({ Title = "My Hub", ScreenFill = { X = 0.6, Y = 0.9 } }) -- nar
 ## Common questions
 
 **Nothing shows up when I run it.**
-Check you ran `Nyx.lua` (or your own script), not `Nyx_Library.lua` on its own; that file only shows a notification saying so. Then check your executor's console for a `[Nyx]` message. If the startup card plays but the menu doesn't appear, a key card or unsupported-game card may be waiting.
+Check you ran your own script (or `Nyx_Demo.lua`), not `Nyx_Library.lua` on its own; that file only shows a notification saying so. Then check your executor's console for a `[Nyx]` message. If the startup card plays but the menu doesn't appear, a key card or unsupported-game card may be waiting.
+
+**The demo menu opens instead of mine, or I get "You loaded Nyx_Demo.lua".**
+Your `loadstring` line points at the demo. Change the file name at the end of the link to `Nyx_Library.lua`. If your link ends in `Nyx.lua`, that is the demo's old name and the file is gone; the fix is the same. See [Install](#install).
 
 **How do I open the menu again after hiding it?**
 Press the toggle key (`RightShift` by default) on PC, or tap the floating button on a phone. Use `ToggleButton = "Always"` to show the button on PC too.
@@ -1738,6 +1877,9 @@ Press the toggle key (`RightShift` by default) on PC, or tap the floating button
 
 **How do I ask people to confirm something?**
 `Window:Dialog({ Title = "Are you sure?", Buttons = { "Cancel", { Name = "Yes", Callback = doIt } } })`. See [Dialogs](#dialogs).
+
+**Dragging a slider floods my console (or runs my code dozens of times).**
+That's the callback running on every step so the value stays live. Keep quick things in the callback and put prints, notifications and remote calls behind the `settled` helper. See [Stopping callback spam](#stopping-callback-spam).
 
 **How do I show a setting only when a toggle is on?**
 Give the toggle a `Flag` and the setting `ShowIf = "ThatFlag"`. See [Show and hide elements](#show-and-hide-elements).

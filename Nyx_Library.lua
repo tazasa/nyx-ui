@@ -10327,10 +10327,10 @@ do
 	if not module and type(debug.info) == "function" and select("#", debug.info(2, "s")) == 0 then
 		Delay(1.5, function()
 			if env.__NYX_UI ~= Library or #Library.Windows > 0 then return end
-			warn("[Nyx] Nyx_Library.lua was run on its own, so there's no menu. Run Nyx.lua instead, or load the library from your script and call Nyx:CreateWindow.")
+			warn("[Nyx] Nyx_Library.lua was run on its own, so there's no menu. Run Nyx_Demo.lua to see the demo, or load the library from your script and call Nyx:CreateWindow.")
 			Library:Notify({
 				Title = "This is only the library",
-				Content = "`Nyx_Library.lua` makes no menu by itself. Run `Nyx.lua` instead, or load it from your script and call `CreateWindow`.",
+				Content = "`Nyx_Library.lua` makes no menu by itself. Run `Nyx_Demo.lua` to see the demo, or load this file from your script and call `CreateWindow`.",
 				Type = "warning",
 				Duration = 12,
 			})

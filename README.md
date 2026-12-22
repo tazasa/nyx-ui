@@ -12,9 +12,11 @@ Put this at the top of your script:
 local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 ```
 
+> **Load `Nyx_Library.lua`, not `Nyx_Demo.lua`.** The file name at the end of your `loadstring` line must be `Nyx_Library.lua`. `Nyx_Demo.lua` is only a showcase: it opens the demo menu and doesn't give your script the library.
+
 - **Starting fresh:** copy [`starter.lua`](starter.lua), a clean template with one tab and a ready-made settings page.
 - **Learning by example:** [`examples/demo.lua`](examples/demo.lua) uses every element, the key system and plans, and its Features tab turns the search bar, watermark, keybind list and logo on and off live.
-- **Paste and run:** paste all of `Nyx.lua` into your executor. It holds the library and the demo; your own code goes under the `--// YOUR SCRIPT` line.
+- **Just trying it out:** paste all of `Nyx_Demo.lua` into your executor and run it. It has the library built in, so it needs no `loadstring` line.
 - **Studio:** put `Nyx_Library.lua` in a ModuleScript and `require` it from a LocalScript.
 
 ## Quick start
@@ -72,10 +74,10 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 
 | File | What it is |
 |---|---|
-| `Nyx_Library.lua` | The library. This is the file the `loadstring` line loads. |
+| `Nyx_Library.lua` | **The library. This is the only file your `loadstring` line should load.** |
 | `starter.lua` | A clean template to start your own script from. |
 | `examples/demo.lua` | The demo menu, using every element. |
-| `Nyx.lua` | The library and demo in one paste-and-run file. Rebuild it with `python tools/build.py`. |
+| `Nyx_Demo.lua` | The demo, with the library built in, for pasting and running. Don't load it from your script. Rebuild it with `python tools/build.py`. |
 | `icons.html` | Search every icon by name. |
 | `DOCS.md` | Full documentation. |
 | `LICENSE` | MIT. |
