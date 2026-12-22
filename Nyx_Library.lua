@@ -1,4 +1,4 @@
---[[ Nyx UI v2.11.0
+--[[ Nyx UI v2.12.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.11.0",
+	Version = "2.12.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -2310,6 +2310,73 @@ function SectionAPI:AddToggle(o)
 	return obj
 end
 
+function SectionAPI:_types(o)
+	if o.Typing ~= nil then return o.Typing == true end
+	return self.Window ~= nil and self.Window._typing == true
+end
+
+function SectionAPI:_typeBox(parent, min, max, fmt, commit, tight)
+	local function wide(text) return TextService:GetTextSize(text, 13, Enum.Font.RobotoMono, Vector2.new(1000, 100)).X end
+	local w = math.clamp(math.ceil(math.max(wide(fmt(min)), wide(fmt(max)))) + (tight and 10 or 16), tight and 28 or 34, 110)
+	local pill = New("Frame", {
+		Size = UDim2.fromOffset(w, 20), BackgroundTransparency = 0.35, ZIndex = 4, ClipsDescendants = true,
+		Bind = { BackgroundColor3 = "Background" }, Parent = parent,
+	})
+	Corner(pill, 6)
+	local line = New("UIStroke", { Thickness = 1, Transparency = 0.45, Bind = { Color = "Stroke" }, Parent = pill })
+	local tb = New("TextBox", {
+		Text = "", FontFace = Fonts.Mono, TextSize = 13, ClearTextOnFocus = false, ZIndex = 5,
+		Size = UDim2.new(1, -4, 1, 0), Position = UDim2.fromOffset(2, 0), Bind = { TextColor3 = "Accent" }, Parent = pill,
+	})
+	local typing, shown, first = false, "", ""
+
+	local function read(text)
+		text = text:gsub("%s", "")
+		local n = text:match("[%d%.,]+")
+		if not n then return nil end
+		local grouped = n:match("^%d+,%d%d%d$") and math.max(math.abs(min), math.abs(max)) >= 1000
+		if n:match("^%d*,%d+$") and not grouped then n = n:gsub(",", ".") else n = n:gsub(",", "") end
+		local v = tonumber(n)
+		if v and text:match("^[^%d%.,]*%-") then v = -v end
+		return v
+	end
+
+	OnHover(pill, function()
+		if not typing then Spring(line, { Color = Theme.Accent, Transparency = 0.35 }, Presets.Smooth) end
+	end, function()
+		if not typing then Spring(line, { Color = Theme.Stroke, Transparency = 0.45 }, Presets.Gentle) end
+	end)
+	tb.Focused:Connect(Guard(function()
+		typing = true
+		first = shown:match("%-?[%d%.]+") or ""
+		tb.Text = first
+		Spring(line, { Color = Theme.Accent, Transparency = 0 }, Presets.Smooth)
+		Spring(pill, { BackgroundTransparency = 0 }, Presets.Smooth)
+		task.delay(0, function()
+			if not typing then return end
+			tb.CursorPosition = #tb.Text + 1
+			tb.SelectionStart = 1
+		end)
+	end))
+	tb.FocusLost:Connect(Guard(function(_, input)
+		typing = false
+		local text = tb.Text
+		local v = read(text)
+		tb.Text = shown
+		Spring(pill, { BackgroundTransparency = 0.35 }, Presets.Gentle)
+		if not v and text:match("%S") then Snap(line, { Color = Theme.Danger, Transparency = 0 }) end
+		Spring(line, { Color = Theme.Stroke, Transparency = 0.45 }, Presets.Gentle)
+		if v and text ~= first and not (input and input.KeyCode == Enum.KeyCode.Escape) then commit(v) end
+	end))
+
+	local box = { Frame = pill, Width = w }
+	function box.Show(text)
+		shown = text
+		if not typing then tb.Text = text end
+	end
+	return box
+end
+
 function SectionAPI:AddSlider(o)
 	local min, max = o.Min or 0, o.Max or 100
 	local inc = o.Increment or 1
@@ -2329,16 +2396,26 @@ function SectionAPI:AddSlider(o)
 	local value = snapValue(o.Default or min)
 
 	local row, rim = Row(self, 56)
-	New("TextLabel", {
+	local nameLbl = New("TextLabel", {
 		Text = o.Name or "Slider", Size = UDim2.new(0.6, -14, 0, 18), Position = UDim2.fromOffset(14, 9),
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
 	})
-	local valLbl = New("TextLabel", {
-		Text = fmt(value), FontFace = Fonts.Mono, TextSize = 13, Size = UDim2.new(0.4, -14, 0, 18),
-		Position = UDim2.new(0.6, 0, 0, 9), TextXAlignment = Enum.TextXAlignment.Right,
-		Bind = { TextColor3 = "Accent" }, Parent = row,
-	})
-	local counter = Proxy({ V = value }, function(v) valLbl.Text = fmt(v.V) end)
+	local typed, show
+	if self:_types(o) then
+		local box = self:_typeBox(row, min, max, fmt, function(v) typed(v) end)
+		box.Frame.AnchorPoint = Vector2.new(1, 0)
+		box.Frame.Position = UDim2.new(1, -14, 0, 7)
+		nameLbl.Size = UDim2.new(1, -box.Width - 36, 0, 18)
+		show = box.Show
+	else
+		local valLbl = New("TextLabel", {
+			Text = fmt(value), FontFace = Fonts.Mono, TextSize = 13, Size = UDim2.new(0.4, -14, 0, 18),
+			Position = UDim2.new(0.6, 0, 0, 9), TextXAlignment = Enum.TextXAlignment.Right,
+			Bind = { TextColor3 = "Accent" }, Parent = row,
+		})
+		show = function(text) valLbl.Text = text end
+	end
+	local counter = Proxy({ V = value }, function(v) show(fmt(v.V)) end)
 
 	local hit = New("TextButton", {
 		Text = "", Size = UDim2.new(1, -28, 0, 24), Position = UDim2.fromOffset(14, 27), BackgroundTransparency = 1, Parent = row,
@@ -2419,6 +2496,10 @@ function SectionAPI:AddSlider(o)
 	end
 	function obj:Get() return value end
 	function obj:Destroy() row:Destroy() end
+	typed = function(v)
+		obj:Set(v)
+		Snap(counter, { V = value })
+	end
 
 	local section = self
 	Dragger(hit, function()
@@ -3335,16 +3416,35 @@ function SectionAPI:AddRangeSlider(o)
 	local lo, hi = order(tonumber(d[1]) or min, tonumber(d[2]) or max)
 
 	local row, rim = Row(self, 56)
-	New("TextLabel", {
+	local nameLbl = New("TextLabel", {
 		Text = o.Name or "Range", Size = UDim2.new(0.5, -14, 0, 18), Position = UDim2.fromOffset(14, 9),
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
 	})
-	local valLbl = New("TextLabel", {
-		Text = "", FontFace = Fonts.Mono, TextSize = 13, Size = UDim2.new(0.5, -14, 0, 18),
-		Position = UDim2.new(0.5, 0, 0, 9), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd,
-		Bind = { TextColor3 = "Accent" }, Parent = row,
-	})
-	local counter = Proxy({ L = lo, H = hi }, function(v) valLbl.Text = fmt(v.L) .. " - " .. fmt(v.H) end)
+	local typed, show
+	if self:_types(o) then
+		local low = self:_typeBox(row, min, max, fmt, function(v) typed(v, hi) end, true)
+		local high = self:_typeBox(row, min, max, fmt, function(v) typed(lo, v) end, true)
+		low.Frame.AnchorPoint, high.Frame.AnchorPoint = Vector2.new(1, 0), Vector2.new(1, 0)
+		high.Frame.Position = UDim2.new(1, -14, 0, 7)
+		low.Frame.Position = UDim2.new(1, -24 - high.Width, 0, 7)
+		New("TextLabel", {
+			Text = "-", FontFace = Fonts.Mono, TextSize = 13, Size = UDim2.fromOffset(10, 20), AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -14 - high.Width, 0, 7), Bind = { TextColor3 = "Muted" }, Parent = row,
+		})
+		nameLbl.Size = UDim2.new(1, -low.Width - high.Width - 44, 0, 18)
+		show = function(a, b)
+			low.Show(a)
+			high.Show(b)
+		end
+	else
+		local valLbl = New("TextLabel", {
+			Text = "", FontFace = Fonts.Mono, TextSize = 13, Size = UDim2.new(0.5, -14, 0, 18),
+			Position = UDim2.new(0.5, 0, 0, 9), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd,
+			Bind = { TextColor3 = "Accent" }, Parent = row,
+		})
+		show = function(a, b) valLbl.Text = a .. " - " .. b end
+	end
+	local counter = Proxy({ L = lo, H = hi }, function(v) show(fmt(v.L), fmt(v.H)) end)
 
 	local hit = New("TextButton", {
 		Text = "", Size = UDim2.new(1, -28, 0, 24), Position = UDim2.fromOffset(14, 27), BackgroundTransparency = 1, Parent = row,
@@ -3433,6 +3533,10 @@ function SectionAPI:AddRangeSlider(o)
 	end
 	function obj:Get() return lo, hi end
 	function obj:Destroy() row:Destroy() end
+	typed = function(a, b)
+		apply(a, b)
+		Snap(counter, { L = lo, H = hi })
+	end
 
 	local section = self
 	local function valueAt(x)
@@ -4428,6 +4532,11 @@ local SUPPORT = {
 		Text = "This script is unstable on your executor. Use it at your own risk.",
 		Legend = "Red: unstable, use at your own risk",
 	},
+	Unsupported = {
+		Color = "Danger", Icon = "shield-close", Label = "Unsupported",
+		Text = "Your executor is missing something this script can't work without.",
+		Legend = "Red: unsupported, the script will break",
+	},
 }
 local ExecutorChecks, ExecutorSupport
 do
@@ -4596,6 +4705,15 @@ do
 			Library.Features[g[1]] = names
 		end
 
+		local function outside(path)
+			if type(loadstring) ~= "function" or not path:match("^[%a_][%w_%.]*$") then return nil end
+			local ok, v = pcall(function()
+				local f = loadstring("return " .. path)
+				return f and f()
+			end)
+			return ok and v or nil
+		end
+
 		local function find(path)
 			local env = getgenv and getgenv() or _G
 			local cur, root = nil, true
@@ -4610,7 +4728,7 @@ do
 					return from[part]
 				end)
 				cur, root = ok and v or nil, false
-				if cur == nil then return nil end
+				if cur == nil then return outside(path) end
 			end
 			return cur
 		end
@@ -4623,32 +4741,35 @@ do
 			return false
 		end
 
-		local function check(item, required)
-			if type(item) == "table" then
-				local name = tostring(item.Name or item[1] or "Custom check")
-				local ok
-				if type(item.Check) == "function" then
-					local good, r = pcall(item.Check)
-					if not good then Report("Requires check '" .. name .. "'", r) end
-					ok = good and r == true
-				else
-					ok = has({ name })
-				end
-				return { Name = tostring(item.Label or name), Key = name, Ok = ok, Required = required }
-			end
+		local function check(item, kind)
+			local own = type(item) == "table" and item or {}
 			local key = tostring(item)
+			if type(item) == "table" then key = tostring(item.Name or item[1] or "Custom check") end
+			if own.Vital == true then kind = "Vital" elseif own.Optional == true then kind = "Optional" end
+			local row = {
+				Name = key, Key = key, Ok = false, Required = kind ~= "Optional", Vital = kind == "Vital",
+				Why = own.Why ~= nil and tostring(own.Why) or nil, Missing = nil, Count = nil,
+			}
 			local low = string.lower(key)
-			local g = byGroup[low]
-			if g then
+			if type(own.Check) == "function" then
+				local good, r = pcall(own.Check)
+				if not good then Report("Requires check '" .. key .. "'", r) end
+				row.Ok = good and r == true
+			elseif byGroup[low] then
+				local g = byGroup[low]
 				local missing = {}
 				for _, f in ipairs(g[2]) do
 					if not has(f) then missing[#missing + 1] = f[1] end
 				end
-				return { Name = g[1], Key = g[1], Ok = #missing == 0, Required = required, Missing = missing, Count = #g[2] }
+				row.Name, row.Key, row.Ok, row.Missing, row.Count = g[1], g[1], #missing == 0, missing, #g[2]
+			elseif byName[low] then
+				local f = byName[low]
+				row.Name, row.Key, row.Ok = f[2], f[1], has(f)
+			else
+				row.Ok = has({ key })
 			end
-			local f = byName[low]
-			if f then return { Name = f[2], Key = f[1], Ok = has(f), Required = required } end
-			return { Name = key, Key = key, Ok = has({ key }), Required = required }
+			if own.Label ~= nil then row.Name = tostring(own.Label) end
+			return row
 		end
 
 		local function basics()
@@ -4676,19 +4797,25 @@ do
 		function ExecutorChecks(requires)
 			if type(requires) ~= "table" then return basics(), false end
 			local rows, seen = {}, {}
-			local function add(list, required)
+			local function add(list, kind)
+				if type(list) == "string" then list = { list } end
 				if type(list) ~= "table" then return end
 				for _, item in ipairs(list) do
-					local row = check(item, required)
+					local row = check(item, kind)
 					local id = string.lower(row.Key)
-					if not seen[id] then
-						seen[id] = true
+					local had = seen[id]
+					if had then
+						if row.Vital then had.Vital, had.Required = true, true end
+						had.Why = had.Why or row.Why
+					else
+						seen[id] = row
 						rows[#rows + 1] = row
 					end
 				end
 			end
-			add(requires, true)
-			add(requires.Optional, false)
+			add(requires.Vital, "Vital")
+			add(requires, "Needed")
+			add(requires.Optional, "Optional")
 			return rows, true
 		end
 
@@ -4705,11 +4832,30 @@ do
 			local s = string.lower(tostring(v or ""))
 			if s == "full" or s == "supported" or s == "green" then return "Full" end
 			if s == "partial" or s == "semi" or s == "yellow" then return "Partial" end
-			if s == "unstable" or s == "unsupported" or s == "red" then return "Unstable" end
+			if s == "unstable" or s == "red" then return "Unstable" end
+			if s == "unsupported" then return "Unsupported" end
 			return nil
 		end
 
+		function Extra.Barred(win, rule)
+			if rule == true then rule = {} end
+			if type(rule) ~= "table" then return nil end
+			local rank = { Full = 0, Partial = 1, Unstable = 2, Unsupported = 3 }
+			local from = supportLevel(rule.Level)
+			if rule.Level ~= nil and not from then
+				Report("BlockUnsupported", "Level \"" .. tostring(rule.Level) .. "\" isn't one of Unsupported, Unstable or Partial. Using Unsupported")
+			end
+			return rank[win.ExecutorSupport] >= math.max(rank[from or "Unsupported"], 1) and rule or nil
+		end
+
 		function ExecutorSupport(override, checks, custom)
+			local vital = false
+			for _, c in ipairs(checks) do
+				if c.Vital then
+					if not c.Ok then return "Unsupported" end
+					vital = true
+				end
+			end
 			local name = Library.Executor.Name
 			local lname = string.lower(name)
 			local function matches(n)
@@ -4738,7 +4884,7 @@ do
 						if c.Required then need = need + 1 else want = want + 1 end
 					end
 				end
-				if need > 0 then return "Unstable" end
+				if need > 0 then return vital and "Partial" or "Unstable" end
 				return want > 0 and "Partial" or "Full"
 			end
 			local missing = 0
@@ -4753,15 +4899,40 @@ do
 	build()
 end
 
-local function ExecutorPanel(parent, win, onClose)
+local function ExecutorPanel(parent, win, onClose, gate, onAnyway)
 	local level = SUPPORT[win.ExecutorSupport] and win.ExecutorSupport or "Partial"
 	local info = SUPPORT[level]
 	local ex = Library.Executor
-	local shell = PanelShell(parent, win, onClose, false, 350)
+	local shell = PanelShell(parent, win, onClose, gate ~= nil, 350)
 	local card = shell.Card
+	local checks = win.ExecutorChecks or {}
+	local vital, lacking = false, false
+	for _, c in ipairs(checks) do
+		vital = vital or c.Vital == true
+		lacking = lacking or win._needs and c.Required and not c.Ok
+	end
+	local function toneOf(c)
+		if c.Ok then return "Success" end
+		if c.Vital or c.Required and not vital then return "Danger" end
+		return c.Required and "Warning" or "Muted"
+	end
 
-	local top = InfoTop(card, 2, info.Icon, info.Color, ex.Name == "Unknown" and "Unknown executor" or ex.Name)
-	StatusPill(top.Sub, info.Color, info.Label, 1)
+	local exName = ex.Name == "Unknown" and "Unknown executor" or ex.Name
+	local message = info.Text
+	if gate then
+		local who, it = tostring(win.Title or "This script"), ex.Name == "Unknown" and "your executor" or ex.Name
+		if gate.Text ~= nil then
+			message = tostring(gate.Text)
+		elseif onAnyway then
+			message = who .. (lacking and " needs something " .. it .. " doesn't have." or " doesn't support " .. it .. ".")
+				.. " You can still load it, but parts of it won't work."
+		else
+			message = who .. (lacking and " needs something " .. it .. " doesn't have, so it can't run here." or " doesn't work on " .. it .. ".")
+				.. " Try a different executor."
+		end
+	end
+	local top = InfoTop(card, 2, info.Icon, info.Color, gate and tostring(gate.Title or "Executor not supported") or exName)
+	StatusPill(top.Sub, info.Color, gate and exName or info.Label, 1)
 	if ex.Version then
 		New("TextLabel", {
 			Text = versionText(ex.Version), FontFace = Fonts.Mono, TextSize = 11, AutomaticSize = Enum.AutomaticSize.X,
@@ -4769,18 +4940,18 @@ local function ExecutorPanel(parent, win, onClose)
 		})
 	end
 	New("TextLabel", {
-		Text = info.Text, TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = message, TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LineHeight = 1.15,
 		Bind = { TextColor3 = "SubText" }, LayoutOrder = 3, Parent = card,
 	})
 
-	local checks = win.ExecutorChecks or {}
 	if win._needs then
 		local function esc(t) return (t:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
-		local ready, list = 0, {}
+		local ready, list, long = 0, {}, 0
 		for i, c in ipairs(checks) do
 			if c.Ok then ready = ready + 1 end
-			list[i] = { c = c, i = i, rank = c.Ok and 3 or c.Required and 1 or 2 }
+			list[i] = { c = c, i = i, rank = c.Ok and 4 or c.Vital and 1 or c.Required and 2 or 3 }
+			long = long + 1 + (c.Why and not c.Ok and math.ceil(#c.Why / 46) * 0.6 or 0)
 		end
 		table.sort(list, function(a, b)
 			if a.rank ~= b.rank then return a.rank < b.rank end
@@ -4804,7 +4975,7 @@ local function ExecutorPanel(parent, win, onClose)
 		if tall < 10 then tall = 480 end
 		local fits = math.clamp(math.floor((tall - 330) / ROW), 3, 8)
 		local holder
-		if #list > fits then
+		if long > fits + 0.5 then
 			local view = New("Frame", {
 				Size = UDim2.new(1, 0, 0, math.floor((fits + 0.5) * ROW)), BackgroundTransparency = 1, LayoutOrder = 1, Parent = box,
 			})
@@ -4822,8 +4993,22 @@ local function ExecutorPanel(parent, win, onClose)
 		List(holder, 0)
 		for n, it in ipairs(list) do
 			local c = it.c
-			local row = New("Frame", { Size = UDim2.new(1, 0, 0, ROW), BackgroundTransparency = 1, LayoutOrder = n, Parent = holder })
-			local ic = DrawIcon(row, c.Ok and "check-circle-2" or c.Required and "x-circle" or "minus-circle", 15, WHITE)
+			local tone = toneOf(c)
+			local into, order = holder, n
+			if c.Why and not c.Ok then
+				into, order = New("Frame", {
+					Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = n, Parent = holder,
+				}), 1
+				List(into, 0)
+				Pad(into, 0, 0, 0, 6)
+				local why = New("TextLabel", {
+					Text = c.Why, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, Bind = { TextColor3 = "SubText" }, Parent = into,
+				})
+				Pad(why, 24, 0, 4, 0)
+			end
+			local row = New("Frame", { Size = UDim2.new(1, 0, 0, ROW), BackgroundTransparency = 1, LayoutOrder = order, Parent = into })
+			local ic = DrawIcon(row, c.Ok and "check-circle-2" or tone == "Danger" and "x-circle" or tone == "Warning" and "alert-triangle" or "minus-circle", 15, WHITE)
 			ic.Holder.AnchorPoint = Vector2.new(0, 0.5)
 			ic.Holder.Position = UDim2.new(0, 0, 0.5, 0)
 			local detail
@@ -4837,24 +5022,23 @@ local function ExecutorPanel(parent, win, onClose)
 				TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
 			})
 			local right = New("TextLabel", {
-				Text = c.Ok and "Ready" or c.Required and "Missing" or "Optional", FontFace = Fonts.Medium, TextSize = 11,
+				Text = c.Ok and "Ready" or c.Vital and "Vital" or c.Required and "Missing" or "Optional", FontFace = Fonts.Medium, TextSize = 11,
 				Size = UDim2.new(0, 60, 1, 0), AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0),
 				TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = WHITE, Parent = row,
 			})
 			react(row, function()
-				local col = c.Ok and Theme.Success or c.Required and Theme.Danger or Theme.Muted
-				ic:Paint(col:Lerp(WHITE, 0.15))
-				right.TextColor3 = not c.Ok and c.Required and Theme.Danger:Lerp(WHITE, 0.25) or Theme.Muted
+				ic:Paint(Theme[tone]:Lerp(WHITE, 0.15))
+				right.TextColor3 = not c.Ok and c.Required and Theme[tone]:Lerp(WHITE, 0.25) or Theme.Muted
 				if detail then
 					label.Text = esc(c.Name) .. '  <font family="' .. Fonts.Mono.Family .. '" size="11" color="#'
 						.. Theme.Muted:ToHex() .. '">' .. esc(detail) .. "</font>"
 				end
 			end)
 		end
-	else
+	elseif not gate then
 		Caption(card, "WHAT YOUR EXECUTOR CAN DO", 4)
 		local box = GroupBox(card, 5, 12, 6)
-		for i, c in ipairs(win.ExecutorChecks or {}) do
+		for i, c in ipairs(checks) do
 			local row = New("Frame", { Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1, LayoutOrder = i, Parent = box })
 			local ic = DrawIcon(row, c.Ok and "check-circle-2" or "x-circle", 15, WHITE)
 			ic.Holder.AnchorPoint = Vector2.new(0, 0.5)
@@ -4876,12 +5060,50 @@ local function ExecutorPanel(parent, win, onClose)
 		end
 	end
 
+	if gate then
+		local row = New("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, LayoutOrder = 8, Parent = card })
+		List(row, 8, true)
+		local link = type(gate.Link) == "string" and gate.Link or nil
+		local pair = onAnyway or link
+		local half = UDim2.new(0.5, -4, 1, 0)
+		local quit = KeyButton(row, "Close", not pair, pair and half or UDim2.fromScale(1, 1), 1)
+		quit.MouseButton1Click:Connect(Tap(Guard(onClose)))
+		if onAnyway then
+			local go = KeyButton(row, "Load anyway", not link, half, 2)
+			go.MouseButton1Click:Connect(Tap(Guard(onAnyway)))
+		end
+		if link then
+			local text, into = tostring(gate.LinkText or "Copy link"), row
+			if onAnyway then
+				into = New("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, LayoutOrder = 7, Parent = card })
+			end
+			local get, getLbl = KeyButton(into, text, true, onAnyway and UDim2.fromScale(1, 1) or half, 2)
+			local shown = false
+			get.MouseButton1Click:Connect(Tap(Guard(function()
+				if copyText(link) then
+					getLbl.Text = "Link copied"
+					Delay(2, function() if getLbl.Parent then getLbl.Text = text end end)
+				elseif not shown then
+					shown = true
+					New("TextLabel", {
+						Text = link, FontFace = Fonts.Mono, TextSize = 11, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0),
+						AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 9, Bind = { TextColor3 = "SubText" }, Parent = card,
+					})
+					shell.RefitSoon()
+				end
+			end)))
+		end
+		shell:Open()
+		return shell
+	end
+
 	Caption(card, "WHAT THE COLORS MEAN", 6)
 	local legend = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 7, Parent = card,
 	})
 	List(legend, 3)
-	for i, key in ipairs({ "Full", "Partial", "Unstable" }) do
+	local red = (level == "Unsupported" or vital and level ~= "Unstable") and "Unsupported" or "Unstable"
+	for i, key in ipairs({ "Full", "Partial", red }) do
 		local s = SUPPORT[key]
 		local row = New("Frame", { Size = UDim2.new(1, 0, 0, 17), BackgroundTransparency = 1, LayoutOrder = i, Parent = legend })
 		local dot = New("Frame", {
@@ -8876,6 +9098,10 @@ function Library:CreateWindow(o)
 
 	win.ExecutorChecks, win._needs = ExecutorChecks(o.Requires)
 	win.ExecutorSupport = ExecutorSupport(o.ExecutorSupport, win.ExecutorChecks, win._needs)
+	win._barred = Extra.Barred(win, o.BlockUnsupported)
+	win.Blocked = win._barred ~= nil
+	win._blocked = win._blocked or win.Blocked
+	win._typing = o.SliderTyping == true
 	local badge = New("TextButton", {
 		Text = "", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 26), AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -rightEdge, 0, 16), BackgroundTransparency = 0.2, Visible = showBadge,
@@ -9893,8 +10119,9 @@ function Library:CreateWindow(o)
 			end)
 		end
 		local missing = {}
+		local broken = win._needs and win.ExecutorSupport == "Unsupported"
 		for _, c in ipairs(win._needs and win.ExecutorChecks or {}) do
-			if c.Required and not c.Ok then missing[#missing + 1] = "`" .. c.Key .. "`" end
+			if c.Required and not c.Ok and (c.Vital or not broken) then missing[#missing + 1] = "`" .. c.Key .. "`" end
 		end
 		if #missing > 0 then
 			Delay(o.Hint ~= false and 2.6 or 1.1, function()
@@ -9904,10 +10131,10 @@ function Library:CreateWindow(o)
 					or table.concat(missing, ", ", 1, 2) .. " and " .. (#missing - 2) .. " more"
 				local ex = Library.Executor.Name
 				Library:Notify({
-					Title = "Missing executor features", Type = "warning", Duration = 9,
+					Title = broken and "Executor not supported" or "Missing executor features", Type = broken and "error" or "warning", Duration = 9,
 					Content = list .. (#missing == 1 and " isn't" or " aren't") .. " available in "
-						.. (ex == "Unknown" and "your executor" or ex) .. ", so parts of " .. tostring(win.Title or "this script")
-						.. " may not work. " .. (IS_TOUCH and "Tap" or "Click") .. " the executor badge for details.",
+						.. (ex == "Unknown" and "your executor" or ex) .. ", " .. (broken and "and " or "so parts of ") .. tostring(win.Title or "this script")
+						.. (broken and " can't work without " .. (#missing == 1 and "it. " or "them. ") or " may not work. ") .. (IS_TOUCH and "Tap" or "Click") .. " the executor badge for details.",
 				})
 			end)
 		end
@@ -10178,12 +10405,10 @@ function Library:CreateWindow(o)
 		end)
 	end
 
-	local function afterSplash(how)
-		win._intro = nil
+	local function checkGame()
 		if win.Destroyed then return end
-		win._arrive = how == "morph" and os.clock() or nil
-		win._burst = how == "implode" and os.clock() or nil
-		if not win._blocked then
+		if win.GameSupported then
+			win._blocked = false
 			startUp()
 			return
 		end
@@ -10202,6 +10427,39 @@ function Library:CreateWindow(o)
 			end
 		end
 		panel = GamePanel(gui, win, games, gameNames, function() leave(false) end, function() leave(true) end)
+	end
+
+	local function afterSplash(how)
+		win._intro = nil
+		if win.Destroyed then return end
+		win._arrive = how == "morph" and os.clock() or nil
+		win._burst = how == "implode" and os.clock() or nil
+		local rule = win._barred
+		if not rule then
+			checkGame()
+			return
+		end
+		if type(rule.OnBlocked) == "function" then
+			local missing = {}
+			for _, c in ipairs(win._needs and win.ExecutorChecks or {}) do
+				if c.Required and not c.Ok then missing[#missing + 1] = c.Key end
+			end
+			Spawn(rule.OnBlocked, Library.Executor.Name, missing)
+		end
+		local panel
+		local function leave(load)
+			local p = panel
+			panel = nil
+			if not p then return end
+			p:Close()
+			if load then
+				win._barred, win.Blocked = nil, false
+				Delay(0.25, checkGame)
+			else
+				win:Destroy()
+			end
+		end
+		panel = ExecutorPanel(gui, win, function() leave(false) end, rule, rule.LoadAnyway == true and function() leave(true) end or nil)
 	end
 
 	local function arrival()
@@ -10232,6 +10490,10 @@ function Library:CreateWindow(o)
 		end
 	end
 
+	if win._barred and win._barred.Stop ~= false and coroutine.isyieldable() then
+		while win._barred and not win.Destroyed do task.wait() end
+		while win.Destroyed do coroutine.yield() end
+	end
 	return win
 end
 

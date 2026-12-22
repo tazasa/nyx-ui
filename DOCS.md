@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.11.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.12.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -50,7 +50,7 @@ Version 2.11.0. This file lists every option, method and field the library has, 
 - [Key system](#key-system)
 - [Plans](#plans)
 - [Supported games](#supported-games)
-- [Executor support](#executor-support)
+- [Executor support](#executor-support): [what your script needs](#script-requirements), [vital features](#vital-features), [blocking unsupported executors](#blocking-unsupported-executors)
 
 **Look and feel**
 - [Nyx:Configure](#nyxconfigure)
@@ -217,12 +217,14 @@ local Window = Nyx:CreateWindow({
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `Search` | boolean | `true` | `false` hides the [search](#search) button at the start. |
+| `SliderTyping` | boolean | `false` | `true` lets people click the number on any slider and type a new one. See [Typing a number](#typing-a-number). |
 | `Watermark` | boolean or table | off | `true` or a table of options turns on the [watermark](#watermark). |
 | `KeybindList` | boolean or table | off | `true` or a table of options turns on the [keybind list](#keybind-list). |
 | `KeySystem` | table | off | Turns on the [key system](#key-system). |
 | `Plan` | string or table | off | Turns on [plans](#plans). |
 | `Games` | table | every game | The games your script supports. See [Supported games](#supported-games). |
 | `Requires` | table | - | The executor functions your script needs. See [Executor support](#executor-support). |
+| `BlockUnsupported` | boolean or table | `false` | `true` stops your script on executors that can't run it. See [Blocking unsupported executors](#blocking-unsupported-executors). |
 | `ExecutorSupport` | table or function | worked out by itself | Decide the executor colour yourself. See [Executor support](#deciding-the-colour-yourself). |
 | `Changelog` | table | off | Shows a "What's new" dialog once after you update your script. See [Update notice](#update-notice). |
 
@@ -236,7 +238,7 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 |---|---|---|
 | `Window:AddTab(options)` | tab | Adds a tab. See [Tabs](#tabs). |
 | `Window:SelectTab(tab)` | - | Opens a tab. Pass the object `AddTab` returned. |
-| `Window:SetVisible(on)` | - | Shows (`true`) or hides (`false`) the window. Does nothing while the startup animation, the key card or the unsupported-game card is up. |
+| `Window:SetVisible(on)` | - | Shows (`true`) or hides (`false`) the window. Does nothing while the startup animation, the key card, the unsupported-game card or the unsupported-executor card is up. |
 | `Window:Toggle()` | - | Shows it if hidden, hides it if shown. Same as the toggle key. |
 | `Window:SetToggleKey(key)` | boolean | Changes the key that shows and hides the window: an `Enum.KeyCode` or a key name like `"F4"`. The keybind list and the close pop-up's hint follow it. Returns `false` (and prints a warning) if it isn't a key. |
 | `Window:SetTitle(title, subtitle)` | - | Changes the title and/or subtitle. Pass `nil` for one to leave it as it is. |
@@ -273,8 +275,9 @@ Read these. Don't set them: use the methods above to change things.
 | `Window.Key` | string or nil | The accepted key, or `nil`. |
 | `Window.Plan` | string or nil | The current plan's name, or `nil` without plans. |
 | `Window.GameSupported` | boolean | `false` when `Games` is set and this game isn't in it. |
-| `Window.ExecutorSupport` | string | `"Full"`, `"Partial"` or `"Unstable"`. |
-| `Window.ExecutorChecks` | table | What was checked, as `{ { Name, Key, Ok, Required }, ... }`: your `Requires` list, or the basics if you didn't set one. |
+| `Window.ExecutorSupport` | string | `"Full"`, `"Partial"`, `"Unstable"` or `"Unsupported"`. See [Executor support](#executor-support). |
+| `Window.Blocked` | boolean | `true` while [`BlockUnsupported`](#blocking-unsupported-executors) is keeping the menu closed. |
+| `Window.ExecutorChecks` | table | What was checked, as `{ { Name, Key, Ok, Required, Vital, Why }, ... }`: your `Requires` list, or the basics if you didn't set one. |
 | `Window.Watermark` | object or nil | The [watermark](#watermark), once it exists. |
 | `Window.KeybindList` | object or nil | The [keybind list](#keybind-list), once it exists. |
 
@@ -608,7 +611,25 @@ Short form: `AddSlider(name, min, max, default, callback)`.
 | `Increment` | number | `1` | The step size. Values are always rounded to a step from `Min`. The number of decimals shown comes from it: `1` shows none, `0.1` one, `0.05` two. |
 | `Suffix` | string | `""` | Text right after the number, like `"%"` or `" studs"`. Add your own space. |
 
+| `Typing` | boolean | the window's `SliderTyping` | `true` lets people type the number. `false` turns it off for this slider. |
+
 The callback gets the number. Any value given to `Default` or `:Set()` is rounded to the nearest step and kept between `Min` and `Max`. The callback only runs when the rounded value actually changes.
+
+#### Typing a number
+
+With typing on, the number sits in a small box. Click it (or tap it on a phone), type a new number and press Enter. Dragging still works as normal.
+
+```lua
+local Window = Nyx:CreateWindow({ Title = "My Hub", SliderTyping = true })    -- every slider in this window
+
+Section:AddSlider({ Name = "Silent FOV", Min = 0, Max = 600, Typing = true })  -- or just this one
+```
+
+- It's off unless you turn it on. A slider's own `Typing` wins over the window's `SliderTyping`.
+- Clicking anywhere else saves the number too. Escape cancels.
+- The number is rounded to a step and kept between `Min` and `Max`, so typing `9999` on a slider that ends at 600 gives 600.
+- The suffix can be left out. `1,250` and `0,35` both work. Text with no number in it changes nothing, and the box flashes red.
+- [Range sliders](#range-slider) get two boxes, one for each end.
 
 ### Range slider
 
@@ -637,6 +658,7 @@ A slider with two handles, for a low and a high value on one bar. Dragging anywh
 | `Increment` | number | `1` | The step size, the same as on a [slider](#slider). |
 | `Suffix` | string | `""` | Text after each number. |
 | `MinGap` | number | `0` | The smallest allowed gap between low and high. Use a multiple of `Increment`. |
+| `Typing` | boolean | the window's `SliderTyping` | `true` lets people [type both numbers](#typing-a-number). |
 
 - **The callback gets two numbers**, `low` and `high`, not a table.
 - `:Get()` returns two numbers too: `local low, high = Range:Get()`.
@@ -2544,13 +2566,14 @@ The executor badge in the header has a coloured dot. Clicking it opens a pop-up 
 |---|---|
 | **Green** | Your executor is fully supported. |
 | **Yellow** | Your executor is semi supported, and some features may not work as intended. |
-| **Red** | The script is unstable on your executor. Use it at your own risk. |
+| **Red** | The executor is **unstable** (use it at your own risk) or **unsupported** (it's missing something your script can't work without). |
 
 How the colour is chosen, from strongest to weakest:
 
-1. `ExecutorSupport`, if it names this executor. See [Deciding the colour yourself](#deciding-the-colour-yourself).
-2. `Requires`, if you set it: the functions your script needs.
-3. Otherwise, the basics: a hidden UI container, file access and the clipboard. All there is green. One or two missing, or an executor Nyx can't name, is yellow. Three or more missing is red.
+1. A missing [vital feature](#vital-features) always makes it red and unsupported.
+2. `ExecutorSupport`, if it names this executor. See [Deciding the colour yourself](#deciding-the-colour-yourself).
+3. `Requires`, if you set it: the functions your script needs.
+4. Otherwise, the basics: a hidden UI container, file access and the clipboard. All there is green. One or two missing, or an executor Nyx can't name, is yellow. Three or more missing is red.
 
 `Nyx.Executor` holds the detected `{ Name, Version }`, and `Window.ExecutorSupport` the result.
 
@@ -2562,6 +2585,7 @@ List the executor functions your script uses. Nyx checks each one when the windo
 Requires = {
 	"hookmetamethod", "getconnections", "firetouchinterest", "Drawing",
 	"Files",                                        -- a whole group, see the table below
+	Vital = { "getrawmetatable" },                   -- the script breaks without these
 	Optional = { "setfpscap", "queue_on_teleport" }, -- nice to have
 },
 ```
@@ -2570,15 +2594,96 @@ Requires = {
 |---|---|
 | Everything is there | Green |
 | Only `Optional` things are missing | Yellow |
-| Anything required is missing | Red, and a warning names what's missing a moment after the window opens |
+| Something in the main list is missing | Red (unstable). If you marked anything as `Vital`, it's yellow instead, because red is then kept for the vital ones. |
+| Something `Vital` is missing | Red (unsupported) |
+
+If something in the main list or `Vital` is missing, a message names it a moment after the window opens.
 
 - Names aren't case sensitive, and other spellings count: `http_request` or `syn.request` both satisfy `"request"`, and `getupvalue` satisfies `"debug.getupvalue"`.
 - A group name (`"Files"`, `"Input"`, ...) needs every function in the group. The pop-up shows how many are missing.
 - A name that isn't in the table below is looked up exactly as written, so `"syn.protect_gui"` or `"myexecutor.special"` work too.
 - For anything else, pass your own check: `{ Name = "Teleport support", Check = function() return queue_on_teleport ~= nil end }`.
+- An entry can also be a table with more details:
+
+| In an entry | Type | What it does |
+|---|---|---|
+| `Name`, or the first value | string | The function, group or name of your check. |
+| `Label` | string | The name people see in the pop-up. |
+| `Why` | string | A line under it that says what it's for. Shows only when it's missing. |
+| `Vital` | boolean | `true` marks it as vital. The same as putting it in the `Vital` list. |
+| `Optional` | boolean | `true` marks it as optional. The same as putting it in the `Optional` list. |
+| `Check` | function | Your own check. Return `true` if it's there. |
+
 - The pop-up lists every requirement, missing ones first, with a count of how many are ready.
 
-To check in your own code, for example to hide a feature the executor can't run:
+### Vital features
+
+Mark a function as **vital** when a key part of your script breaks without it:
+
+```lua
+Requires = {
+	"Drawing", "setclipboard",
+	Vital = {
+		"getrawmetatable",
+		{ "hookmetamethod", Why = "Silent aim can't work without it." },
+	},
+	Optional = { "setfpscap" },
+},
+```
+
+If a vital one is missing:
+
+- The badge turns red and the pop-up says **Unsupported**. Vital ones are at the top, marked **Vital**.
+- `Window.ExecutorSupport` is `"Unsupported"`.
+- A red message names what's missing. People can still use the menu, unless you turn on blocking.
+
+### Blocking unsupported executors
+
+Turn on `BlockUnsupported` to stop people from using your script when something vital is missing:
+
+```lua
+local Window = Nyx:CreateWindow({
+	Title = "My Hub",
+	Requires = { Vital = { "hookmetamethod" } },
+	BlockUnsupported = true,
+})
+
+-- on an unsupported executor, nothing below this line runs
+```
+
+People get an **Executor not supported** card that lists what's missing, with a **Close** button. The menu never opens, and `CreateWindow` never returns, so the rest of your script doesn't run either.
+
+**Put `CreateWindow` at the top of your script.** Anything above it, or in a `task.spawn` that already started, has run by then.
+
+For more control, use a table:
+
+```lua
+BlockUnsupported = {
+	Text = "This script only works on Potassium and Wave.",
+	Link = "https://discord.gg/yourserver",
+	LinkText = "Copy Discord",
+	OnBlocked = function(executor, missing) print(executor, table.concat(missing, ", ")) end,
+},
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Level` | string | `"Unsupported"` | What gets blocked. `"Unsupported"` blocks only that. `"Unstable"` blocks everything red. `"Partial"` blocks red and yellow, so only green gets in. |
+| `LoadAnyway` | boolean | `false` | `true` adds a **Load anyway** button. Your script waits, and carries on if they press it. |
+| `Title` | string | `"Executor not supported"` | The big text on the card. |
+| `Text` | string | written for you | The message on the card. |
+| `Link` | string | - | Adds a button that copies this link. |
+| `LinkText` | string | `"Copy link"` | The text on that button. |
+| `OnBlocked` | function | - | `function(executorName, missing)`, called when the card shows. `missing` is a list of names. |
+| `Stop` | boolean | `true` | `false` keeps the menu closed but lets `CreateWindow` return. Check `Window.Blocked` yourself. |
+
+- **To block an executor by name,** list it as unsupported: `ExecutorSupport = { Unsupported = { "Xeno" } }, BlockUnsupported = true`.
+- This check comes first, before [supported games](#supported-games) and the [key system](#key-system).
+- **To check before making a window,** use `Nyx:CheckFeatures` below and `return` if something is missing.
+
+### Checking in your own code
+
+For example, to hide a feature the executor can't run:
 
 ```lua
 local ok, missing = Nyx:CheckFeatures({ "Drawing", "getconnections" })
@@ -2611,10 +2716,13 @@ end
 `ExecutorSupport` takes any of these three forms:
 
 ```lua
-ExecutorSupport = { Full = { "Potassium", "Wave" }, Partial = { "Solara" }, Unstable = { "Xeno" } },
+ExecutorSupport = { Full = { "Potassium", "Wave" }, Partial = { "Solara" }, Unsupported = { "Xeno" } },
 ExecutorSupport = { Potassium = "Full", Xeno = "Unstable" },
-ExecutorSupport = function(name, checks) return "Full" end,   -- return "Full", "Partial" or "Unstable"
+ExecutorSupport = function(name, checks) return "Full" end,   -- return "Full", "Partial", "Unstable" or "Unsupported"
 ```
+
+- `"Unstable"` and `"Unsupported"` are both red. Only `"Unsupported"` is stopped by [`BlockUnsupported = true`](#blocking-unsupported-executors).
+- A missing [vital feature](#vital-features) wins over anything you set here.
 
 - Names match from the start and aren't case sensitive, so `"Solara"` also matches `"Solara v3"`.
 - An executor you don't name falls back to `Requires`, or the basics.
@@ -3128,6 +3236,15 @@ The script's title or `SaveId` changed, or they were saved with Nyx 2.9 or older
 **Why didn't my config save?**
 The executor needs `writefile`. `Nyx:SaveConfig` returns `false` and the [reason](#configs).
 
+**How do I stop people whose executor can't run my script?**
+List what your script can't work without in `Requires = { Vital = { ... } }` and set `BlockUnsupported = true`. See [Blocking unsupported executors](#blocking-unsupported-executors).
+
+**Nothing after `CreateWindow` runs.**
+If you set `BlockUnsupported`, that's what it does on an executor it blocks. Otherwise, look for an error in your executor's console. See [Errors and debugging](#errors-and-debugging).
+
+**Can people type a slider's value instead of dragging it?**
+Yes, with `SliderTyping = true` on the window or `Typing = true` on one slider. See [Typing a number](#typing-a-number).
+
 **Why is my Premium element always locked?**
 `Premium` unlocks only when a key is accepted, so it needs a [key system](#key-system). Use `Locked` for things you'll unlock from code.
 
@@ -3197,7 +3314,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.11.0"`. |
+| `Nyx.Version` | string | `"2.12.0"`. |
 
 ### Window
 

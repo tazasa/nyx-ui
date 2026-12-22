@@ -51,13 +51,13 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 |---|---|
 | Spring animation | Every motion is a damped spring that can be interrupted mid-way and keeps its speed. Pages and pop-ups glide in and fade without any snap at the end. |
 | Startup animation | A spark opens into a card, embers spiral into the logo, it ignites, the title decodes, a fuse burns across, and the card grows into the window. |
-| Elements | Button, toggle, slider, range slider, dropdown (single and multi), player dropdown, textbox, keybind, colour picker, label, paragraph, progress bar, divider. Short one-line forms for all of them, and a tooltip on any of them. |
+| Elements | Button, toggle, slider, range slider, dropdown (single and multi), player dropdown, textbox, keybind, colour picker, label, paragraph, progress bar, divider. Short one-line forms for all of them, and a tooltip on any of them. Slider numbers can be typed as well as dragged. |
 | Show and hide | Give any element or section `ShowIf = "Flag"` and it folds away while that toggle is off, or hide it yourself with `:SetVisible(false)`. |
 | Themes | Six built in (Ember is the default). Any colour can be set exactly, live, with a smooth fade. |
 | Customizing | Font, corner roundness, text size, animation speed and curves, reduced motion, each visual effect on or off, notification position. |
 | Locks and keys | Lock any element, section or tab with a reason, or mark it Premium and unlock it with the optional key system. Logging out of a key re-locks everything live. |
 | Plans | Optional Free / Premium / Pro / Ultra pill with an upgrade pop-up and link. |
-| Executor badge | Green, yellow or red support dot that explains itself when clicked. |
+| Executor support | Green, yellow or red support dot that explains itself when clicked. Mark functions as vital, and block the script on executors that don't have them. |
 | Supported games | List your games and anywhere else shows an Unsupported game card, with Load anyway and Close, or locked to your games only. Long lists get a scrolling, searchable list. |
 | Settings section | One line adds theme, accent colour, menu key, search, watermark, keybind list, notification corner, reduced motion and effects, all saved with configs. |
 | Dialogs | Confirm pop-ups with your own buttons, plus a "What's new" notice that shows once after each update. |
