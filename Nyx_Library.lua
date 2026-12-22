@@ -1,4 +1,4 @@
---[[ Nyx UI v2.13.0
+--[[ Nyx UI v2.14.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.13.0",
+	Version = "2.14.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -3682,6 +3682,322 @@ function SectionAPI:AddProgress(o)
 	return obj
 end
 
+Extra.StarterIcons = { "crown", "star", "heart", "flame", "zap", "gem", "shield", "ghost", "skull", "swords", "moon", "rocket" }
+
+function Extra.Hash(text)
+	local band, bxor, bnot, rrotate, rshift = bit32.band, bit32.bxor, bit32.bnot, bit32.rrotate, bit32.rshift
+	local C = Extra._cube
+	if not C then
+		C = { K = {}, H = {} }
+		local n, count = 2, 0
+		while count < 64 do
+			local prime = true
+			for i = 2, math.floor(math.sqrt(n)) do
+				if n % i == 0 then prime = false break end
+			end
+			if prime then
+				count = count + 1
+				C.K[count] = math.floor((n ^ (1 / 3) % 1) * 4294967296)
+				if count <= 8 then C.H[count] = math.floor((math.sqrt(n) % 1) * 4294967296) end
+			end
+			n = n + 1
+		end
+		Extra._cube = C
+	end
+	local size = #text
+	text = text .. "\128" .. string.rep("\0", (55 - size) % 64 + 4)
+	size = size * 8
+	text = text .. string.char(rshift(size, 24) % 256, rshift(size, 16) % 256, rshift(size, 8) % 256, size % 256)
+	local h = { table.unpack(C.H) }
+	for at = 1, #text, 64 do
+		local w = {}
+		for i = 1, 16 do
+			local a, b, c, d = string.byte(text, at + i * 4 - 4, at + i * 4 - 1)
+			w[i] = a * 16777216 + b * 65536 + c * 256 + d
+		end
+		for i = 17, 64 do
+			local x, y = w[i - 15], w[i - 2]
+			local s0 = bxor(rrotate(x, 7), rrotate(x, 18), rshift(x, 3))
+			local s1 = bxor(rrotate(y, 17), rrotate(y, 19), rshift(y, 10))
+			w[i] = (w[i - 16] + s0 + w[i - 7] + s1) % 4294967296
+		end
+		local a, b, c, d, e, f, g, last = table.unpack(h)
+		for i = 1, 64 do
+			local s1 = bxor(rrotate(e, 6), rrotate(e, 11), rrotate(e, 25))
+			local t1 = last + s1 + bxor(band(e, f), band(bnot(e), g)) + C.K[i] + w[i]
+			local s0 = bxor(rrotate(a, 2), rrotate(a, 13), rrotate(a, 22))
+			local t2 = s0 + bxor(band(a, b), band(a, c), band(b, c))
+			last, g, f, e, d, c, b, a = g, f, e, (d + t1) % 4294967296, c, b, a, (t1 + t2) % 4294967296
+		end
+		for i, v in ipairs({ a, b, c, d, e, f, g, last }) do h[i] = (h[i] + v) % 4294967296 end
+	end
+	local out = {}
+	for i, v in ipairs(h) do out[i] = string.format("%08x", v) end
+	return table.concat(out)
+end
+
+function Extra.Web()
+	for _, path in ipairs({ "request", "http_request", "syn.request", "http.request", "fluxus.request" }) do
+		local ok, f = pcall(function()
+			local at = getgenv and getgenv() or _G
+			for part in path:gmatch("[^%.]+") do at = at[part] end
+			return at
+		end)
+		if ok and type(f) == "function" then return f end
+		ok, f = pcall(function() return loadstring("return " .. path)() end)
+		if ok and type(f) == "function" then return f end
+	end
+	return nil
+end
+
+function Extra.Tint(c)
+	if type(c) == "string" then c = Theme[c] end
+	return typeof(c) == "Color3" and c or nil
+end
+
+function Extra.IconEntry(key, spec)
+	local e = { Key = "", Name = nil, Image = nil, Color = nil, Glyph = false }
+	local src = spec
+	if type(spec) == "table" then
+		src = spec.Image or spec.Icon or spec[1]
+		e.Name, e.Color = spec.Name, spec.Color
+	end
+	if type(src) == "number" then src = string.format("%.0f", src) end
+	if type(src) == "string" then
+		if IconData[src] then
+			e.Image, e.Glyph = "rbxassetid://" .. IconData[src], true
+		elseif src:match("^%d+$") then
+			e.Image = "rbxassetid://" .. src
+		elseif src:find("^rbx%a+://") then
+			e.Image = src
+		end
+	end
+	e.Key = tostring(key or e.Name or src)
+	return e
+end
+
+function Extra.IconList(raw)
+	local list, seen, named = {}, {}, {}
+	local function add(key, spec)
+		local e = Extra.IconEntry(key, spec)
+		if not e.Image then
+			Report("Icons", "'" .. e.Key .. "' isn't an icon name or an image id, so it's left out")
+		elseif #e.Key > 60 or e.Key:find("^#") then
+			Report("Icons", "'" .. e.Key:sub(1, 20) .. "...' needs a name of up to 60 letters that doesn't start with #")
+		elseif not seen[e.Key] then
+			seen[e.Key] = true
+			list[#list + 1] = e
+		end
+	end
+	raw = type(raw) == "table" and raw or Extra.StarterIcons
+	for _, spec in ipairs(raw) do add(nil, spec) end
+	for key in pairs(raw) do
+		if type(key) == "string" then named[#named + 1] = key end
+	end
+	table.sort(named)
+	for _, key in ipairs(named) do add(key, raw[key]) end
+	return list
+end
+
+function Extra.IconLook(v, list, custom)
+	if type(v) == "string" then
+		for _, e in ipairs(list) do
+			if e.Key == v then return e end
+		end
+		if IconData[v] then return Extra.IconEntry(nil, v) end
+		if v:match("^%d+$") then v = tonumber(v) end
+	end
+	if type(v) ~= "number" or not custom or v < 1 or v > 2 ^ 53 then return nil end
+	local id = string.format("%.0f", v)
+	return { Key = id, Name = "Custom", Image = "rbxthumb://type=Asset&id=" .. id .. "&w=150&h=150", Color = nil, Glyph = false }
+end
+
+function SectionAPI:AddIconPicker(o)
+	local HEAD, TILE, GAP, MAXR = 38, 36, 6, 4
+	local hub = type(o.For) == "table" and type(o.For.Icons) == "table" and o.For or nil
+	local list = hub and not o.Icons and hub.Icons or Extra.IconList(o.Icons)
+	local custom = o.Custom
+	if custom == nil then custom = hub ~= nil and hub.Custom end
+	local cols = math.clamp(math.floor(tonumber(o.Columns) or 6), 2, 12)
+	local value, open, tiles, built = false, false, {}, false
+
+	local holder = New("Frame", {
+		Size = UDim2.new(1, 0, 0, HEAD), BackgroundTransparency = 1, ClipsDescendants = true,
+		LayoutOrder = nextOrder(self), Parent = self.Card,
+	})
+	local head = New("TextButton", { Text = "", Size = UDim2.new(1, 0, 0, HEAD), Bind = { BackgroundColor3 = "Element" }, Parent = holder })
+	Corner(head, 9)
+	Shade(head, 0.16)
+	local rim = Rim(head, 0.78, 0.94, RIM_IDLE)
+	Title(head, o.Name or "Icon", 14, 0.5)
+	local nameLbl = New("TextLabel", {
+		Text = "", Size = UDim2.new(0.5, -66, 1, 0), Position = UDim2.new(0.5, 0, 0, 0),
+		TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, TextSize = 13,
+		Bind = { TextColor3 = "SubText" }, Parent = head,
+	})
+	local shown = New("ImageLabel", {
+		BackgroundTransparency = 1, Size = UDim2.fromOffset(20, 20), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -36, 0.5, 0),
+		ScaleType = Enum.ScaleType.Fit, Visible = false, Parent = head,
+	})
+	NonInteract(shown)
+	local chevIc = DrawIcon(head, "chevron-right", 16, Theme.Accent)
+	local chevron = chevIc.Holder
+	chevron.AnchorPoint = Vector2.new(1, 0.5)
+	chevron.Position = UDim2.new(1, -11, 0.5, 0)
+	react(chevron, function() chevIc:Paint(Theme.Accent:Lerp(WHITE, 0.2)) end)
+
+	local grid = New("ScrollingFrame", {
+		Position = UDim2.fromOffset(0, HEAD + 6), Size = UDim2.new(1, 0, 0, 0), CanvasSize = UDim2.new(),
+		ScrollBarThickness = 2, ScrollBarImageTransparency = 0.3, BorderSizePixel = 0,
+		Bind = { BackgroundColor3 = "Surface", ScrollBarImageColor3 = "Accent" }, Parent = holder,
+	})
+	Corner(grid, 9)
+	Rim(grid, 0.84, 0.95, 0)
+
+	local obj = { Type = "IconPicker", Value = value }
+
+	local function paint(instant)
+		local look = Extra.IconLook(value, list, custom)
+		local text = look and tostring(look.Name or look.Key) or "None"
+		if look and not look.Name then
+			text = text:match("^%d+$") and "Image" or (text:gsub("%-", " "):gsub("^%l", string.upper))
+		end
+		nameLbl.Text = text
+		nameLbl.Position = UDim2.new(0.5, look and 0 or 26, 0, 0)
+		if look then
+			shown.Image = look.Image
+			shown.ImageColor3 = look.Glyph and (Extra.Tint(look.Color) or Theme.Accent) or WHITE
+		end
+		shown.Visible = look ~= nil
+		for _, t in ipairs(tiles) do
+			local on = t.value == value
+			local line = { Color = on and Theme.Accent or Theme.Stroke, Transparency = on and 0 or 0.6 }
+			if t.glyph then t.pic.ImageColor3 = Extra.Tint(t.color) or (on and Theme.Accent or Theme.Text) end
+			if instant then Snap(t.line, line) else Spring(t.line, line, Presets.Smooth) end
+		end
+	end
+
+	local function choose(v)
+		obj:Set(v)
+	end
+
+	local function gridHeight()
+		local n = #list + (o.None ~= false and 1 or 0)
+		return math.min(math.max(math.ceil(n / cols), 1), MAXR) * (TILE + GAP) + GAP
+	end
+	local function openHeight()
+		return HEAD + 6 + gridHeight() + (custom and 36 or 0)
+	end
+
+	local function build()
+		for _, t in ipairs(tiles) do t.btn:Destroy() end
+		tiles = {}
+		built = true
+		local at = 0
+		local function tile(v, image, glyph, color)
+			local col, row = at % cols, math.floor(at / cols)
+			at = at + 1
+			local btn = New("TextButton", {
+				Text = "", Size = UDim2.new(1 / cols, -GAP, 0, TILE), Position = UDim2.new(col / cols, GAP / 2, 0, row * (TILE + GAP) + GAP),
+				Bind = { BackgroundColor3 = "Element" }, Parent = grid,
+			})
+			Corner(btn, 8)
+			local line = New("UIStroke", { Thickness = 1, Transparency = 0.6, Color = Theme.Stroke, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = btn })
+			local size = glyph and 20 or 26
+			local pic = New("ImageLabel", {
+				Image = image, BackgroundTransparency = 1, Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5), ScaleType = Enum.ScaleType.Fit, Parent = btn,
+			})
+			NonInteract(pic)
+			OnHover(btn, function() Spring(btn, { BackgroundColor3 = Theme.Hover }, Presets.Smooth) end,
+				function() Spring(btn, { BackgroundColor3 = Theme.Element }, Presets.Gentle) end)
+			btn.MouseButton1Click:Connect(Tap(Guard(function() choose(v) end)))
+			tiles[#tiles + 1] = { btn = btn, line = line, pic = pic, value = v, glyph = glyph, color = color }
+		end
+		if o.None ~= false then tile(false, "rbxassetid://" .. IconData["x"], true, "Muted") end
+		for _, e in ipairs(list) do tile(e.Key, e.Image, e.Glyph, e.Color) end
+		grid.Size = UDim2.new(1, 0, 0, gridHeight())
+		grid.CanvasSize = UDim2.fromOffset(0, math.ceil(at / cols) * (TILE + GAP) + GAP)
+		paint(true)
+	end
+
+	if custom then
+		local box = New("Frame", {
+			Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, HEAD + 12 + gridHeight()),
+			Bind = { BackgroundColor3 = "Background" }, Parent = holder,
+		})
+		Corner(box, 8)
+		local stroke = New("UIStroke", { Thickness = 1, Transparency = 0.3, Bind = { Color = "Stroke" }, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = box })
+		local tb = New("TextBox", {
+			Text = "", PlaceholderText = o.Placeholder or "Or paste an image ID", ClearTextOnFocus = false, TextSize = 13,
+			Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0), TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd, Bind = { PlaceholderColor3 = "Muted" }, Parent = box,
+		})
+		tb.Focused:Connect(Guard(function() Spring(stroke, { Color = Theme.Accent, Transparency = 0.25 }, Presets.Smooth) end))
+		tb.FocusLost:Connect(Guard(function()
+			local text = tb.Text
+			local id = tonumber(text:match("%d%d%d%d+"))
+			tb.Text = ""
+			if id and Extra.IconLook(id, list, true) then
+				choose(id)
+			elseif text:find("%S") then
+				Snap(stroke, { Color = Theme.Danger, Transparency = 0 })
+			end
+			Spring(stroke, { Color = Theme.Stroke, Transparency = 0.3 }, Presets.Gentle)
+		end))
+		obj._box = box
+	end
+
+	function obj:Toggle(state)
+		if state == nil then state = not open end
+		if state == open then return end
+		open = state
+		if open and not built then build() end
+		Spring(holder, { Size = UDim2.new(1, 0, 0, open and openHeight() or HEAD) }, open and Presets.Glide or Presets.Smooth)
+		Spring(chevron, { Rotation = open and 90 or 0 }, Presets.Bouncy)
+		Spring(rim, { Color = open and Theme.Accent or WHITE }, Presets.Smooth)
+	end
+	function obj:Set(v, silent)
+		local look = Extra.IconLook(v, list, custom)
+		if look then value = type(v) == "string" and v:match("^%d+$") and look.Name == "Custom" and tonumber(v) or v else value = false end
+		self.Value = value
+		setFlag(o, value)
+		paint()
+		if silent then return end
+		local blocked = rawget(o, "_nyxBlocked")
+		if hub and not (blocked and blocked()) then hub:SetIcon(value) end
+		fire(o, value)
+	end
+	function obj:Get() return value end
+	function obj:Refresh(icons)
+		list = icons == nil and hub and hub.Icons or Extra.IconList(icons)
+		if built then build() end
+		if self._box then self._box.Position = UDim2.fromOffset(0, HEAD + 12 + gridHeight()) end
+		if open then Spring(holder, { Size = UDim2.new(1, 0, 0, openHeight()) }, Presets.Smooth) end
+		if value and not Extra.IconLook(value, list, custom) then self:Set(false) else paint(true) end
+	end
+	function obj:Destroy()
+		if hub then hub._pickers[obj] = nil end
+		holder:Destroy()
+	end
+
+	HoverRow(head, rim)
+	head.MouseButton1Click:Connect(Tap(Guard(function() obj:Toggle() end)))
+	if hub then
+		value = hub:GetIcon() or false
+		hub._pickers[obj] = true
+	end
+	if o.Default ~= nil and Extra.IconLook(o.Default, list, custom) then
+		value = o.Default
+		if hub then hub:SetIcon(value) end
+	end
+	obj.Value = value
+	paint(true)
+	react(holder, function() paint(true) end)
+	register(o, obj, value)
+	return obj
+end
+
 Extra.Watch = {}
 Extra.Folds = setmetatable({}, { __mode = "k" })
 
@@ -3842,7 +4158,7 @@ function Extra.Plain(list)
 end
 Extra.Plain({ "AddLabel", "AddParagraph", "AddDivider", "AddProgress" })
 
-for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider", "AddDropdown", "AddTextbox", "AddKeybind", "AddColorPicker" }) do
+for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider", "AddDropdown", "AddTextbox", "AddKeybind", "AddColorPicker", "AddIconPicker" }) do
 	local build = SectionAPI[method]
 	SectionAPI[method] = function(self, o, ...)
 		if type(o) == "string" then o = { Name = o } end
@@ -10938,6 +11254,10 @@ function Extra.Overlays()
 		if v == "Avatar" then
 			return at.Player and "rbxthumb://type=AvatarHeadShot&id=" .. string.format("%.0f", at.Player.UserId) .. "&w=150&h=150" or nil
 		end
+		if v == "UserIcon" then
+			local look = Extra.UserIcon(at.Player)
+			return look and look.Image or nil
+		end
 		return picture(v)
 	end
 
@@ -12414,6 +12734,276 @@ function Extra.Overlays()
 		conns[2] = Players.PlayerRemoving:Connect(Guard(drop))
 		for _, player in ipairs(Players:GetPlayers()) do add(player) end
 		return g
+	end
+
+	local hubs = {}
+	function Extra.UserIcon(player)
+		for hub in pairs(hubs) do
+			local look = hub._look(player)
+			if look then return look end
+		end
+		return nil
+	end
+
+	local HUB_ONLY = {
+		Id = true, Server = true, Send = true, Icon = true, Icons = true, Custom = true, Size = true, Color = true, Update = true, Each = true,
+		ShowSelf = true, Show = true, Sharing = true, Filter = true, OnChange = true, OnStatus = true, Target = true,
+	}
+	local BADGE = {
+		Side = "Top", Offset = 1, Gap = 4, MinWidth = 0, Padding = 5, Corner = 99, Outline = "Accent", OutlineTransparency = 0.35,
+		Far = false, MinScale = 0.55, Priority = -1,
+	}
+
+	function Library:AddUserIcons(o)
+		o = type(o) == "table" and copyOf(o) or {}
+		start()
+		local hub = {
+			Type = "UserIcons", Options = o, Icons = {}, Custom = o.Custom == true, Users = {}, Cards = {}, Status = "Local", Error = nil,
+			Destroyed = false, _pickers = {}, _look = nil,
+		}
+		local mine, sharing, visible = false, o.Sharing ~= false, true
+		local marks, room = {}, nil
+		local busy, due, sent, fails, again, met = false, 0, -10, 0, false, false
+		local env = getgenv and getgenv() or _G
+		local secret = rawget(env, "__NYX_ICON_KEY")
+		if type(secret) ~= "string" then
+			secret = Extra.Hash(HttpService:GenerateGUID(false) .. tostring({}) .. os.clock() .. math.random()):sub(1, 32)
+			env.__NYX_ICON_KEY = secret
+		end
+
+		local function relist()
+			hub.Custom = o.Custom == true
+			local raw = {}
+			for key, v in pairs(type(o.Icons) == "table" and o.Icons or Extra.StarterIcons) do raw[key] = v end
+			hub.Icons = Extra.IconList(raw)
+			if o.Icon and not Extra.IconLook(o.Icon, hub.Icons, false) then
+				local e = Extra.IconEntry(nil, o.Icon)
+				if e.Image then hub.Icons[#hub.Icons + 1] = e else Report("UserIcons", "Icon '" .. e.Key .. "' isn't an icon name or an image id") end
+			end
+		end
+		local function known(v)
+			if type(v) == "number" and Extra.IconLook(string.format("%.0f", v), hub.Icons, false) then v = string.format("%.0f", v) end
+			return Extra.IconLook(v, hub.Icons, hub.Custom) and v or false
+		end
+		relist()
+		if type(o.Icon) == "table" then mine = known(Extra.IconEntry(nil, o.Icon).Key) else mine = known(o.Icon) end
+
+		local function allowed(player)
+			if not visible or not hub.Users[player] then return false end
+			if type(o.Filter) == "function" then return o.Filter(player, hub.Users[player]) end
+			return true
+		end
+		function hub._look(player)
+			if not player or not hub.Users[player] then return nil end
+			local ok, on = pcall(allowed, player)
+			return ok and on and Extra.IconLook(hub.Users[player], hub.Icons, hub.Custom) or nil
+		end
+
+		local function dressing(player)
+			local all = copyOf(BADGE)
+			for key, v in pairs(o) do
+				if not HUB_ONLY[key] then all[key] = v end
+			end
+			if type(o.Each) == "function" then
+				local ok, own = pcall(o.Each, player, hub.Users[player])
+				if not ok then Report("UserIcons Each", own) end
+				for key, v in pairs(ok and type(own) == "table" and own or {}) do all[key] = v end
+			end
+			if all.Rows == nil then
+				all.Rows = { { Center = {
+					Image = function() local look = hub._look(player) return look and look.Image or nil end,
+					IconColor = function()
+						local look = hub._look(player)
+						if not look or not look.Glyph then return WHITE end
+						return look.Color or o.Color or "Accent"
+					end,
+					IconSize = tonumber(all.Size) or tonumber(o.Size) or 24,
+				} } }
+			end
+			all.Target, all.Filter = player, allowed
+			return withDefaults(all)
+		end
+		local function dress(player)
+			local card = hub.Cards[player]
+			local on = hub.Users[player] and o.Show ~= false and (player ~= LocalPlayer or o.ShowSelf ~= false)
+			if card and (card.Destroyed or not on) then
+				card:Destroy()
+				hub.Cards[player] = nil
+				card = nil
+			end
+			if not on then return end
+			if card then card._set(dressing(player)) else hub.Cards[player] = make(dressing(player)) end
+		end
+		local function wear(player, v)
+			v = v or nil
+			if hub.Users[player] == v then return end
+			hub.Users[player] = v
+			dress(player)
+			if type(o.OnChange) == "function" then Spawn(o.OnChange, player, v) end
+		end
+
+		local function state(now, why)
+			hub.Error = why
+			if hub.Status == now then return end
+			hub.Status = now
+			if type(o.OnStatus) == "function" then Spawn(o.OnStatus, now, why) end
+		end
+		local function online()
+			if type(o.Send) ~= "function" and type(o.Server) ~= "string" then return false end
+			if room then return true end
+			local job = tostring(game.JobId or "")
+			if job == "" then return false end
+			room = Extra.Hash(tostring(o.Id or "main") .. "|" .. job):sub(1, 32)
+			return true
+		end
+		local function mark(player)
+			if not marks[player] then
+				marks[player] = Extra.Hash(tostring(o.Id or "main") .. "|" .. string.format("%.0f", player.UserId) .. "|" .. tostring(game.JobId)):sub(1, 32)
+			end
+			return marks[player]
+		end
+		local function packet(icon)
+			return { v = 1, script = tostring(o.Id or "main"), room = room, me = mark(LocalPlayer), key = secret, icon = icon }
+		end
+		local function wire()
+			if not mine or not sharing then return "" end
+			return type(mine) == "number" and "#" .. string.format("%.0f", mine) or mine
+		end
+		local function ask(p)
+			if type(o.Send) == "function" then return o.Send(p) end
+			local address = o.Server:gsub("%s", "")
+			if address:find("^[%w%-]+%.[%w%-%.]+") and not address:find("://") then address = "https://" .. address end
+			if not address:find("^https?://") then error("Server has to be a web address that starts with https://", 0) end
+			local web = Extra.Web()
+			if not web then error("this executor has no request function, so icons can't be shared", 0) end
+			local res = web({ Url = address, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = HttpService:JSONEncode(p) })
+			local code = type(res) == "table" and tonumber(res.StatusCode) or nil
+			local read, back = pcall(function() return HttpService:JSONDecode(res.Body) end)
+			if code ~= 200 then
+				local why = read and type(back) == "table" and type(back.error) == "string" and ": " .. back.error:sub(1, 200) or ""
+				error("the icon server answered " .. tostring(code or "nothing") .. why, 0)
+			end
+			if not read then error("the icon server's answer wasn't JSON. Is Server the right address?", 0) end
+			return back
+		end
+		local function every() return math.clamp(tonumber(o.Update) or 30, 10, 120) end
+
+		local function sync()
+			if hub.Destroyed then return end
+			busy, again, sent = true, false, clock
+			if hub.Status == "Local" then state("Connecting") end
+			local ok, back = pcall(ask, packet(wire()))
+			busy = false
+			if hub.Destroyed then return end
+			if ok and (type(back) ~= "table" or type(back.users) ~= "table") then
+				ok, back = false, "the icon server's answer had no users list"
+			end
+			if not ok then
+				fails = fails + 1
+				due = clock + math.min(every() * 2 ^ math.min(fails, 4), 300)
+				state("Offline", tostring(back))
+				Report("UserIcons", back)
+				return
+			end
+			fails, met = 0, true
+			local others = false
+			for _, player in ipairs(Players:GetPlayers()) do
+				if player ~= LocalPlayer then
+					local v = back.users[mark(player)]
+					if type(v) ~= "string" then v = false elseif v:find("^#%d+$") then v = tonumber(v:sub(2)) end
+					v = known(v)
+					others = others or v ~= false
+					wear(player, v)
+				end
+			end
+			local rest = others and every() or math.min(every() * 2, 120)
+			due = clock + (again and 3 or rest * (0.9 + math.random() * 0.2))
+			state("Online")
+		end
+		local function soon(t)
+			if busy then again = true end
+			due = math.min(due, math.max(clock + t, sent + 3))
+		end
+
+		function hub:SetIcon(v)
+			if hub.Destroyed then return end
+			if type(v) == "table" then v = Extra.IconEntry(nil, v).Key end
+			v = known(v)
+			if v == mine then return end
+			mine = v
+			for p in pairs(hub._pickers) do
+				if p.Value ~= v then p:Set(v, true) end
+			end
+			wear(LocalPlayer, v)
+			soon(1)
+		end
+		function hub:GetIcon(player)
+			if player == nil or player == LocalPlayer then return mine or nil end
+			return hub.Users[player]
+		end
+		function hub:GetUsers()
+			local out = {}
+			for _, player in ipairs(Players:GetPlayers()) do
+				if hub.Users[player] then out[#out + 1] = player end
+			end
+			return out
+		end
+		function hub:SetSharing(on)
+			on = on and true or false
+			if on == sharing then return end
+			sharing = on
+			soon(1)
+		end
+		function hub:SetVisible(on)
+			visible = on and true or false
+			for _, c in pairs(hub.Cards) do c:Refresh() end
+		end
+		function hub:Set(changes)
+			if hub.Destroyed or type(changes) ~= "table" then return end
+			for key, v in pairs(changes) do o[key] = v end
+			if changes.Icons ~= nil or changes.Custom ~= nil or changes.Icon ~= nil then
+				relist()
+				for p in pairs(hub._pickers) do p:Refresh() end
+				for player, v in pairs(copyOf(hub.Users)) do
+					if not known(v) then wear(player, false) end
+				end
+				if mine and not known(mine) then hub:SetIcon(false) end
+			end
+			if changes.Icon ~= nil then hub:SetIcon(changes.Icon) end
+			if changes.Sharing ~= nil then hub:SetSharing(changes.Sharing) end
+			if changes.Id ~= nil or changes.Server ~= nil or changes.Send ~= nil then
+				room, marks, fails = nil, {}, 0
+				soon(0)
+			end
+			for player in pairs(copyOf(hub.Users)) do dress(player) end
+		end
+		function hub:Sync() soon(0) end
+		function hub:Destroy()
+			if hub.Destroyed then return end
+			hub.Destroyed = true
+			groups[hub], hubs[hub] = nil, nil
+			Tickers[hub._tick] = nil
+			hub._joined:Disconnect()
+			hub._left:Disconnect()
+			for _, c in pairs(hub.Cards) do c:Destroy() end
+			hub.Cards, hub.Users = {}, {}
+			if met and room then Spawn(function() pcall(ask, packet("")) end) end
+		end
+
+		function hub._tick()
+			if busy or clock < due or hub.Destroyed or waiting(o) or not online() then return end
+			busy = true
+			Spawn(sync)
+		end
+		hub._joined = Players.PlayerAdded:Connect(Guard(function() soon(12) end))
+		hub._left = Players.PlayerRemoving:Connect(Guard(function(player)
+			marks[player] = nil
+			wear(player, false)
+		end))
+		groups[hub], hubs[hub] = true, true
+		wear(LocalPlayer, mine)
+		Tickers[hub._tick] = true
+		return hub
 	end
 
 	function Library:AddPanel(o)
@@ -14794,7 +15384,7 @@ end
 local SHORT = {
 	AddButton = {}, AddToggle = { "Default" }, AddSlider = { "Min", "Max", "Default" },
 	AddDropdown = { "Options", "Default" }, AddTextbox = { "Default" }, AddKeybind = { "Default" },
-	AddColorPicker = { "Default" }, AddParagraph = { "Content" },
+	AddColorPicker = { "Default" }, AddIconPicker = { "Icons", "Default" }, AddParagraph = { "Content" },
 }
 for name, keys in pairs(SHORT) do
 	local full = SectionAPI[name]

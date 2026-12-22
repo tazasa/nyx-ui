@@ -2,11 +2,19 @@
 
 A Roblox UI library for executors, written from scratch in Luau. One file, every motion driven by its own spring engine, 812 Lucide icons built in, and nearly everything about its look can be changed.
 
-**Full documentation: [DOCS.md](DOCS.md)**: every option, method and setting, with examples.
+**Full documentation: [DOCS.md](DOCS.md)**: every option, method and setting, with examples. Not sure where to look? Start at [What do you want to do?](DOCS.md#what-do-you-want-to-do)
+
+## Make your own menu in three steps
+
+1. Copy all of [`starter.lua`](starter.lua) into a new script. It already loads the library, and has a settings page and saved configs.
+2. Change `"My Script"` to your script's name, and put your own code where it says `Example`.
+3. Run it in your executor. Right Shift shows and hides the menu. On a phone, tap the floating button.
+
+Then add what you need from [the docs](DOCS.md#what-do-you-want-to-do), one piece at a time.
 
 ## Install
 
-Put this at the top of your script:
+To add Nyx to a script you already have, put this at the top:
 
 ```lua
 local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
@@ -63,6 +71,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Dialogs | Confirm pop-ups with your own buttons, plus a "What's new" notice that shows once after each update. |
 | Notifications | Toasts with a type tag, a glowing progress bar, and a pause when hovered. |
 | Billboards | Cards or plain text lists that float above, below or beside players and objects, with your own text, bars, icons and colors. They stay readable from far away and move apart when players stand close together. |
+| User icons | Everyone on your script can wear an icon over their head that the others see, picked from your list or by image ID. Uses a small free server you [set up with one button](server/README.md). |
 | Panels | Draggable boxes for session stats, cash per hour or a farm timer, with bars and buttons. |
 | Target card | Picture, health, team and distance of one player, picked by hand, by distance, or by where you aim. |
 | Live lists | Leaderboards, nearby players and spawn timers that fill and sort themselves. |
@@ -83,6 +92,8 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | `starter.lua` | A clean template to start your own script from. |
 | `examples/demo.lua` | The demo menu, using every element. |
 | `examples/billboards.lua` | Eight ready-made player card styles to try and copy. |
+| `examples/icons.lua` | A full menu for icons over heads: picker, sharing switch and size. |
+| `server/` | The small server that shares those icons, and [how to set up your own](server/README.md). |
 | `examples/overlays.lua` | Ready-made panels, target card, lists and action bar to try and copy. |
 | `Nyx_Demo.lua` | The demo, with the library built in, for pasting and running. Don't load it from your script. Rebuild it with `python tools/build.py`. |
 | `icons.html` | Search every icon by name. |

@@ -1,8 +1,31 @@
 # Nyx UI documentation
 
-Version 2.13.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.14.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
+
+## What do you want to do?
+
+| I want to... | Go to |
+|---|---|
+| Make my first menu | Copy [`starter.lua`](starter.lua), then read [Your first menu](#your-first-menu) |
+| Add buttons, toggles, sliders and more | [Elements](#elements) |
+| Let people type a slider's number | [Slider](#slider) |
+| Show a setting only when a toggle is on | [Show and hide elements](#show-and-hide-elements) |
+| Save people's settings | [Flags](#flags), then [Config manager](#config-manager) |
+| Change the colors, font or animations | [Themes](#themes), [Nyx:Configure](#nyxconfigure) |
+| Use my own logo | [Your own icon](#your-own-icon) |
+| Pop up a message or ask "Are you sure?" | [Notifications](#notifications), [Dialogs](#dialogs) |
+| Add a key system or paid plans | [Key system](#key-system), [Plans](#plans), [Locks](#locks) |
+| Only allow certain games | [Supported games](#supported-games) |
+| Stop people whose executor can't run it | [Blocking unsupported executors](#blocking-unsupported-executors) |
+| Show names, health or tools over players | [Billboards](#billboards) |
+| Give people an icon over their head that others see | [User icons](#user-icons) |
+| Show session stats or a timer on screen | [Panels](#panels) |
+| Show info about one player | [Target card](#target-card) |
+| Make a leaderboard or a nearby players list | [Live lists](#live-lists) |
+| Add quick buttons, also for phones | [Action bar](#action-bar) |
+| Find out why something doesn't work | [Errors and debugging](#errors-and-debugging), [Common questions](#common-questions) |
 
 ## Contents
 
@@ -17,7 +40,7 @@ Version 2.13.0. This file lists every option, method and field the library has, 
 - [Tabs](#tabs)
 - [Sections](#sections)
 - [Elements](#elements): [the rules every element follows](#rules-every-element-follows), [when callbacks run](#when-callbacks-run)
-  - [Button](#button), [Toggle](#toggle), [Slider](#slider), [Range slider](#range-slider), [Dropdown](#dropdown), [Player dropdown](#player-dropdown), [Textbox](#textbox), [Keybind](#keybind), [Color picker](#color-picker), [Label](#label), [Paragraph](#paragraph), [Progress bar](#progress-bar), [Divider](#divider)
+  - [Button](#button), [Toggle](#toggle), [Slider](#slider), [Range slider](#range-slider), [Dropdown](#dropdown), [Player dropdown](#player-dropdown), [Textbox](#textbox), [Keybind](#keybind), [Color picker](#color-picker), [Icon picker](#icon-picker), [Label](#label), [Paragraph](#paragraph), [Progress bar](#progress-bar), [Divider](#divider)
   - [Stopping callback spam](#stopping-callback-spam)
   - [Show and hide elements](#show-and-hide-elements)
 
@@ -39,6 +62,8 @@ Version 2.13.0. This file lists every option, method and field the library has, 
 - [Billboards](#billboards): cards that float next to players and objects
   - [What it attaches to](#what-it-attaches-to), [where it sits](#where-it-sits), [players close together](#when-players-stand-close-together), [rows](#rows), [text shortcuts](#text-shortcuts), [bars](#bars)
   - [The card's look](#the-cards-look), [list style](#list-style), [size and distance](#size-and-distance), [colors](#colors-in-billboards), [showing and hiding](#showing-and-hiding-billboards), [your own rows](#rows-you-draw-yourself), [changing them later](#changing-billboards-later)
+- [User icons](#user-icons): icons over heads that everyone on your script can see
+  - [Options](#user-icon-options), [making your server](#making-your-icon-server), [what gets sent](#what-gets-sent), [icons only some may wear](#icons-only-some-people-may-wear), [changing them later](#changing-user-icons-later)
 - [Panels](#panels): [options](#panel-options), [buttons](#buttons-in-panels), [changing them later](#changing-panels-later)
 - [Target card](#target-card)
 - [Live lists](#live-lists)
@@ -113,6 +138,8 @@ The files:
 | `starter.lua` | An empty menu to start from. |
 | `examples/demo.lua` | The demo menu on its own. It uses every feature. |
 | `examples/billboards.lua` | Eight ready-made [billboard](#billboards) styles to try and copy. |
+| `examples/icons.lua` | A full menu for [icons over heads](#user-icons). |
+| `server/` | The small server that shares those icons, with a button to set up your own. |
 | `examples/overlays.lua` | Ready-made [panels](#panels), a [target card](#target-card), [lists](#live-lists) and an [action bar](#action-bar) to try and copy. |
 | `icons.html` | Search every icon name in your browser. |
 
@@ -362,6 +389,7 @@ Short form: `Tab:AddSection(name)`.
 | [Textbox](#textbox) | `Section:AddTextbox` | a string |
 | [Keybind](#keybind) | `Section:AddKeybind` | an `Enum.KeyCode` or `nil` |
 | [Color picker](#color-picker) | `Section:AddColorPicker` | a `Color3` |
+| [Icon picker](#icon-picker) | `Section:AddIconPicker` | the icon's name, an image ID, or `false` |
 | [Label](#label) | `Section:AddLabel` | none |
 | [Paragraph](#paragraph) | `Section:AddParagraph` | none |
 | [Progress bar](#progress-bar) | `Section:AddProgress` | a number, set from your code |
@@ -409,7 +437,7 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `:SetShowIf(rule)` | the element | Changes its `ShowIf` rule. `nil` removes the rule. |
 | `:Destroy()` | - | Removes it from the menu. |
 
-**Fields:** `.Type` is the element's type as a string (`"Toggle"`, `"Slider"`, `"RangeSlider"`, `"Dropdown"`, `"Textbox"`, `"Keybind"`, `"ColorPicker"`, `"Button"`). `.Value` is the same as `:Get()` (for a range slider, the table `{ low, high }`). `.Visible` is `false` while it's hidden.
+**Fields:** `.Type` is the element's type as a string (`"Toggle"`, `"Slider"`, `"RangeSlider"`, `"Dropdown"`, `"Textbox"`, `"Keybind"`, `"ColorPicker"`, `"IconPicker"`, `"Button"`). `.Value` is the same as `:Get()` (for a range slider, the table `{ low, high }`). `.Visible` is `false` while it's hidden.
 
 A locked element shows its lock tag on the right. A long name is cut short with "..." so the name and the tag never overlap.
 
@@ -799,6 +827,28 @@ Short form: `AddColorPicker(name, default, callback)`.
 | `Default` | `Color3` | the theme's accent | The starting colour. |
 
 Clicking the row opens a square for shade and a bar for hue. The hex code shows on the row. The callback gets a `Color3`, and runs on every frame while someone drags, so keep it light.
+
+### Icon picker
+
+```lua
+Section:AddIconPicker({ Name = "Icon", Icons = { "crown", "star", "flame" }, Default = "star", Callback = function(icon) end })
+```
+
+Short form: `AddIconPicker(name, icons, default, callback)`.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Icons` | table | 12 starter icons | The icons to choose from. Takes the same things as [user icons](#user-icon-options): names, image IDs and tables with a name and color. |
+| `Default` | string or number | none | The icon chosen at the start. |
+| `Custom` | boolean | `false` | `true` adds a box where people can paste a Roblox image ID or link. |
+| `None` | boolean | `true` | `false` removes the "no icon" choice. |
+| `Columns` | number | `6` | Icons per row, from 2 to 12. |
+| `Placeholder` | string | `"Or paste an image ID"` | The grey text in that box. |
+| `For` | user icons | - | Connects it to [`Nyx:AddUserIcons`](#user-icons). It takes over its `Icons` and `Custom`, and picking one changes the icon over your head. |
+
+Clicking the row opens a grid of icons. The value is the icon's name, a number for a pasted image, or `false` for none. Give it a `Flag` to save it with [configs](#configs).
+
+`:Refresh(icons)` swaps the list. If the chosen icon isn't in the new list, it changes to none. `:Toggle(open)` opens or closes the grid.
 
 ### Label
 
@@ -1759,6 +1809,200 @@ Nyx.BillboardDefaults = { ShrinkRate = 0.7, MinScale = 0.2, MaxDistance = 1000, 
 - **Nobody shows up far away?** Many games only load the players near you. A card can't show for someone your game hasn't loaded.
 - **Lots of players?** Set `MaxDistance`, or raise `Update` to `0.25`.
 - **Functions run on every update for every card,** so keep them quick. If one errors, that card keeps its last text and the error goes to the console once. See [Errors and debugging](#errors-and-debugging).
+
+## User icons
+
+An icon over the head of everyone who uses your script, that all of them can see. Each person can pick their own, or you can choose one for everybody.
+
+```lua
+local Icons = Nyx:AddUserIcons({
+	Id = "my-script",
+	Server = "https://your-worker.your-name.workers.dev",
+	Icons = { "crown", "star", "flame", Fire = 1234567890 },
+	Icon = "star",
+	Custom = true,
+})
+
+Section:AddIconPicker({ Name = "Your icon", For = Icons, Flag = "MyIcon" })
+```
+
+**Why it needs a server.** Roblox doesn't let one player's script send anything to another player's script. So each copy tells a small web server which icon it wears, and asks who else is here. The server is yours: you make it once, for free, with one button. See [Making your icon server](#making-your-icon-server).
+
+Without `Server` everything still works, but people only see their own icon.
+
+**Want to see it all together?** [`examples/icons.lua`](examples/icons.lua) is a full menu with a picker, a sharing switch and size settings.
+
+### User icon options
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Server` | string | - | The address of your icon server. |
+| `Id` | string | `"main"` | Your script's name. People see each other when both `Server` and `Id` are the same, so give each of your scripts its own. Up to 60 letters. |
+| `Icon` | icon | none | The icon everyone starts with. Leave out the picker, and it's the only one. |
+| `Icons` | table | 12 starter icons | The icons people can choose from. See below. |
+| `Custom` | boolean | `false` | `true` lets people use any Roblox image by its ID, and shows images others picked that way. |
+| `Size` | number | `24` | Size of the icon in pixels. |
+| `Color` | `Color3` or theme color | `"Accent"` | Color of the library's own icons. Images keep their colors. |
+| `ShowSelf` | boolean | `true` | `false` hides your own icon on your own screen. Others still see it. |
+| `Sharing` | boolean | `true` | `false` starts with your icon kept to yourself. |
+| `Show` | boolean | `true` | `false` draws nothing over heads, for when you only want the icons [in your own cards](#icons-inside-your-own-cards). |
+| `Filter` | function | - | `(player, icon)`. Return `false` to not show that player's icon. |
+| `Each` | function | - | `(player, icon)`. Return a table with `Size` or billboard options for only that player. |
+| `Update` | number | `30` | Seconds between updates while others with an icon are around, from 10 to 120. When you're the only one it takes twice as long. |
+| `OnChange` | function | - | `(player, icon)`. Runs when someone's icon appears, changes or goes away. `icon` is `nil` when it's gone. |
+| `OnStatus` | function | - | `(status, error)`. Runs when the connection changes. |
+| `Send` | function | - | Use [something else than the server](#sharing-icons-another-way). |
+
+Every icon is a [billboard](#billboards), so all billboard options work too, like `Side`, `Offset`, `MaxDistance`, `ShowIf`, `Background`, `Outline` and `Rows`. The defaults make a small round badge above the head. For only the picture, use `Background = false`.
+
+**The `Icons` list** can mix these:
+
+| In the list | Example |
+|---|---|
+| A name from the [library's icons](#icons) | `"crown"` |
+| A Roblox image ID | `1234567890` |
+| Your own name for an image | `Fire = 1234567890` |
+| A table with a name and color | `{ Name = "Gold", Icon = "gem", Color = Color3.fromRGB(255, 200, 60) }` |
+
+The names are what gets shared, so everyone needs the same list. If someone still runs an older version of your script without an icon, they don't see that one.
+
+### Making your icon server
+
+You need a free Cloudflare account and a GitHub or GitLab account. You don't write any code.
+
+1. Press this button, sign in and follow the page. You can keep every name it fills in.
+
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tazasa/nyx-ui/tree/main/server)
+
+2. Open your server's address in a browser. It ends in `.workers.dev`. The page says **Your icon server works**, and shows the lines to paste with your address already in them.
+3. Paste them into your script and change `my-script` to your script's name.
+
+**Everyone who can read your script can read this address.** It contains your account's `workers.dev` name. If that's your own name or part of your email, change it first: in **Workers & Pages**, choose **Change** next to **Your subdomain**.
+
+#### Setting it up by hand
+
+Only needed if the button doesn't work for you, or if you don't want a copy on your GitHub.
+
+1. Sign in at [dash.cloudflare.com](https://dash.cloudflare.com) and open **Workers & Pages**.
+2. Choose **Create application**, then **Start with Hello World!**. Give it a name and choose **Deploy**.
+3. Open the **D1 SQL database** page, choose **Create Database**, give it any name and choose **Create**.
+4. Go back to your Worker and open its **Bindings** tab. Choose **Add binding**, then **D1 database**. Type `DB` as the variable name, in capitals, pick your database and choose **Add binding**.
+5. Choose **Edit code**, delete what's there, and paste in all of [`server/icons.js`](server/icons.js). Save and deploy it.
+6. Open your Worker's address in a browser. If it says **Almost done**, repeat step 4.
+
+Cloudflare moves its buttons now and then. If a name here doesn't match, look for the closest one.
+
+#### Server settings
+
+Two settings are at the top of `icons.js`. If you used the button, change them in the copy on your GitHub, and Cloudflare updates your server by itself. If you set it up by hand, choose **Edit code** on your Worker and deploy again.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ONLY_THESE_IDS` | `[]` | A list like `["my-script"]` makes the server refuse every other `Id`. Empty allows any. |
+| `FORGET_AFTER` | `180` | Seconds until someone who stopped answering is forgotten. Keep it above twice your `Update`. |
+
+**What the free plan can handle.** It allows 100,000 requests a day, for your whole Cloudflare account. With the default `Update`, one person makes 60 to 120 an hour, so that's roughly 800 to 1,600 hours of play a day, added up over everyone. If you run out, icons stop updating until midnight UTC and the rest of your script keeps working. A higher `Update` stretches it further. For more than that, Cloudflare has a paid plan.
+
+### What gets sent
+
+| Sent to your server | What it is |
+|---|---|
+| Your script's `Id` | So your scripts stay apart. |
+| The icon | Its name, or `#` and the image ID. |
+| Two scrambled codes | One for the game server and one for the player, made with SHA-256. Scripts in the same game server can match them to players. Usernames, user IDs and the game are never sent. |
+| A random key | So nobody else can change your icon while you're using it. |
+
+Like every website, the server's host also sees the IP address a request comes from.
+
+- **Tell your users,** and give them a switch. `Icons:SetSharing(false)` stops sharing their icon.
+- **An icon shows that someone uses your script.** Anyone who runs the same script can see it, including a moderator.
+- **Icons aren't proof.** Someone who changes your script can send any icon, so don't use them to decide who's an owner or who paid. See the next part.
+
+### Icons only some people may wear
+
+`Filter` decides what your users see, whatever someone else sends:
+
+```lua
+local OWNERS = { [123456] = true }
+
+local Icons = Nyx:AddUserIcons({
+	Id = "my-script",
+	Server = "https://your-worker.your-name.workers.dev",
+	Icons = { "star", "heart", Owner = { Icon = "crown", Color = Color3.fromRGB(255, 200, 60) } },
+	Filter = function(player, icon)
+		return icon ~= "Owner" or OWNERS[player.UserId] == true
+	end,
+})
+
+if OWNERS[game:GetService("Players").LocalPlayer.UserId] then Icons:SetIcon("Owner") end
+```
+
+### Changing user icons later
+
+| Method | What it does |
+|---|---|
+| `Icons:SetIcon(icon)` | Changes your own icon: a name, an image ID, or `false` for none. Pickers follow. |
+| `Icons:GetIcon(player)` | That player's icon, or `nil`. Without a player it's your own. |
+| `Icons:GetUsers()` | A list of the players in this server who wear an icon, you included. |
+| `Icons:SetSharing(on)` | `false` stops others from seeing yours. You keep seeing theirs. |
+| `Icons:SetVisible(on)` | `false` hides every icon on your own screen. |
+| `Icons:Set(options)` | Changes any option, like `{ Size = 32, Side = "Right" }`. |
+| `Icons:Sync()` | Asks the server again now, at most once every 3 seconds. |
+| `Icons:Destroy()` | Removes all icons and tells the server you're gone. |
+
+| Field | What it holds |
+|---|---|
+| `Icons.Status` | `"Local"` (no server, or not started yet), `"Connecting"`, `"Online"` or `"Offline"`. |
+| `Icons.Error` | Why it's offline, as text. `nil` when all is well. |
+| `Icons.Users` | A table of player to icon. |
+
+It waits until the [key system](#key-system) lets someone in. If the server can't be reached, icons that already show stay, and it tries again less and less often, at most every 5 minutes. `Nyx:Unload()` removes everything.
+
+### Icons inside your own cards
+
+`Image = "UserIcon"` in any [billboard row](#rows) shows the icon of the player that card belongs to, and nothing if they have none:
+
+```lua
+Nyx:AddUserIcons({ Id = "my-script", Server = "https://your-worker.your-name.workers.dev", Show = false })
+
+Nyx:AddPlayerBillboards({
+	Rows = {
+		{ { { Image = "UserIcon" }, "{name}" }, "{distance}m" },
+	},
+})
+```
+
+### Sharing icons another way
+
+Already have a server, or don't want to use Cloudflare? Any web server works if it answers the same way. It gets a `POST` with this JSON:
+
+```json
+{ "v": 1, "script": "my-script", "room": "32 letters", "me": "32 letters", "key": "random text", "icon": "crown" }
+```
+
+and answers with everyone in that `room`, by their `me` code:
+
+```json
+{ "users": { "32 letters": "crown", "32 other letters": "#1234567890" } }
+```
+
+An empty `icon` means that person isn't wearing one. To not use the web at all, give a `Send` function. It gets the same table, and returns the answer as a table:
+
+```lua
+Nyx:AddUserIcons({
+	Send = function(mine)
+		return { users = MyOwnWay(mine) }
+	end,
+})
+```
+
+### User icon tips
+
+- **Nobody sees each other?** Check `Icons.Status` and `Icons.Error`. Both people need the same `Server` and `Id`, and have to be in the same game server.
+- **It can take up to a minute** before a new person's icon shows.
+- **The executor needs web requests.** Without a `request` function, people only see their own icon.
+- **An image doesn't show?** Roblox only shows images that passed its moderation.
+- **Roblox's own name tag** sits above the head too. Raise `Offset` if they overlap.
 
 ## Panels
 
@@ -3287,6 +3531,9 @@ Yes: `Dropdown:Refresh(newOptions)`. Add `true` to keep what's chosen.
 **Can I use my own logo?**
 Yes: `Icon = "flame"` or an image id. See [Your own icon](#your-own-icon).
 
+**Can people using my script see each other?**
+Yes, with [user icons](#user-icons). You make a small free server with one button, and everyone on your script wears an icon the others can see.
+
 **Can I have two windows?**
 Yes, but they share flags, configs, the theme and notifications, and each has its own toggle key. Most scripts need only one.
 
@@ -3315,6 +3562,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.BillboardDefaults` | table | Options for every billboard made after setting it. [Billboards](#defaults-for-every-billboard) |
 | `Nyx:AddPlayerBillboards(options)` | group | A floating card for every player. [Billboards](#billboards) |
 | `Nyx:AddBillboard(options)` | card | A floating card for one player or object. [Billboards](#billboards) |
+| `Nyx:AddUserIcons(options)` | icons | Icons over heads that everyone on your script can see. [User icons](#user-icons) |
 | `Nyx:Notify(options or text)` | `{ Dismiss }` | Shows a notification. [Notifications](#notifications) |
 | `Nyx:Configure(settings)` | `Nyx` | Changes library settings. [Configure](#nyxconfigure) |
 | `Nyx:SetTheme(name or colours)` | - | Changes colours. [Themes](#themes) |
@@ -3347,7 +3595,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.13.0"`. |
+| `Nyx.Version` | string | `"2.14.0"`. |
 
 ### Window
 
@@ -3370,6 +3618,7 @@ Every public function and value. Links go to the full description.
 | `AddTextbox` | `(name, default, callback)` |
 | `AddKeybind` | `(name, default, callback)` |
 | `AddColorPicker` | `(name, default, callback)` |
+| `AddIconPicker` | `(name, icons, default, callback)` |
 | `AddLabel` | `(text)` |
 | `AddParagraph` | `(title, content)` |
 | `AddProgress` | `(name)` |
