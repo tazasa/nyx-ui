@@ -1,4 +1,4 @@
--- Nyx UI v2.14.1 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.14.2 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.14.1
+--[[ Nyx UI v2.14.2
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.14.1",
+	Version = "2.14.2",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -6811,17 +6811,19 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 	local wordLay = List(word, (calm or whole) and gap or gap + math.max(4, math.floor(12 * k + 0.5)), true)
 	wordLay.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	wordLay.VerticalAlignment = Enum.VerticalAlignment.Center
-	local letters = {}
-	local function letter(ch)
+	local letters, brand = {}, {}
+	local branded = not calm and wordText ~= "NYX"
+	local function letter(ch, into, row, px)
+		into, px = into or letters, px or tsize
 		local slot = New("TextLabel", {
-			Text = ch, FontFace = Fonts.Heavy, TextSize = tsize, TextTransparency = 1, AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, tsize + 8), LayoutOrder = #letters + 1, Parent = word,
+			Text = ch, FontFace = Fonts.Heavy, TextSize = px, TextTransparency = 1, AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, px + 8), LayoutOrder = #into + 1, Parent = row or word,
 		})
-		if whole then New("UISizeConstraint", { MaxSize = Vector2.new(S - 32, tsize + 8), Parent = slot }) end
-		letters[#letters + 1] = {
-			ch = ch, whole = whole,
+		if whole and not row then New("UISizeConstraint", { MaxSize = Vector2.new(S - 32, px + 8), Parent = slot }) end
+		into[#into + 1] = {
+			ch = ch, whole = whole and not row,
 			l = New("TextLabel", {
-				Text = ch, FontFace = Fonts.Heavy, TextSize = tsize, TextTransparency = 1, TextColor3 = Theme.Accent:Lerp(WHITE, 0.35),
+				Text = ch, FontFace = Fonts.Heavy, TextSize = px, TextTransparency = 1, TextColor3 = Theme.Accent:Lerp(WHITE, 0.35),
 				TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, calm and 0 or 7),
 				Parent = slot,
 			}),
@@ -6831,6 +6833,21 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 		letter(wordText)
 	else
 		for _, code in utf8.codes(wordText) do letter(utf8.char(code)) end
+	end
+	local brandTag
+	if branded then
+		local row = New("Frame", {
+			Position = UDim2.fromOffset(0, WORD_Y), Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, Parent = info,
+		})
+		NonInteract(row)
+		local lay = List(row, 9, true)
+		lay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		lay.VerticalAlignment = Enum.VerticalAlignment.Center
+		for ch in ("NYX"):gmatch(".") do letter(ch, brand, row, 24) end
+		brandTag = New("TextLabel", {
+			Text = "UI LIBRARY", FontFace = Fonts.Bold, TextSize = 10, Position = UDim2.fromOffset(16, 159), Size = UDim2.new(1, -32, 0, 16),
+			TextTransparency = 1, Bind = { TextColor3 = "SubText" }, Parent = info,
+		})
 	end
 	react(word, function()
 		for _, L in ipairs(letters) do
@@ -6892,7 +6909,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 		Position = UDim2.fromOffset(28, 193), Size = UDim2.fromOffset(TRACK, 14), BackgroundTransparency = 1, Parent = info,
 	})
 	local function footRow()
-		local f = New("Frame", { Size = UDim2.new(1, -92, 1, 0), BackgroundTransparency = 1, Parent = foot })
+		local f = New("Frame", { Size = UDim2.new(1, -44, 1, 0), BackgroundTransparency = 1, Parent = foot })
 		List(f, 6, true).VerticalAlignment = Enum.VerticalAlignment.Center
 		local d = New("Frame", { Size = UDim2.fromOffset(5, 5), BackgroundTransparency = 1, LayoutOrder = 1, Parent = f })
 		Corner(d, "full")
@@ -6906,8 +6923,8 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 		TextTransparency = 1, LayoutOrder = 2, Bind = { TextColor3 = "SubText" }, Parent = exRow,
 	})
 	local exVer = New("TextLabel", {
-		Text = ex.Version and versionText(ex.Version) or "", FontFace = Fonts.Mono, TextSize = 9, AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromScale(0, 1), TextTransparency = 1, LayoutOrder = 3, Bind = { TextColor3 = "Muted" }, Parent = exRow,
+		Text = ex.Version and versionText(ex.Version) or "", FontFace = Fonts.Mono, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right,
+		Size = UDim2.fromScale(1, 1), TextTransparency = 1, Bind = { TextColor3 = "Muted" }, Parent = foot,
 	})
 	local tone = SUPPORT[support] and SUPPORT[support].Color or "Accent"
 	react(exDot, function() exDot.BackgroundColor3 = Theme[tone] end)
@@ -6917,13 +6934,31 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 		Size = UDim2.fromScale(0, 1), TextTransparency = 1, LayoutOrder = 2, Bind = { TextColor3 = "SubText" }, Parent = waitRow,
 	})
 	react(waitDot, function() waitDot.BackgroundColor3 = Theme.Accent end)
-	local creditHolder, creditLetters = Wordmark(foot, "NYX   LIBRARY", 9, 1, Fonts.Bold)
-	creditHolder.AnchorPoint = Vector2.new(1, 0.5)
-	creditHolder.Position = UDim2.fromScale(1, 0.5)
-	for _, L in ipairs(creditLetters) do
-		L.label.TextTransparency = 1
-		bind(L.label, "TextColor3", "Muted")
-	end
+
+	local badgeY = math.min(cy + S / 2 + 12, scr.Y - 32)
+	local badge = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(cx, badgeY), Size = UDim2.fromOffset(0, 28),
+		AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 0.06, ZIndex = 1, Bind = { BackgroundColor3 = "Background" }, Parent = stage,
+	})
+	NonInteract(badge)
+	Corner(badge, "full")
+	Pad(badge, 7, 0, 13, 0)
+	List(badge, 6, true).VerticalAlignment = Enum.VerticalAlignment.Center
+	local badgeEdge = New("UIStroke", { Thickness = 1, Color = WHITE, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = badge })
+	local badgeG = New("UIGradient", { Parent = badgeEdge })
+	react(badgeG, function() badgeG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.3), Theme.Accent2) end)
+	local badgeMark = New("Frame", { Size = UDim2.fromOffset(16, 16), BackgroundTransparency = 1, LayoutOrder = 1, Parent = badge })
+	Logo(badgeMark, 16):Set(1)
+	New("TextLabel", {
+		Text = "Made with", FontFace = Fonts.Medium, TextSize = 12, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 2, Bind = { TextColor3 = "SubText" }, Parent = badge,
+	})
+	New("TextLabel", {
+		Text = "NYX", FontFace = Fonts.Heavy, TextSize = 13, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 3, Bind = { TextColor3 = "Text" }, Parent = badge,
+	})
+	local badgeFade = GroupFade({ badge })
+	badgeFade.A = 1
 	local progress = Proxy({ P = 0 }, function(v)
 		fill.Size = UDim2.new(math.clamp(v.P, 0, 1), 0, 1, 0)
 	end)
@@ -7011,14 +7046,12 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 		table.insert(events, i, { t, fn })
 	end
 	local function after(d, fn) cue(T + d, fn) end
-	local function credit(now)
-		for i, L in ipairs(creditLetters) do
-			if now then
-				Spring(L.label, { TextTransparency = 0 }, Presets.Smooth)
-			else
-				after((i - 1) * 0.028, function() Spring(L.label, { TextTransparency = 0 }, Presets.Smooth) end)
-			end
+	local function credit()
+		if not calm then
+			Snap(badge, { Position = UDim2.fromOffset(cx, badgeY - 34) })
+			Spring(badge, { Position = UDim2.fromOffset(cx, badgeY) }, Presets.Glide)
 		end
+		Spring(badgeFade, { A = 0 }, Presets.Smooth)
 	end
 	local function executorLine()
 		Snap(exRow, { Position = UDim2.fromOffset(0, 5) })
@@ -7042,9 +7075,10 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 			L.l.Text = L.ch
 			Snap(L.l, { TextTransparency = shown and 0 or 1 })
 		end
-		local texts = { exName, exVer, waitLbl, tag }
-		for _, L in ipairs(creditLetters) do texts[#texts + 1] = L.label end
-		for _, t in ipairs(texts) do
+		for _, L in ipairs(brand) do L.done = true; Snap(L.l, { TextTransparency = 1 }) end
+		if brandTag then Snap(brandTag, { TextTransparency = 1 }) end
+		Spring(badgeFade, { A = 1 }, Presets.Snappy)
+		for _, t in ipairs({ exName, exVer, waitLbl, tag }) do
 			Snap(t, { TextTransparency = t.TextTransparency < 0.98 and 0 or 1 })
 		end
 		Snap(exDot, { BackgroundTransparency = exDot.BackgroundTransparency < 0.98 and 0 or 1 })
@@ -7201,7 +7235,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 		end)
 		cue(0.2, function()
 			Snap(fuse, { Size = UDim2.fromOffset(TRACK, 2) })
-			credit(true)
+			credit()
 			Spring(progress, { P = 0.5 }, Presets.Smooth)
 		end)
 		cue(0.6, executorLine)
@@ -7239,23 +7273,41 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 		end)
 		for i, t in ipairs(logo.Beats) do cue(0.66 + t, function() logo:Stroke(i) end) end
 		cue(1.2, ignite)
-		cue(1.24, function() Spring(wordLay, { Padding = UDim.new(0, gap) }, Presets.Gentle) end)
+		cue(1.3, credit)
+		local start, late = 1.26, 0
+		if branded then
+			start, late = 2.03, 0.42
+			for i, L in ipairs(brand) do
+				cue(1.22 + math.abs(i - 2) * 0.05, function()
+					L.t0 = T
+					Spring(L.l, { Position = UDim2.new() }, Presets.Glide)
+				end)
+			end
+			cue(1.36, function() Spring(brandTag, { TextTransparency = 0, Position = UDim2.fromOffset(16, 153) }, Presets.Smooth) end)
+			cue(1.88, function()
+				for _, L in ipairs(brand) do
+					L.done = true
+					Spring(L.l, { TextTransparency = 1, Position = UDim2.fromOffset(0, -9) }, Presets.Snappy)
+				end
+				Spring(brandTag, { TextTransparency = 1, Position = UDim2.fromOffset(16, 148) }, Presets.Snappy)
+			end)
+		end
+		cue(start - 0.02, function() Spring(wordLay, { Padding = UDim.new(0, gap) }, Presets.Gentle) end)
 		local mid = (#letters + 1) / 2
 		local step = math.min(0.09, 0.4 / math.max(1, math.floor(mid - 1)))
 		for i, L in ipairs(letters) do
-			cue(1.26 + math.floor(math.abs(i - mid)) * step, function()
+			cue(start + math.floor(math.abs(i - mid)) * step, function()
 				L.t0 = T
 				L.l.TextColor3 = Theme.Accent:Lerp(WHITE, 0.35)
 				Spring(L.l, { Position = UDim2.new() }, Presets.Glide)
 			end)
 		end
-		cue(1.62, function()
+		cue(start + 0.36, function()
 			Snap(tag, { Position = UDim2.fromOffset(16, 159) })
 			Spring(tag, { TextTransparency = 0, Position = UDim2.fromOffset(16, 153) }, Presets.Smooth)
 		end)
 		cue(1.7, function()
 			Spring(fuse, { Size = UDim2.fromOffset(TRACK, 2) }, Presets.Fluid)
-			credit()
 		end)
 		cue(1.82, function()
 			burning = true
@@ -7263,11 +7315,11 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 			Spring(headCore, { BackgroundTransparency = 0 }, Presets.Smooth)
 			Spring(progress, { P = 0.35 }, Presets.Smooth)
 		end)
-		cue(2.14, function()
+		cue(2.14 + late, function()
 			Spring(progress, { P = 0.72 }, Presets.Smooth)
 		end)
-		cue(2.52, executorLine)
-		cue(2.82, function()
+		cue(2.52 + late, executorLine)
+		cue(2.82 + late, function()
 			burning = false
 			logo:Twinkle()
 			Snap(headGlow, { A = 0 })
@@ -7279,7 +7331,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 				Spring(t.f, { Position = t.home }, Presets.Bouncy)
 			end
 		end)
-		cue(3.02, handOff)
+		cue(3.02 + late, handOff)
 	end
 	local function bail(err)
 		Report("startup splash", err)
@@ -7339,19 +7391,21 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 			end
 		end
 
-		for _, L in ipairs(letters) do
-			if L.t0 and not L.done then
-				local tau = T - L.t0
-				if tau >= 0.34 or L.ch == " " then
-					L.done = true
-					L.l.Text = L.ch
-					Spring(L.l, { TextTransparency = 0, TextColor3 = Theme.Text }, Presets.Gentle)
-				else
-					if not L.whole and tau - (L.flip or -1) >= 0.05 then
-						L.flip = tau
-						L.l.Text = glyph(L.ch)
+		for _, set in ipairs({ brand, letters }) do
+			for _, L in ipairs(set) do
+				if L.t0 and not L.done then
+					local tau = T - L.t0
+					if tau >= 0.34 or L.ch == " " then
+						L.done = true
+						L.l.Text = L.ch
+						Spring(L.l, { TextTransparency = 0, TextColor3 = Theme.Text }, Presets.Gentle)
+					else
+						if not L.whole and tau - (L.flip or -1) >= 0.05 then
+							L.flip = tau
+							L.l.Text = glyph(L.ch)
+						end
+						L.l.TextTransparency = tau < 0.06 and 0.3 or tau < 0.1 and 0.85 or tau < 0.16 and 0.2 or tau < 0.22 and 0.7 or 0.15
 					end
-					L.l.TextTransparency = tau < 0.06 and 0.3 or tau < 0.1 and 0.85 or tau < 0.16 and 0.2 or tau < 0.22 and 0.7 or 0.15
 				end
 			end
 		end

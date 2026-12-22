@@ -81,7 +81,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Search | A search bar that finds any element or tab across the menu and jumps straight to it. |
 | Keybind list | A draggable card listing every bound key, lit up while a key is held or toggled on. |
 | Watermark | Your logo, FPS, ping, time and more in a corner. You decide who can hide it, down to per-plan rules. |
-| Your logo | Use any icon or image as your script's logo; the startup card keeps the Nyx credit. |
+| Your logo | Use any icon or image as your script's logo; the startup animation keeps the Nyx logo and a "Made with NYX" badge. |
 | Safe | A bad call is reported to the executor console and skipped; the rest of the menu still builds. |
 
 ## Files
