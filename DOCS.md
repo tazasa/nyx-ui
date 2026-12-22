@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.12.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.13.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -37,7 +37,7 @@ Version 2.12.0. This file lists every option, method and field the library has, 
 - [Keybind list](#keybind-list)
 - [Watermark](#watermark)
 - [Billboards](#billboards): cards that float next to players and objects
-  - [What it attaches to](#what-it-attaches-to), [where it sits](#where-it-sits), [rows](#rows), [text shortcuts](#text-shortcuts), [bars](#bars)
+  - [What it attaches to](#what-it-attaches-to), [where it sits](#where-it-sits), [players close together](#when-players-stand-close-together), [rows](#rows), [text shortcuts](#text-shortcuts), [bars](#bars)
   - [The card's look](#the-cards-look), [list style](#list-style), [size and distance](#size-and-distance), [colors](#colors-in-billboards), [showing and hiding](#showing-and-hiding-billboards), [your own rows](#rows-you-draw-yourself), [changing them later](#changing-billboards-later)
 - [Panels](#panels): [options](#panel-options), [buttons](#buttons-in-panels), [changing them later](#changing-panels-later)
 - [Target card](#target-card)
@@ -1396,6 +1396,38 @@ Nyx:AddBillboard({ Target = workspace.Chest, Side = "Right", Rows = { { "Rare ch
 | `Nudge` | `Vector2` | - | Moves the card by pixels, X right and Y down. |
 | `AlwaysOnTop` | boolean | `true` | `false` lets walls hide the card. |
 
+### When players stand close together
+
+Cards that would cover each other move apart by themselves, and glide back when there's room again. The player closest to your camera keeps the normal spot, and the others move. You don't have to turn anything on.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Overlap` | string or `false` | `"Move"`, or `"Swap"` for the [list style](#list-style) | What a card does when another one is in its way. See the table below. |
+| `OverlapGap` | number | `4` | Pixels to leave between two cards. |
+| `MaxMove` | number or `false` | `300`, or half the screen height if that's less | The furthest a card may move, in pixels. A card that needs more than that hides until there's room. `false` removes the limit. |
+| `Priority` | number or function | `0` | The highest number keeps its spot, however far away it is. A function gets `(target, character)`. |
+
+| `Overlap` | What happens |
+|---|---|
+| `"Move"` | The card slides up or down. Cards on top go up and cards at the bottom go down, unless that would push them off the screen. |
+| `"Swap"` | A card on the left or right first tries the other side of its player. If that's taken too, it moves like `"Move"`. For other sides it's the same as `"Move"`. |
+| `"Hide"` | Cards stay where they are, and only the one that comes first shows. |
+| `false` | Nothing. Cards can cover each other, and other cards ignore this one. |
+
+```lua
+Nyx:AddPlayerBillboards({
+	Side = "Top",
+	Overlap = "Move",
+	OverlapGap = 6,
+	Priority = function(player) return player.Name == "Bob" and 1 or 0 end,
+	Rows = { { "{name}", "{distance}m" }, { Bar = "Health" } },
+})
+```
+
+To move cards up close but show only the closest player's far away, use `Far = { Overlap = "Hide" }`.
+
+This works between all billboards made with the same copy of the library, on players and objects. It doesn't know about name tags the game or another script draws. A card that hides this way still has `Shown = true`, and `OnHide` doesn't run.
+
 ### List style
 
 `Style = "List"` drops the card and leaves clean lines of text right beside the player, so it doesn't cover anything:
@@ -1416,7 +1448,7 @@ Nyx:AddPlayerBillboards({
 |---|---|---|---|
 | `Style` | string | `"Card"` | `"Card"` or `"List"`. |
 
-A list is the same as a card with these defaults: `Background = false`, `Side = "Right"`, `Align = "Auto"`, `MinWidth = 0`, `Padding = 0` and `RowGap = 1`. Set any of them yourself to change it, like `Side = "Left"`.
+A list is the same as a card with these defaults: `Background = false`, `Side = "Right"`, `Align = "Auto"`, `MinWidth = 0`, `Padding = 0`, `RowGap = 1` and `Overlap = "Swap"`. Set any of them yourself to change it, like `Side = "Left"`.
 
 **Only want the background gone?** `Background = false` on a normal card keeps its layout and place.
 
@@ -1722,6 +1754,7 @@ Nyx.BillboardDefaults = { ShrinkRate = 0.7, MinScale = 0.2, MaxDistance = 1000, 
 ### Billboard tips
 
 - **It covers the game's own name tag.** Use the [list style](#list-style), move the card with `Offset = 1`, or put it on another side.
+- **Big crowds?** Cards stack up when many people stand together. Use fewer rows, lower `MaxMove`, or set `Overlap = "Hide"`. See [When players stand close together](#when-players-stand-close-together).
 - **Hard to read from far away?** Raise `MinTextSize`, for example to `14`.
 - **Nobody shows up far away?** Many games only load the players near you. A card can't show for someone your game hasn't loaded.
 - **Lots of players?** Set `MaxDistance`, or raise `Update` to `0.25`.
@@ -3314,7 +3347,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.12.0"`. |
+| `Nyx.Version` | string | `"2.13.0"`. |
 
 ### Window
 

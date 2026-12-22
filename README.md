@@ -62,7 +62,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Settings section | One line adds theme, accent colour, menu key, search, watermark, keybind list, notification corner, reduced motion and effects, all saved with configs. |
 | Dialogs | Confirm pop-ups with your own buttons, plus a "What's new" notice that shows once after each update. |
 | Notifications | Toasts with a type tag, a glowing progress bar, and a pause when hovered. |
-| Billboards | Cards or plain text lists that float above, below or beside players and objects, with your own text, bars, icons and colors. They stay readable from far away. |
+| Billboards | Cards or plain text lists that float above, below or beside players and objects, with your own text, bars, icons and colors. They stay readable from far away and move apart when players stand close together. |
 | Panels | Draggable boxes for session stats, cash per hour or a farm timer, with bars and buttons. |
 | Target card | Picture, health, team and distance of one player, picked by hand, by distance, or by where you aim. |
 | Live lists | Leaderboards, nearby players and spawn timers that fill and sort themselves. |

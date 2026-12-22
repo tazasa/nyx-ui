@@ -1,4 +1,4 @@
--- Nyx UI v2.12.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.13.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.12.0
+--[[ Nyx UI v2.13.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.12.0",
+	Version = "2.13.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -11707,12 +11707,12 @@ function Extra.Overlays()
 		local none = function() end
 		return {
 			Type = kind, Shown = false, Destroyed = false, Collapsed = nil, Target = nil, Options = nil, Gui = nil, Card = nil,
-			_step = none, _set = none, _zoom = nil, _late = nil, _sheet = nil, _seat = nil, _next = 0, _wanted = true, _again = false,
+			_step = none, _set = none, _zoom = nil, _lay = nil, _late = nil, _sheet = nil, _seat = nil, _next = 0, _wanted = true, _again = false,
 			Set = none, Clear = none, Refresh = none, SetVisible = none, SetRows = none, SetRow = none, SetTarget = none, Destroy = none,
 		}
 	end
 
-	local LISTED = { Background = false, Side = "Right", Align = "Auto", MinWidth = 0, Padding = 0, RowGap = 1 }
+	local LISTED = { Background = false, Side = "Right", Align = "Auto", MinWidth = 0, Padding = 0, RowGap = 1, Overlap = "Swap" }
 
 	local function farLook(own, near)
 		if own == false then return nil end
@@ -11729,6 +11729,107 @@ function Extra.Overlays()
 		return out
 	end
 
+	local born, solved = 0, 0
+	local OPPOSITE = { Left = "Right", Right = "Left" }
+	local KEEPS = { move = "Move", swap = "Swap", hide = "Hide" }
+
+	local function touches(a, z, gap)
+		return a.l < z.r + gap and a.r + gap > z.l and a.t < z.b + gap and a.b + gap > z.t
+	end
+
+	local function clear(list, me, box, gap, bodies)
+		for _, x in ipairs(list) do
+			if x ~= me and (touches(x.box, box, gap) or bodies and touches(x.body, box, 0)) then return false end
+		end
+		return true
+	end
+
+	local function push(beside, box, way, gap, most)
+		local y, h = box.t, box.b - box.t
+		for _ = 1, #beside + 1 do
+			local moved = false
+			for _, x in ipairs(beside) do
+				if y + 0.01 < x.b + gap and y + h + gap > x.t + 0.01 then
+					y = way < 0 and x.t - gap - h or x.b + gap
+					moved = true
+				end
+			end
+			if not moved or math.abs(y - box.t) > most then break end
+		end
+		return y - box.t
+	end
+
+	local function spread()
+		local cam = workspace.CurrentCamera
+		local list, half, floor = {}, 300, 720
+		if cam then
+			local view = cam.ViewportSize
+			local lens = view.Y / 2 / math.tan(math.rad(math.clamp(cam.FieldOfView, 1, 120)) / 2)
+			half, floor = math.min(300, view.Y / 2), view.Y
+			for b in pairs(boards) do
+				local me = b._lay
+				if me then
+					if me.look(cam, view, lens) then list[#list + 1] = me else me.rest() end
+				end
+			end
+		end
+		table.sort(list, function(a, z)
+			if a.first ~= z.first then return a.first > z.first end
+			if a.near ~= z.near then return a.near < z.near end
+			return a.id < z.id
+		end)
+
+		for i = #list, 1, -1 do
+			local me = list[i]
+			if me.mode == "Swap" and me.out ~= 0 and clock - me.since > 0.6 then
+				if me.turned then
+					if clear(list, me, me.other, me.gap + 10, false) then me.turn(false) end
+				else
+					local hit = false
+					for _, x in ipairs(list) do
+						if x ~= me and (x.x - me.x) * me.out > -8 and touches(x.box, me.box, me.gap) then hit = true end
+					end
+					if hit and clear(list, me, me.other, me.gap, true) then me.turn(true) end
+				end
+			end
+		end
+
+		local placed = {}
+		for _, me in ipairs(list) do
+			local box, gap, goal, out = me.box, me.gap, 0, false
+			if me.mode == "Hide" then
+				for _, x in ipairs(placed) do out = out or touches(x, box, me.tucked and gap + 10 or gap) end
+			else
+				local beside, near = {}, me.goal ~= 0 and gap + 10 or gap
+				for _, x in ipairs(placed) do
+					if box.l < x.r + near and box.r + near > x.l then beside[#beside + 1] = x end
+				end
+				if #beside > 0 then
+					local most = me.most or half
+					local up, down = push(beside, box, -1, gap, most), push(beside, box, 1, gap, most)
+					local function fits(v, room) return box.t + v >= room and box.b + v <= floor - room end
+					if me.way ~= 0 then
+						goal = me.way < 0 and up or down
+					elseif me.goal ~= 0 then
+						local old, new = me.goal < 0 and up or down, me.goal < 0 and down or up
+						goal = math.abs(old) > math.abs(new) * 1.6 and new or old
+					else
+						goal = -up <= down and up or down
+					end
+					local back = goal == up and down or up
+					if not fits(goal, me.goal * goal < 0 and 20 or 0) and fits(back, 0) then goal = back end
+					out = math.abs(goal) > (me.tucked and most - 12 or most)
+				end
+			end
+			me.tuck(out)
+			if not out then
+				me.goal = goal
+				placed[#placed + 1] = { l = box.l, r = box.r, t = box.t + goal, b = box.b + goal }
+			end
+			if me.fresh then me.slide() end
+		end
+	end
+
 	local function make(given)
 		local b = blank("Billboard")
 		local far, over, listed, keep = false, nil, false, nil
@@ -11740,6 +11841,15 @@ function Extra.Overlays()
 		end })
 		local side, seat = "Top", nil
 		local spot, high, size, bad, small
+		born = born + 1
+		local none = function() end
+		local lay = {
+			id = born, mode = nil, near = 0, first = 0, gap = 4, most = nil, x = 0, out = 0, way = 0, goal = 0, shift = 0, since = -1,
+			turned = false, tucked = false, fresh = false, reach = 0, ex = 0, ey = 0, wide = 0, tall = 0,
+			box = { l = 0, r = 0, t = 0, b = 0 }, other = { l = 0, r = 0, t = 0, b = 0 }, body = { l = 0, r = 0, t = 0, b = 0 },
+			look = none, rest = none, turn = none, tuck = none, slide = none,
+		}
+		b._lay = lay
 
 		ensureNotifHolder()
 		local gui = New("BillboardGui", {
@@ -11764,8 +11874,24 @@ function Extra.Overlays()
 			keep = nil
 			if over and type(over.Rows) == "table" then list = over.Rows elseif over then keep = tonumber(over.Rows) or math.huge end
 			gui.AlwaysOnTop = o.AlwaysOnTop ~= false
+			local mode = o.Overlap
+			if mode == nil or mode == true then mode = "Move" end
+			lay.mode = mode ~= false and KEEPS[tostring(mode):lower()] or nil
+			if mode ~= false and not lay.mode then
+				Report("Billboard", "Overlap \"" .. tostring(mode) .. "\" isn't Move, Swap, Hide or false. Using Move")
+				lay.mode = "Move"
+			end
+			lay.gap = tonumber(o.OverlapGap) or 4
+			lay.most = o.MaxMove == false and math.huge or tonumber(o.MaxMove)
 			c.build(list)
 			seat = nil
+		end
+
+		local function blink()
+			if b.Shown and o.Fade ~= false and c.Fade.A < 0.05 then
+				Snap(c.Fade, { A = 0.7 })
+				Spring(c.Fade, { A = 0 }, Presets.Smooth)
+			end
 		end
 
 		local function lookFar(at)
@@ -11778,10 +11904,7 @@ function Extra.Overlays()
 			if now == far then return end
 			far = now
 			build()
-			if b.Shown and o.Fade ~= false and c.Fade.A < 0.05 then
-				Snap(c.Fade, { A = 0.7 })
-				Spring(c.Fade, { A = 0 }, Presets.Smooth)
-			end
+			blink()
 		end
 
 		function b._zoom(dt)
@@ -11800,18 +11923,25 @@ function Extra.Overlays()
 			if zoom.Scale ~= v then zoom.Scale = v end
 		end
 
+		local function settle()
+			local s = SIDES[side]
+			local gap = tonumber(o.Gap) or 6
+			local nx, ny = 0, 0
+			if typeof(o.Nudge) == "Vector2" then nx, ny = o.Nudge.X, o.Nudge.Y end
+			local px = math.floor(lay.shift + 0.5)
+			card.Position = UDim2.new(0.5, s[3] * gap + nx, 0.5, s[4] * gap + ny + px)
+			local tall = c.H + math.abs(gap) + math.abs(ny) + math.ceil(math.abs(px) / 60) * 60 + 4
+			gui.Size = UDim2.fromOffset((c.W + math.abs(gap) + math.abs(nx) + 4) * 2, tall * 2)
+		end
+
 		local function sit()
 			local now = side .. c.W .. "," .. c.H
 			if now == seat then return end
 			seat = now
 			local s = SIDES[side]
-			local gap = tonumber(o.Gap) or 6
-			local nx, ny = 0, 0
-			if typeof(o.Nudge) == "Vector2" then nx, ny = o.Nudge.X, o.Nudge.Y end
 			card.Size = UDim2.fromOffset(c.W, c.H)
 			card.AnchorPoint = Vector2.new(s[1], s[2])
-			card.Position = UDim2.new(0.5, s[3] * gap + nx, 0.5, s[4] * gap + ny)
-			gui.Size = UDim2.fromOffset((c.W + math.abs(gap) + math.abs(nx) + 4) * 2, (c.H + math.abs(gap) + math.abs(ny) + 4) * 2)
+			settle()
 		end
 
 		local function place(at)
@@ -11826,6 +11956,82 @@ function Extra.Overlays()
 			if gui.Adornee ~= at.Part then gui.Adornee = at.Part end
 			if gui.StudsOffsetWorldSpace ~= world then gui.StudsOffsetWorldSpace = world end
 			if gui.StudsOffset ~= view then gui.StudsOffset = view end
+			lay.reach, lay.ex, lay.ey = at.Wide + out, extra and extra.X or 0, extra and extra.Y or 0
+			lay.wide, lay.tall = at.Wide, at.Up + at.Down
+			lay.way = side == "Top" and -1 or side == "Bottom" and 1 or 0
+		end
+
+		function lay.look(cam, view, lens)
+			local part = gui.Adornee
+			if not lay.mode or not b.Shown or b.Destroyed or not part then return false end
+			local p = cam:WorldToViewportPoint(part.Position + gui.StudsOffsetWorldSpace)
+			if p.Z < 0.5 then return false end
+			local k = lens / p.Z
+			local w, h = c.W * zoom.Scale, c.H * zoom.Scale
+			local gap = tonumber(o.Gap) or 6
+			local nx, ny = 0, 0
+			if typeof(o.Nudge) == "Vector2" then nx, ny = o.Nudge.X, o.Nudge.Y end
+			local function fill(box, name)
+				local s = SIDES[name]
+				box.l = p.X + (s[3] * lay.reach + lay.ex) * k + s[3] * gap + nx - s[1] * w
+				box.t = p.Y - lay.ey * k + s[4] * gap + ny - s[2] * h
+				box.r, box.b = box.l + w, box.t + h
+			end
+			fill(lay.box, side)
+			fill(lay.other, OPPOSITE[side] or side)
+			local box, body = lay.box, lay.body
+			if box.r < 0 or box.l > view.X or box.b < 0 or box.t > view.Y then return false end
+			local mid = p.Y - lay.way * lay.tall / 2 * k
+			body.l, body.r = p.X - lay.wide * k, p.X + lay.wide * k
+			body.t, body.b = mid - lay.tall / 2 * k, mid + lay.tall / 2 * k
+			lay.x = p.X
+			if lay.near == 0 or math.abs(p.Z - lay.near) > lay.near * 0.15 then lay.near = p.Z end
+			return true
+		end
+
+		function lay.rest()
+			lay.goal = 0
+			lay.tuck(false)
+			if lay.fresh then lay.slide() end
+		end
+
+		function lay.turn(on)
+			lay.turned, lay.since = on, clock
+			lay.box, lay.other = lay.other, lay.box
+			b._step(true)
+			blink()
+		end
+
+		function lay.tuck(on)
+			if on == lay.tucked then return end
+			lay.tucked = on
+			if not b.Shown or b.Destroyed then return end
+			local function off()
+				if lay.tucked and not b.Destroyed then gui.Enabled = false end
+			end
+			if not on then
+				gui.Enabled = true
+				size = nil
+				b._zoom()
+				lay.fresh = true
+			end
+			if o.Fade == false then
+				Snap(c.Fade, { A = on and 1 or 0 })
+				if on then off() end
+			else
+				Spring(c.Fade, { A = on and 1 or 0 }, on and Presets.Snappy or Presets.Smooth, on and off or nil)
+			end
+		end
+
+		function lay.slide(dt)
+			local was = math.floor(lay.shift + 0.5)
+			if dt and not lay.fresh then
+				lay.shift = lay.shift + (lay.goal - lay.shift) * math.min(dt * 12, 1)
+				if math.abs(lay.goal - lay.shift) < 0.4 then lay.shift = lay.goal end
+			elseif not dt then
+				lay.shift, lay.fresh = lay.goal, false
+			end
+			if math.floor(lay.shift + 0.5) ~= was then settle() end
 		end
 
 		local function update()
@@ -11851,6 +12057,10 @@ function Extra.Overlays()
 				if b.Destroyed then return end
 				if on then
 					side = sideOf(value(o.Side, at))
+					lay.out = side == "Right" and 1 or side == "Left" and -1 or 0
+					lay.turned = lay.turned and lay.out ~= 0 and lay.mode == "Swap"
+					if lay.turned then side = OPPOSITE[side] end
+					lay.first = tonumber(value(o.Priority, at)) or 0
 					c.Rows.side = side
 					small = c.Rows.smallest()
 					c.paint(at)
@@ -11861,6 +12071,7 @@ function Extra.Overlays()
 			end
 			b.Target = at and at.Target or nil
 			local fresh = on and not b.Shown
+			if fresh then lay.tucked, lay.fresh, lay.goal = false, true, 0 end
 			show(on, at)
 			if fresh then
 				size = nil
@@ -12225,6 +12436,7 @@ function Extra.Overlays()
 		return p
 	end
 
+	local jam
 	local function start()
 		if ticking then return end
 		ticking = true
@@ -12240,6 +12452,17 @@ function Extra.Overlays()
 			for _, b in ipairs(list) do
 				b._step()
 				if b._zoom then b._zoom(dt) end
+			end
+			if clock - solved >= 0.05 then
+				solved = clock
+				local ok, err = xpcall(spread, debug.traceback)
+				if not ok and err ~= jam then
+					jam = err
+					Report("Billboard Overlap", err)
+				end
+			end
+			for _, b in ipairs(list) do
+				if b._lay and not b.Destroyed then b._lay.slide(dt) end
 			end
 			makeRoom()
 		end] = true
@@ -14815,10 +15038,11 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.12",
+		Version = "2.13",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"Player cards move apart when people stand close together",
 			"Click the number on a slider to type it",
 			"Settings tab: see what people get on an unsupported executor",
 			"Player cards stay readable from far away, and can be a plain list",
@@ -15004,6 +15228,11 @@ Cards:AddDropdown({
 		local rows = { ["One line"] = 1, ["Keep health bar"] = { { "{name}", "{distance}m" }, { Bar = "Health", Height = 3 } }, ["Keep everything"] = false }
 		PlayerCards:Set({ Far = { Rows = rows[pick] } })
 	end,
+})
+Cards:AddDropdown({
+	Name = "When they overlap", Options = { "Move", "Swap", "Hide", "Nothing" }, Default = "Swap", Flag = "CardOverlap", ShowIf = "Cards",
+	Tooltip = "Move slides them up or down. Swap tries the other side first. Hide shows only the closest.",
+	Callback = function(pick) PlayerCards:Set({ Overlap = pick ~= "Nothing" and pick }) end,
 })
 Cards:AddSlider({
 	Name = "Smallest text", Min = 8, Max = 20, Default = 11, Increment = 1, Suffix = "px", Flag = "CardText", ShowIf = "Cards",
