@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.14.2. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.14.3. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -2645,11 +2645,11 @@ Nyx:CreateWindow({ Title = "My Hub", Icon = "rbxassetid://1234567890" }) -- your
 Nyx:CreateWindow({ Title = "My Hub", Icon = 1234567890 })                -- the same image, as a number
 ```
 
-- It shows in the window header, the floating button, the welcome notification and the watermark.
+- It shows in the window header, the floating button, the welcome notification and the watermark, and as the big logo in the [startup and closing animations](#startup-and-closing-animations).
 - Icon names are drawn in your theme's accent colour. Images are shown as they are, cropped to a rounded square.
 - `Window:SetIcon(icon)` changes it while the script runs. `Window:SetIcon(nil)` goes back to the Nyx logo.
 - An `Icon` that isn't an icon name or an image prints a warning and uses the Nyx logo.
-- The [startup animation](#startup) always shows the Nyx mark and a **Made with NYX** badge, as the library's credit.
+- The startup animation begins with the Nyx mark for a moment before yours takes over, and keeps a small **Made with NYX** badge under the card, as the library's credit.
 
 ---
 
@@ -3191,11 +3191,12 @@ When a window is made, a small card plays in the middle of the screen for about 
 1. A spark lights up and stretches into a thin line, which opens into the card.
 2. Embers spiral in from around the card and feed the logo while it draws itself.
 3. The logo ignites: a flash, two shockwave rings and a light sweep across the card. **NYX** appears under it for a moment, and a **Made with NYX** badge slides out below the card and stays there.
-4. Your title takes over from NYX, decoding letter by letter from the middle out, while a fuse burns across with sparks. Under it, your executor rises in with a dot in its [support colour](#executor-support).
+4. Your script takes over: the Nyx mark spins into [your own icon](#your-own-icon) if you set one, and your title decodes letter by letter from the middle out, while a fuse burns across with sparks. Under it, your executor rises in with a dot in its [support colour](#executor-support).
 5. The card hands over. If the menu opens next, the card grows into the window and the menu appears inside it. If a key card or unsupported-game card comes next, the card folds into the logo and bursts open into that card.
 
 - It follows `AnimationSpeed`. With `ReduceMotion = true` a short, calm version plays instead (no particles, about a second).
-- The Nyx mark, the short NYX moment and the **Made with NYX** badge are the library's credit. They look the same whatever `Title` and `Icon` you use. A script that is itself called Nyx skips the NYX moment.
+- **To change the big logo,** set `Icon` on the window. Without it, the Nyx mark stays.
+- The short NYX moment and the **Made with NYX** badge are the library's credit, and show whatever `Title` and `Icon` you use. A script that is itself called Nyx skips the NYX moment. With `ReduceMotion`, only the badge shows, and your icon is there from the start.
 - `Intro = false` skips it. `Tagline` sets the line under the title.
 - The toggle key does nothing until the animation has handed over, so the menu can't open half-built.
 - Titles with accents or emoji appear in one piece instead of decoding letter by letter.
@@ -3209,7 +3210,7 @@ Nyx:CreateWindow({ Title = "My Hub", Intro = false })   -- straight to the menu
 
 Closing the window plays the startup animation backwards, in about a second and a half:
 
-1. The window shrinks back into the startup card, showing the logo and the title.
+1. The window shrinks back into the startup card, showing your icon (or the Nyx mark) and the title.
 2. A ring pulls in onto the logo, which breathes out. Embers spiral away, the logo's strokes un-draw one by one and the title scrambles away.
 3. The card folds into a thin line, the line shrinks into the spark, and the spark spins out.
 
@@ -3598,7 +3599,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.14.2"`. |
+| `Nyx.Version` | string | `"2.14.3"`. |
 
 ### Window
 

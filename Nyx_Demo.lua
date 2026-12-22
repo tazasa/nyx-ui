@@ -1,4 +1,4 @@
--- Nyx UI v2.14.2 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.14.3 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.14.2
+--[[ Nyx UI v2.14.3
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.14.2",
+	Version = "2.14.3",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -6651,7 +6651,7 @@ end
 local OPEN = { 14, 0.72 }
 local MORPH = { 11, 0.92 }
 
-local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
+local function SplashScene(stage, gui, title, tagline, onDone, handoff, support, icon)
 	local S, MARK, MARK_Y, WORD_Y, FUSE_Y = 232, 70, 28, 122, 184
 	local TRACK = S - 56
 	local speed = math.max(tonumber(Settings.AnimationSpeed) or 1, 0.1)
@@ -6743,8 +6743,13 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 		BackgroundTransparency = 1, Parent = core,
 	})
 	local markScale = New("UIScale", { Scale = 0.001, Parent = markHolder })
-	local logo = Logo(markHolder, MARK)
+	local branded = not calm and string.upper(tostring(title)) ~= "NYX"
+	local logo = Logo(markHolder, MARK, not branded and icon() or nil)
 	logo:Set(0)
+	local nest = New("Frame", { Size = UDim2.fromOffset(MARK, MARK), BackgroundTransparency = 1, Parent = core })
+	New("UIScale", { Scale = 0.001, Parent = nest })
+	local mine, own = branded and icon() or nil, nil
+	if mine then own = Logo(nest, MARK, mine) end
 
 	local info = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = face })
 	NonInteract(info)
@@ -6812,7 +6817,6 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 	wordLay.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	wordLay.VerticalAlignment = Enum.VerticalAlignment.Center
 	local letters, brand = {}, {}
-	local branded = not calm and wordText ~= "NYX"
 	local function letter(ch, into, row, px)
 		into, px = into or letters, px or tsize
 		local slot = New("TextLabel", {
@@ -7115,6 +7119,36 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 		end
 	end
 
+	local function swapLogo()
+		local now = icon()
+		if now ~= mine then
+			if own then own.Tile:Destroy() end
+			mine, own = now, now and Logo(nest, MARK, now) or nil
+		end
+		if not own then return end
+		Spring(markScale, { Scale = 0.001 }, Presets.Snappy)
+		Spring(markHolder, { Rotation = 70 }, Presets.Fast)
+		after(0.13, function()
+			logo.Tile:Destroy()
+			logo = own
+			logo:Set(0)
+			logo.Tile.Parent = markHolder
+			Snap(markHolder, { Rotation = -40 })
+			Spring(markHolder, { Rotation = 0 }, Presets.Smooth)
+			Snap(markScale, { Scale = 0.3 })
+			Spring(markScale, { Scale = 1 }, Presets.Bouncy)
+			logo:Stroke(1)
+			boost = 1.2
+			Snap(flash, { A = 0.45 })
+			Spring(flash, { A = 1 }, Presets.Gentle)
+			local r = rings[2]
+			Snap(r.f, { Size = UDim2.fromOffset(MARK, MARK) })
+			Snap(r.line, { Transparency = 0.25 })
+			Spring(r.f, { Size = UDim2.fromOffset(190, 190) }, Presets.Glide)
+			Spring(r.line, { Transparency = 1 }, Presets.Gentle)
+		end)
+	end
+
 	local function morph(target)
 		settle()
 		Spring(GroupFade({ face }), { A = 1 }, Presets.Snappy)
@@ -7290,6 +7324,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support)
 					Spring(L.l, { TextTransparency = 1, Position = UDim2.fromOffset(0, -9) }, Presets.Snappy)
 				end
 				Spring(brandTag, { TextTransparency = 1, Position = UDim2.fromOffset(16, 148) }, Presets.Snappy)
+				swapLogo()
 			end)
 		end
 		cue(start - 0.02, function() Spring(wordLay, { Padding = UDim.new(0, gap) }, Presets.Gentle) end)
@@ -7494,7 +7529,7 @@ end
 
 local Closing = {}
 
-local function OutroScene(stage, from, title, done)
+local function OutroScene(stage, from, title, done, icon)
 	local S, MARK = 232, 70
 	local speed = math.max(tonumber(Settings.AnimationSpeed) or 1, 0.1)
 	local cx, cy = math.floor(from.Center.X + 0.5), math.floor(from.Center.Y + 0.5)
@@ -7550,7 +7585,7 @@ local function OutroScene(stage, from, title, done)
 	})
 	NonInteract(markHolder)
 	local markScale = New("UIScale", { Scale = 0.6, Parent = markHolder })
-	local logo = Logo(markHolder, MARK)
+	local logo = Logo(markHolder, MARK, icon)
 	logo:Set(1)
 	local markFade = GroupFade({ markHolder })
 	markFade.A = 1
@@ -7775,10 +7810,10 @@ local function OutroScene(stage, from, title, done)
 	return finish
 end
 
-local function Outro(gui, from, title, done)
+local function Outro(gui, from, title, done, icon)
 	local stage = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 50, Parent = gui })
 	NonInteract(stage)
-	local ok, res = xpcall(OutroScene, debug.traceback, stage, from, title, done)
+	local ok, res = xpcall(OutroScene, debug.traceback, stage, from, title, done, icon)
 	if not ok then
 		stage:Destroy()
 		error(res, 0)
@@ -10063,7 +10098,7 @@ function Library:CreateWindow(o)
 			local ok, err = pcall(Outro, gui, {
 				Center = Vector2.new(p.X - g.X + s.X / 2, p.Y - g.Y + s.Y / 2), Size = s,
 				Corner = math.floor(16 * Settings.Roundness + 0.5) * scale.Scale,
-			}, self.Title, teardown)
+			}, self.Title, teardown, win._ownIcon())
 			if not ok then Report("closing animation", err) end
 			played = ok
 		end
@@ -10596,6 +10631,9 @@ function Library:CreateWindow(o)
 		if not on and not self.KeybindList then return end
 		self:_keybinds():SetVisible(on)
 	end
+	function win._ownIcon()
+		return #headerLogo.Beats == 1 and win.Icon or nil
+	end
 	function win:SetIcon(icon)
 		if icon == "" or icon == false then icon = nil end
 		self.Icon = icon
@@ -11012,7 +11050,7 @@ function Library:CreateWindow(o)
 	else
 		if ks and win._gated and not win._blocked then precheck() end
 		win._intro = true
-		local ok, res = xpcall(Splash, debug.traceback, gui, title, o.Tagline or subtitle, afterSplash, arrival, win.ExecutorSupport)
+		local ok, res = xpcall(Splash, debug.traceback, gui, title, o.Tagline or subtitle, afterSplash, arrival, win.ExecutorSupport, win._ownIcon)
 		if ok then
 			win._splash = res
 		else
