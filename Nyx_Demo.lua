@@ -5627,6 +5627,7 @@ end
 
 local function toastShell(color)
 	ensureNotifHolder()
+	notifHolder.Visible = true
 	notifCount = notifCount + 1
 	local sh = {}
 	sh.wrap = New("Frame", {
@@ -5730,7 +5731,10 @@ local function launchToast(sh, dur, onEnter, onTick)
 		Tickers[ticker] = nil
 		Spring(sh.toast, { Position = UDim2.fromOffset(40 * notifSide(), 0) }, Presets.Smooth)
 		Spring(fade, { A = 1 }, Presets.Snappy, function()
-			Spring(sh.wrap, { Size = UDim2.new(1, 0, 0, 0) }, Presets.Smooth, function() sh.wrap:Destroy() end)
+			Spring(sh.wrap, { Size = UDim2.new(1, 0, 0, 0) }, Presets.Smooth, function()
+				sh.wrap:Destroy()
+				notifHolder.Visible = notifHolder:FindFirstChildOfClass("Frame") ~= nil
+			end)
 		end)
 	end
 	ticker = function(dt)
@@ -9109,14 +9113,18 @@ function Library:CreateWindow(o)
 	Extra.Search(win, { content = content, pageTitle = pageTitle, pageDesc = pageDesc })
 	if o.Search == false then win._search.set(false, true) end
 
-	local sheen = Glow(body, 620, function() return Theme.Accent:Lerp(WHITE, 0.3) end, 0.014, 12)
-	sheen.ZIndex = 40
+	local sheenBox = New("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true, Visible = false, ZIndex = 40, Parent = body,
+	})
+	NonInteract(sheenBox)
+	local sheen = Glow(sheenBox, 620, function() return Theme.Accent:Lerp(WHITE, 0.3) end, 0.014, 12)
 	local sheenFade = GroupFade({ sheen })
 	sheenFade.A = 1
 
 	local fabGlow = Glow(gui, 170, "Accent", 0.22, 12, true)
 	fabGlow.ZIndex = 19
 	fabGlow.GroupTransparency = 1
+	fabGlow.Visible = false
 
 	local fabPos = UDim2.new(0.5, 0, 0, 10)
 	local fabShown = false
@@ -9194,11 +9202,13 @@ function Library:CreateWindow(o)
 			end
 			if fx.Comet and not still then cometG.Rotation = (c * 28) % 360 end
 		end
-		if fab.Visible then
+		local ap, as = fab.AbsolutePosition, fab.AbsoluteSize
+		local out = fab.Visible and ap.Y + as.Y > 0
+		if fabGlow.Visible ~= out then fabGlow.Visible = out end
+		if out then
 			fabRimG.Rotation = (c * 40) % 360
-			local ap, as = fab.AbsolutePosition, fab.AbsoluteSize
 			fabGlow.Position = UDim2.fromOffset(ap.X + as.X / 2, ap.Y + as.Y / 2)
-			fabGlow.GroupTransparency = ap.Y + as.Y > 0 and (0.3 + 0.35 * (0.5 + 0.5 * math.sin(c * 2.2))) or 1
+			fabGlow.GroupTransparency = 0.3 + 0.35 * (0.5 + 0.5 * math.sin(c * 2.2))
 		end
 	end
 	Tickers[ticker] = true
@@ -9256,7 +9266,10 @@ function Library:CreateWindow(o)
 		end
 		if lit ~= sheenOn then
 			sheenOn = lit
-			Spring(sheenFade, { A = lit and 0 or 1 }, Presets.Gentle)
+			if lit then sheenBox.Visible = true end
+			Spring(sheenFade, { A = lit and 0 or 1 }, Presets.Gentle, function()
+				if not sheenOn then sheenBox.Visible = false end
+			end)
 		end
 
 		local hit, rel
@@ -9357,6 +9370,7 @@ function Library:CreateWindow(o)
 	function win:Destroy(quick)
 		if self.Destroyed then return end
 		self.Destroyed = true
+		if o.OnClose then Spawn(o.OnClose) end
 		local shown = self.Visible and root.Visible
 		self.Visible = false
 		if self._splash then pcall(self._splash.Cancel) end
@@ -9408,10 +9422,6 @@ function Library:CreateWindow(o)
 	end
 
 	minBtn.MouseButton1Click:Connect(Tap(Guard(function() win:SetVisible(false) end)))
-	local function shutDown()
-		if o.OnClose then Spawn(o.OnClose) end
-		win:Destroy()
-	end
 	local function reopenHint(mark)
 		mark = mark or tostring
 		local key = not IS_TOUCH and mark(win.ToggleKey.Name)
@@ -9423,7 +9433,7 @@ function Library:CreateWindow(o)
 	end
 	closeBtn.MouseButton1Click:Connect(Tap(Guard(function()
 		if o.ConfirmClose == false then
-			shutDown()
+			win:Destroy()
 			return
 		end
 		local hint = reopenHint()
@@ -9439,7 +9449,7 @@ function Library:CreateWindow(o)
 				end),
 			})
 		end, function()
-			shutDown()
+			win:Destroy()
 			win:ClosePopup()
 		end)
 	end)))
@@ -10155,7 +10165,6 @@ function Library:CreateWindow(o)
 		local p = gatePanel
 		gatePanel = nil
 		if p then p:Close() end
-		if o.OnClose then Spawn(o.OnClose) end
 		win:Destroy()
 	end
 
@@ -10277,7 +10286,6 @@ function Library:CreateWindow(o)
 				win._blocked = false
 				Delay(0.25, startUp)
 			else
-				if o.OnClose then Spawn(o.OnClose) end
 				win:Destroy()
 			end
 		end

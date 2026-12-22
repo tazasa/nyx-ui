@@ -57,6 +57,7 @@ Version 2.9.0. This file lists every option, method and field the library has, w
 - [Showing, hiding and closing](#showing-hiding-and-closing)
 - [Phones and tablets](#phones-and-tablets)
 - [Errors and debugging](#errors-and-debugging)
+- [Camera and right-click problems](#camera-and-right-click-problems)
 
 **Answers**
 - [Common questions](#common-questions)
@@ -198,7 +199,7 @@ local Window = Nyx:CreateWindow({
 | `Tagline` | string | the subtitle | The line under the title on the startup card. |
 | `Hint` | boolean | `true` | `false` skips the welcome notification that names the toggle key. |
 | `ConfirmClose` | boolean | `true` | When `true`, the X button asks "Minimize or Close?". When `false`, X closes straight away. |
-| `OnClose` | function | - | Called once when the window is closed for good: by the X button, `Window:Destroy()` or `Nyx:Unload()`. Not called when it's only minimized. |
+| `OnClose` | function | - | Called once when the window is closed for good: by the X button, `Window:Destroy()`, `Nyx:Unload()`, or running the script again. Not called when it's only minimized. |
 
 **Features** (each has its own section below)
 
@@ -1861,6 +1862,169 @@ Nyx:CreateWindow({ Title = "My Hub", ScreenFill = { X = 0.6, Y = 0.9 } }) -- nar
 
 ---
 
+## Camera and right-click problems
+
+Holding right-click outside the menu should turn the camera as usual while the menu is open. If it doesn't, something in the script is usually getting in the way. These are the common causes and how to fix each one.
+
+(Right-clicking *on* the menu itself never turns the camera. That's normal.)
+
+**Find the cause first.** Paste this at the end of your script, run it, and right-click where the camera won't turn:
+
+```lua
+local UserInputService = game:GetService("UserInputService")
+UserInputService.InputBegan:Connect(function(input, caught)
+	if input.UserInputType ~= Enum.UserInputType.MouseButton2 then return end
+	print("Caught before the camera:", caught)
+	print("CameraType:", workspace.CurrentCamera.CameraType)
+	print("MouseBehavior:", UserInputService.MouseBehavior)
+	for _, root in ipairs({ game.Players.LocalPlayer.PlayerGui, game:GetService("CoreGui") }) do
+		local ok, objects = pcall(function()
+			return root:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
+		end)
+		for _, object in ipairs(ok and objects or {}) do
+			print("Under the mouse:", object.ClassName, object:GetFullName())
+		end
+	end
+end)
+```
+
+| What it prints | Likely cause |
+|---|---|
+| `Caught before the camera: true`, and a big button or frame of yours under the mouse | [Something invisible covers the screen](#something-invisible-covers-the-screen) |
+| `Caught before the camera: true`, and nothing of yours under the mouse | [Your script uses right-click too](#your-script-uses-right-click-too) |
+| `CameraType: Enum.CameraType.Scriptable` | [The camera was never given back](#the-camera-was-never-given-back) |
+| None of these, but the camera is stiff or the cursor jumps | [The mouse is locked or unlocked in a loop](#the-mouse-is-locked-or-unlocked-in-a-loop) |
+
+Some executors keep their UI in a hidden place this can't list. If you're not sure, run it once without your script too and compare. Remove it when you're done.
+
+### Something invisible covers the screen
+
+A `TextButton` or `ImageButton` catches clicks even when it's fully see-through. So does a frame with `Active = true`. The usual culprit is a dark background behind a pop-up that was faded out but never hidden.
+
+```lua
+-- Wrong: you can't see it any more, but it still catches every click
+background.BackgroundTransparency = 1
+
+-- Right: hidden things catch nothing
+background.Visible = false
+```
+
+If you fade it out, hide it when the fade ends:
+
+```lua
+local TweenService = game:GetService("TweenService")
+local fade = TweenService:Create(background, TweenInfo.new(0.2), { BackgroundTransparency = 1 })
+fade.Completed:Connect(function() background.Visible = false end)
+fade:Play()
+```
+
+If it's only there for looks and never needs clicking, make it a `Frame` instead of a button and leave `Active` off.
+
+For a pop-up, you can skip all of this and use [`Window:Dialog`](#dialogs). It stays inside the menu.
+
+### Your script uses right-click too
+
+This happens when `ContextActionService` is used for something like hold-to-zoom. An action takes the click for itself unless its function returns `Pass`, so the camera never hears about it.
+
+```lua
+local ContextActionService = game:GetService("ContextActionService")
+local camera = workspace.CurrentCamera
+
+ContextActionService:BindAction("Zoom", function(name, state)
+	camera.FieldOfView = state == Enum.UserInputState.Begin and 40 or 70
+	return Enum.ContextActionResult.Pass    -- without this line the camera stops turning
+end, false, Enum.UserInputType.MouseButton2)
+```
+
+Or use `UserInputService`, which only listens and never takes the click. This one has a toggle:
+
+```lua
+local UserInputService = game:GetService("UserInputService")
+local zoomOn = false
+
+Section:AddToggle("Zoom while holding right-click", false, function(on)
+	zoomOn = on
+	if not on then workspace.CurrentCamera.FieldOfView = 70 end
+end)
+
+UserInputService.InputBegan:Connect(function(input, caught)
+	if zoomOn and not caught and input.UserInputType == Enum.UserInputType.MouseButton2 then
+		workspace.CurrentCamera.FieldOfView = 40
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if zoomOn and input.UserInputType == Enum.UserInputType.MouseButton2 then
+		workspace.CurrentCamera.FieldOfView = 70
+	end
+end)
+```
+
+A Nyx [keybind](#keybind) only takes keyboard keys, so it can't cause this.
+
+### The camera was never given back
+
+`CameraType = Scriptable` switches Roblox's camera off so your script can move it. Until you set it back to `Custom`, right-click does nothing. Always undo it when the feature turns off:
+
+```lua
+Section:AddToggle("Freeze camera", false, function(on)
+	workspace.CurrentCamera.CameraType = on and Enum.CameraType.Scriptable or Enum.CameraType.Custom
+end)
+```
+
+It's the same for a loop that sets `Camera.CFrame` every frame: it overwrites the player's own turning, so stop the loop when its toggle is off:
+
+```lua
+local RunService = game:GetService("RunService")
+local loop
+
+Section:AddToggle("Look at spawn", false, function(on)
+	if loop then loop:Disconnect(); loop = nil end
+	if on then
+		loop = RunService.RenderStepped:Connect(function()
+			local camera = workspace.CurrentCamera
+			camera.CFrame = CFrame.lookAt(camera.CFrame.Position, Vector3.new(0, 5, 0))
+		end)
+	end
+end)
+```
+
+### The mouse is locked or unlocked in a loop
+
+Roblox locks the cursor in place while right-click turns the camera. A loop that sets `MouseBehavior` every frame fights with that.
+
+Most scripts don't need to touch `MouseBehavior` at all, so try removing it first. If the game locks the mouse (first person, for example) and you need it free to use the menu, only free it while the menu is open, and leave it alone while right-click is held:
+
+```lua
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+RunService.RenderStepped:Connect(function()
+	if not Window.Visible then return end
+	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then return end
+	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+end)
+```
+
+### Clean up when the menu closes
+
+Nyx removes its own things when the menu closes or your script runs again, but it can't know about yours. A leftover loop, action or background from the last run can keep blocking the camera. Undo them in `OnClose`:
+
+```lua
+local Window = Nyx:CreateWindow({
+	Title = "My Hub",
+	OnClose = function()
+		if loop then loop:Disconnect(); loop = nil end
+		game:GetService("ContextActionService"):UnbindAction("Zoom")
+		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+		workspace.CurrentCamera.FieldOfView = 70
+	end,
+})
+```
+
+Any variable you use in there, like `loop`, has to be made with `local` *above* `CreateWindow`.
+
+---
+
 ## Common questions
 
 **Nothing shows up when I run it.**
@@ -1880,6 +2044,9 @@ Press the toggle key (`RightShift` by default) on PC, or tap the floating button
 
 **Dragging a slider floods my console (or runs my code dozens of times).**
 That's the callback running on every step so the value stays live. Keep quick things in the callback and put prints, notifications and remote calls behind the `settled` helper. See [Stopping callback spam](#stopping-callback-spam).
+
+**Right-click doesn't turn the camera while my menu is open.**
+Something in the script is usually catching the click or holding the camera: an invisible full-screen button, a right-click action that doesn't return `Pass`, `CameraType` left on `Scriptable`, or a `MouseBehavior` loop. See [Camera and right-click problems](#camera-and-right-click-problems) for how to find which one and fix it.
 
 **How do I show a setting only when a toggle is on?**
 Give the toggle a `Flag` and the setting `ShowIf = "ThatFlag"`. See [Show and hide elements](#show-and-hide-elements).
