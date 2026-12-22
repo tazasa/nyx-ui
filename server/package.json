@@ -1,0 +1,21 @@
+{
+  "name": "nyx-icons",
+  "version": "1.0.0",
+  "description": "Icon server for scripts made with Nyx UI",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "DB": {
+        "description": "Remembers for a few minutes who wears which icon. Any name is fine."
+      }
+    }
+  }
+}
