@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.10.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.11.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -38,7 +38,7 @@ Version 2.10.0. This file lists every option, method and field the library has, 
 - [Watermark](#watermark)
 - [Billboards](#billboards): cards that float next to players and objects
   - [What it attaches to](#what-it-attaches-to), [where it sits](#where-it-sits), [rows](#rows), [text shortcuts](#text-shortcuts), [bars](#bars)
-  - [The card's look](#the-cards-look), [size and distance](#size-and-distance), [colors](#colors-in-billboards), [showing and hiding](#showing-and-hiding-billboards), [your own rows](#rows-you-draw-yourself), [changing them later](#changing-billboards-later)
+  - [The card's look](#the-cards-look), [list style](#list-style), [size and distance](#size-and-distance), [colors](#colors-in-billboards), [showing and hiding](#showing-and-hiding-billboards), [your own rows](#rows-you-draw-yourself), [changing them later](#changing-billboards-later)
 - [Panels](#panels): [options](#panel-options), [buttons](#buttons-in-panels), [changing them later](#changing-panels-later)
 - [Target card](#target-card)
 - [Live lists](#live-lists)
@@ -112,7 +112,7 @@ The files:
 | `Nyx_Demo.lua` | The demo, with the library built in, for pasting and running. Don't load it from your script. |
 | `starter.lua` | An empty menu to start from. |
 | `examples/demo.lua` | The demo menu on its own. It uses every feature. |
-| `examples/billboards.lua` | Seven ready-made [billboard](#billboards) styles to try and copy. |
+| `examples/billboards.lua` | Eight ready-made [billboard](#billboards) styles to try and copy. |
 | `examples/overlays.lua` | Ready-made [panels](#panels), a [target card](#target-card), [lists](#live-lists) and an [action bar](#action-bar) to try and copy. |
 | `icons.html` | Search every icon name in your browser. |
 
@@ -1343,7 +1343,7 @@ That puts a card over every other player: name on the left and distance on the r
 
 You can make them before or after your window, or with no window at all. They're removed when your last window is closed for good and by `Nyx:Unload()`. Minimizing the menu leaves them up.
 
-**Want something ready-made?** [`examples/billboards.lua`](examples/billboards.lua) has seven finished styles you can switch between in game. Run it, pick one, and copy its table into your script.
+**Want something ready-made?** [`examples/billboards.lua`](examples/billboards.lua) has eight finished styles you can switch between in game. Run it, pick one, and copy its table into your script.
 
 ### What it attaches to
 
@@ -1373,6 +1373,30 @@ Nyx:AddBillboard({ Target = workspace.Chest, Side = "Right", Rows = { { "Rare ch
 | `Offset` | number or `Vector3` | `0` | A number pushes the card that many studs further out. A `Vector3` moves it by that much, seen from your camera (X right, Y up). |
 | `Nudge` | `Vector2` | - | Moves the card by pixels, X right and Y down. |
 | `AlwaysOnTop` | boolean | `true` | `false` lets walls hide the card. |
+
+### List style
+
+`Style = "List"` drops the card and leaves clean lines of text right beside the player, so it doesn't cover anything:
+
+```lua
+Nyx:AddPlayerBillboards({
+	Style = "List",
+	Rows = {
+		{ "{name}", "{distance}m" },
+		{ { { Icon = "heart", Text = "{health}", Color = "Health" } } },
+		"{tool}",
+		{ Text = "${stat:Cash}", Color = "Success" },
+	},
+})
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Style` | string | `"Card"` | `"Card"` or `"List"`. |
+
+A list is the same as a card with these defaults: `Background = false`, `Side = "Right"`, `Align = "Auto"`, `MinWidth = 0`, `Padding = 0` and `RowGap = 1`. Set any of them yourself to change it, like `Side = "Left"`.
+
+**Only want the background gone?** `Background = false` on a normal card keeps its layout and place.
 
 ### Rows
 
@@ -1423,6 +1447,7 @@ Options for a piece of text:
 - `Color`, `Size`, `Bold` and `Font` can also go on the row itself, to set every piece in it.
 - `Height` on a row sets its height in pixels.
 - `ShowIf` on a row hides the whole row. A row with nothing in it hides by itself.
+- `KeepFar = true` on a row keeps it on screen [far away](#size-and-distance), and `KeepFar = false` always hides it there.
 
 ### Text shortcuts
 
@@ -1487,12 +1512,13 @@ Nyx:AddPlayerBillboards({
 | `Corner` | number | `10` | Corner radius. |
 | `Padding` | number, `{ x, y }` or `Vector2` | `{ 11, 7 }` | Space inside the edges. |
 | `RowGap` | number | `2` | Space between rows. |
+| `Align` | string | `"Spread"` | `"Spread"` puts left and right at the two ends. `"Left"`, `"Center"` and `"Right"` put all parts of a row together on that side. `"Auto"` picks the side nearest to the player. A row can have its own: `{ "a", "b", Align = "Center" }`. |
 | `ColumnGap` | number | `16` | Smallest space between left and right. |
 | `Width` | number | fits the text | A fixed width for the rows. |
 | `MinWidth`, `MaxWidth` | number | `90`, `260` | Limits when the width fits the text. Longer text is cut with `...`. |
 | `Font` | string, `Enum.Font` or `Font` | the menu's font | For all text on the card. |
 | `TextOutline` | boolean or `Color3` | only with no background | A dark edge around the text, or one in your color. |
-| `Scale` | number | `1`, or `0.88` on phones | The size of everything up close, from `0.3` to `5`. Far away it [gets smaller](#size-and-distance). |
+| `Scale` | number | `1`, or `0.88` on phones | The size of everything up close, from `0.3` to `5`. Far away it [changes](#size-and-distance). |
 | `Image` | string, number or function | - | A picture beside the rows: `"Avatar"`, an [icon name](#icons) or an image id. |
 | `ImageSide` | string | `"Left"` | `"Left"` or `"Right"`. |
 | `ImageSize` | number | the height of the rows, 24 to 64 | Pixels. |
@@ -1502,21 +1528,76 @@ Nyx:AddPlayerBillboards({
 
 ### Size and distance
 
-Cards get smaller as you move away, so they don't look huge next to a player or object far off. On a normal character, a card is about 70% of its size at 100 studs, 50% at 200 and 30% at 1000. Cards on small objects shrink sooner, and on big objects later.
+Cards get a little smaller as you move away, but their text never gets too small to read. Far away, a card folds down to one line with no background, so it's easy to see without covering anything. With the default settings, on a normal character:
+
+| Distance from your camera | What you see |
+|---|---|
+| Up to 40 studs | The whole card, full size. |
+| 40 to 120 studs | The whole card, a bit smaller. |
+| Over 120 studs | Only the first row and the rows you mark with `KeepFar`, like `Bob 400m`, with text that stays about 11 pixels tall at any distance. |
+
+These distances are shorter for small objects and longer for big ones. Zooming in counts as being closer, so it brings the details back.
+
+**The size:**
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
+| `MinTextSize` | number or `false` | `11` | Text never gets smaller than this many pixels, unless it already was at full size. Raise it if far text is hard to read. `false` removes the limit. |
 | `ScaleWithDistance` | boolean or function | `true` | `false` keeps one size at any distance. A function gets `(distance, target)` and returns the size, where `1` is full size. |
 | `FullSizeDistance` | number | worked out from the target's height | The distance in studs where shrinking starts. It's about 40 for a normal character, less for small objects and more for big ones (24 to 160). |
-| `ShrinkRate` | number | `0.4` | How fast it shrinks, from `0` to `1`. `1` shrinks exactly as fast as the object does on screen: half as big at twice the distance. Lower keeps text readable for longer. |
-| `MinScale` | number | `0.3` | The smallest it gets. Raise it to keep far cards readable, lower it to let them nearly vanish. |
+| `ShrinkRate` | number | `0.4` | How fast it shrinks, from `0` to `1`. `1` shrinks exactly as fast as the object does on screen: half as big at twice the distance. |
+| `MinScale` | number | - | The smallest it gets, where `1` is full size. Setting it turns off the normal `MinTextSize`. Set both to use whichever is bigger. |
 | `MaxScale` | number | `1` | The biggest it gets. Above `1`, cards also grow when you're very close. |
 
+**The far view:**
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Far` | table or `false` | one row, no background | How the card looks far away. `false` keeps the whole card at any distance. |
+| `FarDistance` | number or function | 3 times `FullSizeDistance` | Where the far view starts, in studs from your camera. A function gets `(target, character)`. |
+
+`Far` can hold **any billboard option**, used only while the card is far away. What you leave out stays the same as up close, except these:
+
+| In `Far` | Default | What it does |
+|---|---|---|
+| `Rows` | `1` | A number keeps that many of the card's rows, counted from the top. A list of [rows](#rows) shows those instead. `false` keeps them all. |
+| `Background` | `false` | `true` keeps the card's background, or give it a color. |
+| `Image` | `false` | `true` keeps the card's picture, or give it another [image](#the-cards-look). |
+
+**Which rows stay far away is up to you.** Put `KeepFar = true` on every row you want to keep:
+
 ```lua
-Nyx:AddBillboard({ Target = workspace.Chest, ShrinkRate = 1, MinScale = 0.1 })
+Nyx:AddPlayerBillboards({
+	Rows = {
+		{ "{name}", "{distance}m" },
+		{ "{tool}", "{health}" },
+		{ Text = "${stat:Cash}", Color = "Success", KeepFar = true },
+		{ Bar = "Health", KeepFar = true },
+	},
+})
 ```
 
-Here the distance is measured from your camera, and zooming in counts as being closer. `{distance}`, `MaxDistance` and `MinDistance` measure from your character.
+Far away, that shows the name, distance, cash and health bar, and drops the tool. To keep every row, use `Far = { Rows = false }`, or `Far = false` to keep the background too.
+
+The far view can also have rows of its own:
+
+```lua
+Nyx:AddPlayerBillboards({
+	Rows = {
+		{ "{name}", "{distance}m" },
+		{ "{tool}", "{health}" },
+	},
+	FarDistance = 200,
+	Far = {
+		Rows = {
+			{ "{name}", "{distance}m" },
+			{ Bar = "Health", Height = 3 },
+		},
+	},
+})
+```
+
+`{distance}`, `MaxDistance` and `MinDistance` measure from your character, not from your camera.
 
 ### Colors in billboards
 
@@ -1580,7 +1661,7 @@ For anything the other rows can't do. You get an empty `Frame` as wide as the ca
 | `Height` | number | `20` | Pixels, times `Scale`. |
 | `Width` | number | - | Makes the card at least this wide. |
 
-`Build` runs again if the card's options or rows change, because the rows are made again.
+`Build` runs again if the card's options or rows change, and when the card switches to or from its [far view](#size-and-distance), because the rows are made again.
 
 ### Changing billboards later
 
@@ -1618,7 +1699,9 @@ Nyx.BillboardDefaults = { ShrinkRate = 0.7, MinScale = 0.2, MaxDistance = 1000, 
 
 ### Billboard tips
 
-- **It covers the game's own name tag.** Move the card with `Offset = 1`, or put it on another side.
+- **It covers the game's own name tag.** Use the [list style](#list-style), move the card with `Offset = 1`, or put it on another side.
+- **Hard to read from far away?** Raise `MinTextSize`, for example to `14`.
+- **Nobody shows up far away?** Many games only load the players near you. A card can't show for someone your game hasn't loaded.
 - **Lots of players?** Set `MaxDistance`, or raise `Update` to `0.25`.
 - **Functions run on every update for every card,** so keep them quick. If one errors, that card keeps its last text and the error goes to the console once. See [Errors and debugging](#errors-and-debugging).
 
@@ -3114,7 +3197,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.10.0"`. |
+| `Nyx.Version` | string | `"2.11.0"`. |
 
 ### Window
 

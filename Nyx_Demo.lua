@@ -1,4 +1,4 @@
--- Nyx UI v2.10.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.11.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.10.0
+--[[ Nyx UI v2.11.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.10.0",
+	Version = "2.11.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -10569,21 +10569,31 @@ function Extra.Overlays()
 		return math.sqrt(x * x + y * y + z * z)
 	end
 
-	local function shrink(o, spot, high, target)
-		local rule = o.ScaleWithDistance
-		if rule == false or not spot then return 1 end
+	local function reach(o, spot, high)
 		local cam = workspace.CurrentCamera
-		if not cam then return 1 end
+		if not cam or not spot then return nil, 40, nil end
 		local from = cam.CFrame.Position
 		local x, y, z = spot.X - from.X, spot.Y - from.Y, spot.Z - from.Z
 		local d = math.max(math.sqrt(x * x + y * y + z * z), 0.1)
-		if type(rule) == "function" then return math.clamp(tonumber(rule(d, target)) or 1, 0.05, 10) end
 		local full = tonumber(o.FullSizeDistance)
 		if not full then full = 40 * (high > 0 and math.clamp(high / 5.6, 0.6, 4) or 1) end
 		local zoom = math.tan(math.rad(math.clamp(cam.FieldOfView, 1, 120)) / 2) / 0.7002
-		local least = math.max(tonumber(o.MinScale) or 0.3, 0.05)
+		return d * zoom, math.max(full, 0.1), d
+	end
+
+	local function shrink(o, spot, high, target, small)
+		local rule = o.ScaleWithDistance
+		if rule == false then return 1 end
+		local far, full, d = reach(o, spot, high)
+		if not far then return 1 end
+		if type(rule) == "function" then return math.clamp(tonumber(rule(d, target)) or 1, 0.05, 10) end
+		local most = tonumber(o.MaxScale) or 1
+		local least = tonumber(o.MinScale)
+		local px = tonumber(o.MinTextSize) or (o.MinTextSize == nil and not least and 11) or 0
+		least = math.max(least or (px > 0 and 0.05) or 0.3, 0.05)
+		if px > 0 and small then least = math.max(least, math.min(px / small, most)) end
 		local rate = math.clamp(tonumber(o.ShrinkRate) or 0.4, 0, 1)
-		return math.clamp((math.max(full, 0.1) / (d * zoom)) ^ rate, least, math.max(tonumber(o.MaxScale) or 1, least))
+		return math.clamp((full / far) ^ rate, least, math.max(most, least))
 	end
 
 	local function number(v, at)
@@ -10807,8 +10817,18 @@ function Extra.Overlays()
 	end
 
 	local function rowset(body, o, live, grab)
-		local e = { Rows = {} }
+		local e = { Rows = {}, side = "Right" }
 		local rows, k, tall, space, near, mid = e.Rows, 1, 1, 2, 4, 16
+
+		local function lineup(r)
+			local how = r.spec.Align or o.Align
+			if how == nil then return nil end
+			how = tostring(how):lower()
+			if how == "auto" then return e.side == "Left" and "Right" or e.side == "Right" and "Left" or "Center" end
+			if how == "left" then return "Left" elseif how == "center" then return "Center" elseif how == "right" then return "Right" end
+			if how ~= "spread" then Report("Billboard", "Align \"" .. how .. "\" isn't one of Spread, Auto, Left, Center or Right. Using Spread") end
+			return nil
+		end
 
 		local function makeCell(r, c)
 			if o.Background == false and c.default == "SubText" then c.default = "Text" end
@@ -11017,11 +11037,13 @@ function Extra.Overlays()
 			return any
 		end
 
-		function e.fill(at, card, limit)
-			local any = false
+		function e.fill(at, card, limit, keep)
+			local any, count = false, 0
 			e.at = at
 			for i, r in ipairs(rows) do
-				local on = (limit == nil or i <= limit) and passes(r.spec.ShowIf, at)
+				local on = limit == nil or i <= limit
+				if on and keep and r.spec.KeepFar ~= true then on = r.spec.KeepFar ~= false and count < keep end
+				on = on and passes(r.spec.ShowIf, at)
 				if on then
 					if r.kind == "bar" then
 						on = fillBar(r, at)
@@ -11046,9 +11068,21 @@ function Extra.Overlays()
 				end
 				r.on = on
 				if r.root.Visible ~= on then r.root.Visible = on end
-				any = any or on and r.kind ~= "line"
+				if on and r.kind ~= "line" then any, count = true, count + 1 end
 			end
 			return any
+		end
+
+		function e.smallest()
+			local least = nil
+			for _, r in ipairs(rows) do
+				if r.on and r.kind == "text" then
+					for _, c in ipairs(r.cells) do
+						if c.on and c.label then least = math.min(least or math.huge, c.label.TextSize) end
+					end
+				end
+			end
+			return least
 		end
 
 		local function long(item, label, rich)
@@ -11079,8 +11113,15 @@ function Extra.Overlays()
 							sig = sig .. ":" .. c.wide
 						end
 						local z = r.zone
+						r.how = lineup(r)
+						if r.how then
+							local sum, pace = 0, math.floor(6 * k)
+							for _, w in pairs(z) do if w > 0 then sum = sum + (sum > 0 and pace or 0) + w end end
+							sig = sig .. r.how
+							need = math.max(need, sum)
+						end
 						local sides = math.max(z.Left, z.Right)
-						local sum = z.Center > 0 and (sides > 0 and z.Center + 2 * (sides + mid) or z.Center) or z.Left + z.Right + (z.Left > 0 and z.Right > 0 and mid or 0)
+						local sum = r.how and 0 or z.Center > 0 and (sides > 0 and z.Center + 2 * (sides + mid) or z.Center) or z.Left + z.Right + (z.Left > 0 and z.Right > 0 and mid or 0)
 						need = math.max(need, sum)
 					elseif r.kind == "buttons" then
 						local most, n = 0, 0
@@ -11098,7 +11139,11 @@ function Extra.Overlays()
 						need = math.max(need, n * (most + 16 * k) + math.max(n - 1, 0) * 6 * k)
 					else
 						if r.kind == "own" then sig = sig .. ":" .. r.high end
-						if tonumber(r.spec.Width) then need = math.max(need, r.spec.Width * k) end
+						if tonumber(r.spec.Width) then
+							need = math.max(need, r.spec.Width * k)
+						elseif r.kind == "bar" and lineup(r) then
+							need = math.max(need, 60 * k)
+						end
 					end
 				end
 			end
@@ -11115,6 +11160,21 @@ function Extra.Overlays()
 			}
 			local x = { Left = 0, Right = width - right, Center = math.floor((width - room.Center) / 2) }
 			local stop = { Left = room.Left, Right = width, Center = x.Center + room.Center }
+			if r.how then
+				local pace, sum = math.floor(6 * k), 0
+				for _, w in pairs(z) do if w > 0 then sum = sum + (sum > 0 and pace or 0) + w end end
+				local cut = math.max(sum - width, 0)
+				local from = r.how == "Left" and 0 or math.floor((width - sum + cut) / (r.how == "Center" and 2 or 1))
+				for _, where in ipairs({ "Left", "Center", "Right" }) do
+					local w = z[where]
+					if w > 0 then
+						local less = math.min(cut, math.max(w - 12 * k, 0))
+						cut = cut - less
+						x[where], stop[where] = from, from + w - less
+						from = from + w - less + pace
+					end
+				end
+			end
 			for _, c in ipairs(r.cells) do
 				local from = x[c.where]
 				local w = math.max(math.min(c.wide, stop[c.where] - from), 0)
@@ -11390,10 +11450,34 @@ function Extra.Overlays()
 		}
 	end
 
-	local function make(o)
+	local LISTED = { Background = false, Side = "Right", Align = "Auto", MinWidth = 0, Padding = 0, RowGap = 1 }
+
+	local function farLook(own, near)
+		if own == false then return nil end
+		local out = { Rows = 1, Background = false, Image = false }
+		for key, v in pairs(type(own) == "table" and own or {}) do out[key] = v end
+		for _, key in ipairs({ "Background", "Image" }) do
+			if out[key] == true and near[key] then out[key] = nil end
+		end
+		if out.Background == false then
+			for key, v in pairs({ Outline = false, Padding = 0, MinWidth = 0, Width = false, ColumnGap = 7 }) do
+				if out[key] == nil then out[key] = v end
+			end
+		end
+		return out
+	end
+
+	local function make(given)
 		local b = blank("Billboard")
+		local far, over, listed, keep = false, nil, false, nil
+		local o = setmetatable({}, { __index = function(_, key)
+			local v = over and over[key]
+			if v == nil then v = given[key] end
+			if v == nil and listed then return LISTED[key] end
+			return v
+		end })
 		local side, seat = "Top", nil
-		local spot, high, size, bad
+		local spot, high, size, bad, small
 
 		ensureNotifHolder()
 		local gui = New("BillboardGui", {
@@ -11408,14 +11492,39 @@ function Extra.Overlays()
 		b.Gui, b.Card = gui, card
 
 		local function build()
+			over = far and farLook(given.Far, given) or nil
+			local style = o.Style
+			listed = type(style) == "string" and style:lower() == "list"
+			if style ~= nil and not listed and (type(style) ~= "string" or style:lower() ~= "card") then
+				Report("Billboard", "Style \"" .. tostring(style) .. "\" isn't Card or List. Using Card")
+			end
+			local list = given.Rows
+			keep = nil
+			if over and type(over.Rows) == "table" then list = over.Rows elseif over then keep = tonumber(over.Rows) or math.huge end
 			gui.AlwaysOnTop = o.AlwaysOnTop ~= false
-			c.build(o.Rows)
+			c.build(list)
 			seat = nil
+		end
+
+		local function lookFar(at)
+			local now = false
+			if given.Far ~= false then
+				local d, full = reach(given, spot, high)
+				local from = tonumber(value(given.FarDistance, at)) or full * 3
+				now = d ~= nil and d > from * (far and 0.92 or 1)
+			end
+			if now == far then return end
+			far = now
+			build()
+			if b.Shown and o.Fade ~= false and c.Fade.A < 0.05 then
+				Snap(c.Fade, { A = 0.7 })
+				Spring(c.Fade, { A = 0 }, Presets.Smooth)
+			end
 		end
 
 		function b._zoom(dt)
 			if b.Destroyed or not gui.Enabled then return end
-			local ok, goal = pcall(shrink, o, spot, high or 0, b.Target)
+			local ok, goal = pcall(shrink, o, spot, high or 0, b.Target, small)
 			if not ok then
 				if bad ~= goal then
 					bad = goal
@@ -11472,10 +11581,16 @@ function Extra.Overlays()
 					if far and at.Distance > far or near and at.Distance < near then on = false end
 				end
 				if on and type(o.Filter) == "function" then on = o.Filter(at.Target, at.Model) and true or false end
-				if on and not b.Destroyed then on = c.Rows.fill(at, b) end
+				if on and not b.Destroyed then
+					spot, high = at.Spot, at.Up + at.Down
+					lookFar(at)
+					on = c.Rows.fill(at, b, nil, keep)
+				end
 				if b.Destroyed then return end
 				if on then
 					side = sideOf(value(o.Side, at))
+					c.Rows.side = side
+					small = c.Rows.smallest()
 					c.paint(at)
 					c.arrange()
 					sit()
@@ -11483,7 +11598,6 @@ function Extra.Overlays()
 				end
 			end
 			b.Target = at and at.Target or nil
-			if on then spot, high = at.Spot, at.Up + at.Down end
 			local fresh = on and not b.Shown
 			show(on, at)
 			if fresh then
@@ -11493,11 +11607,11 @@ function Extra.Overlays()
 			if on and type(o.OnUpdate) == "function" then o.OnUpdate(at.Target, b, at.Model) end
 		end
 
-		if o.Rows == nil then o.Rows = { { "{name}", "{distance}m" } } end
+		if given.Rows == nil then given.Rows = { { "{name}", "{distance}m" } } end
 		build()
 		c.Fade.A = 1
 		Mount(gui)
-		handle(b, o, {
+		handle(b, given, {
 			update = update, build = build, defaults = function() return Library.BillboardDefaults end,
 			destroy = function() gui:Destroy() end,
 		})
@@ -14437,10 +14551,11 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.10",
+		Version = "2.11",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"Player cards stay readable from far away, and can be a plain list",
 			"On screen tab: player cards, a target card, panels, lists and an action bar",
 			"Turn Aim Assist off and its settings fold away",
 			"Range sliders and progress bars (try Run the job)",
@@ -14598,9 +14713,8 @@ Cards:AddToggle({
 	Name = "Show player cards", Default = false, Flag = "Cards",
 	Tooltip = "A card next to everyone in the server, you included.",
 })
-Cards:AddDropdown({ Name = "Side", Options = { "Top", "Bottom", "Left", "Right" }, Default = "Top", Flag = "CardSide", ShowIf = "Cards" })
-Cards:AddSlider({ Name = "Card distance", Min = 50, Max = 5000, Default = 2000, Increment = 50, Suffix = "m", Flag = "CardRange", ShowIf = "Cards" })
 local PlayerCards = Nyx:AddPlayerBillboards({
+	Style = "List",
 	IncludeSelf = true,
 	ShowIf = "Cards",
 	Side = function() return Nyx.Flags.CardSide end,
@@ -14611,11 +14725,26 @@ local PlayerCards = Nyx:AddPlayerBillboards({
 		{ Bar = "Health" },
 	},
 })
-Cards:AddToggle({
-	Name = "Shrink with distance", Default = true, Flag = "CardShrink", ShowIf = "Cards",
-	Tooltip = "Cards get smaller the further away someone is.",
-	Callback = function(on) PlayerCards:Set({ ScaleWithDistance = on }) end,
+Cards:AddDropdown({
+	Name = "Style", Options = { "List", "Card" }, Default = "List", Flag = "CardStyle", ShowIf = "Cards",
+	Tooltip = "A list is only text. A card has a background.",
+	Callback = function(style) PlayerCards:Set({ Style = style }) end,
 })
+Cards:AddDropdown({ Name = "Side", Options = { "Right", "Left", "Top", "Bottom" }, Default = "Right", Flag = "CardSide", ShowIf = "Cards" })
+Cards:AddDropdown({
+	Name = "When far away", Options = { "One line", "Keep health bar", "Keep everything" }, Default = "One line", Flag = "CardFar", ShowIf = "Cards",
+	Tooltip = "What stays on screen when someone is far from you.",
+	Callback = function(pick)
+		local rows = { ["One line"] = 1, ["Keep health bar"] = { { "{name}", "{distance}m" }, { Bar = "Health", Height = 3 } }, ["Keep everything"] = false }
+		PlayerCards:Set({ Far = { Rows = rows[pick] } })
+	end,
+})
+Cards:AddSlider({
+	Name = "Smallest text", Min = 8, Max = 20, Default = 11, Increment = 1, Suffix = "px", Flag = "CardText", ShowIf = "Cards",
+	Tooltip = "Text never gets smaller than this, however far away someone is.",
+	Callback = function(size) PlayerCards:Set({ MinTextSize = size }) end,
+})
+Cards:AddSlider({ Name = "Card distance", Min = 50, Max = 5000, Default = 2000, Increment = 50, Suffix = "m", Flag = "CardRange", ShowIf = "Cards" })
 
 local Info = Screen:AddSection({ Name = "Panels and lists", Icon = "layout-list", Side = "Right" })
 Info:AddToggle({ Name = "Session panel", Default = false, Flag = "SessionPanel", Tooltip = "Drag it anywhere, or click its title to fold it." })
