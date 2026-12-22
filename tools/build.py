@@ -3,14 +3,16 @@ import os, re, sys
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 lib_path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "Nyx_Library.lua")
 ex_path = sys.argv[2] if len(sys.argv) > 2 else os.path.join(root, "examples", "demo.lua")
-out_path = sys.argv[3] if len(sys.argv) > 3 else os.path.join(root, "Nyx.lua")
+out_path = sys.argv[3] if len(sys.argv) > 3 else os.path.join(root, "Nyx_Demo.lua")
 lib = open(lib_path, encoding="utf-8").read()
 ex = open(ex_path, encoding="utf-8").read()
 DELIM_OPEN, DELIM_CLOSE = "[=====[", "]=====]"
 assert DELIM_CLOSE not in lib
 user = "\n".join(l for l in ex.splitlines() if not l.startswith("local Nyx = loadstring("))
 version = re.search(r'Version = "([^"]+)"', lib).group(1)
-boot = r'''-- Nyx UI v''' + version + r'''
+boot = r'''-- Nyx UI v''' + version + r''' DEMO: the library and the demo menu in one paste-and-run file.
+-- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
+-- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
 if not game:GetService("RunService"):IsClient() then
 	warn("[Nyx] This is running on the SERVER, so no menu can appear. Run it in your executor, "
@@ -175,6 +177,11 @@ tail = r'''
 end, debug.traceback)
 if not __scriptOk then Nyx.Report("your script", __scriptError) end
 Boot.finish(Nyx)
+return setmetatable({}, {
+	__index = function()
+		error("[Nyx] You loaded Nyx_Demo.lua, which is the demo. Change your loadstring line to Nyx_Library.lua.", 2)
+	end,
+})
 '''
 out = boot + lib + mid + user + tail
 open(out_path, "w", encoding="utf-8", newline="").write(out)
