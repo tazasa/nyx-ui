@@ -1,4 +1,4 @@
--- Nyx UI v2.28.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.29.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.28.0
+--[[ Nyx UI v2.29.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.28.0",
+	Version = "2.29.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -1212,26 +1212,35 @@ local function IsPointer(input)
 		or input.UserInputType == Enum.UserInputType.Touch
 end
 
-local Press = { moved = false }
+local Press = { moved = false, far = false, frame = 0, time = 0, seen = setmetatable({}, { __mode = "k" }), wait = setmetatable({}, { __mode = "k" }) }
 local ElementDrag = 0
+Tickers[function(dt) Press.frame, Press.time = Press.frame + 1, Press.time + dt end] = true
 local pressConns = {
 	UserInputService.InputBegan:Connect(Guard(function(input)
 		if not IsPointer(input) then return end
-		Press.input, Press.moved = input, false
+		Press.input, Press.moved, Press.far = input, false, false
 		Press.start = Vector2.new(input.Position.X, input.Position.Y)
+		Press.seen[input] = { frame = Press.frame, at = Press.start }
+		local go = Press.wait[input]
+		if go then
+			Press.wait[input] = nil
+			go()
+		end
 	end)),
 	UserInputService.InputChanged:Connect(Guard(function(i)
 		local held = Press.input
-		if not held or Press.moved then return end
+		if not held or Press.far then return end
 		local touch = held.UserInputType == Enum.UserInputType.Touch
 		if touch and i ~= held then return end
 		if not touch and i.UserInputType ~= Enum.UserInputType.MouseMovement then return end
-		local d = Vector2.new(i.Position.X - Press.start.X, i.Position.Y - Press.start.Y)
-		if d.Magnitude > (touch and 10 or 6) then Press.moved = true end
+		local d = Vector2.new(i.Position.X - Press.start.X, i.Position.Y - Press.start.Y).Magnitude
+		if d > (touch and 10 or 6) then Press.moved = true end
+		if d >= (touch and 24 or 6) then Press.far = true end
 	end)),
 	UserInputService.InputEnded:Connect(Guard(function(i)
 		local held = Press.input
 		if held and (i == held or (IsPointer(i) and i.UserInputType == held.UserInputType)) then Press.input = nil end
+		Press.seen[i], Press.wait[i] = nil, nil
 	end)),
 }
 local function Tap(fn)
@@ -1254,7 +1263,7 @@ local function Dragger(obj, onBegin, onMove, onEnd)
 	obj.InputBegan:Connect(Guard(function(input)
 		if not IsPointer(input) or UnderLock(obj) then return end
 		ElementDrag = ElementDrag + 1
-		onBegin(input.Position)
+		onBegin(input.Position, input)
 		onMove(input.Position)
 		local touch = input.UserInputType == Enum.UserInputType.Touch
 		local function same(i)
@@ -1343,6 +1352,111 @@ local function OnHover(obj, enter, leave)
 end
 
 local Extra = {}
+
+function Extra.Slop(input) return input.UserInputType == Enum.UserInputType.Touch and 24 or 6 end
+
+function Extra.Covered(p)
+	for _, w in ipairs(Library.Windows) do
+		if w._covers and w._covers(p) then return true end
+	end
+	return false
+end
+
+function Extra.HudTap(fn)
+	return function(...)
+		if Press.far or Press.start and Extra.Covered(Press.start) then return end
+		return fn(...)
+	end
+end
+
+function Extra.Began(input, go)
+	local state = input.UserInputState
+	if state == nil or state == Enum.UserInputState.Begin then
+		go()
+		return
+	end
+	local seen = Press.seen[input]
+	if not seen then
+		Press.wait[input] = go
+		return
+	end
+	local d = Vector2.new(input.Position.X - seen.at.X, input.Position.Y - seen.at.Y)
+	if Press.frame - seen.frame <= 3 and d.Magnitude < Extra.Slop(input) then go() end
+end
+
+function Extra.Lost(t)
+	local ok, state = pcall(function() return t.input.UserInputState end)
+	local over = ok and (state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel)
+	if not over and t.input.UserInputType == Enum.UserInputType.MouseButton1 then
+		local ok2, down = pcall(function() return UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) end)
+		over = ok2 and down == false
+	end
+	if not over then
+		t.gone = nil
+		return false, false
+	end
+	t.gone = t.gone or Press.time
+	return Press.time - t.gone > 0.15, state == Enum.UserInputState.End
+end
+
+function Extra.Taps(add)
+	local live, watch, out = {}, nil, {}
+	local function stop(n, good)
+		local t = table.remove(live, n)
+		if #live == 0 then Tickers[watch] = nil end
+		t.on.Up(t, good and not t.moved)
+	end
+	watch = function()
+		for n = #live, 1, -1 do
+			if live[n] then
+				local lost, good = Extra.Lost(live[n])
+				if lost then stop(n, good) end
+			end
+		end
+	end
+	function out.Has(input)
+		for _, t in ipairs(live) do if t.input == input then return true end end
+		return false
+	end
+	function out.Clear()
+		for n = #live, 1, -1 do if live[n] then stop(n, false) end end
+	end
+	function out.Watch(obj, on)
+		local function begin(input)
+			if out.Has(input) then return end
+			for n = #live, 1, -1 do
+				if live[n] and live[n].input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.Touch then stop(n, false) end
+			end
+			local t = { on = on, input = input, x = input.Position.X, y = input.Position.Y, moved = false, at = Press.time, gone = nil }
+			if on.Down(t) == false then return end
+			live[#live + 1] = t
+			Tickers[watch] = true
+		end
+		obj.InputBegan:Connect(Guard(function(input)
+			if IsPointer(input) and not Extra.Covered(input.Position) then Extra.Began(input, function() begin(input) end) end
+		end))
+	end
+	add(UserInputService.InputChanged:Connect(Guard(function(i)
+		for _, t in ipairs(live) do
+			local touch = t.input.UserInputType == Enum.UserInputType.Touch
+			if not t.moved and (touch and i == t.input or not touch and i.UserInputType == Enum.UserInputType.MouseMovement) then
+				local dx, dy, far = i.Position.X - t.x, i.Position.Y - t.y, Extra.Slop(t.input)
+				if dx * dx + dy * dy >= far * far and t.on.Move(t) ~= false then t.moved = true end
+			end
+		end
+	end)))
+	add(UserInputService.InputEnded:Connect(Guard(function(i)
+		for n = #live, 1, -1 do
+			local t = live[n]
+			if t and (i == t.input or t.input.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseButton1) then
+				stop(n, i.UserInputState == nil or i.UserInputState ~= Enum.UserInputState.Cancel)
+			end
+		end
+	end)))
+	pcall(function() add(UserInputService.WindowFocusReleased:Connect(Guard(out.Clear))) end)
+	return out
+end
+
 function Extra.Repaint()
 	for _, r in ipairs(table.move(Reactors, 1, #Reactors, 1, {})) do
 		if r[1]:IsDescendantOf(game) then r[2]() end
@@ -3134,6 +3248,7 @@ function SectionAPI:AddKeybind(o)
 		local f = win._bindPing
 		if f then f(entry, pressed) end
 	end
+	local function free() return not (win.Destroyed or win._gated or win._blocked or win._choosing) end
 
 	local row, rim = Row(self, 38)
 	Title(row, o.Name or "Keybind", 14, 1).Size = UDim2.new(1, -110, 1, 0)
@@ -3174,7 +3289,7 @@ function SectionAPI:AddKeybind(o)
 	end
 	react(row, paint)
 
-	local obj = { Type = "Keybind", Value = key, Mode = mode, Active = false }
+	local obj = { Type = "Keybind", Value = key, Mode = mode, Active = false, _lockTap = nil }
 	function obj:Set(k, silent)
 		k = asKey(k)
 		key = k
@@ -3194,6 +3309,41 @@ function SectionAPI:AddKeybind(o)
 		entry.Active, self.Active = false, false
 		ping()
 		fire(o, false)
+	end
+	function obj:_press(down, tapped)
+		if not down then
+			if mode == "Hold" and entry.Active then
+				entry.Active, obj.Active = false, false
+				ping()
+				fire(o, false)
+			end
+			return true
+		end
+		if not free() then return false end
+		local blocked = rawget(o, "_nyxBlocked")
+		if blocked and blocked() then
+			if tapped and obj._lockTap then obj:_lockTap() end
+			return false
+		end
+		if listening then
+			listening = false
+			paint()
+		end
+		if mode == "Hold" then
+			if entry.Active then return true end
+			entry.Active, obj.Active = true, true
+			ping()
+			fire(o, true)
+		elseif mode == "Toggle" then
+			entry.Active = not entry.Active
+			obj.Active = entry.Active
+			ping()
+			fire(o, entry.Active)
+		else
+			ping(true)
+			fire(o, key)
+		end
+		return true
 	end
 	function obj:Destroy()
 		row:Destroy()
@@ -3216,33 +3366,19 @@ function SectionAPI:AddKeybind(o)
 				else
 					obj:Set(input.KeyCode)
 				end
+			elseif input.UserInputType == Enum.UserInputType.Touch then
+				local a, z, x, y = chip.AbsolutePosition, chip.AbsoluteSize, input.Position.X, input.Position.Y
+				if x < a.X - 8 or x > a.X + z.X + 8 or y < a.Y - 8 or y > a.Y + z.Y + 8 then
+					listening = false
+					paint()
+				end
 			end
 			return
 		end
-		if not processed and key and input.KeyCode == key and not (win.Destroyed or win._gated or win._blocked or win._choosing) then
-			local blocked = rawget(o, "_nyxBlocked")
-			if blocked and blocked() then return end
-			if mode == "Hold" then
-				entry.Active, obj.Active = true, true
-				ping()
-				fire(o, true)
-			elseif mode == "Toggle" then
-				entry.Active = not entry.Active
-				obj.Active = entry.Active
-				ping()
-				fire(o, entry.Active)
-			else
-				ping(true)
-				fire(o, key)
-			end
-		end
+		if not processed and key and input.KeyCode == key then obj:_press(true) end
 	end)))
 	self.Window:_conn(UserInputService.InputEnded:Connect(Guard(function(input)
-		if mode == "Hold" and not listening and key and input.KeyCode == key and entry.Active then
-			entry.Active, obj.Active = false, false
-			ping()
-			fire(o, false)
-		end
+		if not listening and key and input.KeyCode == key then obj:_press(false) end
 	end)))
 
 	HoverRow(row, rim)
@@ -5058,6 +5194,10 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 		end
 		function obj:IsLocked() return current() ~= nil end
 		o._nyxBlocked = function() return current() ~= nil end
+		function obj:_lockTap()
+			local l = current()
+			if l then LockClicked(win, l) end
+		end
 
 		obj._lock = lockFrom(o, win)
 		obj._default = type(obj.Value) == "table" and { table.unpack(obj.Value) } or obj.Value
@@ -12170,11 +12310,15 @@ function Extra.Binds(win, gui, ko)
 	if type(ko) ~= "table" then ko = {} end
 	local api = { Visible = ko.Visible ~= nil and ko.Visible ~= false or (ko.Visible == nil and not IS_TOUCH) }
 	local live = false
+	local tap = ko.Tap
+	if tap == nil then tap = UserInputService.TouchEnabled end
+	tap = tap and true or false
+	local taps = tap and Extra.Taps(function(c) win:_conn(c) end) or nil
 
 	local card = New("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5), Position = typeof(ko.Position) == "UDim2" and ko.Position or UDim2.new(0, 14, 0.42, 0),
 		Size = UDim2.fromOffset(tonumber(ko.Width) or 196, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 0.06,
-		Visible = false, ZIndex = 0, Bind = { BackgroundColor3 = "Background" }, Parent = gui,
+		Active = tap, Visible = false, ZIndex = 0, Bind = { BackgroundColor3 = "Background" }, Parent = gui,
 	})
 	Corner(card, 12)
 	Shade(card, 0.3)
@@ -12204,40 +12348,110 @@ function Extra.Binds(win, gui, ko)
 	local holder = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 3, Parent = card,
 	})
-	List(holder, 2)
+	List(holder, tap and 0 or 2)
 
 	local menu = { Name = "Menu", Active = win.Visible, menu = true }
 	local shown, dirty = {}, true
+	local tall, grab = 24, nil
+
+	local function rowHeight()
+		local want = tonumber(ko.RowHeight)
+		if want then return math.clamp(math.floor(want + 0.5), 16, 120) end
+		if not (tap and Handheld()) then return tap and 28 or 24 end
+		local sc = card:FindFirstChildOfClass("UIScale")
+		local room = gui.AbsoluteSize.Y / math.max(sc and sc.Scale or 1, 0.1) - 60
+		if room < 100 then return 42 end
+		return math.clamp(math.floor(room / math.max(#shown, 1)), 24, 42)
+	end
 
 	local function paint(e, instant)
 		local v = e.view
 		if not v then return end
 		local on = e.Active == true or (e.flash or 0) > os.clock()
 		local go = instant and Snap or function(o, p) Spring(o, p, Presets.Smooth) end
-		go(v.row, { BackgroundTransparency = on and 0.86 or 1 })
-		go(v.bar, { Size = UDim2.fromOffset(2, on and 12 or 0) })
+		go(v.lit, { BackgroundTransparency = on and (tap and 0.78 or 0.86) or 1 })
+		go(v.bar, { Size = UDim2.fromOffset(2, on and math.floor(tall * 0.5) or 0) })
 		go(v.name, { TextColor3 = on and Theme.Text or Theme.SubText })
 		go(v.key, { TextColor3 = on and Theme.Accent:Lerp(WHITE, 0.35) or Theme.SubText })
 		go(v.chipLine, { Color = on and Theme.Accent or Theme.Stroke, Transparency = on and 0.2 or 0.45 })
 	end
 
-	local function view(e, i)
-		local r = New("Frame", {
-			Size = UDim2.new(1, 0, 0, 24), LayoutOrder = i, BackgroundTransparency = 1, Bind = { BackgroundColor3 = "Accent" }, Parent = holder,
+	local function dip(e, down)
+		local v = e.view
+		if v then Spring(v.face, { Size = down and v.small or v.full }, down and Presets.Fast or Presets.Bouncy) end
+	end
+
+	local function refuse(e)
+		local v = e.view
+		if not v or Settings.ReduceMotion then return end
+		Snap(v.face, { Position = UDim2.new(0.5, 5, 0.5, 0) })
+		Spring(v.face, { Position = UDim2.fromScale(0.5, 0.5) }, SHAKE)
+	end
+
+	local function press(e, down)
+		if not e.menu then return e.Obj ~= nil and e.Obj:_press(down, true) end
+		if down and not (win.Destroyed or win._gated or win._blocked or win._choosing) then win:Toggle() end
+		return true
+	end
+
+	local function touch(e, r)
+		local hold = e.Mode == "Hold"
+		taps.Watch(r, {
+			Down = function(t)
+				if hold and not press(e, true) then
+					refuse(e)
+					return false
+				end
+				grab(t.input, true, hold)
+				dip(e, true)
+				if e.view then Ripple(e.view.face, t.input) end
+				return true
+			end,
+			Move = function()
+				if hold then return false end
+				dip(e, false)
+				return true
+			end,
+			Up = function(t, good)
+				local early = 0.09 - (Press.time - t.at)
+				if early > 0 and not t.moved then Delay(early, dip, e, false) else dip(e, false) end
+				if hold then
+					press(e, false)
+				elseif good and not press(e, true) then
+					refuse(e)
+				end
+			end,
 		})
-		Corner(r, 6)
+	end
+
+	local function view(e, i)
+		local r = New(tap and "TextButton" or "Frame", {
+			Name = "Row", Size = UDim2.new(1, 0, 0, tall), LayoutOrder = i, BackgroundTransparency = 1, Parent = holder,
+		})
+		if tap then r.Text = "" end
+		local gap = tap and 4 or 0
+		local full = UDim2.new(1, 0, 1, -gap)
+		local face = New("Frame", {
+			Name = "Face", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = full, ClipsDescendants = tap,
+			BackgroundTransparency = tap and 0.45 or 1, Bind = { BackgroundColor3 = "Element" }, Parent = r,
+		})
+		Corner(face, tap and 8 or 6)
+		local lit = New("Frame", {
+			Name = "Lit", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Bind = { BackgroundColor3 = "Accent" }, Parent = face,
+		})
+		Corner(lit, tap and 8 or 6)
 		local bar = New("Frame", {
-			Size = UDim2.fromOffset(2, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
-			Bind = { BackgroundColor3 = "Accent" }, Parent = r,
+			Size = UDim2.fromOffset(2, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, tap and 3 or 0, 0.5, 0),
+			Bind = { BackgroundColor3 = "Accent" }, Parent = face,
 		})
 		Corner(bar, "full")
 		local name = New("TextLabel", {
-			Text = e.Name, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-			Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -78, 1, 0), TextColor3 = Theme.SubText, Parent = r,
+			Text = e.Name, TextSize = tall >= 32 and 13 or 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = UDim2.fromOffset(tap and 11 or 8, 0), Size = UDim2.new(1, tap and -84 or -78, 1, 0), TextColor3 = Theme.SubText, Parent = face,
 		})
 		local chip = New("Frame", {
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -3, 0.5, 0), Bind = { BackgroundColor3 = "Element" }, Parent = r,
+			Position = UDim2.new(1, tap and -8 or -3, 0.5, 0), Bind = { BackgroundColor3 = tap and "Background" or "Element" }, Parent = face,
 		})
 		Corner(chip, 5)
 		Pad(chip, 6, 0, 6, 0)
@@ -12246,9 +12460,10 @@ function Extra.Binds(win, gui, ko)
 			Text = Extra.Short(e.menu and win.ToggleKey or (e.Obj and e.Obj:Get())), FontFace = Fonts.Mono, TextSize = 10,
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), TextColor3 = Theme.SubText, Parent = chip,
 		})
-		e.view = { row = r, bar = bar, name = name, key = key, chipLine = chipLine }
+		e.view = { row = r, face = face, lit = lit, full = full, small = UDim2.new(1, -8, 1, -gap - 5), bar = bar, name = name, key = key, chipLine = chipLine }
 		paint(e, true)
 		react(r, function() paint(e, true) end)
+		if tap then touch(e, r) end
 	end
 
 	local function rebuild()
@@ -12262,6 +12477,7 @@ function Extra.Binds(win, gui, ko)
 		for _, e in ipairs(win._binds) do
 			if e.Obj and not e.Obj._menu and e.Obj:Get() ~= nil and e.Row and e.Row.Parent then shown[#shown + 1] = e end
 		end
+		tall = rowHeight()
 		for i, e in ipairs(shown) do view(e, i) end
 		count.Text = tostring(#shown)
 	end
@@ -12269,6 +12485,7 @@ function Extra.Binds(win, gui, ko)
 	local function want() return api.Visible and live and #shown > 0 end
 	local function update(instant)
 		if dirty then rebuild() end
+		if taps and not want() then taps.Clear() end
 		Extra.Appear(card, fade, want(), instant)
 	end
 
@@ -12304,10 +12521,24 @@ function Extra.Binds(win, gui, ko)
 		end
 	end
 	card:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(keep))
-	win:_conn(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(keep)))
+	win:_conn(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(function()
+		if tap and not dirty and rowHeight() ~= tall then
+			dirty = true
+			if live and fade.A < 0.01 then update() end
+		end
+		keep()
+	end)))
+	grab = function(input, row, hold)
+		if hold then
+			if dragging and dragging.input == input then dragging = nil end
+			return
+		end
+		local far = row and Extra.Slop(input) or 0
+		if dragging and dragging.input == input then far = math.max(far, dragging.far) end
+		dragging = { input = input, start = Vector2.new(input.Position.X, input.Position.Y), from = rest, far = far, moving = false }
+	end
 	card.InputBegan:Connect(Guard(function(input)
-		if not IsPointer(input) then return end
-		dragging = { input = input, start = Vector2.new(input.Position.X, input.Position.Y), from = rest }
+		if IsPointer(input) and not (taps and taps.Has(input)) and not Extra.Covered(input.Position) then grab(input) end
 	end))
 	win:_conn(UserInputService.InputChanged:Connect(Guard(function(i)
 		local d0 = dragging
@@ -12316,6 +12547,8 @@ function Extra.Binds(win, gui, ko)
 		if touch and i ~= d0.input then return end
 		if not touch and i.UserInputType ~= Enum.UserInputType.MouseMovement then return end
 		local d = Vector2.new(i.Position.X - d0.start.X, i.Position.Y - d0.start.Y)
+		if not d0.moving and d.Magnitude < d0.far then return end
+		d0.moving = true
 		rest = UDim2.new(d0.from.X.Scale, d0.from.X.Offset + d.X, d0.from.Y.Scale, d0.from.Y.Offset + d.Y)
 		rest = Extra.Keep(gui, card, rest)
 		Spring(card, { Position = rest }, Presets.Drag)
@@ -12341,6 +12574,7 @@ function Extra.Binds(win, gui, ko)
 	end
 	function api._leave()
 		live = false
+		if taps then taps.Clear() end
 		Halt(card)
 		Sealed[card] = true
 		Spring(fade, { A = 1 }, Presets.Fast)
@@ -13879,14 +14113,14 @@ function Library:CreateWindow(o)
 		Spring(fabRim, { Transparency = 0.25 }, Presets.Smooth)
 	end)
 
-	local fabStart, fabFrom, fabMoved
-	Dragger(fab, function(pos)
-		fabStart, fabFrom, fabMoved = pos, fabPos, false
+	local fabStart, fabFrom, fabMoved, fabFar
+	Dragger(fab, function(pos, input)
+		fabStart, fabFrom, fabMoved, fabFar = pos, fabPos, false, input.UserInputType == Enum.UserInputType.Touch and 24 or 8
 		fabMoves.Down(true)
 	end, function(pos)
 		local d = pos - fabStart
 		if not fabMoved then
-			if d.Magnitude < 8 then return end
+			if d.Magnitude < fabFar then return end
 			fabMoved = true
 			fabMoves.Down(false)
 		end
@@ -13940,6 +14174,7 @@ function Library:CreateWindow(o)
 		local a, z = obj.AbsolutePosition, obj.AbsoluteSize
 		return p.X >= a.X and p.X <= a.X + z.X - (trimRight or 0) and p.Y >= a.Y and p.Y <= a.Y + z.Y
 	end
+	function win._covers(p) return win.Visible and root.Visible and not win.Destroyed and inside(p, body) end
 	win:_conn(UserInputService.InputBegan:Connect(Guard(function(input)
 		if wdrag or not win.Visible or not IsPointer(input) then return end
 		local p = input.Position
@@ -15817,7 +16052,7 @@ function Extra.Overlays()
 				Spring(btn, { BackgroundColor3 = p.base or Theme.Element }, Presets.Smooth)
 			end))
 			btn.InputBegan:Connect(Guard(function(input) if IsPointer(input) then Ripple(btn, input) end end))
-			btn.MouseButton1Click:Connect(Tap(Guard(function()
+			btn.MouseButton1Click:Connect(Extra.HudTap(Guard(function()
 				if type(spec.Callback) == "function" and e.at then Spawn(spec.Callback, e.at.Target, e.at.Model) end
 			end, "Button")))
 			if grab then grab(btn) end
@@ -15829,7 +16064,7 @@ function Extra.Overlays()
 			New("UICorner", { CornerRadius = UDim.new(0, math.floor(6 * Settings.Roundness * k + 0.5)), Parent = hit })
 			hit.MouseEnter:Connect(Guard(function() Spring(hit, { BackgroundTransparency = 0.92 }, Presets.Smooth) end))
 			hit.MouseLeave:Connect(Guard(function() Spring(hit, { BackgroundTransparency = 1 }, Presets.Smooth) end))
-			hit.MouseButton1Click:Connect(Tap(Guard(function()
+			hit.MouseButton1Click:Connect(Extra.HudTap(Guard(function()
 				if type(r.spec.OnClick) == "function" and e.at then Spawn(r.spec.OnClick, e.at.Target, e.at.Model) end
 			end, "OnClick")))
 			if grab then grab(hit) end
@@ -17174,11 +17409,13 @@ function Extra.Overlays()
 
 		function d.grab(part)
 			part.InputBegan:Connect(Guard(function(input)
-				if o.Draggable == false or not IsPointer(input) then return end
+				if o.Draggable == false or not IsPointer(input) or Extra.Covered(input.Position) then return end
 				held = d
 				local p, g, a = frame.AbsolutePosition, gui.AbsolutePosition, frame.AnchorPoint
+				local far = part ~= frame and Extra.Slop(input) or input.UserInputType == Enum.UserInputType.Touch and 10 or 6
+				if d.pull and d.pull.input == input then far = math.max(far, d.pull.far) end
 				d.pull = {
-					input = input, at = Vector2.new(input.Position.X, input.Position.Y),
+					far = far, input = input, at = Vector2.new(input.Position.X, input.Position.Y),
 					from = Vector2.new(p.X - g.X + frame.AbsoluteSize.X * a.X, p.Y - g.Y + frame.AbsoluteSize.Y * a.Y),
 				}
 			end))
@@ -17191,7 +17428,7 @@ function Extra.Overlays()
 			if touch and i ~= pull.input then return end
 			if not touch and i.UserInputType ~= Enum.UserInputType.MouseMovement then return end
 			local dx, dy = i.Position.X - pull.at.X, i.Position.Y - pull.at.Y
-			if not pull.moving and dx * dx + dy * dy < (touch and 100 or 36) then return end
+			if not pull.moving and dx * dx + dy * dy < pull.far * pull.far then return end
 			pull.moving = true
 			free(UDim2.fromOffset(pull.from.X + dx, pull.from.Y + dy))
 		end
@@ -18667,7 +18904,7 @@ function Extra.Overlays()
 					root.Text = ""
 					root.MouseEnter:Connect(Guard(function() Spring(hover, { BackgroundTransparency = 0.93 }, Presets.Smooth) end))
 					root.MouseLeave:Connect(Guard(function() Spring(hover, { BackgroundTransparency = 1 }, Presets.Smooth) end))
-					root.MouseButton1Click:Connect(Tap(Guard(function()
+					root.MouseButton1Click:Connect(Extra.HudTap(Guard(function()
 						local e = s.entry
 						if s.gone or not e then return end
 						if o.Selectable == true then p:Select(p.Selected ~= e.item and e.key or nil) end
@@ -19130,9 +19367,22 @@ function Extra.Overlays()
 
 			local function squeeze(item, instant)
 				local v = item.view
-				if not v or v.wide == 0 then return end
+				if not v or v.wide == 0 or item.gone then return end
 				local down = item.held
 				for _, t in ipairs(touches) do if t.item == item and not t.moved then down = true end end
+				if down and not item.down then item.dipped = Press.time end
+				if item.down and not down and not instant and Press.time - item.dipped < 0.09 then
+					if not item.later then
+						item.later = true
+						Delay(0.09 - (Press.time - item.dipped), function()
+							item.later = false
+							item.dipped = -1
+							squeeze(item)
+						end)
+					end
+					return
+				end
+				item.down = down
 				local cut = down and math.floor(5 * k + 0.5) or 0
 				local size = UDim2.fromOffset(v.wide - cut, S - cut)
 				if instant then
@@ -19148,9 +19398,16 @@ function Extra.Overlays()
 
 			local function flash(item)
 				local v = item.view
-				if not v or Settings.ReduceMotion then return end
-				Snap(v.flash, { BackgroundTransparency = 0.72 })
+				if not v then return end
+				Snap(v.flash, { BackgroundTransparency = Settings.ReduceMotion and 0.82 or 0.72 })
 				Spring(v.flash, { BackgroundTransparency = 1 }, Presets.Gentle)
+			end
+
+			local function refuse(item)
+				local v = item.view
+				if not v or not v.at or Settings.ReduceMotion then return end
+				Snap(v.cell, { Position = v.at + UDim2.fromOffset(4, 0) })
+				Spring(v.cell, { Position = v.at }, SHAKE)
 			end
 
 			local function sweep(item)
@@ -19270,8 +19527,11 @@ function Extra.Overlays()
 				return true
 			end
 
-			local function press(item)
-				if not ready(item) then return end
+			local function press(item, tapped)
+				if not ready(item) then
+					if tapped and not item.gone then refuse(item) end
+					return
+				end
 				local spec = item.spec
 				if spec.Hold then
 					if hold(item, "press") then release(item, "press") end
@@ -19340,7 +19600,7 @@ function Extra.Overlays()
 				local item = {
 					raw = raw, spec = spec, line = spec.Line ~= nil and spec.Line ~= false, on = spec.Toggle == true and spec.Default == true, held = false, holders = {},
 					toggled = false, call = nil, ends = 0, total = 0, view = nil, over = false, seen = false, gone = false, option = nil, flag = nil, key = keyOf(spec.Key),
-					text = "", lit = false, wide = 0, handle = nil,
+					text = "", lit = false, wide = 0, handle = nil, down = false, dipped = -1, later = false,
 				}
 				local h = { Type = "ActionButton", Options = spec }
 				function h:Set(changes)
@@ -19417,7 +19677,7 @@ function Extra.Overlays()
 			end
 
 			local function begin(item, input)
-				if not b.Shown or input.UserInputState ~= nil and input.UserInputState ~= Enum.UserInputState.Begin then return end
+				if not b.Shown or item.gone then return end
 				for i = #touches, 1, -1 do
 					local t = touches[i]
 					if t and (t.input == input or t.input.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1) then
@@ -19426,9 +19686,17 @@ function Extra.Overlays()
 					end
 				end
 				local spec = item.spec
-				local t = { item = item, input = input, x = input.Position.X, y = input.Position.Y, moved = false, hold = spec.Hold == true }
+				local t = { item = item, input = input, x = input.Position.X, y = input.Position.Y, dx = 0, dy = 0, moved = false, hold = spec.Hold == true, gone = nil }
+				local v = item.view
+				if v then
+					local p, z = v.cell.AbsolutePosition, v.cell.AbsoluteSize
+					t.dx, t.dy = math.clamp(t.x, p.X, p.X + z.X) - t.x, math.clamp(t.y, p.Y, p.Y + z.Y) - t.y
+				end
 				if t.hold then
-					if not hold(item, input) then return end
+					if not hold(item, input) then
+						refuse(item)
+						return
+					end
 					Delay(0, function()
 						if seat.pull and seat.pull.input == input then seat.pull = nil end
 					end)
@@ -19440,7 +19708,7 @@ function Extra.Overlays()
 			local function makeView(item)
 				local spec = item.spec
 				item.over = false
-				local v = { wide = 0, side = 0, inside = false, lockAt = UDim2.new(), filled = -1, base = nil, ink = nil, tint = nil, edge = nil, mark = nil, placed = false, pic = nil, label = nil, pill = nil, cap = nil }
+				local v = { wide = 0, side = 0, inside = false, lockAt = UDim2.new(), filled = -1, base = nil, ink = nil, tint = nil, edge = nil, mark = nil, placed = false, at = nil, pic = nil, label = nil, pill = nil, cap = nil }
 				item.view = v
 				v.cell = New("Frame", { Name = "Button", BackgroundTransparency = 1, Visible = false, Parent = holder })
 				if item.line then
@@ -19515,7 +19783,10 @@ function Extra.Overlays()
 					})
 				end
 
-				v.hit = New("TextButton", { Name = "Hit", Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 10, Parent = v.cell })
+				v.hit = New("TextButton", {
+					Name = "Hit", Text = "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, touch and gap or 0, 1, touch and gap or 0),
+					BackgroundTransparency = 1, ZIndex = 10, Parent = v.cell,
+				})
 				v.hit.MouseEnter:Connect(Guard(function()
 					item.over = not touch
 					b._step(true)
@@ -19524,7 +19795,9 @@ function Extra.Overlays()
 					item.over = false
 					b._step(true)
 				end))
-				v.hit.InputBegan:Connect(Guard(function(input) if IsPointer(input) then begin(item, input) end end))
+				v.hit.InputBegan:Connect(Guard(function(input)
+					if IsPointer(input) and not Extra.Covered(input.Position) then Extra.Began(input, function() begin(item, input) end) end
+				end))
 				if not spec.Hold then seat.grab(v.hit) end
 			end
 
@@ -19816,6 +20089,7 @@ function Extra.Overlays()
 					local v = item.view
 					local pos = UDim2.fromOffset(padX + x, padY + y)
 					v.cell.Size = UDim2.fromOffset(w, h)
+					v.at = pos
 					if v.placed and b.Shown and v.cell.Visible then Spring(v.cell, { Position = pos }, Presets.Smooth) else Snap(v.cell, { Position = pos }) end
 					v.placed = true
 				end
@@ -19890,23 +20164,20 @@ function Extra.Overlays()
 				return true
 			end
 
-			local function stillDown(t)
-				local input = t.input
-				local ok, state = pcall(function() return input.UserInputState end)
-				if ok and (state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel) then return false end
-				if input.UserInputType == Enum.UserInputType.MouseButton1 then
-					local ok2, down = pcall(function() return UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) end)
-					if ok2 and down == false then return false end
-				end
-				return true
-			end
-
 			local function sweepStuck()
 				for i = #touches, 1, -1 do
 					local t = touches[i]
-					if t and not stillDown(t) then
-						table.remove(touches, i)
-						if t.hold then release(t.item, t.input) else squeeze(t.item) end
+					if t then
+						local lost, good = Extra.Lost(t)
+						if lost then
+							table.remove(touches, i)
+							if t.hold then
+								release(t.item, t.input)
+							else
+								squeeze(t.item)
+								if good and not t.moved then press(t.item, true) end
+							end
+						end
 					end
 				end
 				for _, item in ipairs(items) do
@@ -19964,7 +20235,7 @@ function Extra.Overlays()
 				local v = t.item.view
 				if not v or not v.cell.Visible then return false end
 				local p, z = v.cell.AbsolutePosition, v.cell.AbsoluteSize
-				local x, y, slop = i.Position.X, i.Position.Y, 12
+				local x, y, slop = i.Position.X + t.dx, i.Position.Y + t.dy, Extra.Slop(t.input) + 6
 				return x >= p.X - slop and x <= p.X + z.X + slop and y >= p.Y - slop and y <= p.Y + z.Y + slop
 			end
 
@@ -19989,8 +20260,8 @@ function Extra.Overlays()
 									release(t.item, t.input)
 								end
 							elseif not t.moved then
-								local dx, dy, far = i.Position.X - t.x, i.Position.Y - t.y, finger and 100 or 36
-								if o.Draggable ~= false and dx * dx + dy * dy >= far or not inside(t, i) then
+								local dx, dy, far = i.Position.X - t.x, i.Position.Y - t.y, Extra.Slop(t.input)
+								if o.Draggable ~= false and dx * dx + dy * dy >= far * far or not inside(t, i) then
 									t.moved = true
 									squeeze(t.item)
 								end
@@ -20012,8 +20283,8 @@ function Extra.Overlays()
 						squeeze(t.item)
 						if t.hold then
 							release(t.item, t.input)
-						elseif not t.moved and b.Shown and inside(t, i) and not (i.UserInputState ~= nil and i.UserInputState == Enum.UserInputState.Cancel) then
-							press(t.item)
+						elseif not t.moved and b.Shown and not (i.UserInputState ~= nil and i.UserInputState == Enum.UserInputState.Cancel) then
+							press(t.item, true)
 						end
 					end
 				end
@@ -20253,15 +20524,14 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.28",
+		Version = "2.29",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Nyx asks once if you want High or Low performance",
-			"Change it any time in the Settings tab",
-			"Low turns off the glows and effects, for weak phones and PCs",
-			"The phone button goes all the way to the top of the screen",
-			"The phone button has an animation when the menu opens or closes",
+			"On phones you can tap the keybind list like buttons",
+			"Taps on the action bar don't get lost when your finger slips",
+			"Buttons press in and light up, even on a very quick tap",
+			"A button that isn't ready yet shakes",
 		},
 	},
 })

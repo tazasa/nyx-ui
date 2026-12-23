@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.28.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.29.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -1365,6 +1365,8 @@ Every window has a search button at the top right of the page. Clicking it opens
 
 A small card at the side of the screen listing every keybind and its key. Rows light up while they're active: a Hold key being held, or a Toggle key switched on. The key that opens the menu is listed first.
 
+**On phones the rows are buttons.** There's no keyboard on a phone, so tapping a row does what its key would do. A `Hold` keybind works for as long as the finger stays on it, a `Toggle` one switches on and off, and a `Press` one runs once. The row presses in and lights up under the finger.
+
 ```lua
 Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", KeybindList = true })
 Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", KeybindList = { Title = "Binds", Width = 210 } })
@@ -1377,10 +1379,15 @@ Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", KeybindList = { Title = "B
 | `Position` | `UDim2` | left edge, a bit above the middle | Where it starts. Its anchor is its left middle: `UDim2.new(0, 14, 0.42, 0)` is the default. People can drag it anywhere. |
 | `Width` | number | `196` | Width in pixels. |
 | `Menu` | boolean | `true` | `false` leaves the menu's own toggle key out of the list. On touch screens it's always left out. |
+| `Tap` | boolean | `true` on touch screens | Whether tapping or clicking a row presses its key. `true` turns it on for PC too, `false` makes it a plain list everywhere. |
+| `RowHeight` | number | `24`, `28` with `Tap`, `42` on phones | How tall each row is. On phones the rows get smaller by themselves when the list is too long for the screen. |
 
 - Only keybinds with a key are listed. The list updates when people change keys or keybinds are destroyed.
 - It can never go off the screen: not while dragging, not when it grows, and not when the screen size changes. It stays at least 6 pixels inside each edge.
 - It stays on screen while the menu is hidden.
+- It can be dragged by its rows too, except by `Hold` ones. A finger has to move 24 pixels before that counts as dragging, so a tap that slips a little still works.
+- A [locked](#locks) keybind stays locked: tapping its row shakes it and says why.
+- Rows that are hidden under the open menu can't be tapped by accident.
 
 | To... | Do this |
 |---|---|
@@ -2594,7 +2601,7 @@ Nyx:AddActionBar({
 
 `Toggle = "Fly"` is the flag of a toggle in your menu. The button and the toggle always show the same thing, whichever one is clicked.
 
-You can make bars before or after your window, and as many as you like. People can drag a bar anywhere, also by its buttons (except hold buttons). A drag never counts as a click.
+You can make bars before or after your window, and as many as you like. People can drag a bar anywhere, also by its buttons (except hold buttons). A drag never counts as a click. On a touch screen a finger has to move 24 pixels before it counts as dragging, so a tap that slips a little still works. A button that isn't ready (cooling down or `Disabled`) shakes when it's tapped, and buttons hidden under the open menu can't be tapped by accident.
 
 ### Action bar buttons
 
@@ -4878,7 +4885,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.28.0"`. |
+| `Nyx.Version` | string | `"2.29.0"`. |
 
 ### Window
 

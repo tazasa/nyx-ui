@@ -81,7 +81,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Performance | Ask people once if they want the full look or a light one for weak devices. They can change it in the menu. |
 | Configs | Flag any element and save or load every value with one call, or drop in a full config manager (save, load, delete, autoload) with one line. Each script saves in its own folder, so nothing mixes. |
 | Search | A search bar that finds any element or tab across the menu and jumps straight to it. |
-| Keybind list | A draggable card listing every bound key, lit up while a key is held or toggled on. |
+| Keybind list | A draggable card listing every bound key, lit up while a key is held or toggled on. On phones the rows are buttons you can tap. |
 | Watermark | Your logo, FPS, ping, time and more in a corner. You decide who can hide it, down to per-plan rules. |
 | Your logo | Use any icon or image as your script's logo, also as the big logo in the startup and closing animations. The Nyx credit shows in the startup card, under it, or both: [you pick](DOCS.md#the-nyx-credit). |
 | Safe | A bad call is reported to the executor console and skipped; the rest of the menu still builds. |
