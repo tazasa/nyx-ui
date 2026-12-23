@@ -13,18 +13,19 @@ local Window = Nyx:CreateWindow({
 		Note = "Get a key in our Discord.",
 		Link = "https://discord.gg/yourserver",
 		Appeal = { Discord = "https://discord.gg/yourserver" },
+		Trial = { Time = "1h", Server = "https://your-worker.your-name.workers.dev" },
 	},
 })
 
 local Main = Window:AddTab({ Name = "Main", Icon = "key" })
 local Section = Main:AddSection("You're in")
-Section:AddLabel("Your key was accepted.")
+Section:AddLabel("You have a key or a free trial.")
 Section:AddButton({ Name = "Log out of this key", Callback = function() Window:ForgetKey() end })
 
 while not Window.KeyInfo and not Window.Destroyed do task.wait(0.2) end
 if Window.KeyInfo then
 	local Info = Window.KeyInfo
-	Section:AddLabel("Checked by: " .. (Info.Service or "your own list"))
-	Section:AddLabel("Kind of key: " .. (Info.Tier or Info.Premium and "premium" or "normal"))
-	Section:AddLabel("Works until: " .. (Info.Expires and os.date("%Y-%m-%d", Info.Expires) or "no end date"))
+	Section:AddLabel("Checked by: " .. (Info.Trial and "free trial" or Info.Service or "your own list"))
+	Section:AddLabel("Kind of key: " .. (Info.Trial and "none yet" or Info.Tier or Info.Premium and "premium" or "normal"))
+	Section:AddLabel("Works until: " .. (Info.Expires and os.date("%Y-%m-%d %H:%M", Info.Expires) or "no end date"))
 end

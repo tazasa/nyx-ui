@@ -23,6 +23,7 @@ local Window = Nyx:CreateWindow({
 		Appeal = { Discord = "https://discord.gg/yourserver" },
 		Required = false,
 		Note = "This is a demo. The key is NYX-DEMO-KEY",
+		Trial = { Time = "2m", Warn = { "1m" } },
 		Link = "https://example.com/get-key",
 		Save = true,
 	},
@@ -50,14 +51,14 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.22",
+		Version = "2.23",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Junkie: key tiers, keyless mode, and it can start your protected script by itself",
-			"KeyAuth: subscriptions, and clear messages when your app is paused",
-			"Panda: account limits, and your dashboard shows who uses a key",
-			"Scripts can see if a key is premium, its tier and when it ends",
+			"Free trials: people can use your script for a while without a key",
+			"The time belongs to their device, and you pick how long it is",
+			"When it's over, everything locks until they enter a real key",
+			"Try it: press the key button at the top, then Try it free",
 		},
 	},
 })
@@ -436,6 +437,17 @@ Settings:AddConfigManager({ Side = "Left" })
 
 local Access = Settings:AddSection({ Name = "Access", Icon = "key", Side = "Left" })
 Access:AddButton({ Name = "Enter a key", Callback = function() Window:OpenKey() end })
+Access:AddButton({
+	Name = "Reset the free trial",
+	Tooltip = "Only for testing. Leave this out of your own script, or everyone can use it forever.",
+	Callback = function()
+		local ok, why = Window:ResetTrial()
+		Nyx:Notify({
+			Title = ok and "Free trial reset" or "Couldn't reset it", Content = ok and "Press Enter a key to try it again." or why,
+			Icon = "timer", Duration = 5,
+		})
+	end,
+})
 Access:AddButton({ Name = "See plans", Callback = function() Window:OpenPlans() end })
 Access:AddButton({
 	Name = "Unsupported executor", Tooltip = "Shows the card people get when a vital function is missing. Close brings you back here.",
