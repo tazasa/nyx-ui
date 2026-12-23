@@ -57,15 +57,14 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.28",
+		Version = "2.29",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Nyx asks once if you want High or Low performance",
-			"Change it any time in the Settings tab",
-			"Low turns off the glows and effects, for weak phones and PCs",
-			"The phone button goes all the way to the top of the screen",
-			"The phone button has an animation when the menu opens or closes",
+			"On phones you can tap the keybind list like buttons",
+			"Taps on the action bar don't get lost when your finger slips",
+			"Buttons press in and light up, even on a very quick tap",
+			"A button that isn't ready yet shakes",
 		},
 	},
 })
