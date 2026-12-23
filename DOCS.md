@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.18.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.19.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -74,7 +74,7 @@ Version 2.18.0. This file lists every option, method and field the library has, 
 **Who can use what**
 - [Locks](#locks)
 - [Key system](#key-system): [key services](#key-services), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [logging out](#logging-out)
-- [Your own server](#your-own-server): one free server for keys, icons and a player log: [making it](#making-your-server), [player log](#player-log), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
+- [Your own server](#your-own-server): one free server for keys, icons and a player log: [making it](#making-your-server), [times](#times), [player log](#player-log), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
 - [Plans](#plans)
 - [Supported games](#supported-games)
 - [Executor support](#executor-support): [what your script needs](#script-requirements), [vital features](#vital-features), [blocking unsupported executors](#blocking-unsupported-executors)
@@ -278,7 +278,7 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:SetSearch(on)` | - | Shows or hides the [search](#search) button. |
 | `Window:SetWatermark(on)` | boolean | Shows or hides the [watermark](#watermark), making it first if needed. Returns `false` when it isn't allowed to be hidden. |
 | `Window:SetKeybindList(on)` | - | Shows or hides the [keybind list](#keybind-list), making it first if needed. |
-| `Window:PreviewBlocked(message)` | boolean | Shows what a [blocked](#player-log) player sees, without blocking anyone. |
+| `Window:PreviewBlocked(options)` | boolean | Shows what a [blocked](#player-log) player sees, without blocking anyone. |
 | `Window:OpenKey()` | - | Opens the key card. Only with a [key system](#key-system). |
 | `Window:CloseKey()` | - | Closes the key card. |
 | `Window:ForgetKey()` | - | Logs out of the key. See [Logging out](#logging-out). |
@@ -2935,7 +2935,29 @@ local Icons = Nyx:AddUserIcons({
 
 [`server/README.md`](server/README.md) explains the page and what to do when something is wrong. [`examples/keys.lua`](examples/keys.lua) and [`examples/icons.lua`](examples/icons.lua) are full scripts.
 
+**To update a server you already have,** replace everything in its `server.js` with the newest [`server/server.js`](server/server.js). If you used the button, do that in the copy on your GitHub, and Cloudflare updates it by itself. If you set it up by hand, choose **Edit code** on your Worker, paste it in and deploy. If you changed settings at the top, change them again. Your keys, blocks, password and address stay. An older server keeps working with a newer Nyx, but without what's new.
+
 > Until December 2026 these were two servers, one for keys and one for icons. If you already have one of those, it keeps working and you don't have to change anything.
+
+### Times
+
+Keys and blocks use the same times. Type a number and a unit:
+
+| Type | For | Also works |
+|---|---|---|
+| `20m` | 20 minutes | `min`, `minutes` |
+| `3h` | 3 hours | `hr`, `hours` |
+| `10d` | 10 days | `day`, `days` |
+| `2w` | 2 weeks | `wk`, `weeks` |
+| `20mo` | 20 months | `mon`, `months` |
+| `1y` | 1 year | `yr`, `years` |
+| `lifetime` | never ends | `permanent`, `perm`, `forever` |
+
+You can put them together, like `1d 12h`. `m` is minutes and `mo` is months. A month counts as 30 days and a year as 365. The shortest is 1 minute and the longest is 10 years.
+
+**A key's time starts when someone first uses it.** A block's time starts right away.
+
+Your server's page can sort your keys by time left, by length and by when you made them, and your blocks by time left and age. It sorts all of them, also when there are too many to show at once.
 
 ### Player log
 
@@ -2945,11 +2967,14 @@ See who runs your script, and block people who abuse it or share keys. It's off 
 local Window = Nyx:CreateWindow({
 	Title = "My script",
 	Credit = "Both",
-	PlayerLog = { Server = "https://your-worker.your-name.workers.dev" },
+	PlayerLog = {
+		Server = "https://your-worker.your-name.workers.dev",
+		Appeal = { Discord = "https://discord.gg/yourserver" },
+	},
 })
 ```
 
-If your keys already come from this server, `PlayerLog = true` is enough. You need [your own server](#making-your-server), from version 2.18 or newer.
+If your keys already come from this server, you can leave `Server` out. You need [your own server](#making-your-server), from version 2.18 or newer. Reasons, times and sorting need 2.19.
 
 Open your server's address, type your password and scroll to **Players**:
 
@@ -2963,7 +2988,31 @@ Open your server's address, type your password and scroll to **Players**:
 
 Above the table are your totals: people in the last 24 hours, in the last 7 days, how many of those are new, and in the last 30 days. Use **Find** to look up a name, user ID, device or key start. The same device next to many names is one person with many accounts.
 
-**To block someone,** press **Block account** or **Block device** in their row, or type a user ID or device ID under **Block someone**. Fill in **What they see** first if you want your own message. Blocking the device also stops their other accounts. Two doors slam shut on their screen, and then they get a card with your message and their device ID, so they can ask you about it. **Unblock** undoes it.
+**To block someone,** press **Block account** or **Block device** in their row, or type a user ID or device ID under **Block someone**. Blocking the device also stops their other accounts. Fill these in first:
+
+- **Reason:** they see this, so write it to them. Leave it empty and it says "No reason given."
+- **How long:** a [time](#times) like `20m`, `3h`, `10d` or `20mo`, or `permanent`. The block ends by itself.
+
+Blocking someone again changes both. **Unblock** ends it right away. **Sort blocks by** puts the ones that end first, or last, at the top.
+
+#### What a blocked player sees
+
+Two doors slam shut, and then a card shows the reason, the time that's left, their device ID and your appeal link. Nothing else:
+
+- **Nyx asks your server before it shows anything.** If they're blocked, there's no startup, key card, welcome message, menu, notification, keybind or action bar.
+- **Your script stops at `CreateWindow`.** Nothing below that line runs, so make the window first and put the rest of your script under it. Code above it has already run.
+- **If your server takes longer than 6 seconds,** the script starts normally. When the answer still comes and they're blocked, everything from Nyx closes and they get the same card. Code of yours that's already running doesn't stop by itself: end it in `OnBlocked`, or check `Window.Banned`.
+
+#### The appeal link
+
+Say which kind it is, so the card and its button have the right words. Without `Appeal`, the card has no link.
+
+```lua
+Appeal = { Discord = "https://discord.gg/yourserver" },   -- "Copy Discord invite"
+Appeal = { Web = "https://your.site/appeal" },            -- "Copy appeal link"
+```
+
+Roblox can't open links, so the button copies it. The link is also written on the card. Just the text works too, like `Appeal = "https://discord.gg/yourserver"`: Nyx sees for itself if it's Discord.
 
 #### Player log options
 
@@ -2971,11 +3020,12 @@ Above the table are your totals: people in the last 24 hours, in the last 7 days
 |---|---|---|---|
 | `Server` | string | your `Nyx` key server | Your server's address. |
 | `Notice` | string | a short line about what's saved | The line players see. You can change the words, but you can't leave it out. |
-| `OnBlocked` | function | - | `function(message, deviceId)`, called when someone is blocked. |
+| `Appeal` | table or string | - | `{ Discord = link }` or `{ Web = link }`. See [the appeal link](#the-appeal-link). |
+| `OnBlocked` | function | - | `function(reason, deviceId)`, called when someone is blocked. |
 
 `PlayerLog` can also be just the address, as text.
 
-A block closes the menu. It can't stop code of yours that runs outside the menu, so check `Window.Banned` or stop that code in `OnBlocked`:
+To stop code that started above `CreateWindow`, or before a slow answer came:
 
 ```lua
 local running = true
@@ -2990,7 +3040,13 @@ local Window = Nyx:CreateWindow({
 })
 ```
 
-**To see what blocked people see,** call `Window:PreviewBlocked("Your message")` while your menu is open, from a button for example. It plays the whole thing and brings your menu back when you press **Close**. Nobody gets blocked. It returns `false` if something else is in front of the menu.
+**To see what blocked people see,** call this while your menu is open, from a button for example:
+
+```lua
+Window:PreviewBlocked({ Reason = "Sharing your key.", Time = "3d", Appeal = { Discord = "https://discord.gg/yourserver" } })
+```
+
+It plays the whole thing and brings your menu back when you press **Close**. Nobody gets blocked. Everything is optional: without `Time` it's permanent, and without `Appeal` it uses the one from `PlayerLog`. It returns `false` if something else is in front of the menu.
 
 `Nyx:GetDeviceId()` gives you the player's device ID, for a "Copy my ID" button for example.
 
@@ -3000,7 +3056,7 @@ The Roblox name and user ID, the device ID, the first and last run, the number o
 
 - **The real hardware ID never leaves the player's computer.** Nyx scrambles it first, and your server turns that into the short code.
 - **Players are told.** The key card shows the line. Without a key card, it's a notification the first time.
-- **It's deleted after 30 days** without a run. The server cleans up once a day when someone starts your script, and when you open the list. Blocks stay until you remove them. **Forget** deletes someone right away, for when they ask you to.
+- **It's deleted after 30 days** without a run. The server cleans up once a day when someone starts your script, and when you open the list. Blocks stay until they end or you remove them. **Forget** deletes someone right away, for when they ask you to.
 
 **Use it for statistics and stopping abuse, not for ads.** Many Roblox players are children, and privacy laws like COPPA in the US and GDPR in Europe have strict rules about their data, above all for advertising. Don't sell the list, share it or post it. You run the server, so following those laws is up to you.
 
@@ -3008,7 +3064,8 @@ The Roblox name and user ID, the device ID, the first and last run, the number o
 
 - **It can be faked.** The script runs on the player's computer, so someone who edits it can send another name or device, or nothing. Blocking works best together with keys from the same server, because then they still need a key that works.
 - **Some executors can't tell devices apart.** Nyx then uses the device ID Roblox gives, or the account if there's none either.
-- **It uses one request per start.** With keys from the same server it goes along with the key check, so it uses no extra ones.
+- **It uses one request per start.** With keys from the same server, the check of a saved key counts for both. Before someone sees your key card, it uses one more to ask if they're blocked. That one saves nothing.
+- **The start waits for your server's answer.** That's usually well under a second, and never more than 6.
 - **If your server can't be reached,** nobody is logged or blocked. That includes people who get in through your [backup list](#a-backup-for-your-keys).
 - **It only works with your own Nyx server.** Services like Luarmor have their own logs and blacklists on their site.
 
@@ -3016,7 +3073,7 @@ The Roblox name and user ID, the device ID, the first and last run, the number o
 
 Cloudflare's free plan allows 100,000 requests a day, for your whole account.
 
-- **Keys** use one each time someone starts your script. The [player log](#player-log) goes along with it, or uses one by itself if you don't have keys here.
+- **Keys** use one each time someone starts your script. The [player log](#player-log) goes along with it, or uses one by itself if you don't have keys here. Someone without a saved key uses one more.
 - **Icons** use 60 to 120 an hour for each person, with the default `Update`.
 
 **Icons slow down by themselves,** so there's always room for keys. The server counts who's on and tells each script how long to wait, aiming for at most 75,000 requests a day for icons:
@@ -3061,7 +3118,8 @@ Service = {
 Copy the list again now and then, like once a week.
 
 - **On the list:** every key that someone has used, that isn't turned off and hasn't expired. Each one still only works for its own Roblox account.
-- **Not on the list:** keys nobody has used yet, because the list can't remember who used one first. Those have to wait until the server is back.
+- **Not on the list:** keys nobody has used yet, because the list can't remember who used one first. Keys that last less than a day aren't on it either. Those have to wait until the server is back.
+- **The list works in whole days,** so a key can last until the end of its last day there.
 - **A key you turn off** keeps working during an outage until you copy the list again. While your server works, it decides.
 - **Anyone with the link can read the file.** The keys in it are scrambled, but the Roblox user IDs of the people who use your script aren't.
 
@@ -3090,7 +3148,8 @@ They're at the top of `server.js`. If you used the button, change them in the co
 | `TRIES_PER_MINUTE` | `20` | Key tries from one internet connection, and starts for the player log. |
 | `ICONS_PER_MINUTE` | `60` | Icon updates from one internet connection, and clicks on your server's page. That's enough for about 30 people who share one. |
 | `KEEP_DAYS` | `30` | Days until someone who stopped running your script is deleted from the [player log](#player-log). |
-| `BLOCKED` | `"You can't use this script."` | What blocked people see if you don't write a message. |
+| `NO_REASON` | `"No reason given."` | The reason blocked people see if you don't write one. |
+| `BLOCKED` | `"You can't use this script."` | The same, for people on a Nyx version before 2.19. |
 | `KEY_START` | `"NYX"` | What new keys start with. Use capital letters and numbers. |
 
 If you used the button, the two limits are in `wrangler.jsonc` instead, as `LIMIT` and `ICON_LIMIT`.
@@ -3977,7 +4036,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.18.0"`. |
+| `Nyx.Version` | string | `"2.19.0"`. |
 
 ### Window
 

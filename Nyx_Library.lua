@@ -1,4 +1,4 @@
---[[ Nyx UI v2.18.0
+--[[ Nyx UI v2.19.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.18.0",
+	Version = "2.19.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -2878,7 +2878,7 @@ function SectionAPI:AddKeybind(o)
 			end
 			return
 		end
-		if not processed and key and input.KeyCode == key then
+		if not processed and key and input.KeyCode == key and not win.Destroyed and not win._previewing then
 			local blocked = rawget(o, "_nyxBlocked")
 			if blocked and blocked() then return end
 			if mode == "Hold" then
@@ -4456,13 +4456,124 @@ function Extra.ServerAt(address)
 	return at:find("^https?://") and at or "https://" .. at
 end
 function Extra.LogAnswer(log, back)
+	log.Heard = true
 	if type(back.id) == "string" and back.id:find("^%w%w%w%w%-%w%w%w%w$") then log.Id = back.id end
 	if back.blocked == true then
-		log.Blocked = type(back.message) == "string" and back.message:sub(1, 200) or "You can't use this script."
+		local why = type(back.reason) == "string" and back.reason or back.message
+		if type(why) ~= "string" or not why:find("%S") or why == "You can't use this script." then why = "No reason given." end
+		log.Blocked = why:sub(1, 200)
+		log.Ends = Extra.EndsAt(back.left)
 	else
 		log.Blocked = nil
-		if back.ok == true then log.Done = true end
+		if back.ok == true and back.look ~= true then log.Done = true end
 	end
+end
+function Extra.EndsAt(left)
+	if type(left) ~= "number" then return nil end
+	return left > 0 and os.clock() + left or 0
+end
+function Extra.TimeText(seconds)
+	if seconds < 60 then return "Less than a minute" end
+	local parts = {}
+	local function add(n, name)
+		if n > 0 then parts[#parts + 1] = string.format("%.0f", n) .. " " .. name .. (n == 1 and "" or "s") end
+	end
+	if seconds >= 5184000 then
+		local days, years = math.ceil(seconds / 86400), 0
+		if days >= 730 or days % 365 == 0 then years = math.floor(days / 365) end
+		days = days - years * 365
+		add(years, "year")
+		add(math.floor(days / 30), "month")
+		if years == 0 then add(days % 30, "day") end
+	else
+		local step = seconds > 86400 and 60 or 1
+		local minutes = math.ceil(seconds / 60 / step) * step
+		add(math.floor(minutes / 1440), "day")
+		add(math.floor(minutes / 60) % 24, "hour")
+		add(minutes % 60, "minute")
+	end
+	return table.concat(parts, " ")
+end
+function Extra.ReadTime(v)
+	local text = string.lower(tostring(v))
+	local sizes = { y = 31536000, mo = 2592000, w = 604800, d = 86400, h = 3600, m = 60 }
+	local total = 0
+	for n, unit in text:gmatch("([%d%.]+)%s*(%a+)") do
+		local size = unit:sub(1, 2) == "mo" and sizes.mo or sizes[unit:sub(1, 1)]
+		total = total + (tonumber(n) or 0) * (size or 0)
+	end
+	return total
+end
+function Extra.AppealLink(v)
+	if v == nil or v == false then return nil end
+	local discord, link = false, v
+	if type(v) == "table" then
+		discord = v.Discord ~= nil
+		link = v.Discord or v.Web
+	end
+	link = type(link) == "string" and link:gsub("%s", "") or ""
+	if link == "" then
+		Report("PlayerLog", "Appeal needs a link, like Appeal = { Discord = \"https://discord.gg/yourserver\" } or Appeal = { Web = \"https://your.site/appeal\" }")
+		return nil
+	end
+	if discord and not link:find("[/%.]") then link = "discord.gg/" .. link end
+	if not link:find("^%a+://") then link = "https://" .. link end
+	local low = link:lower()
+	if type(v) == "string" then discord = low:find("discord.gg/", 1, true) ~= nil or low:find("discord%a*%.com/invite/") ~= nil end
+	return { Discord = discord, Link = link, Short = (link:gsub("^%a+://", ""):gsub("^www%.", ""):gsub("/+$", "")) }
+end
+function Extra.LogAsk(log, look)
+	if log.Done then return end
+	if not look then log.Done = true end
+	local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
+		user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(), look = look or nil,
+	})
+	if not ok or type(back.ok) ~= "boolean" then
+		local why = ok and "Server isn't the address of a Nyx server" or type(back) == "table" and back.Say or back
+		Report("PlayerLog", why)
+		return
+	end
+	Extra.LogAnswer(log, back)
+end
+function Extra.LogFirst(log, look, early)
+	local over, since = false, os.clock()
+	Spawn(function()
+		if early then
+			local p = early()
+			while not p.done do task.wait() end
+		end
+		if not log.Heard then Extra.LogAsk(log, look) end
+		over = true
+		if log.Window then log.Window:_shut() end
+	end)
+	if over or not coroutine.isyieldable() then return end
+	Extra.Looking = true
+	while not over and os.clock() - since < 6 do task.wait() end
+	Extra.Looking = false
+end
+function Extra.StopAll(log, title, fill)
+	if Extra.Stopped then return end
+	Extra.Stopped = true
+	Extra.DropToasts()
+	for i = #Library.Windows, 1, -1 do
+		local w = Library.Windows[i]
+		pcall(function() w:Destroy(true) end)
+	end
+	Extra.ClearOverlays()
+	if type(log.OnBlocked) == "function" then Spawn(log.OnBlocked, log.Blocked, log.Id) end
+	local gui = Extra.BlockedGui()
+	Extra.StopGui = gui
+	Extra.ShowBlocked(gui, { Title = title, Destroyed = false, _fill = fill, _burst = nil }, log, function()
+		Delay(0.6, function() gui:Destroy() end)
+	end)
+end
+function Extra.BlockedGui()
+	local gui = New("ScreenGui", {
+		Name = HttpService:GenerateGUID(false), ResetOnSpawn = false, DisplayOrder = 1001,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	})
+	Mount(gui)
+	return gui
 end
 function Extra.LogSetup(rule, ks)
 	Extra.Log = nil
@@ -4478,6 +4589,7 @@ function Extra.LogSetup(rule, ks)
 	end
 	local log = {
 		Server = Extra.ServerAt(server), OnBlocked = o.OnBlocked, Done = false, Told = false, Id = nil, Blocked = nil,
+		Heard = false, Ends = nil, Window = nil, Appeal = Extra.AppealLink(o.Appeal),
 		Notice = type(o.Notice) == "string" and o.Notice:find("%S") and o.Notice
 			or "This script saves your Roblox name and ID, a device ID and when you run it, to see how it's used and stop abuse.",
 	}
@@ -6120,25 +6232,105 @@ local function CloseAskPanel(parent, win, onClose, hint, onMinimize, onDestroy)
 end
 
 function Extra.BlockedPanel(parent, win, log, onClose)
-	local shell = PanelShell(parent, win, onClose, true, 340, "Danger")
+	local shell = PanelShell(parent, win, onClose, true, 360, "Danger")
 	local card = shell.Card
-	local top = InfoTop(card, 1, "shield-close", "Danger", "Blocked")
+	local left = Enum.TextXAlignment.Left
+	local top = InfoTop(card, 1, "shield-close", "Danger", "You're blocked")
 	StatusPill(top.Sub, "Danger", "Access denied", 1)
-	New("TextLabel", {
-		Text = log.Blocked .. (log.Id and "\n\nYour ID: " .. log.Id or ""),
-		TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, LineHeight = 1.15,
-		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Bind = { TextColor3 = "SubText" },
-		LayoutOrder = 2, Parent = card,
+
+	local box = New("Frame", {
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 0.9,
+		Bind = { BackgroundColor3 = "Danger" }, LayoutOrder = 2, Parent = card,
 	})
-	local buttons = New("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, LayoutOrder = 3, Parent = card })
-	List(buttons, 8, true)
-	local both = UDim2.new(0.5, -4, 1, 0)
-	if log.Id then
-		local copy, label = KeyButton(buttons, "Copy ID", false, both, 1)
-		copy.MouseButton1Click:Connect(Tap(Guard(function() label.Text = copyText(log.Id) and "Copied" or log.Id end)))
+	Corner(box, 12)
+	New("UIStroke", { Thickness = 1, Transparency = 0.55, Bind = { Color = "Danger" }, Parent = box })
+	Pad(box, 14, 11, 14, 13)
+	List(box, 5)
+	local head = New("TextLabel", {
+		Text = "Reason:", FontFace = Fonts.Bold, TextSize = 12, TextXAlignment = left, Size = UDim2.new(1, 0, 0, 15), LayoutOrder = 1, Parent = box,
+	})
+	react(head, function() head.TextColor3 = Theme.Danger:Lerp(WHITE, 0.3) end)
+	New("TextLabel", {
+		Text = log.Blocked, FontFace = Fonts.Medium, TextSize = 15, TextWrapped = true, TextXAlignment = left, LineHeight = 1.12,
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Bind = { TextColor3 = "Text" }, LayoutOrder = 2, Parent = box,
+	})
+
+	local facts = New("Frame", {
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 3, Parent = card,
+	})
+	Pad(facts, 2, 2, 2, 0)
+	List(facts, 0)
+	local function fact(name, value, order)
+		local row = New("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = order, Parent = facts })
+		New("TextLabel", {
+			Text = name, TextSize = 13, TextXAlignment = left, Size = UDim2.fromScale(0.4, 1), Bind = { TextColor3 = "SubText" }, Parent = row,
+		})
+		local label = New("TextLabel", {
+			Text = value, FontFace = Fonts.Medium, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0.6, 1), Bind = { TextColor3 = "Text" }, Parent = row,
+		})
+		return row, label
 	end
-	local quit = KeyButton(buttons, "Close", true, log.Id and both or UDim2.fromScale(1, 1), 2)
+	if log.Ends then
+		local function text()
+			if log.Ends == 0 then return "Permanent" end
+			local rest = log.Ends - os.clock()
+			return rest > 0 and Extra.TimeText(rest) or "Over. Run the script again."
+		end
+		local _, label = fact(log.Ends == 0 and "Length" or "Time left", text(), 1)
+		if log.Ends > 0 then
+			Spawn(function()
+				while label.Parent and parent.Parent do
+					label.Text = text()
+					task.wait(1)
+				end
+			end)
+		end
+	end
+	if log.Id then
+		local row, label = fact("Your ID", log.Id, 2)
+		label.Position = UDim2.new(1, -60, 0, 0)
+		label.FontFace = Fonts.Mono
+		local copy, word = KeyButton(row, "Copy", false, UDim2.fromOffset(52, 24), 1)
+		copy.AnchorPoint, copy.Position = Vector2.new(1, 0.5), UDim2.fromScale(1, 0.5)
+		word.TextSize = 12
+		copy.MouseButton1Click:Connect(Tap(Guard(function() word.Text = copyText(log.Id) and "Copied" or "No copy" end)))
+	end
+
+	local appeal = log.Appeal
+	if appeal then
+		local note = New("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, LayoutOrder = 4, Parent = card })
+		Pad(note, 2, 0, 2, 0)
+		New("TextLabel", {
+			Text = appeal.Discord and "Think this is a mistake? Appeal in our Discord:" or "Think this is a mistake? Appeal on our website:",
+			TextSize = 12, TextXAlignment = left, Size = UDim2.new(1, 0, 0, 16), Bind = { TextColor3 = "SubText" }, Parent = note,
+		})
+		New("TextLabel", {
+			Text = appeal.Short, FontFace = Fonts.Medium, TextSize = 13, TextXAlignment = left, TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = UDim2.fromOffset(0, 17), Size = UDim2.new(1, 0, 0, 17), Bind = { TextColor3 = "Text" }, Parent = note,
+		})
+	end
+	local buttons = New("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, LayoutOrder = 5, Parent = card })
+	List(buttons, 8, true)
+	local quit = KeyButton(buttons, "Close", false, appeal and UDim2.new(0.34, -4, 1, 0) or UDim2.fromScale(1, 1), 1)
 	quit.MouseButton1Click:Connect(Tap(Guard(onClose)))
+	if appeal then
+		local words = appeal.Discord and "Copy Discord invite" or "Copy appeal link"
+		local go, word = KeyButton(buttons, words, true, UDim2.new(0.66, -4, 1, 0), 2)
+		local middle = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3, Parent = go })
+		NonInteract(middle)
+		local row = List(middle, 8, true)
+		row.HorizontalAlignment, row.VerticalAlignment = Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center
+		local icon = DrawIcon(middle, appeal.Discord and "message-circle" or "globe", 15, WHITE)
+		icon.Holder.LayoutOrder, icon.Holder.ZIndex = 1, 3
+		word.AutomaticSize, word.Size, word.LayoutOrder, word.Parent = Enum.AutomaticSize.X, UDim2.fromScale(0, 1), 2, middle
+		go.MouseButton1Click:Connect(Tap(Guard(function()
+			word.Text = copyText(appeal.Link) and "Copied" or "Can't copy here"
+			Delay(1.6, function()
+				if word.Parent then word.Text = words end
+			end)
+		end)))
+	end
 	shell:Open()
 	return shell
 end
@@ -6746,12 +6938,22 @@ local function ensureNotifHolder()
 		Name = HttpService:GenerateGUID(false), ResetOnSpawn = false, DisplayOrder = 1000,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	})
+	notifGui.Enabled = not Extra.Hushed
 	Mount(notifGui)
 	notifK = Handheld() and 0.78 or 1
 	notifHolder = New("Frame", { Size = UDim2.new(0, 330, 1 / notifK, -40 / notifK), BackgroundTransparency = 1, Parent = notifGui })
 	if notifK ~= 1 then New("UIScale", { Scale = notifK, Parent = notifHolder }) end
 	notifList = New("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = notifHolder })
 	placeNotifs()
+end
+
+function Extra.DropToasts()
+	if notifGui then notifGui:Destroy() end
+	notifGui = nil
+end
+function Extra.HushToasts(on)
+	Extra.Hushed = on
+	if notifGui then notifGui.Enabled = not on end
 end
 
 local function toastShell(color)
@@ -6898,6 +7100,7 @@ end
 
 
 function Library:Notify(o)
+	if Extra.Stopped then return { Dismiss = function() end } end
 	if type(o) == "string" then o = { Content = o } end
 	if type(o) ~= "table" then o = {} end
 	local keys = { info = "Accent", success = "Success", warning = "Warning", error = "Danger" }
@@ -7016,6 +7219,7 @@ function Library:Notify(o)
 end
 
 local function WelcomeToast(title, keyName, buttonName, icon)
+	if Extra.Stopped then return end
 	local accent = Theme.Accent
 	local sh = toastShell(accent)
 	sh.washG.Transparency = NumberSequence.new({ nkp(0, 0.78), nkp(0.5, 0.95), nkp(1, 0.9) })
@@ -10235,6 +10439,7 @@ function WindowAPI:_conn(c)
 end
 
 function Library:CreateWindow(o)
+	while Extra.Stopped do coroutine.yield() end
 	o = type(o) == "table" and o or {}
 	local place = Extra.StartRule(o)
 	Library:Configure(o)
@@ -10247,6 +10452,32 @@ function Library:CreateWindow(o)
 			id = nil
 		end
 		Library.ConfigFolder = "NyxUI/" .. Extra.ScriptFolder(id or title)
+	end
+	local ks = type(o.KeySystem) == "table" and o.KeySystem or nil
+	if ks then Extra.KeyEntries(ks) end
+	local log = Extra.LogSetup(o.PlayerLog, ks)
+	local gated = ks ~= nil and (ks.Required ~= false or ks.Prompt ~= false)
+	local pre
+	local function precheck()
+		if pre then return pre end
+		local p = { done = false, at = os.clock() }
+		pre = p
+		Spawn(function()
+			local ok, key, good = pcall(function()
+				if Extra.KeyAllowed(ks) then return nil, true end
+				local saved = readSavedKey(ks)
+				return saved, saved ~= nil and CheckKey(ks, saved) == true
+			end)
+			p.key, p.good, p.done = ok and key or nil, ok and good or false, true
+		end)
+		return p
+	end
+	if log then
+		Extra.LogFirst(log, gated, ks and precheck)
+		if log.Blocked then
+			Extra.StopAll(log, title, nil)
+			while true do coroutine.yield() end
+		end
 	end
 	local subtitle = o.Subtitle
 	local size = o.Size
@@ -10265,19 +10496,17 @@ function Library:CreateWindow(o)
 		Tabs = {}, Visible = false, Current = nil, _maid = {}, _spots = {}, _premium = {}, Title = title, ToggleKey = toggleKey,
 		_index = {}, _binds = {}, _overlays = {}, _planHooks = {},
 	}, WindowAPI)
-	local ks = type(o.KeySystem) == "table" and o.KeySystem or nil
 	win.KeySystem = ks
 	win.KeyValid, win.KeyFree = false, false
 	if ks then
-		Extra.KeyEntries(ks)
 		if not (ks.Check or ks.Keys or ks.Key or ks.Service or ks.Services or ks.Allow) then
 			Report("KeySystem", "there's nothing to check keys with. Add Service, Check or Keys")
 		end
 	end
-	win._log = Extra.LogSetup(o.PlayerLog, ks)
-	win.Banned, win._asking, win._previewing = false, false, false
+	win._log = log
+	win.Banned, win._asking, win._previewing, win._cover = false, false, false, nil
 	win._skippable = ks ~= nil and ks.Required == false
-	win._gated = ks ~= nil and (ks.Required ~= false or ks.Prompt ~= false)
+	win._gated = gated
 	local games = type(o.Games) == "table" and o.Games or nil
 	local gameIds, gameNames = {}, {}
 	if games then
@@ -10968,6 +11197,8 @@ function Library:CreateWindow(o)
 			Sealed[root], Sealed[fab] = nil, nil
 			Tickers[ticker] = nil
 			for _, c in ipairs(self._maid) do pcall(function() c:Disconnect() end) end
+			if self._cover then self._cover:Destroy() end
+			if self._previewing then Extra.HushToasts(false) end
 			gui:Destroy()
 		end
 		local played = false
@@ -11712,38 +11943,38 @@ function Library:CreateWindow(o)
 		if not log or not log.Blocked or self.Destroyed then return false end
 		if self.Banned then return true end
 		self.Banned, self._blocked = true, true
-		closeModal()
-		local p = gatePanel
-		gatePanel = nil
-		if p then p:Close() end
-		setFab(false)
-		if self.Visible then self:SetVisible(false) end
-		if type(log.OnBlocked) == "function" then Spawn(log.OnBlocked, log.Blocked, log.Id) end
-		Spawn(function()
-			while (win._intro or win._barred or win._asking) and not win.Destroyed do task.wait() end
-			task.wait(0.35)
-			if win.Destroyed then return end
-			Extra.ShowBlocked(gui, win, log, function() win:Destroy() end)
-		end)
+		Extra.StopAll(log, title, fill)
 		return true
 	end
-	function win:PreviewBlocked(message)
+	function win:PreviewBlocked(v)
 		if self:_busy() or self._previewing or self.Destroyed then return false end
-		self._previewing, self._blocked = true, true
+		local p = type(v) == "table" and v or { Reason = v }
+		local why = type(p.Reason) == "string" and p.Reason:find("%S") and p.Reason:sub(1, 200) or "No reason given."
+		local appeal = Extra.AppealLink(p.Appeal) or self._log and self._log.Appeal or nil
 		local shown = self.Visible
+		self._previewing, self._blocked = true, true
 		setFab(false)
 		self:SetVisible(false)
-		local text = type(message) == "string" and message:find("%S") and message:sub(1, 200) or "You can't use this script."
+		Extra.HushToasts(true)
+		local cover = Extra.BlockedGui()
 		Delay(0.35, function()
-			if win.Destroyed then return end
-			Extra.ShowBlocked(gui, win, { Blocked = text, Id = Library:GetDeviceId() }, function()
+			if win.Destroyed then cover:Destroy() return end
+			Delay(0.3, function()
+				if win._previewing then gui.Enabled = false end
+			end)
+			local ends = Extra.EndsAt(p.Time ~= nil and Extra.ReadTime(p.Time) or 0)
+			Extra.ShowBlocked(cover, win, { Blocked = why, Id = Library:GetDeviceId(), Ends = ends, Appeal = appeal }, function()
+				Delay(0.6, function() cover:Destroy() end)
 				win._previewing = false
+				Extra.HushToasts(false)
 				if win.Banned or win.Destroyed then return end
+				gui.Enabled = true
 				win._blocked = false
 				if fabAlways then setFab(true) end
 				if shown then win:SetVisible(true) elseif not fabAlways then setFab(true) end
 			end)
 		end)
+		win._cover = cover
 		return true
 	end
 	function win:_logRun()
@@ -11751,17 +11982,8 @@ function Library:CreateWindow(o)
 		if not log then return end
 		Spawn(Extra.LogTell, self, log)
 		if log.Done then return end
-		log.Done = true
 		Spawn(function()
-			local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
-				user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(),
-			})
-			if not ok or type(back.ok) ~= "boolean" then
-				local why = ok and "Server isn't the address of a Nyx server" or type(back) == "table" and back.Say or back
-				Report("PlayerLog", why)
-				return
-			end
-			Extra.LogAnswer(log, back)
+			Extra.LogAsk(log, false)
 			win:_shut()
 		end)
 	end
@@ -11773,21 +11995,6 @@ function Library:CreateWindow(o)
 	function win:CloseKey() closeModal("key") end
 	if keyBtn then keyBtn.MouseButton1Click:Connect(Tap(Guard(function() win:OpenKey() end))) end
 
-	local pre
-	local function precheck()
-		if pre then return pre end
-		local p = { done = false, at = os.clock() }
-		pre = p
-		Spawn(function()
-			local ok, key, good = pcall(function()
-				if Extra.KeyAllowed(ks) then return nil, true end
-				local saved = readSavedKey(ks)
-				return saved, saved ~= nil and CheckKey(ks, saved) == true
-			end)
-			p.key, p.good, p.done = ok and key or nil, ok and good or false, true
-		end)
-		return p
-	end
 	local function trySavedKey()
 		local p = precheck()
 		while not p.done do task.wait() end
@@ -11996,6 +12203,14 @@ function Library:CreateWindow(o)
 
 	if ks and win._gated and not win._blocked then precheck() end
 	win._intro = true
+	if log then
+		log.Window = win
+		if log.Blocked then
+			win:_shut()
+			while coroutine.isyieldable() do coroutine.yield() end
+			return win
+		end
+	end
 	local ok, res = xpcall(Splash, debug.traceback, gui, title, o.Tagline or subtitle, afterSplash, arrival, win.ExecutorSupport, win._ownIcon, place)
 	if ok then
 		win._splash = res
@@ -12992,6 +13207,10 @@ function Extra.Overlays()
 	end
 
 	local function waiting(o)
+		if Extra.Stopped or Extra.Looking then return true end
+		for _, w in ipairs(Library.Windows) do
+			if w._previewing then return true end
+		end
 		if o.WaitForKey == false then return false end
 		for _, w in ipairs(Library.Windows) do
 			if w._gated or w._blocked or w._intro then return true end
@@ -16582,6 +16801,7 @@ Extra.Overlays()
 
 function Library:Unload()
 	Extra.ClearOverlays()
+	if Extra.StopGui then Extra.StopGui:Destroy() end
 	for i = #self.Windows, 1, -1 do
 		local w = self.Windows[i]
 		pcall(function() w:Destroy(true) end)

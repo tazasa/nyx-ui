@@ -64,7 +64,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Themes | Six built in (Ember is the default). Any colour can be set exactly, live, with a smooth fade. |
 | Customizing | Font, corner roundness, text size, animation speed and curves, reduced motion, each visual effect on or off, notification position. |
 | Locks and keys | Lock any element, section or tab with a reason, or mark it Premium and unlock it with the optional key system. Keys work with [15 services](DOCS.md#key-services), like Luarmor, Junkie, Panda, Platoboost, Work.ink, KeyAuth and Gumroad, or with a free server of your own you [set up with one button](server/README.md). Game passes, groups and names can skip the key. Logging out of a key re-locks everything live. |
-| Player log | See who runs your script, on which device and when, and block an account or a device. Runs on your own free server, and is [off until you turn it on](DOCS.md#player-log). |
+| Player log | See who runs your script, on which device and when, and block an account or a device for as long as you like, with a reason and an appeal link. Runs on your own free server, and is [off until you turn it on](DOCS.md#player-log). |
 | Plans | Optional Free / Premium / Pro / Ultra pill with an upgrade pop-up and link. Prices in money, Robux or both. |
 | Executor support | Green, yellow or red support dot that explains itself when clicked. Mark functions as vital, and block the script on executors that don't have them. |
 | Supported games | List your games and anywhere else shows an Unsupported game card, with Load anyway and Close, or locked to your games only. Long lists get a scrolling, searchable list. |
