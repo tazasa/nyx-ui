@@ -40,26 +40,13 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.18",
+		Version = "2.19",
 		FirstRun = true,
-		Note = "A few new things to play with:",
+		Note = "New in this update:",
 		Changes = {
-			"Settings tab: pick where the Nyx credit shows at startup, and play it",
-			"Settings tab: press Blocked player to see the lockdown animation",
-			"Script owners can see who runs their script and block people (needs your own server, so it's off here)",
-			"The key system works with 15 key services, game passes and groups, and can have a backup",
-			"Plans can show prices in Robux (click the plan next to the title)",
-			"On screen tab: pick an icon to wear over your head",
-			"Player cards move apart when people stand close together",
-			"Click the number on a slider to type it",
-			"Settings tab: see what people get on an unsupported executor",
-			"Player cards stay readable from far away, and can be a plain list",
-			"On screen tab: player cards, a target card, panels, lists and an action bar",
-			"Turn Aim Assist off and its settings fold away",
-			"Range sliders and progress bars (try Run the job)",
-			"Settings tab: theme, accent colour, menu key and more",
-			"Hover an element for a tooltip (hold it on a phone)",
-			"Pick a player from a list that keeps itself up to date",
+			"Blocked players see a clear reason, the time left, their ID and your appeal link (Settings tab, Blocked player)",
+			"A block now stops the whole script before anything shows",
+			"Keys and blocks can last 20m, 3h, 10d, 20mo or a lifetime, and you can sort them by time left (on your own server's page)",
 		},
 	},
 })
@@ -446,7 +433,9 @@ Access:AddButton({
 })
 Access:AddButton({
 	Name = "Blocked player", Tooltip = "Shows what someone sees when you block them. Close brings you back here.",
-	Callback = function() Window:PreviewBlocked("You were blocked for sharing your key. Ask in our Discord if this is a mistake.") end,
+	Callback = function()
+		Window:PreviewBlocked({ Reason = "Sharing your key with other people.", Time = "3d", Appeal = { Discord = "https://discord.gg/yourserver" } })
+	end,
 })
 local place = "Card"
 Access:AddDropdown({
