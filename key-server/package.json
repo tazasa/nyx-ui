@@ -1,0 +1,24 @@
+{
+  "name": "nyx-keys",
+  "version": "1.0.0",
+  "description": "Key server for scripts made with Nyx UI",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.36.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "DB": {
+        "description": "Holds your keys, scrambled. Any name is fine."
+      },
+      "ADMIN_PASSWORD": {
+        "description": "The password for making keys. At least 12 characters, and not one you use anywhere else."
+      }
+    }
+  }
+}
