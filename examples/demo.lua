@@ -39,11 +39,11 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.16",
+		Version = "2.17",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
-			"The key system works with 15 key services, game passes and groups",
+			"The key system works with 15 key services, game passes and groups, and can have a backup",
 			"Plans can show prices in Robux (click the plan next to the title)",
 			"On screen tab: pick an icon to wear over your head",
 			"Player cards move apart when people stand close together",
