@@ -3,12 +3,16 @@ local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/ny
 local Window = Nyx:CreateWindow({
 	Title = "Key example",
 	Credit = "Both",
-	Subtitle = "keys from your own server",
+	Subtitle = "luarmor first, your own server second",
 	SaveId = "nyx-key-example",
 	KeySystem = {
-		Service = { Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
+		Service = {
+			{ Name = "Luarmor", ScriptId = "your script id" },
+			{ Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
+		},
 		Note = "Get a key in our Discord.",
 		Link = "https://discord.gg/yourserver",
+		Appeal = { Discord = "https://discord.gg/yourserver" },
 	},
 })
 

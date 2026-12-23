@@ -11,6 +11,16 @@ local Window = Nyx:CreateWindow({
 
 	KeySystem = {
 		Keys = { "NYX-DEMO-KEY" },
+		Service = {
+			Name = "Demo",
+			Check = function(key)
+				if key == "NYX-BANNED-KEY" then
+					return false, { Banned = true, Reason = "Sharing your key with other people.", Time = "3d" }
+				end
+				return false
+			end,
+		},
+		Appeal = { Discord = "https://discord.gg/yourserver" },
 		Required = false,
 		Note = "This is a demo. The key is NYX-DEMO-KEY",
 		Link = "https://example.com/get-key",
@@ -40,13 +50,13 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.20",
+		Version = "2.21",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"At most 5 notifications show at once, and the rest wait their turn (Main tab, Send 8 at once)",
-			"The same notification again shows as one with a counter (press Say hello a few times)",
-			"3 wrong keys in 30 seconds and the key card makes you wait 30 seconds",
+			"Bans from Luarmor, Junkie, KeyAuth and Keygen now show the full blocked screen",
+			"Try it: type NYX-BANNED-KEY as the key. It closes the demo, so run it again after",
+			"Your key service is always asked first. A Nyx server is only the fallback",
 		},
 	},
 })
