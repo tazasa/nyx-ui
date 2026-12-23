@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.20.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.21.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -73,8 +73,8 @@ Version 2.20.0. This file lists every option, method and field the library has, 
 
 **Who can use what**
 - [Locks](#locks)
-- [Key system](#key-system): [key services](#key-services), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [logging out](#logging-out)
-- [Your own server](#your-own-server): one free server for keys, icons and a player log: [making it](#making-your-server), [times](#times), [player log](#player-log), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
+- [Key system](#key-system): [key services](#key-services), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [logging out](#logging-out)
+- [Your own server](#your-own-server): one free server for icons, a player log and keys: [making it](#making-your-server), [times](#times), [player log](#player-log), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
 - [Plans](#plans)
 - [Supported games](#supported-games)
 - [Executor support](#executor-support): [what your script needs](#script-requirements), [vital features](#vital-features), [blocking unsupported executors](#blocking-unsupported-executors)
@@ -141,7 +141,7 @@ The files:
 | `examples/demo.lua` | The demo menu on its own. It uses every feature. |
 | `examples/billboards.lua` | Eight ready-made [billboard](#billboards) styles to try and copy. |
 | `examples/icons.lua` | A full menu for [icons over heads](#user-icons). |
-| `examples/keys.lua` | A menu whose keys are checked by [your own server](#your-own-server). |
+| `examples/keys.lua` | A menu with keys from [Luarmor](#key-services), and [your own server](#your-own-server) as the fallback. |
 | `server/` | [The small server](#your-own-server) that checks keys and shares icons, with a button to set up your own. |
 | `examples/overlays.lua` | Ready-made [panels](#panels), a [target card](#target-card), [lists](#live-lists) and an [action bar](#action-bar) to try and copy. |
 | `icons.html` | Search every icon name in your browser. |
@@ -311,7 +311,7 @@ Read these. Don't set them: use the methods above to change things.
 | `Window.GameSupported` | boolean | `false` when `Games` is set and this game isn't in it. |
 | `Window.ExecutorSupport` | string | `"Full"`, `"Partial"`, `"Unstable"` or `"Unsupported"`. See [Executor support](#executor-support). |
 | `Window.Blocked` | boolean | `true` while [`BlockUnsupported`](#blocking-unsupported-executors) is keeping the menu closed. |
-| `Window.Banned` | boolean | `true` when you blocked this player on your server. See [Player log](#player-log). |
+| `Window.Banned` | boolean | `true` when your [key service](#banned-players) or your [player log](#player-log) says this player is banned. |
 | `Window.ExecutorChecks` | table | What was checked, as `{ { Name, Key, Ok, Required, Vital, Why }, ... }`: your `Requires` list, or the basics if you didn't set one. |
 | `Window.Watermark` | object or nil | The [watermark](#watermark), once it exists. |
 | `Window.KeybindList` | object or nil | The [keybind list](#keybind-list), once it exists. |
@@ -2694,11 +2694,11 @@ Leave `KeySystem` out and there are no keys at all. Add it to `CreateWindow` to 
 
 | You want | Use |
 |---|---|
-| Your own free server, with a web page to make keys | [`Service = { Name = "Nyx" }`](#your-own-server) |
-| A key service you already use, like Luarmor, Junkie, Panda, Platoboost, Work.ink or KeyAuth | [`Service`](#key-services) |
+| A key service, like Luarmor, Junkie, Panda, Platoboost, Work.ink or KeyAuth | [`Service`](#key-services) |
 | To sell keys through a shop, like Lemon Squeezy, Gumroad or Polar | [`Service`](#key-services) |
 | A list of keys in a text file online | [`Service = { Name = "List" }`](#a-list-of-keys-online) |
 | Any other server or database | [`Service = { Name = "Web" }`](#any-other-server) or [`Check`](#checking-keys-yourself) |
+| Something free because you have none of these, or as a second place to check | [`Service = { Name = "Nyx" }`, your own server](#your-own-server) |
 | To let people in for owning a game pass, being in a group, or by name | [`Allow`](#letting-people-in-without-a-key) |
 | A quick test | [`Keys`](#keys-inside-your-script) |
 
@@ -2724,7 +2724,6 @@ Put the service's name and its options in `Service`. Capitals, spaces and dots i
 
 | `Name` | Options (**bold** ones are needed) | One key per person | Get key button |
 |---|---|---|---|
-| `"Nyx"` | **`Server`**: [your server's](#your-own-server) address | yes, by Roblox account | your `Link` |
 | `"Luarmor"` | **`ScriptId`** | yes, by device | your `Link` |
 | `"Junkie"` | **`ServiceId`** (its name or number), **`UserId`** (your Junkie user ID), `Provider` (for the button), `Premium` | yes, by device | made for you, with `Provider` |
 | `"Panda"` | **`ServiceId`**, `Premium` | yes, by device | made for you |
@@ -2738,6 +2737,7 @@ Put the service's name and its options in `Service`. Capitals, spaces and dots i
 | `"Keyforge"` | **`ProductId`** | yes, by device | your `Link` |
 | `"LicenseGate"` | **`UserId`**, `Scope`, `Server` (if you host it yourself) | no, but it can limit IPs | your `Link` |
 | `"List"` | **`Url`**: see [below](#a-list-of-keys-online) | if you want | your `Link` |
+| `"Nyx"` | **`Server`**: [your server's](#your-own-server) address | yes, by Roblox account | your `Link` |
 | `"Web"` | **`Url`**: see [below](#any-other-server) | up to your server | your `Link` |
 
 ```lua
@@ -2750,16 +2750,17 @@ Service = { Name = "KeyAuth", AppName = "My Hub", OwnerId = "abcdefghij" }
 Service = { Name = "Gumroad", ProductId = "SDGgCnivv6gTTHfVRfUBxQ==" }
 ```
 
-More than one, in a list. They're asked in order until one says yes:
+More than one, in a list. They're asked one by one until one says yes:
 
 ```lua
 Service = {
+	{ Name = "Luarmor", ScriptId = "your script id" },
 	{ Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
-	{ Name = "Gumroad", ProductId = "your product id" },
 },
 ```
 
-- `Backup = true` on one of them means it's only asked when one above it couldn't be reached. Nyx's own server can make [a backup list of your keys](#a-backup-for-your-keys).
+- **Your key service always comes first.** It's asked before `"Nyx"`, wherever you put them in the list. Your own Nyx server is the fallback: it's only asked when the others didn't say yes, and never for someone they [banned](#banned-players).
+- `Backup = true` on one of them means it's only asked when another one couldn't be reached. Backups come last. Nyx's own server can make [a backup list of your keys](#a-backup-for-your-keys).
 - `Premium = true` (Junkie and Panda) only accepts premium keys.
 - **Luarmor and Junkie:** Nyx loads their official library to check the key. If your script itself is protected by them, set the key in `OnSuccess` before you load it: `script_key = key` for Luarmor, `getgenv().SCRIPT_KEY = key` for Junkie. Don't use this with Junkie's one-time keys, because checking one uses it up.
 - **Work.ink:** set your link's destination to `https://work.ink/token`. `LinkId` matters: without it, a key from anyone's Work.ink link would work, so Nyx doesn't check without one. `OneUse = true` deletes a key once it's used, so people need a new one every time.
@@ -2821,6 +2822,7 @@ Service = {
 
 - `{key}`, `{user}` (Roblox user ID), `{name}` (Roblox name), `{hwid}` (this device) and `{place}` (place ID) are filled in, in the address, headers and body.
 - Without `Field` or `Good`, a key works when the answer is just `true`, or JSON with `ok`, `valid` or `success` set to `true`. A `message` in the JSON is shown on the card.
+- `"banned": true` in the JSON shows [the blocked screen](#banned-players). `reason` and `until` (a date like `"2027-01-31"` or a Unix time) are optional.
 - For Firebase, make a `keys` list with `true` next to each key, and use `https://your-project-default-rtdb.firebaseio.com/keys/{key}.json`. Set its rules so people can read one key but not the whole list.
 
 ### Checking keys yourself
@@ -2835,6 +2837,14 @@ end,
 ```
 
 An entry in the `Service` list can have its own `Check` too, to use it together with the others: `{ Name = "Mine", Check = function(key) ... end }`.
+
+To show [the blocked screen](#banned-players), return a table instead of a message:
+
+```lua
+return false, { Banned = true, Reason = "Sharing your key.", Time = "3d" }
+```
+
+`Reason` and `Time` are optional. `Time` is a [time](#times) like `3h` or `permanent`. Use `Until` instead for a date or a Unix time.
 
 ### Letting people in without a key
 
@@ -2885,6 +2895,10 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `Note` | string | - | Text under the heading. |
 | `Placeholder` | string | `"Paste your key here"` | Grey text in the empty key box. |
 | `Link` | string or function | - | Adds a **Get key** button that copies this link. A function can make the link: `function() return url end`. Used instead of the [service's own link](#key-services). |
+| `Appeal` | table or string | - | Where [banned players](#banned-players) can appeal: `{ Discord = link }` or `{ Web = link }`. |
+| `BanReason` | string | a line that says to ask you | The reason [banned players](#banned-players) see when your service doesn't send one. |
+| `BanScreen` | boolean | `true` | `false` shows a ban as a line of text on the key card, like any other key that doesn't work. |
+| `OnBanned` | function | - | `function(reason, key)`, called when the service says someone is banned. |
 | `Limit` | table or `false` | `{ Tries = 3, Within = 30, Wait = 30 }` | [The wait after wrong keys](#too-many-wrong-keys). `false` turns it off. |
 | `Save` | boolean | `true` | Remembers a working key on this device, so people don't type it every time. Only this script can see it ([its own folder](#where-things-are-saved)). `false` asks every time. |
 | `SaveAs` | string | `"key"` | The saved key's file name: `<ConfigFolder>/<SaveAs>.key`. |
@@ -2896,6 +2910,34 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 - **A saved key is checked again every run**, so turning it off on your server (or removing it from `Keys`) revokes it. Nyx checks it during the startup animation, so a valid key goes straight to the menu with no key card. If your server is still answering when the animation ends, the card shows **Checking your key** for up to four seconds, then opens the key card. A late "yes" is still accepted the moment it arrives.
 - When a key is accepted, every `Premium` element, section and tab unlocks, and `Window.KeyValid` becomes `true`.
 - `Window:OpenKey()` opens the key card at any time. There's also a key button in the window header.
+
+### Banned players
+
+Ban people where you manage your keys. When your key service says someone is banned, Nyx closes everything and shows [the blocked screen](#what-a-blocked-player-sees), with your appeal link:
+
+```lua
+KeySystem = {
+	Service = { Name = "Luarmor", ScriptId = "your script id" },
+	Appeal = { Discord = "https://discord.gg/yourserver" },
+	BanReason = "You broke our rules.",
+},
+```
+
+| Service | When the screen shows | Reason and time |
+|---|---|---|
+| Luarmor | the key is blacklisted | It doesn't tell scripts, so people see your `BanReason`. |
+| Junkie | the device is banned | The same. |
+| KeyAuth | the license or user is banned, or the device is blacklisted | The reason, if you put `{reason}` in the "banned" messages in your KeyAuth app's settings. Keep the word "banned" or "blacklisted" in them, because that's how Nyx knows. |
+| Keygen | the user is banned | Your `BanReason`. |
+| `"Web"`, or your own `Check` | [you say so](#any-other-server) | Whatever you send. |
+| Your own Nyx server | you blocked them | Both. |
+
+- **The others don't have bans, or don't say so.** If one answers with "banned" or "blacklisted" in its message, that counts too. A key that's only turned off, expired or refunded isn't a ban: it says so on the key card.
+- **The card shows the start of their key,** and **Copy** copies all of it, so you can find them in your service.
+- **With a saved key,** the first time after a ban the startup can already be playing when the answer comes. From then on Nyx asks before it shows anything, for up to 6 seconds. When you unban them, they get in again.
+- **A key someone types isn't remembered as banned.** They can start the script again and use another key, unless your service banned their device.
+- **`CreateWindow` can already be done** when the answer comes. Stop your own code in `OnBanned`, or check `Window.Banned`.
+- **Want to ban by Roblox account, or see who runs your script?** Use the [player log](#player-log) next to your key service. If both ban the same person, your reason and time from there are shown.
 
 ### Too many wrong keys
 
@@ -2936,11 +2978,13 @@ Once a key works, the key card has a **Forget key** button. `Window:ForgetKey()`
 
 One small, free server on Cloudflare that does three things for your script. Use what you need.
 
+**Already have a key service?** Keep using it for keys and bans. This server is for what it doesn't do: icons, the player log, and a second place to check keys. If you have none, it can do your keys too.
+
 | | What it does | In your script |
 |---|---|---|
-| **Keys** | You make keys on a web page, and it checks them. Each key works for one Roblox account. | [`KeySystem`](#key-system) with `Service = { Name = "Nyx" }` |
 | **Icons** | People who use your script see each other's icons. | [`Nyx:AddUserIcons`](#user-icons) |
 | **Players** | You see who runs your script and when, and you can block people. | [`PlayerLog`](#player-log) |
+| **Keys** | You make keys on a web page, and it checks them. Each key works for one Roblox account. | [`KeySystem`](#key-system) with `Service = { Name = "Nyx" }` |
 
 ### Making your server
 
@@ -3060,7 +3104,7 @@ Roblox can't open links, so the button copies it. The link is also written on th
 |---|---|---|---|
 | `Server` | string | your `Nyx` key server | Your server's address. |
 | `Notice` | string | a short line about what's saved | The line players see. You can change the words, but you can't leave it out. |
-| `Appeal` | table or string | - | `{ Discord = link }` or `{ Web = link }`. See [the appeal link](#the-appeal-link). |
+| `Appeal` | table or string | the one in `KeySystem` | `{ Discord = link }` or `{ Web = link }`. See [the appeal link](#the-appeal-link). |
 | `OnBlocked` | function | - | `function(reason, deviceId)`, called when someone is blocked. |
 
 `PlayerLog` can also be just the address, as text.
@@ -3107,7 +3151,8 @@ The Roblox name and user ID, the device ID, the first and last run, the number o
 - **It uses one request per start.** With keys from the same server, the check of a saved key counts for both. Before someone sees your key card, it uses one more to ask if they're blocked. That one saves nothing.
 - **The start waits for your server's answer.** That's usually well under a second, and never more than 6.
 - **If your server can't be reached,** nobody is logged or blocked. That includes people who get in through your [backup list](#a-backup-for-your-keys).
-- **It only works with your own Nyx server.** Services like Luarmor have their own logs and blacklists on their site.
+- **It only works with your own Nyx server.** Bans from services like Luarmor and Junkie don't need it: they [show the same screen](#banned-players).
+- **Blocks only count while `PlayerLog` is on,** or when this server is the one checking the key.
 
 ### When your script gets busy
 
@@ -3163,7 +3208,7 @@ Copy the list again now and then, like once a week.
 - **A key you turn off** keeps working during an outage until you copy the list again. While your server works, it decides.
 - **Anyone with the link can read the file.** The keys in it are scrambled, but the Roblox user IDs of the people who use your script aren't.
 
-`Backup = true` works for any [key service](#key-services) in the list, not only this one. It's only asked when one above it couldn't be reached. "That key isn't valid" and "Too many tries" don't count as that.
+`Backup = true` works for any [key service](#key-services) in the list, not only this one. It's only asked when another one couldn't be reached. "That key isn't valid" and "Too many tries" don't count as that.
 
 ### Setting it up by hand
 
@@ -4076,7 +4121,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.20.0"`. |
+| `Nyx.Version` | string | `"2.21.0"`. |
 
 ### Window
 

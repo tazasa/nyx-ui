@@ -1,4 +1,4 @@
---[[ Nyx UI v2.20.0
+--[[ Nyx UI v2.21.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.20.0",
+	Version = "2.21.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -4504,7 +4504,7 @@ function Extra.ReadTime(v)
 	end
 	return total
 end
-function Extra.AppealLink(v)
+function Extra.AppealLink(v, where)
 	if v == nil or v == false then return nil end
 	local discord, link = false, v
 	if type(v) == "table" then
@@ -4513,7 +4513,7 @@ function Extra.AppealLink(v)
 	end
 	link = type(link) == "string" and link:gsub("%s", "") or ""
 	if link == "" then
-		Report("PlayerLog", "Appeal needs a link, like Appeal = { Discord = \"https://discord.gg/yourserver\" } or Appeal = { Web = \"https://your.site/appeal\" }")
+		Report(where or "PlayerLog", "Appeal needs a link, like Appeal = { Discord = \"https://discord.gg/yourserver\" } or Appeal = { Web = \"https://your.site/appeal\" }")
 		return nil
 	end
 	if discord and not link:find("[/%.]") then link = "discord.gg/" .. link end
@@ -4589,7 +4589,7 @@ function Extra.LogSetup(rule, ks)
 	end
 	local log = {
 		Server = Extra.ServerAt(server), OnBlocked = o.OnBlocked, Done = false, Told = false, Id = nil, Blocked = nil,
-		Heard = false, Ends = nil, Window = nil, Appeal = Extra.AppealLink(o.Appeal),
+		Heard = false, Ends = nil, Window = nil, Appeal = Extra.AppealLink(o.Appeal) or ks and Extra.AppealLink(ks.Appeal, "KeySystem") or nil,
 		Notice = type(o.Notice) == "string" and o.Notice:find("%S") and o.Notice
 			or "This script saves your Roblox name and ID, a device ID and when you run it, to see how it's used and stop abuse.",
 	}
@@ -4666,7 +4666,8 @@ function Extra.KeySetup()
 		if type(back.ok) ~= "boolean" then error("Server isn't the address of a Nyx server", 0) end
 		if log then Extra.LogAnswer(log, back) end
 		if back.blocked == true then
-			error({ Say = type(back.message) == "string" and back.message or "You can't use this script.", Blocked = true }, 0)
+			local why = back.reason or back.message
+			Extra.KeyBan(nil, why ~= "You can't use this script." and why or nil, back.left)
 		end
 		return back.ok, back.message
 	end }
@@ -4678,7 +4679,7 @@ function Extra.KeySetup()
 		local code = type(back) == "table" and back.code or nil
 		if code == "KEY_VALID" then return true, Extra.KeyLeft(type(back.data) == "table" and back.data.auth_expire or nil) end
 		if code == "KEY_EXPIRED" then return false, GONE end
-		if code == "KEY_BANNED" then return false, OFF end
+		if code == "KEY_BANNED" then Extra.KeyBan("key") end
 		if code == "KEY_HWID_LOCKED" then return false, OTHER end
 		if code == "KEY_INCORRECT" or code == "KEY_INVALID" then return false end
 		error(tostring(code or "no code") .. " " .. tostring(type(back) == "table" and back.message or ""), 0)
@@ -4686,7 +4687,7 @@ function Extra.KeySetup()
 
 	local JUNKIE = {
 		KEY_EXPIRED = GONE, KEY_INVALIDATED = OFF, HWID_MISMATCH = OTHER,
-		HWID_BANNED = "This device is banned.", PREMIUM_REQUIRED = "This needs a premium key.",
+		PREMIUM_REQUIRED = "This needs a premium key.",
 	}
 	local function junkie(o)
 		local api = Extra.Remote("https://jnkie.com/sdk/library.lua")
@@ -4703,6 +4704,7 @@ function Extra.KeySetup()
 				return true
 			end
 			local why = tostring(back.error)
+			if why == "HWID_BANNED" then Extra.KeyBan("device") end
 			if JUNKIE[why] then return false, JUNKIE[why] end
 			if why == "KEY_INVALID" then return false end
 			if why:find("429", 1, true) then Extra.KeySay("Too many tries. Wait a minute and try again.") end
@@ -4851,7 +4853,8 @@ function Extra.KeySetup()
 		local info = type(back.data) == "table" and type(back.data.attributes) == "table" and back.data.attributes or {}
 		if meta.valid then return true, Extra.KeyLeft(info.expiry) end
 		if meta.code == "EXPIRED" then return false, GONE end
-		if meta.code == "SUSPENDED" or meta.code == "BANNED" then return false, OFF end
+		if meta.code == "BANNED" then Extra.KeyBan("account") end
+		if meta.code == "SUSPENDED" then return false, OFF end
 		if tostring(meta.code):find("SCOPE_REQUIRED", 1, true) or tostring(meta.code):find("^NO_MACHINE") then error(tostring(meta.detail), 0) end
 		return false
 	end }
@@ -4926,6 +4929,9 @@ function Extra.KeySetup()
 		end
 		local data, code, body = Extra.Seek(fill(o.Url), fill(o.Body, type(o.Body) == "table"), fill(o.Headers, true), o.Method)
 		if type(o.Good) == "function" then return o.Good(data, code, key) end
+		if type(data) == "table" and (data.banned == true or data.blocked == true) then
+			return false, { Banned = true, Reason = data.reason or data.message, Time = data.time, Until = data["until"] }
+		end
 		if code < 200 or code > 299 then return false, type(data) == "table" and data.message or nil end
 		if o.Field then
 			local at = data
@@ -4964,7 +4970,7 @@ function Extra.KeySetup()
 			local id = tostring(o.Name or ""):lower():gsub("[^%w]", "")
 			local def = S[ALSO[id] or id]
 			if type(o.Check) == "function" then
-				out[#out + 1] = { Name = tostring(o.Name or "your own check"), Opt = o, Check = function(_, key) return o.Check(key) end, Link = nil }
+				out[#out + 1] = { Name = tostring(o.Name or "your own check"), Opt = o, Check = function(_, key) return o.Check(key) end, Link = nil, Words = false }
 			elseif not def then
 				Report("KeySystem", "'" .. tostring(o.Name) .. "' isn't a key service. There are: " .. table.concat(Library.KeyServices, ", "))
 			else
@@ -4975,12 +4981,20 @@ function Extra.KeySetup()
 				if missing then
 					Report("KeySystem", def.Name .. " needs " .. missing)
 				else
-					out[#out + 1] = { Name = def.Name, Opt = o, Check = def.Check, Link = def.Link }
+					out[#out + 1] = { Name = def.Name, Opt = o, Check = def.Check, Link = def.Link, Words = def ~= S.web and def ~= S.nyx }
 				end
 			end
 		end
-		Extra.KeySeen[ks] = out
-		return out
+		local theirs, mine, spare = {}, {}, {}
+		for _, one in ipairs(out) do
+			local to = one.Opt.Backup and spare or one.Check == S.nyx.Check and mine or theirs
+			to[#to + 1] = one
+		end
+		for _, list in ipairs({ mine, spare }) do
+			for _, one in ipairs(list) do theirs[#theirs + 1] = one end
+		end
+		Extra.KeySeen[ks] = theirs
+		return theirs
 	end
 end
 Extra.KeySetup()
@@ -5034,18 +5048,71 @@ function Extra.KeyLinker(ks)
 	return nil
 end
 
+Extra.KeyBans = setmetatable({}, { __mode = "k" })
+function Extra.KeyBan(what, reason, left)
+	error({ Ban = { What = what, Reason = reason, Left = left } }, 0)
+end
+function Extra.KeyBanned(ks, key, ban)
+	local function text(v) return type(v) == "string" and v:find("%S") and v:sub(1, 200) or nil end
+	local plain = ban.What and "This " .. tostring(ban.What) .. " is banned." or "You're banned."
+	local why = text(ban.Banned) or text(ban.Reason)
+	if ks.BanScreen == false then return why or plain end
+	local left, at = ban.Left, Extra.When(ban.Until)
+	if at then
+		left = at <= 0 and 0 or at > os.time() and at - os.time() or nil
+	elseif ban.Time ~= nil then
+		left = Extra.ReadTime(ban.Time)
+	end
+	Extra.KeyBans[ks] = {
+		Blocked = why or text(ks.BanReason) or plain .. " The owner of this script can tell you why.",
+		Ends = Extra.EndsAt(left), Id = key, Key = key, OnBlocked = ks.OnBanned,
+		Appeal = Extra.AppealLink(ks.Appeal, "KeySystem") or Extra.Log and Extra.Log.Appeal or nil,
+	}
+	return why or plain
+end
+function Extra.KeyBanWords(text)
+	local low = text:lower()
+	local device = low:find("blacklisted", 1, true) ~= nil
+	if not device and not low:find("%f[%a]banned%f[%A]") then return nil end
+	local usual = { ["your license is banned"] = true, ["the user is banned"] = true, ["you've been blacklisted from our application"] = true }
+	return { What = device and "device" or "key", Reason = not usual[low] and text or nil }
+end
+function Extra.KeyBanNote(ks, set)
+	local path = Library.ConfigFolder .. "/" .. tostring(ks.SaveAs or "key") .. ".ban"
+	local ok, there = pcall(function() return isfile(path) and readfile(path) == "1" end)
+	there = ok and there == true
+	if set == nil or set == there then return there end
+	pcall(function()
+		if not set and delfile then delfile(path) return end
+		Extra.MakeFolder()
+		writefile(path, set and "1" or "")
+	end)
+	return set
+end
+
 local function CheckKey(ks, key)
 	key = trimKey(key)
+	Extra.KeyBans[ks] = nil
 	if key == "" then return false, "Enter a key first.", false end
 	local why, down, asked, banned = nil, nil, nil, nil
-	local function ask(where, fn, ...)
+	local function ask(where, words, fn, ...)
 		local ok, good, msg = pcall(fn, ...)
+		local ban = nil
+		if not ok then
+			ban = type(good) == "table" and good.Ban or nil
+		elseif not good then
+			if type(msg) == "table" and msg.Banned then ban = msg end
+			if words and type(msg) == "string" then ban = Extra.KeyBanWords(msg) end
+		end
+		if ban then
+			banned = Extra.KeyBanned(ks, key, ban)
+			return false
+		end
 		if ok then
 			if good then return true, type(msg) == "string" and msg or nil end
 			if type(msg) == "string" and msg ~= "" then why = why or msg end
 		elseif type(good) == "table" and good.Say then
 			asked = asked or good.Say
-			if good.Blocked then banned = good.Say end
 		else
 			Report(where, good)
 			down = "Couldn't check the key right now. Try again."
@@ -5053,8 +5120,9 @@ local function CheckKey(ks, key)
 		return false
 	end
 	if type(ks.Check) == "function" then
-		local good, msg = ask("KeySystem.Check", ks.Check, key)
+		local good, msg = ask("KeySystem.Check", false, ks.Check, key)
 		if good then return true, msg end
+		if banned then return false, banned, false end
 	else
 		local keys = ks.Keys or ks.Key
 		if type(keys) == "string" then keys = { keys } end
@@ -5064,7 +5132,7 @@ local function CheckKey(ks, key)
 	end
 	for i, s in ipairs(Extra.KeyEntries(ks)) do
 		if i == 1 or down or not s.Opt.Backup then
-			local good, msg = ask("KeySystem (" .. s.Name .. ")", s.Check, s.Opt, key)
+			local good, msg = ask("KeySystem (" .. s.Name .. ")", s.Words, s.Check, s.Opt, key)
 			if good then return true, msg end
 			if banned then return false, banned, false end
 		end
@@ -6335,7 +6403,7 @@ function Extra.BlockedPanel(parent, win, log, onClose)
 		end
 	end
 	if log.Id then
-		local row, label = fact("Your ID", log.Id, 2)
+		local row, label = fact(log.Key and "Your key" or "Your ID", log.Key and maskKey(log.Key) or log.Id, 2)
 		label.Position = UDim2.new(1, -60, 0, 0)
 		label.FontFace = Fonts.Mono
 		local copy, word = KeyButton(row, "Copy", false, UDim2.fromOffset(52, 24), 1)
@@ -10615,7 +10683,10 @@ function Library:CreateWindow(o)
 			local ok, key, good = pcall(function()
 				if Extra.KeyAllowed(ks) then return nil, true end
 				local saved = readSavedKey(ks)
-				return saved, saved ~= nil and CheckKey(ks, saved) == true
+				if saved == nil then return nil, false end
+				local works, _, wrong = CheckKey(ks, saved)
+				if Extra.KeyBans[ks] or works or wrong then Extra.KeyBanNote(ks, Extra.KeyBans[ks] ~= nil) end
+				return saved, works == true
 			end)
 			p.key, p.good, p.done = ok and key or nil, ok and good or false, true
 		end)
@@ -10623,10 +10694,16 @@ function Library:CreateWindow(o)
 	end
 	if log then
 		Extra.LogFirst(log, gated, ks and precheck)
-		if log.Blocked then
-			Extra.StopAll(log, title, nil)
-			while true do coroutine.yield() end
-		end
+	elseif ks and Extra.KeyBanNote(ks) and coroutine.isyieldable() then
+		local p = precheck()
+		Extra.Looking = true
+		while not p.done and os.clock() - p.at < 6 do task.wait() end
+		Extra.Looking = false
+	end
+	local ban = log and log.Blocked and log or ks and Extra.KeyBans[ks] or nil
+	if ban then
+		Extra.StopAll(ban, title, nil)
+		while true do coroutine.yield() end
 	end
 	local subtitle = o.Subtitle
 	local size = o.Size
@@ -10648,6 +10725,7 @@ function Library:CreateWindow(o)
 	win.KeySystem = ks
 	win.KeyValid, win.KeyFree = false, false
 	if ks then
+		if not log then Extra.AppealLink(ks.Appeal, "KeySystem") end
 		if not (ks.Check or ks.Keys or ks.Key or ks.Service or ks.Services or ks.Allow) then
 			Report("KeySystem", "there's nothing to check keys with. Add Service, Check or Keys")
 		end
@@ -12089,7 +12167,8 @@ function Library:CreateWindow(o)
 
 	function win:_shut()
 		local log = self._log
-		if not log or not log.Blocked or self.Destroyed then return false end
+		if not log or not log.Blocked then log = ks and Extra.KeyBans[ks] or nil end
+		if not log or self.Destroyed then return false end
 		if self.Banned then return true end
 		self.Banned, self._blocked = true, true
 		Extra.StopAll(log, title, fill)
@@ -12099,7 +12178,7 @@ function Library:CreateWindow(o)
 		if self:_busy() or self._previewing or self.Destroyed then return false end
 		local p = type(v) == "table" and v or { Reason = v }
 		local why = type(p.Reason) == "string" and p.Reason:find("%S") and p.Reason:sub(1, 200) or "No reason given."
-		local appeal = Extra.AppealLink(p.Appeal) or self._log and self._log.Appeal or nil
+		local appeal = Extra.AppealLink(p.Appeal) or self._log and self._log.Appeal or ks and Extra.AppealLink(ks.Appeal, "KeySystem") or nil
 		local shown = self.Visible
 		self._previewing, self._blocked = true, true
 		setFab(false)
@@ -12350,7 +12429,13 @@ function Library:CreateWindow(o)
 		}
 	end
 
-	if ks and win._gated and not win._blocked then precheck() end
+	if ks and win._gated and not win._blocked then
+		local p = precheck()
+		Spawn(function()
+			while not p.done and not win.Destroyed do task.wait() end
+			if not p.dead then win:_shut() end
+		end)
+	end
 	win._intro = true
 	if log then
 		log.Window = win
