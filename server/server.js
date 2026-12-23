@@ -5,9 +5,22 @@ const ICONS_PER_MINUTE = 60;
 const ICONS_PER_DAY = 75000;
 const KEEP_DAYS = 30;
 const BLOCKED = "You can't use this script.";
+const NO_REASON = "No reason given.";
 const KEY_START = "NYX";
 const LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
 const DAY = 86400;
+const LONGEST = 3650 * DAY;
+const UNITS = [
+  { name: "year", size: 365 * DAY, short: ["y", "yr", "yrs"] },
+  { name: "month", size: 30 * DAY, short: ["mo", "mon", "mos"] },
+  { name: "week", size: 7 * DAY, short: ["w", "wk", "wks"] },
+  { name: "day", size: DAY, short: ["d"] },
+  { name: "hour", size: 3600, short: ["h", "hr", "hrs"] },
+  { name: "minute", size: 60, short: ["m", "min", "mins"] },
+];
+const FOREVER = ["lifetime", "life", "permanent", "perm", "forever"];
+const TIME_HELP = "Type a time like 20m, 3h, 10d, 2w, 20mo or 1y, or lifetime. The longest is 10 years.";
+const LENGTH = "COALESCE(lasts, days * 86400)";
 
 const code = /^[0-9a-f]{32}$/;
 const bytes = new TextEncoder();
@@ -21,6 +34,33 @@ function answer(body, status = 200) {
     status,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
+}
+
+function readTime(value) {
+  const words = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (FOREVER.includes(words)) return 0;
+  if (!/^(\d{1,6}(\.\d{1,3})?\s*[a-z]+[\s,]*)+$/.test(words)) return null;
+  let total = 0;
+  for (const [, count, unit] of words.matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/g)) {
+    const found = UNITS.find((u) => u.name === unit || u.name + "s" === unit || u.short.includes(unit));
+    if (!found) return null;
+    total += Number(count) * found.size;
+  }
+  total = Math.round(total);
+  return total >= 60 && total <= LONGEST ? total : null;
+}
+
+function sayTime(seconds) {
+  const count = (n, name) => (n > 0 ? [n + " " + name + (n === 1 ? "" : "s")] : []);
+  if (seconds >= 60 * DAY) {
+    const days = Math.ceil(seconds / DAY);
+    const years = days >= 730 || days % 365 === 0 ? Math.floor(days / 365) : 0;
+    const rest = days - years * 365;
+    return [...count(years, "year"), ...count(Math.floor(rest / 30), "month"), ...count(years > 0 ? 0 : rest % 30, "day")].join(" ");
+  }
+  const step = seconds > DAY ? 3600 : 60;
+  const minutes = Math.max(1, Math.ceil(seconds / step) * (step / 60));
+  return [...count(Math.floor(minutes / 1440), "day"), ...count(Math.floor(minutes / 60) % 24, "hour"), ...count(minutes % 60, "minute")].join(" ");
 }
 
 function page(title, body, status = 200) {
@@ -42,13 +82,13 @@ function page(title, body, status = 200) {
   pre { padding: 16px; overflow-x: auto; border: 1px solid #2c2633; border-radius: 10px; background: #15121a; color: #ffb48a; font: 14px/1.6 ui-monospace, monospace; }
   form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
   label { display: grid; gap: 4px; color: #b9b2c3; font-size: 13px; }
-  input { padding: 8px 10px; border: 1px solid #2c2633; border-radius: 8px; background: #15121a; color: #ece8f0; font: 14px system-ui, sans-serif; }
+  input, select { padding: 8px 10px; border: 1px solid #2c2633; border-radius: 8px; background: #15121a; color: #ece8f0; font: 14px system-ui, sans-serif; }
   button { padding: 9px 16px; border: 0; border-radius: 8px; background: #ff6b4a; color: #1a0d09; font: 600 14px system-ui, sans-serif; cursor: pointer; }
   td button { margin: 2px 4px 2px 0; padding: 4px 10px; background: #2c2633; color: #ece8f0; font-size: 12px; }
   .wide { overflow-x: auto; }
   table { width: 100%; min-width: 660px; border-collapse: collapse; font-size: 14px; }
   th, td { padding: 8px 10px 8px 0; border-bottom: 1px solid #2c2633; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  th { color: #8d8698; font-weight: 500; }
+  th { color: #8d8698; font-weight: 500; overflow-wrap: normal; }
   td:first-child, #folk td:nth-child(3), #folk td:nth-child(4) { white-space: nowrap; }
   a { color: #ff8f6b; }
   #note:not(:empty) { position: sticky; top: 0; padding: 10px 0; background: #0d0b10; color: #ffb48a; }
@@ -78,7 +118,10 @@ function snippets(request) {
 	Link = "https://discord.gg/yourserver",
 },</pre>
 <button data-copy="keys">Copy</button>`,
-    players: `<pre id="players">PlayerLog = { Server = "${address}" },</pre>
+    players: `<pre id="players">PlayerLog = {
+	Server = "${address}",
+	Appeal = { Discord = "https://discord.gg/yourserver" },
+},</pre>
 <button data-copy="players">Copy</button>`,
     icons: `<pre id="icons">local Icons = Nyx:AddUserIcons({
 	Id = "${id}",
@@ -145,19 +188,23 @@ function home(request) {
 <h3>Make keys</h3>
 <form id="make">
 <label>How many<input id="count" type="number" min="1" max="100" value="1" required></label>
-<label>Days (0 is forever)<input id="days" type="number" min="0" max="3650" value="30" required></label>
+<label>How long they last<input id="lasts" list="times" maxlength="40" value="30d" required></label>
 <label>Note, only for you<input id="about" maxlength="60" placeholder="Who it's for"></label>
 <button>Make</button>
 </form>
+<p>Times work like <b>20m</b> (minutes), <b>3h</b>, <b>10d</b>, <b>2w</b>, <b>20mo</b> (months), <b>1y</b>, <b>1d 12h</b> or <b>lifetime</b>. A key's time starts when someone first uses it.</p>
+<datalist id="times"><option value="20m"><option value="3h"><option value="1d"><option value="10d"><option value="30d"><option value="3mo"><option value="1y"><option value="lifetime"></datalist>
 <div id="fresh" hidden>
 <p><b>Copy these now.</b> The server only keeps a scrambled version, so it can't show them again.</p>
 <pre id="new"></pre>
 <button id="copy" data-copy="new">Copy</button>
 </div>
 <h3>Your keys</h3>
-<form id="search"><label>Find a key, note or Roblox user ID<input id="find" maxlength="80"></label><button>Find</button></form>
+<form id="search"><label>Find a key, note or Roblox user ID<input id="find" maxlength="80"></label><label>Sort by<select id="order">
+<option value="new">Newest first</option><option value="old">Oldest first</option><option value="least">Least time left</option><option value="most">Most time left</option><option value="short">Shortest length</option><option value="long">Longest length</option>
+</select></label><button>Find</button></form>
 <p id="total"></p>
-<div class="wide"><table><thead><tr><th>Starts with</th><th>Note</th><th>Account</th><th>Time left</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="wide"><table><thead><tr><th>Starts with</th><th>Note</th><th>Account</th><th>Lasts</th><th>Time left</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
 </div>
 <div id="spare" hidden>
 <h3>Backup list</h3>
@@ -176,10 +223,17 @@ ${show.keys}
 <h3>Block someone</h3>
 <form id="stop">
 <label>User ID or device ID<input id="target" maxlength="20" placeholder="K7QM-3XWD" required></label>
-<label>What they see<input id="reason" maxlength="200" placeholder="${BLOCKED}"></label>
+<label>Reason, they see this<input id="reason" maxlength="200" placeholder="${NO_REASON}"></label>
+<label>How long<input id="term" list="times" maxlength="40" value="permanent" required></label>
 <button>Block</button>
 </form>
-<div class="wide"><table id="stopped"><thead><tr><th>Blocked</th><th>What they see</th><th>Since</th><th></th></tr></thead><tbody id="stops"></tbody></table></div>
+<p>The reason and the time also count for the buttons in the list above. Blocking someone again changes both.</p>
+<div id="stopped">
+<form><label>Sort blocks by<select id="rank">
+<option value="new">Newest first</option><option value="old">Oldest first</option><option value="least">Least time left</option><option value="most">Most time left</option>
+</select></label></form>
+<div class="wide"><table><thead><tr><th>Blocked</th><th>Reason</th><th>Time left</th><th>Since</th><th></th></tr></thead><tbody id="stops"></tbody></table></div>
+</div>
 </div>
 <h3>Turn it on in your script</h3>
 <p>See who runs your script, and block people. Put this inside <b>Nyx:CreateWindow</b>. It works with or without keys, and players see a short line about what is saved.</p>
@@ -203,20 +257,12 @@ async function ask(body) {
   }
   return null;
 }
-function left(k) {
-  if (k.off) return "Turned off";
-  if (k.until) {
-    const days = Math.ceil((k.until - Date.now() / 1000) / 86400);
-    return days > 0 ? days + (days === 1 ? " day" : " days") : "Expired";
-  }
-  return k.days ? k.days + " days, from first use" : "Forever";
-}
 function button(text, body, sure, after) {
   const b = document.createElement("button");
   b.textContent = text;
   b.onclick = async () => {
     if (sure && !confirm(sure)) return;
-    if (await ask(body)) after();
+    if (await ask(typeof body === "function" ? body() : body)) after();
   };
   return b;
 }
@@ -231,8 +277,11 @@ function line(cells, buttons) {
 function when(t) {
   return new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 }
+function stop(who) {
+  return { do: "block", who, reason: $("reason").value, lasts: $("term").value };
+}
 async function meet() {
-  const back = await ask({ do: "players", find: $("whom").value });
+  const back = await ask({ do: "players", find: $("whom").value, sort: $("rank").value });
   if (!back) return;
   const n = back.sums;
   $("sums").textContent = "Last 24 hours: " + n.today + ". Last 7 days: " + n.week + ", " + n.fresh + " of them new. Last ${KEEP_DAYS} days: " + n.everyone + ".";
@@ -240,19 +289,19 @@ async function meet() {
   $("folk").replaceChildren(...back.players.map((p) => line(
     [p.name || "?", p.user, p.id, p.key ? p.key + "..." : "", when(p.last), when(p.first), p.runs, p.refused],
     [
-      p.userOff ? "Account blocked. " : button("Block account", { do: "block", who: p.user, reason: $("reason").value }, "Block the account " + (p.name || p.user) + "?", meet),
-      p.deviceOff ? "Device blocked. " : button("Block device", { do: "block", who: p.id, reason: $("reason").value }, "Block the device " + p.id + "? That stops every account on it.", meet),
+      p.userOff ? "Account blocked. " : button("Block account", () => stop(p.user), "Block the account " + (p.name || p.user) + "?", meet),
+      p.deviceOff ? "Device blocked. " : button("Block device", () => stop(p.id), "Block the device " + p.id + "? That stops every account on it.", meet),
       button("Forget", { do: "forget", id: p.user }, "Delete what is saved about " + (p.name || p.user) + "?", meet),
     ],
   )));
   $("stopped").hidden = back.blocks.length === 0;
   $("stops").replaceChildren(...back.blocks.map((k) => line(
-    [(k.what[0] === "u" ? "Account " : "Device ") + k.name, k.reason || "${BLOCKED}", when(k.made)],
+    [(k.what[0] === "u" ? "Account " : "Device ") + k.name, k.reason || "${NO_REASON}", k.left, when(k.made)],
     [button("Unblock", { do: "unblock", id: k.what }, "", meet)],
   )));
 }
 async function show() {
-  const back = await ask({ do: "list", find: $("find").value });
+  const back = await ask({ do: "list", find: $("find").value, sort: $("order").value });
   if (!back) return false;
   $("total").textContent = back.keys.length < back.total ? "Showing " + back.keys.length + " of " + back.total : back.total + (back.total === 1 ? " key" : " keys");
   $("rows").replaceChildren(...back.keys.map((k) => {
@@ -260,7 +309,7 @@ async function show() {
     const buttons = [k.off ? act("Turn on", "on") : act("Turn off", "off")];
     if (k.account) buttons.push(act("Free from account", "free", "Let another Roblox account use this key?"));
     buttons.push(act("Delete", "delete", "Delete this key for good?"));
-    return line([k.hint + "...", k.note, k.account || "Not used yet", left(k)], buttons);
+    return line([k.hint + "...", k.note, k.account || "Not used yet", k.lasts, k.left], buttons);
   }));
   return true;
 }
@@ -271,7 +320,7 @@ $("enter").onsubmit = async (e) => {
 };
 $("make").onsubmit = async (e) => {
   e.preventDefault();
-  const back = await ask({ do: "make", count: Number($("count").value), days: Number($("days").value), note: $("about").value });
+  const back = await ask({ do: "make", count: Number($("count").value), lasts: $("lasts").value, note: $("about").value });
   if (!back) return;
   $("new").textContent = back.made.join("\\n");
   $("fresh").hidden = false;
@@ -287,10 +336,12 @@ $("backup").onclick = async () => {
 $("seek").onsubmit = (e) => { e.preventDefault(); meet(); };
 $("stop").onsubmit = async (e) => {
   e.preventDefault();
-  if (!(await ask({ do: "block", who: $("target").value, reason: $("reason").value }))) return;
+  if (!(await ask(stop($("target").value)))) return;
   $("target").value = "";
   meet();
 };
+$("order").onchange = show;
+$("rank").onchange = meet;
 $("search").onsubmit = (e) => { e.preventDefault(); show(); };
 ${copying}
 </script>`);
@@ -341,14 +392,28 @@ async function tooFast(request, limit, most, what) {
 async function prepare(db) {
   if (ready) return;
   await db.batch([
-    db.prepare("CREATE TABLE IF NOT EXISTS keys (hash TEXT PRIMARY KEY, hint TEXT NOT NULL, note TEXT NOT NULL, days INTEGER NOT NULL, made INTEGER NOT NULL, account TEXT, until INTEGER, off INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS keys (hash TEXT PRIMARY KEY, hint TEXT NOT NULL, note TEXT NOT NULL, days INTEGER NOT NULL, made INTEGER NOT NULL, account TEXT, until INTEGER, off INTEGER NOT NULL DEFAULT 0, lasts INTEGER) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS icons (room TEXT NOT NULL, me TEXT NOT NULL, secret TEXT NOT NULL, icon TEXT NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (room, me)) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS pace (id INTEGER PRIMARY KEY, wait INTEGER NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS players (user TEXT PRIMARY KEY, name TEXT NOT NULL, device TEXT NOT NULL, id TEXT NOT NULL, key TEXT, first INTEGER NOT NULL, last INTEGER NOT NULL, runs INTEGER NOT NULL, refused INTEGER NOT NULL) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS devices (hash TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE) WITHOUT ROWID"),
-    db.prepare("CREATE TABLE IF NOT EXISTS blocks (what TEXT PRIMARY KEY, name TEXT NOT NULL, reason TEXT NOT NULL, made INTEGER NOT NULL) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS blocks (what TEXT PRIMARY KEY, name TEXT NOT NULL, reason TEXT NOT NULL, made INTEGER NOT NULL, until INTEGER) WITHOUT ROWID"),
   ]);
+  await addColumn(db, "keys", "lasts");
+  await addColumn(db, "blocks", "until");
   ready = true;
+}
+
+async function addColumn(db, table, column) {
+  try {
+    await db.prepare(`SELECT ${column} FROM ${table} LIMIT 1`).first();
+    return;
+  } catch {}
+  try {
+    await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} INTEGER`).run();
+  } catch (problem) {
+    if (!/duplicate column/i.test(String(problem))) throw problem;
+  }
 }
 
 function shortId(device, turn) {
@@ -377,9 +442,10 @@ function visitor(ask) {
 }
 
 async function blocked(db, who) {
-  const row = await db.prepare("SELECT reason FROM blocks WHERE what IN (?, ?) LIMIT 1").bind("u" + who.user, "d" + who.device).first();
+  const now = Math.floor(Date.now() / 1000);
+  const row = await db.prepare("SELECT reason, until FROM blocks WHERE what IN (?, ?) AND (until IS NULL OR until > ?) ORDER BY until IS NULL DESC, until DESC LIMIT 1").bind("u" + who.user, "d" + who.device, now).first();
   if (!row) return null;
-  return { ok: false, blocked: true, message: row.reason || BLOCKED, id: who.device ? await deviceId(db, who.device) : undefined };
+  return { ok: false, blocked: true, message: row.reason || BLOCKED, reason: row.reason || NO_REASON, left: row.until === null ? 0 : row.until - now, id: who.device ? await deviceId(db, who.device) : undefined };
 }
 
 async function remember(db, who, came, key) {
@@ -401,6 +467,7 @@ async function remember(db, who, came, key) {
 function tidyUp(db, now) {
   return [
     db.prepare("DELETE FROM players WHERE last < ?").bind(now - KEEP_DAYS * DAY),
+    db.prepare("DELETE FROM blocks WHERE until <= ?").bind(now),
     db.prepare("DELETE FROM devices WHERE hash NOT IN (SELECT device FROM players) AND 'd' || hash NOT IN (SELECT what FROM blocks)"),
   ];
 }
@@ -410,6 +477,7 @@ async function visit(db, ask) {
   if (!who || !who.device) return answer({ ok: false, message: "Bad request." }, 400);
   const stop = await blocked(db, who);
   if (stop) return answer(stop);
+  if (ask.look === true) return answer({ ok: true, look: true });
   return answer({ ok: true, id: await remember(db, who, true, null) });
 }
 
@@ -432,8 +500,8 @@ async function judge(db, key, user) {
   let row = await find();
   if (row && !row.off && row.account === null) {
     await db.prepare(
-      "UPDATE keys SET account = ?, until = CASE WHEN until IS NULL AND days > 0 THEN ? + days * ? ELSE until END WHERE hash = ? AND account IS NULL AND off = 0"
-    ).bind(user, now, DAY, id).run();
+      `UPDATE keys SET account = ?, until = CASE WHEN until IS NULL AND ${LENGTH} > 0 THEN ? + ${LENGTH} ELSE until END WHERE hash = ? AND account IS NULL AND off = 0`
+    ).bind(user, now, id).run();
     row = await find();
   }
 
@@ -442,8 +510,19 @@ async function judge(db, key, user) {
   if (row.until !== null && row.until <= now) return { ok: false, message: "This key has expired." };
   if (row.account !== user) return { ok: false, message: "This key belongs to another Roblox account." };
   if (row.until === null) return { ok: true, message: "Key accepted. Welcome in!" };
-  const days = Math.ceil((row.until - now) / DAY);
-  return { ok: true, message: `Key accepted. ${days} ${days === 1 ? "day" : "days"} left.`, until: row.until };
+  return { ok: true, message: `Key accepted. ${sayTime(row.until - now)} left.`, until: row.until };
+}
+
+function sorted(sort, left, length) {
+  const orders = {
+    new: "made DESC",
+    old: "made",
+    least: `COALESCE(${left} <= 0, 0), ${left} IS NULL, ${left}`,
+    most: `${left} IS NOT NULL, ${left} DESC`,
+    short: `${length} = 0, ${length}`,
+    long: `${length} = 0 DESC, ${length} DESC`,
+  };
+  return Object.hasOwn(orders, sort) ? orders[sort] : orders.new;
 }
 
 async function people(db, ask) {
@@ -457,14 +536,16 @@ async function people(db, ask) {
       db.prepare("SELECT user, name, id, key, first, last, runs, refused, EXISTS (SELECT 1 FROM blocks WHERE what = 'u' || user) AS userOff, EXISTS (SELECT 1 FROM blocks WHERE what = 'd' || device) AS deviceOff FROM players" + where + " ORDER BY last DESC, user LIMIT 200").bind(...args),
       db.prepare("SELECT COUNT(*) AS n FROM players" + where).bind(...args),
       db.prepare("SELECT COUNT(*) AS everyone, COALESCE(SUM(last >= ?1), 0) AS today, COALESCE(SUM(last >= ?2), 0) AS week, COALESCE(SUM(first >= ?2), 0) AS fresh FROM players").bind(now - DAY, now - 7 * DAY),
-      db.prepare("SELECT what, name, reason, made FROM blocks ORDER BY made DESC, what LIMIT 500"),
+      db.prepare(`SELECT what, name, reason, made, until FROM blocks ORDER BY ${sorted(ask.sort === "short" || ask.sort === "long" ? "new" : ask.sort, `(until - ${now})`, "0")}, what LIMIT 500`),
     ]);
-    return answer({ ok: true, players: rows.results, total: all.results[0].n, sums: sums.results[0], blocks: stops.results });
+    return answer({ ok: true, players: rows.results, total: all.results[0].n, sums: sums.results[0], blocks: stops.results.map((k) => ({ ...k, left: k.until === null ? "Permanent" : sayTime(k.until - now) })) });
   }
 
   if (ask.do === "block") {
     const value = typeof ask.who === "string" ? ask.who.trim() : "";
     const reason = typeof ask.reason === "string" ? ask.reason.trim().slice(0, 200) : "";
+    const lasts = ask.lasts === undefined ? 0 : readTime(ask.lasts);
+    if (lasts === null) return answer({ ok: false, message: TIME_HELP.replace("lifetime", "permanent") }, 400);
     let what = null, name = value.toUpperCase();
     if (/^[1-9]\d{0,15}$/.test(value)) {
       const row = await db.prepare("SELECT name FROM players WHERE user = ?").bind(value).first();
@@ -476,7 +557,7 @@ async function people(db, ask) {
       what = "d" + row.hash;
     }
     if (!what) return answer({ ok: false, message: "Type a Roblox user ID, or a device ID like K7QM-3XWD." }, 400);
-    await db.prepare("INSERT OR REPLACE INTO blocks (what, name, reason, made) VALUES (?, ?, ?, ?)").bind(what, name, reason, now).run();
+    await db.prepare("INSERT OR REPLACE INTO blocks (what, name, reason, made, until) VALUES (?, ?, ?, ?, ?)").bind(what, name, reason, now, lasts === 0 ? null : now + lasts).run();
     return answer({ ok: true });
   }
 
@@ -490,30 +571,38 @@ async function manage(db, ask) {
   if (["players", "block", "unblock", "forget"].includes(ask.do)) return people(db, ask);
   if (ask.do === "make") {
     const { count, days } = ask;
+    const lasts = ask.lasts !== undefined ? readTime(ask.lasts) : Number.isInteger(days) && days >= 0 && days <= 3650 ? days * DAY : null;
     const note = typeof ask.note === "string" ? ask.note.trim().slice(0, 60) : "";
     if (!Number.isInteger(count) || count < 1 || count > 100) return answer({ ok: false, message: "Make 1 to 100 keys at a time." }, 400);
-    if (!Number.isInteger(days) || days < 0 || days > 3650) return answer({ ok: false, message: "Days has to be 0 to 3650." }, 400);
+    if (lasts === null) return answer({ ok: false, message: TIME_HELP }, 400);
     const now = Math.floor(Date.now() / 1000);
     const made = Array.from({ length: count }, newKey);
-    const add = db.prepare("INSERT INTO keys (hash, hint, note, days, made) VALUES (?, ?, ?, ?, ?)");
-    await db.batch(await Promise.all(made.map(async (key) => add.bind(await hash(key), key.slice(0, KEY_START.length + 6), note, days, now))));
+    const add = db.prepare("INSERT INTO keys (hash, hint, note, days, made, lasts) VALUES (?, ?, ?, ?, ?, ?)");
+    await db.batch(await Promise.all(made.map(async (key) => add.bind(await hash(key), key.slice(0, KEY_START.length + 6), note, Math.ceil(lasts / DAY), now, lasts))));
     return answer({ ok: true, made });
   }
 
   if (ask.do === "list") {
+    const now = Math.floor(Date.now() / 1000);
+    const left = `CASE WHEN until IS NOT NULL THEN until - ${now} WHEN ${LENGTH} > 0 THEN ${LENGTH} END`;
     const find = typeof ask.find === "string" ? ask.find.trim().slice(0, 80) : "";
     const where = find === "" ? "" : " WHERE hash = ?1 OR account = ?2 OR instr(lower(note), lower(?2)) > 0 OR hint = upper(?2)";
     const args = find === "" ? [] : [await hash(tidy(find)), find];
     const [rows, all] = await db.batch([
-      db.prepare("SELECT hash, hint, note, days, account, until, off FROM keys" + where + " ORDER BY made DESC, hash LIMIT 200").bind(...args),
+      db.prepare(`SELECT hash, hint, note, ${LENGTH} AS lasts, account, until, off FROM keys${where} ORDER BY ${sorted(ask.sort, `(${left})`, LENGTH)}, hash LIMIT 200`).bind(...args),
       db.prepare("SELECT COUNT(*) AS n FROM keys" + where).bind(...args),
     ]);
-    return answer({ ok: true, keys: rows.results, total: all.results[0].n });
+    const keys = rows.results.map((k) => ({
+      ...k,
+      lasts: k.lasts > 0 ? sayTime(k.lasts) : "Lifetime",
+      left: k.off ? "Turned off" : k.until !== null ? (k.until > now ? sayTime(k.until - now) : "Expired") : k.lasts > 0 ? "Starts at first use" : "Lifetime",
+    }));
+    return answer({ ok: true, keys, total: all.results[0].n });
   }
 
   if (ask.do === "backup") {
     const now = Math.floor(Date.now() / 1000);
-    const { results } = await db.prepare("SELECT hash, account, until FROM keys WHERE account IS NOT NULL AND off = 0 AND (until IS NULL OR until > ?) ORDER BY hash").bind(now).all();
+    const { results } = await db.prepare(`SELECT hash, account, until FROM keys WHERE account IS NOT NULL AND off = 0 AND (${LENGTH} = 0 OR ${LENGTH} >= ${DAY}) AND (until IS NULL OR until > ?) ORDER BY hash`).bind(now).all();
     const lines = results.map((k) => "sha256:" + k.hash + " | " + k.account + (k.until === null ? "" : " | " + new Date(k.until * 1000).toISOString().slice(0, 10)));
     return answer({ ok: true, lines });
   }

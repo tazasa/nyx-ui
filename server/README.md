@@ -32,23 +32,25 @@ Open your server's address and type your password.
 
 | On the page | What it does |
 |---|---|
-| **Make** | Makes 1 to 100 keys. **Days** starts counting when a key is first used, and `0` is forever. Copy the keys right away: the page can't show them again. |
+| **Make** | Makes 1 to 100 keys. **How long they last** takes [times](../DOCS.md#times) like `20m`, `3h`, `10d`, `20mo` or `lifetime`, and starts counting when a key is first used. Copy the keys right away: the page can't show them again. |
 | **Find** | Looks for a whole key, a note or a Roblox user ID. |
+| **Sort by** | Newest, oldest, least or most time left, shortest or longest. |
 | **Turn off** | The key stops working the next time someone starts your script. **Turn on** brings it back. |
-| **Free from account** | Lets another Roblox account use the key. The days that are left stay the same. |
+| **Free from account** | Lets another Roblox account use the key. The time that's left stays the same. |
 | **Delete** | Removes the key for good. |
 | **Copy backup list** | Copies every key that's in use, scrambled, for your [backup](../DOCS.md#a-backup-for-your-keys). |
 
 ## Seeing and blocking players
 
-Add `PlayerLog = { Server = "your address" }` to your menu. Then the **Players** part of the page fills up.
+Copy the `PlayerLog` code from the page into your menu, and change the Discord link to yours. Then the **Players** part of the page fills up.
 
 | On the page | What it does |
 |---|---|
 | **Find** | Looks for a name, user ID, device ID or key start. |
 | **Block account** | Stops that Roblox account. |
 | **Block device** | Stops every account on that device. |
-| **Block someone** | Blocks a user ID or device ID you type in. **What they see** is your message to them, also for the two buttons above. |
+| **Block someone** | Blocks a user ID or device ID you type in. **Reason** is what they see. **How long** takes [times](../DOCS.md#times) like `20m`, `10d` or `permanent`. Both also count for the two buttons above. |
+| **Sort blocks by** | Newest, oldest, least or most time left. |
 | **Unblock** | Lets them back in. |
 | **Forget** | Deletes what's saved about someone. |
 
@@ -57,9 +59,9 @@ The documentation explains [what it saves, what players are told and what it can
 ## Good to know
 
 - **Your address is public.** Anyone who can read your script can read it, and it contains your account's `workers.dev` name. If that's your own name, change it first: in Cloudflare, open **Workers & Pages** and choose **Change** next to **Your subdomain**. Your password never goes in your script.
-- **The free plan** allows 100,000 requests a day, for your whole Cloudflare account. A key is one request each time your script starts. Icons use far more, so the server [slows them down](../DOCS.md#when-your-script-gets-busy) when many people are on, and keeps the rest for keys.
+- **The free plan** allows 100,000 requests a day, for your whole Cloudflare account. A key is one request each time your script starts, or two without a saved key when the player log is on. Icons use far more, so the server [slows them down](../DOCS.md#when-your-script-gets-busy) when many people are on, and keeps the rest for keys.
 - **Make a [backup for your keys](../DOCS.md#a-backup-for-your-keys).** Then people with a key still get in when your server can't be reached.
-- **Limits.** One internet connection can try 20 keys start your script 20 times and send 60 icon updates a minute. After that it has to wait.
+- **Limits.** One internet connection can try 20 keys, start your script 20 times and send 60 icon updates a minute. After that it has to wait.
 
 **About keys**
 
