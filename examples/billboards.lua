@@ -64,7 +64,7 @@ local Styles = {
 	},
 }
 
-local Window = Nyx:CreateWindow({ Title = "Billboards", Subtitle = "ready-made cards", SaveId = "nyx-billboards" })
+local Window = Nyx:CreateWindow({ Title = "Billboards", Credit = "Both", Subtitle = "ready-made cards", SaveId = "nyx-billboards" })
 local Cards
 
 local Main = Window:AddTab({ Name = "Cards", Icon = "eye" })

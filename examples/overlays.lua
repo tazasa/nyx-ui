@@ -1,6 +1,6 @@
 local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
-local Window = Nyx:CreateWindow({ Title = "Overlays", Subtitle = "ready-made panels", SaveId = "nyx-overlays" })
+local Window = Nyx:CreateWindow({ Title = "Overlays", Credit = "Both", Subtitle = "ready-made panels", SaveId = "nyx-overlays" })
 
 local Tab = Window:AddTab({ Name = "Overlays", Icon = "layers" })
 local Show = Tab:AddSection({ Name = "Show", Icon = "eye", Side = "Left" })

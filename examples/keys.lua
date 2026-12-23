@@ -2,6 +2,7 @@ local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/ny
 
 local Window = Nyx:CreateWindow({
 	Title = "Key example",
+	Credit = "Both",
 	Subtitle = "keys from your own server",
 	SaveId = "nyx-key-example",
 	KeySystem = {

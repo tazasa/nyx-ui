@@ -2,6 +2,7 @@ local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/ny
 
 local Window = Nyx:CreateWindow({
 	Title = "NYX",
+	Credit = "Both",
 	Size = Vector2.new(700, 480),
 	Tagline = "crafted in motion",
 	ToggleKey = Enum.KeyCode.RightShift,
@@ -39,10 +40,13 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.17",
+		Version = "2.18",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"Settings tab: pick where the Nyx credit shows at startup, and play it",
+			"Settings tab: press Blocked player to see the lockdown animation",
+			"Script owners can see who runs their script and block people (needs your own server, so it's off here)",
 			"The key system works with 15 key services, game passes and groups, and can have a backup",
 			"Plans can show prices in Robux (click the plan next to the title)",
 			"On screen tab: pick an icon to wear over your head",
@@ -431,13 +435,33 @@ Access:AddButton({
 	Name = "Unsupported executor", Tooltip = "Shows the card people get when a vital function is missing. Close brings you back here.",
 	Callback = function()
 		Nyx:CreateWindow({
-			Title = "Example script", Intro = false,
+			Title = "Example script", Credit = "Below",
 			Requires = {
 				"writefile", "Drawing",
 				Vital = { { Name = "a made-up function", Why = "This one doesn't exist, so the example is always blocked.", Check = function() return false end } },
 			},
 			BlockUnsupported = true,
 		})
+	end,
+})
+Access:AddButton({
+	Name = "Blocked player", Tooltip = "Shows what someone sees when you block them. Close brings you back here.",
+	Callback = function() Window:PreviewBlocked("You were blocked for sharing your key. Ask in our Discord if this is a mistake.") end,
+})
+local place = "Card"
+Access:AddDropdown({
+	Name = "Nyx credit at startup", Options = { "Below", "Card", "Both" }, Default = place,
+	Tooltip = "Below: a badge under the card. Card: inside the card, before your script's name. Both: both of them.",
+	Callback = function(pick) place = pick end,
+})
+Access:AddButton({
+	Name = "Play the startup", Tooltip = "Opens a small example menu with the choice above. Close it to come back here.",
+	Callback = function()
+		local Example = Nyx:CreateWindow({
+			Title = "My script", Credit = place, Icon = "flame", Size = Vector2.new(480, 320),
+			ToggleKey = "RightControl", ToggleButton = "Never", Hint = false, ConfirmClose = false,
+		})
+		Example:AddTab({ Name = "Example", Icon = "home" }):AddSection("That's it"):AddLabel("Close this menu and try another one.")
 	end,
 })
 Access:AddDropdown({

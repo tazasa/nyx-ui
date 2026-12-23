@@ -3,7 +3,7 @@ local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/ny
 local SERVER = "https://your-worker.your-name.workers.dev"
 local SCRIPT_ID = "my-script"
 
-local Window = Nyx:CreateWindow({ Title = "User icons", Subtitle = "see who else is here", SaveId = "nyx-user-icons" })
+local Window = Nyx:CreateWindow({ Title = "User icons", Credit = "Both", Subtitle = "see who else is here", SaveId = "nyx-user-icons" })
 local Main = Window:AddTab({ Name = "Icons", Icon = "crown" })
 local Mine = Main:AddSection({ Name = "Your icon", Icon = "crown", Side = "Left" })
 local People = Main:AddSection({ Name = "Everyone's icons", Icon = "users", Side = "Right" })
