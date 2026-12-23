@@ -542,7 +542,7 @@ async function judge(db, key, user) {
 
   const id = await hash(key);
   const now = Math.floor(Date.now() / 1000);
-  const find = () => db.prepare("SELECT account, until, off FROM keys WHERE hash = ?").bind(id).first();
+  const find = () => db.prepare(`SELECT account, until, off, ${LENGTH} AS lasts FROM keys WHERE hash = ?`).bind(id).first();
   let row = await find();
   if (row && !row.off && row.account === null) {
     await db.prepare(
@@ -556,7 +556,7 @@ async function judge(db, key, user) {
   if (row.until !== null && row.until <= now) return { ok: false, message: "This key has expired." };
   if (row.account !== user) return { ok: false, message: "This key belongs to another Roblox account." };
   if (row.until === null) return { ok: true, message: "Key accepted. Welcome in!" };
-  return { ok: true, message: `Key accepted. ${sayTime(row.until - now)} left.`, until: row.until };
+  return { ok: true, message: `Key accepted. ${sayTime(row.until - now)} left.`, until: row.until, lasts: row.lasts };
 }
 
 function sorted(sort, left, length) {
