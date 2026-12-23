@@ -1,4 +1,4 @@
---[[ Nyx UI v2.24.0
+--[[ Nyx UI v2.25.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.24.0",
+	Version = "2.25.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -163,6 +163,9 @@ local Base = {
 	Text       = Color3.fromRGB(240, 240, 248),
 	SubText    = Color3.fromRGB(150, 150, 172),
 	Muted      = Color3.fromRGB(98, 98, 120),
+	Success    = Color3.fromRGB(88, 232, 160),
+	Warning    = Color3.fromRGB(255, 200, 92),
+	Danger     = Color3.fromRGB(255, 92, 120),
 }
 
 local Tint = {
@@ -173,19 +176,44 @@ local Tint = {
 local Theme = {
 	Accent  = Color3.fromRGB(255, 122, 82),
 	Accent2 = Color3.fromRGB(255, 70, 140),
-	Success = Color3.fromRGB(88, 232, 160),
-	Warning = Color3.fromRGB(255, 200, 92),
-	Danger  = Color3.fromRGB(255, 92, 120),
 }
 Library.Theme = Theme
 
-local Fixed = {}
-local function Derive()
+local Palette = { User = {}, Named = {}, Watching = {}, Show = nil, Dirty = false }
+function Palette.Get(key)
+	if Palette.User[key] ~= nil then return Palette.User[key] end
+	return Palette.Named[key]
+end
+function Palette.Shades(shade, depth)
+	local d = math.clamp(tonumber(depth) or 1, 0, 1.3)
+	return {
+		Background = shade:Lerp(BLACK, 0.72 * d), Surface = shade:Lerp(BLACK, 0.48 * d), Raised = shade:Lerp(BLACK, 0.28 * d), Element = shade,
+		Hover = shade:Lerp(WHITE, 0.055), Stroke = shade:Lerp(WHITE, 0.14), Muted = shade:Lerp(WHITE, 0.4), SubText = shade:Lerp(WHITE, 0.63), Text = shade:Lerp(WHITE, 0.95),
+	}
+end
+function Palette.Derive()
+	local shade = Palette.Get("Shade")
+	local made = shade and Palette.Shades(shade, Palette.Get("Depth")) or {}
 	for k, c in pairs(Base) do
-		Theme[k] = Fixed[k] or (Tint[k] and c:Lerp(Theme.Accent, Tint[k]) or c)
+		local own = Palette.User[k] or (shade == nil or shade ~= Palette.User.Shade) and Palette.Named[k] or nil
+		Theme[k] = own or made[k] or (Tint[k] and c:Lerp(Theme.Accent, Tint[k]) or c)
 	end
 end
-Derive()
+function Palette.Ink()
+	local c = Theme.AccentMid or Theme.Accent:Lerp(Theme.Accent2, 0.5)
+	return c.R * 0.299 + c.G * 0.587 + c.B * 0.114 > 0.62 and c:Lerp(Color3.fromRGB(9, 8, 13), 0.8) or WHITE
+end
+function Palette.Goal()
+	local back, glow, bg = Palette.Get("Backdrop") or {}, Palette.Get("Glow") or {}, Theme.Background
+	if Palette.User.Background and not Palette.User.Backdrop then back = {} end
+	local one, last = back[1] or bg, back[#back] or bg
+	return {
+		A = Theme.Accent, M = Theme.AccentMid or Theme.Accent:Lerp(Theme.Accent2, 0.5), B = Theme.Accent2,
+		X = one, Y = #back >= 3 and back[2] or one:Lerp(last, 0.5), Z = last, R = Palette.Get("BackdropAngle") or 90, V = back[1] and 0.4 or 1,
+		G1 = glow[1] or Theme.Accent, G2 = glow[2] or glow[1] or Theme.Accent2, G3 = glow[3] or glow[1] or Theme.Accent, P = Palette.Get("GlowPower") or 1,
+	}
+end
+Palette.Derive()
 
 Library.Themes = {
 	Ember   = { Accent = Color3.fromRGB(255, 122, 82),  Accent2 = Color3.fromRGB(255, 70, 140) },
@@ -194,6 +222,76 @@ Library.Themes = {
 	Solar   = { Accent = Color3.fromRGB(255, 196, 80),  Accent2 = Color3.fromRGB(255, 116, 68) },
 	Ocean   = { Accent = Color3.fromRGB(64, 156, 255),  Accent2 = Color3.fromRGB(76, 232, 214) },
 	Mono    = { Accent = Color3.fromRGB(214, 214, 232), Accent2 = Color3.fromRGB(140, 140, 168) },
+
+	Midnight = {
+		Accent = Color3.fromRGB(112, 140, 255), Accent2 = Color3.fromRGB(182, 134, 255), Shade = Color3.fromRGB(35, 42, 78),
+		Backdrop = { Color3.fromRGB(22, 28, 74), Color3.fromRGB(8, 10, 28) },
+		Glow = { Color3.fromRGB(88, 110, 255), Color3.fromRGB(150, 90, 255), Color3.fromRGB(60, 90, 220) }, GlowPower = 1.3,
+	},
+	Nebula = {
+		Accent = Color3.fromRGB(255, 94, 188), AccentMid = Color3.fromRGB(170, 108, 255), Accent2 = Color3.fromRGB(84, 176, 255), Shade = Color3.fromRGB(50, 34, 82),
+		Backdrop = { Color3.fromRGB(56, 20, 96), Color3.fromRGB(24, 14, 58), Color3.fromRGB(10, 14, 40) }, BackdropAngle = 60,
+		Glow = { Color3.fromRGB(235, 70, 180), Color3.fromRGB(70, 120, 255), Color3.fromRGB(140, 70, 240) }, GlowPower = 1.6,
+	},
+	Aurora = {
+		Accent = Color3.fromRGB(94, 245, 184), AccentMid = Color3.fromRGB(72, 206, 238), Accent2 = Color3.fromRGB(164, 134, 255), Shade = Color3.fromRGB(28, 48, 64),
+		Backdrop = { Color3.fromRGB(10, 50, 56), Color3.fromRGB(12, 24, 50), Color3.fromRGB(24, 16, 52) }, BackdropAngle = 50,
+		Glow = { Color3.fromRGB(60, 230, 170), Color3.fromRGB(120, 100, 255), Color3.fromRGB(50, 180, 230) }, GlowPower = 1.5,
+	},
+	Sunset = {
+		Accent = Color3.fromRGB(255, 170, 92), AccentMid = Color3.fromRGB(255, 104, 110), Accent2 = Color3.fromRGB(214, 92, 200), Shade = Color3.fromRGB(66, 38, 58),
+		Backdrop = { Color3.fromRGB(56, 24, 82), Color3.fromRGB(84, 28, 56), Color3.fromRGB(74, 34, 24) },
+		Glow = { Color3.fromRGB(220, 80, 180), Color3.fromRGB(255, 110, 90), Color3.fromRGB(255, 150, 70) }, GlowPower = 1.4,
+	},
+	Synthwave = {
+		Accent = Color3.fromRGB(255, 214, 98), AccentMid = Color3.fromRGB(255, 92, 130), Accent2 = Color3.fromRGB(226, 60, 220), Shade = Color3.fromRGB(52, 32, 100),
+		Backdrop = { Color3.fromRGB(30, 14, 84), Color3.fromRGB(66, 18, 100), Color3.fromRGB(18, 8, 44) },
+		Glow = { Color3.fromRGB(255, 60, 170), Color3.fromRGB(50, 130, 255), Color3.fromRGB(255, 90, 120) }, GlowPower = 1.7,
+	},
+	Royal = {
+		Accent = Color3.fromRGB(255, 220, 140), Accent2 = Color3.fromRGB(226, 160, 64), Shade = Color3.fromRGB(38, 46, 90),
+		Backdrop = { Color3.fromRGB(26, 34, 96), Color3.fromRGB(10, 14, 46) },
+		Glow = { Color3.fromRGB(80, 104, 240), Color3.fromRGB(230, 176, 80), Color3.fromRGB(50, 70, 190) }, GlowPower = 1.2,
+	},
+	Velvet = {
+		Accent = Color3.fromRGB(255, 108, 130), Accent2 = Color3.fromRGB(212, 38, 88), Shade = Color3.fromRGB(70, 30, 46),
+		Backdrop = { Color3.fromRGB(84, 14, 42), Color3.fromRGB(28, 8, 18) },
+		Glow = { Color3.fromRGB(240, 50, 90), Color3.fromRGB(170, 30, 80), Color3.fromRGB(255, 90, 90) }, GlowPower = 1.3,
+	},
+	Jade = {
+		Accent = Color3.fromRGB(110, 236, 160), Accent2 = Color3.fromRGB(206, 240, 112), Shade = Color3.fromRGB(28, 56, 46),
+		Backdrop = { Color3.fromRGB(12, 58, 46), Color3.fromRGB(8, 24, 24) },
+		Glow = { Color3.fromRGB(50, 210, 140), Color3.fromRGB(150, 220, 80), Color3.fromRGB(30, 160, 120) }, GlowPower = 1.2,
+	},
+	Abyss = {
+		Accent = Color3.fromRGB(70, 238, 220), Accent2 = Color3.fromRGB(44, 142, 255), Shade = Color3.fromRGB(18, 54, 70),
+		Backdrop = { Color3.fromRGB(8, 82, 100), Color3.fromRGB(6, 32, 56), Color3.fromRGB(4, 10, 24) },
+		Glow = { Color3.fromRGB(40, 210, 220), Color3.fromRGB(30, 110, 240), Color3.fromRGB(40, 180, 200) }, GlowPower = 1.3,
+	},
+	Candy = {
+		Accent = Color3.fromRGB(255, 158, 208), AccentMid = Color3.fromRGB(214, 162, 255), Accent2 = Color3.fromRGB(142, 204, 255), Shade = Color3.fromRGB(84, 60, 98), Depth = 0.6,
+		Backdrop = { Color3.fromRGB(104, 60, 112), Color3.fromRGB(58, 52, 98) }, BackdropAngle = 60,
+		Glow = { Color3.fromRGB(255, 150, 210), Color3.fromRGB(130, 180, 255), Color3.fromRGB(200, 150, 255) },
+	},
+	Frost = {
+		Accent = Color3.fromRGB(156, 218, 255), Accent2 = Color3.fromRGB(126, 160, 250), Shade = Color3.fromRGB(66, 78, 104), Depth = 0.6,
+		Backdrop = { Color3.fromRGB(66, 84, 116), Color3.fromRGB(38, 46, 68) },
+		Glow = { Color3.fromRGB(140, 200, 255), Color3.fromRGB(130, 150, 240), Color3.fromRGB(160, 220, 240) }, GlowPower = 0.8,
+	},
+	Graphite = {
+		Accent = Color3.fromRGB(92, 158, 255), Accent2 = Color3.fromRGB(112, 200, 255), Shade = Color3.fromRGB(58, 60, 68), Depth = 0.6,
+		Backdrop = { Color3.fromRGB(48, 50, 58), Color3.fromRGB(30, 31, 36) }, GlowPower = 0.35,
+	},
+	Mocha = {
+		Accent = Color3.fromRGB(248, 208, 164), Accent2 = Color3.fromRGB(218, 146, 106), Shade = Color3.fromRGB(74, 60, 54), Depth = 0.65,
+		Backdrop = { Color3.fromRGB(72, 54, 46), Color3.fromRGB(34, 27, 25) },
+		Glow = { Color3.fromRGB(220, 160, 110), Color3.fromRGB(180, 110, 80), Color3.fromRGB(240, 200, 150) }, GlowPower = 0.8,
+	},
+	Voltage = {
+		Accent = Color3.fromRGB(218, 255, 70), Accent2 = Color3.fromRGB(112, 240, 98), Shade = Color3.fromRGB(38, 42, 36),
+		Backdrop = { Color3.fromRGB(26, 32, 18), Color3.fromRGB(9, 11, 9) },
+		Glow = { Color3.fromRGB(190, 240, 40), Color3.fromRGB(80, 210, 90), Color3.fromRGB(190, 240, 40) }, GlowPower = 0.9,
+	},
 }
 
 local Settings = {
@@ -586,6 +684,31 @@ local function react(owner, fn)
 	Reactors[#Reactors + 1] = { owner, fn }
 end
 
+function Palette.Ramp(a, b, loop)
+	local show = Palette.Show
+	local one, mid, two = show.A, show.M, show.B
+	if a then one = one:Lerp(WHITE, a) end
+	if a or b then mid = mid:Lerp(WHITE, ((a or 0) + (b or 0)) / 2) end
+	if b then two = two:Lerp(WHITE, b) end
+	if loop then return ColorSequence.new({ ckp(0, two), ckp(0.25, mid), ckp(0.5, one), ckp(0.75, mid), ckp(1, two) }) end
+	return ColorSequence.new({ ckp(0, one), ckp(0.5, mid), ckp(1, two) })
+end
+function Palette.Watch(owner, fn)
+	fn(Palette.Show)
+	Palette.Watching[#Palette.Watching + 1] = { owner, fn }
+end
+function Palette.Paint(g, a, b, loop)
+	Palette.Watch(g, function() g.Color = Palette.Ramp(a, b, loop) end)
+end
+Palette.Show = Proxy(Palette.Goal(), function() Palette.Dirty = true end)
+Tickers[function()
+	if not Palette.Dirty then return end
+	Palette.Dirty = false
+	for _, w in ipairs(Palette.Watching) do
+		if w[1].Parent then w[2](Palette.Show) end
+	end
+end] = true
+
 local function prune(list)
 	local j = 0
 	for i = 1, #list do
@@ -608,11 +731,13 @@ do
 		waited = 0
 		prune(Bindings)
 		prune(Reactors)
+		prune(Palette.Watching)
 	end] = true
 end
 
 function Library:SetTheme(t)
-	if type(t) == "string" then
+	local named = type(t) == "string"
+	if named then
 		local name = t
 		t = Library.Themes[name]
 		if not t then
@@ -620,17 +745,28 @@ function Library:SetTheme(t)
 			return
 		end
 		Settings.Theme = name
+		Palette.Named = {}
 	end
 	if type(t) ~= "table" then return end
-	if t.Reset then for k in pairs(Fixed) do Fixed[k] = nil end end
+	if t.Reset then Palette.User = {} end
+	local into = named and Palette.Named or Palette.User
 	for k, v in pairs(t) do
-		if typeof(v) == "Color3" then
-			if Base[k] then Fixed[k] = v else Theme[k] = v end
+		local kind = typeof(v)
+		if k == "Backdrop" or k == "Glow" then
+			local list, fine = kind == "Color3" and { v } or v, kind == "Color3" or kind == "table"
+			for _, c in ipairs(fine and list or {}) do fine = fine and typeof(c) == "Color3" end
+			if v == false then into[k] = {} elseif fine and #list > 0 then into[k] = list else Report("SetTheme", "'" .. k .. "' needs a Color3, a list of them or false") end
+		elseif k == "GlowPower" or k == "BackdropAngle" or k == "Depth" then
+			if kind == "number" then into[k] = k == "GlowPower" and math.clamp(v, 0, 3) or v else Report("SetTheme", "'" .. k .. "' needs a number") end
+		elseif kind == "Color3" then
+			if Base[k] or k == "Shade" then into[k] = v else Theme[k] = v end
 		elseif k ~= "Reset" then
 			Report("SetTheme", "'" .. tostring(k) .. "' needs a Color3")
 		end
 	end
-	Derive()
+	if (t.Accent or t.Accent2) and not t.AccentMid then Theme.AccentMid = nil end
+	Palette.Derive()
+	if #Palette.Watching == 0 then Snap(Palette.Show, Palette.Goal()) else Spring(Palette.Show, Palette.Goal(), Presets.Gentle) end
 
 	for i = #Bindings, 1, -1 do
 		local b = Bindings[i]
@@ -745,8 +881,24 @@ end
 
 local function AccentGradient(parent, rotation)
 	local g = New("UIGradient", { Rotation = rotation or 0, Parent = parent })
-	react(g, function() g.Color = ColorSequence.new(Theme.Accent, Theme.Accent2) end)
+	Palette.Paint(g)
 	return g
+end
+
+function Palette.Swatch(parent, look)
+	local one, two = look.Accent or Theme.Accent, look.Accent2 or look.Accent or Theme.Accent2
+	local back = New("Frame", {
+		Name = "Swatch", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(44, 14),
+		BackgroundColor3 = (look.Backdrop and look.Backdrop[1] or look.Background or Base.Raised):Lerp(WHITE, 0.1), Parent = parent,
+	})
+	NonInteract(back)
+	Corner(back, "full")
+	New("UIStroke", { Thickness = 1, Color = WHITE, Transparency = 0.82, Parent = back })
+	local line = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -10, 0, 6), BackgroundColor3 = WHITE, Parent = back,
+	})
+	Corner(line, "full")
+	New("UIGradient", { Color = ColorSequence.new({ ckp(0, one), ckp(0.5, look.AccentMid or one:Lerp(two, 0.5)), ckp(1, two) }), Parent = line })
 end
 
 local function resolveColor(c)
@@ -1039,7 +1191,7 @@ local function Logo(parent, S)
 	local rimG = New("UIGradient", {
 		Rotation = 45, Transparency = NumberSequence.new({ nkp(0, 0.05), nkp(0.5, 0.72), nkp(1, 0.2) }), Parent = rim,
 	})
-	react(rimG, function() rimG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.25), Theme.Accent2) end)
+	Palette.Paint(rimG, 0.25)
 	local under = Glow(tile, 2 * r(S * 0.55), "Accent", 0.16, 10)
 	under.Position = UDim2.fromScale(0.5, 0.62)
 
@@ -1061,9 +1213,7 @@ local function Logo(parent, S)
 		local f = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = WHITE, Rotation = rot or 0, Parent = mark })
 		Corner(f, "full")
 		local g = New("UIGradient", { Rotation = 55 - (rot or 0), Parent = f })
-		react(g, function()
-			g.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.4), Theme.Accent2:Lerp(WHITE, 0.12))
-		end)
+		Palette.Paint(g, 0.4, 0.12)
 		return f
 	end
 	local left = strokeBar()
@@ -2065,7 +2215,7 @@ do
 		local rimG = New("UIGradient", {
 			Rotation = 45, Transparency = NumberSequence.new({ nkp(0, 0.05), nkp(0.5, 0.72), nkp(1, 0.2) }), Parent = rim,
 		})
-		react(rimG, function() rimG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.25), Theme.Accent2) end)
+		Palette.Paint(rimG, 0.25)
 		local veil = Proxy({ A = 0 }, function(v) paint(math.clamp(v.A, 0, 1)) end)
 		local mark = { Tile = tile, Mark = holder, Beats = { 0 } }
 		function mark:Set(t)
@@ -2453,6 +2603,7 @@ function SectionAPI:AddSlider(o)
 		Text = fmt(value), FontFace = Fonts.Bold, TextSize = 12, TextColor3 = WHITE,
 		AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(), ZIndex = 7, Parent = bubble,
 	})
+	react(bubbleText, function() bubbleText.TextColor3 = Palette.Ink() end)
 	local bubbleFade = GroupFade({ bubble })
 	bubbleFade.A = 1
 
@@ -2645,6 +2796,8 @@ function SectionAPI:AddDropdown(o)
 				Text = tostring(opt), Size = UDim2.new(1, -22, 1, 0), Position = UDim2.fromOffset(16, 0),
 				TextXAlignment = Enum.TextXAlignment.Left, TextSize = 13, TextColor3 = Theme.SubText, Parent = btn,
 			})
+			local look = rawget(o, "_swatch") and o._swatch(opt)
+			if look then Palette.Swatch(btn, look) end
 			OnHover(btn, function() Spring(btn, { BackgroundTransparency = 0 }, Presets.Smooth) end,
 				function() Spring(btn, { BackgroundTransparency = 1 }, Presets.Gentle) end)
 			btn.MouseButton1Click:Connect(Tap(Guard(function()
@@ -3172,13 +3325,13 @@ local function LockChip(parent, small)
 			crownIc:Paint(Theme.Accent:Lerp(WHITE, 0.35))
 			text.TextColor3 = WHITE
 			textG.Enabled = true
-			textG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.45), Theme.Accent2:Lerp(WHITE, 0.3))
 		else
 			lockIc:Paint(Theme.SubText)
 			textG.Enabled = false
 			text.TextColor3 = Theme.SubText
 		end
 	end
+	Palette.Paint(textG, 0.45, 0.3)
 	react(chip, paint)
 	function api:Set(lock)
 		self.Lock = lock
@@ -3490,6 +3643,7 @@ function SectionAPI:AddRangeSlider(o)
 			Text = "", FontFace = Fonts.Bold, TextSize = 12, TextColor3 = WHITE,
 			AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(), ZIndex = 7, Parent = b,
 		})
+		react(t, function() t.TextColor3 = Palette.Ink() end)
 		local f = GroupFade({ b })
 		f.A = 1
 		K[i] = { k = k, s = New("UIScale", { Scale = 0.8, Parent = k }), b = b, t = t, f = f }
@@ -3690,6 +3844,137 @@ function SectionAPI:AddProgress(o)
 		if loop then loop:Cancel() end
 		row:Destroy()
 	end
+	return obj
+end
+
+function Extra.KeyTimeBar(parent, order, tall)
+	local track = New("Frame", { Name = "Bar", Size = UDim2.new(1, 0, 0, tall), LayoutOrder = order, Bind = { BackgroundColor3 = "Background" }, Parent = parent })
+	Corner(track, "full")
+	New("UIStroke", { Thickness = 1, Transparency = 0.5, Bind = { Color = "Stroke" }, Parent = track })
+	local fill = New("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, Parent = track })
+	Corner(fill, "full")
+	New("UISizeConstraint", { MinSize = Vector2.new(tall, 0), Parent = fill })
+	local shade = New("UIGradient", { Parent = fill })
+	local tone = Proxy({ C = Theme.Accent }, function(v) shade.Color = ColorSequence.new(v.C, v.C:Lerp(WHITE, 0.28)) end)
+	return {
+		Holder = track,
+		Set = function(part, color, instant)
+			local c = resolveColor(color)
+			c = typeof(c) == "Color3" and c or Theme.Accent
+			local to = { Size = UDim2.fromScale(math.clamp(part, 0, 1), 1) }
+			if instant then
+				Snap(fill, to)
+				Snap(tone, { C = c })
+			else
+				Spring(fill, to, Presets.Fluid)
+				Spring(tone, { C = c }, Presets.Smooth)
+			end
+		end,
+	}
+end
+
+function SectionAPI:AddKeyTime(o)
+	if type(o) ~= "table" then o = { Name = o } end
+	local win = self.Window
+	if not win.KeySystem then Report("AddKeyTime", "this window has no KeySystem, so there's no key to show") end
+	local row, rim = Row(self, 58, true)
+	row.ClipsDescendants = true
+	local holder = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = row })
+	NonInteract(holder)
+	local tile = New("Frame", { Size = UDim2.fromOffset(36, 36), Position = UDim2.fromOffset(11, 11), BackgroundTransparency = 0.84, Parent = holder })
+	Corner(tile, 11)
+	local edge = New("UIStroke", { Thickness = 1, Transparency = 0.55, Parent = tile })
+	local name = New("TextLabel", {
+		Text = "", FontFace = Fonts.Bold, TextSize = 14, Size = UDim2.new(1, -130, 0, 18), Position = UDim2.fromOffset(57, 11), TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd, Parent = holder,
+	})
+	local note = New("TextLabel", {
+		Text = "", TextSize = 12, Size = UDim2.new(1, -69, 0, 16), Position = UDim2.fromOffset(57, 30), TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd, Bind = { TextColor3 = "SubText" }, Parent = holder,
+	})
+	local time = New("TextLabel", {
+		Text = "", FontFace = Fonts.Bold, TextSize = 14, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 11),
+		TextXAlignment = Enum.TextXAlignment.Right, Parent = holder,
+	})
+	time:GetPropertyChangedSignal("TextBounds"):Connect(Guard(function()
+		local x = math.ceil(time.TextBounds.X / 4) * 4
+		name.Size = UDim2.new(1, -69 - (x > 0 and x + 8 or 0), 0, 18)
+	end))
+	local bar = Extra.KeyTimeBar(holder, 1, 4)
+	bar.Holder.Position, bar.Holder.Size = UDim2.new(0, 12, 1, -11), UDim2.new(1, -24, 0, 4)
+	bar.Holder.Visible = false
+	local icon = { Name = nil, Draw = nil }
+	local tint = Proxy({ C = Theme.Accent }, function(v)
+		tile.BackgroundColor3, edge.Color = v.C, v.C
+		if icon.Draw then icon.Draw:Paint(v.C:Lerp(WHITE, 0.3)) end
+		time.TextColor3 = v.C:Lerp(WHITE, 0.35)
+	end)
+	local obj = { Type = "KeyTime", State = nil }
+	local function paint(first)
+		local state, left, total = Extra.KeyClock(win)
+		local info = win.KeyInfo
+		local plan = state ~= "None" and state ~= "Trial" and (win._keyPlan or info and info.Tier) or nil
+		local title = o.Name and tostring(o.Name) or plan and tostring(plan) .. " key" or "Your key"
+		local sub, big, glyph, tone = "", "", "timer", o.Color or "Success"
+		if state == "None" then
+			title, sub, glyph, tone = win._keyOver and "Your key has ended" or "No key", "Press to enter one", "key", "Warning"
+		elseif state == "Trial" then
+			title, sub, big, tone = "Free trial", "Press to enter a key", Extra.ClockText(left), left <= math.min(300, total * 0.25) and "Warning" or "Accent"
+		elseif state == "Left" then
+			sub, big, tone = "Ends " .. Extra.DateText(info.Expires), Extra.ClockText(left), Extra.KeyTone(left, total) or tone
+		elseif state == "Over" then
+			sub, big, tone = "Ended " .. Extra.DateText(info.Expires), "Ended", "Danger"
+		elseif state == "Lifetime" then
+			sub, big, glyph = "Never ends", o.Lifetime and tostring(o.Lifetime) or "Lifetime", "infinity"
+		else
+			sub, big, glyph = "Your key works", o.Unknown and tostring(o.Unknown) or "Active", "shield-check"
+		end
+		if name.Text ~= title then name.Text = title end
+		if note.Text ~= sub then note.Text = sub end
+		if time.Text ~= big then time.Text = big end
+		glyph = state ~= "None" and o.Icon or glyph
+		if icon.Name ~= glyph then
+			if icon.Draw then icon.Draw.Holder:Destroy() end
+			icon.Name, icon.Draw = glyph, DrawIcon(tile, glyph, 18, WHITE)
+			icon.Draw.Holder.AnchorPoint, icon.Draw.Holder.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+		end
+		local c = resolveColor(tone)
+		c = typeof(c) == "Color3" and c or Theme.Success
+		if first then Snap(tint, { C = c }) else Spring(tint, { C = c }, Presets.Smooth) end
+		local wants = o.Bar ~= false and total ~= nil
+		if wants then bar.Set(left / total, tone, first or not bar.Holder.Visible) end
+		if bar.Holder.Visible ~= wants then
+			bar.Holder.Visible = wants
+			local up = wants and -5 or 0
+			for part, y in pairs({ [tile] = 11, [name] = 11, [note] = 30, [time] = 11 }) do
+				local to = UDim2.new(part.Position.X.Scale, part.Position.X.Offset, 0, y + up)
+				if first then Snap(part, { Position = to }) else Spring(part, { Position = to }, Presets.Smooth) end
+			end
+			local tall = UDim2.new(1, 0, 0, wants and 66 or 58)
+			if first then Snap(row, { Size = tall }) else Spring(row, { Size = tall }, Presets.Smooth) end
+		end
+		obj.State = state
+	end
+	paint(true)
+	react(row, function() paint(true) end)
+	HoverRow(row, rim)
+	row.MouseButton1Click:Connect(Tap(Guard(function()
+		if type(o.Callback) == "function" then Spawn(o.Callback, obj.State) else win:OpenKey() end
+	end)))
+	local since = 0
+	local function step(dt)
+		if win.Destroyed or not row.Parent then
+			Tickers[step] = nil
+			return
+		end
+		since = since + dt
+		if since < 0.25 or not win.Visible then return end
+		since = 0
+		paint(false)
+	end
+	Tickers[step] = true
+	function obj:Get() return win:GetKeyTime() end
+	function obj:Destroy() row:Destroy() end
 	return obj
 end
 
@@ -4536,7 +4821,7 @@ function Extra.Plain(list)
 		end
 	end
 end
-Extra.Plain({ "AddLabel", "AddParagraph", "AddDivider", "AddProgress" })
+Extra.Plain({ "AddLabel", "AddParagraph", "AddDivider", "AddProgress", "AddKeyTime" })
 
 for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider", "AddDropdown", "AddTextbox", "AddKeybind", "AddColorPicker", "AddIconPicker" }) do
 	local build = SectionAPI[method]
@@ -5007,25 +5292,89 @@ function Extra.When(v)
 	})
 end
 
+function Extra.Now()
+	local ok, now = pcall(function() return workspace:GetServerTimeNow() end)
+	return ok and type(now) == "number" and now > 1600000000 and now or os.time()
+end
+function Extra.DateText(at, short)
+	local ok, d = pcall(os.date, "*t", math.floor(at))
+	if not ok or type(d) ~= "table" then return "" end
+	local months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+	local day = string.format("%.0f %s", d.day, months[d.month])
+	local far = math.abs(at - Extra.Now()) > 25920000
+	if short or far then return far and day .. string.format(" %.0f", d.year) or day end
+	local clock = string.format("%02.0f:%02.0f", d.hour, d.min)
+	for i, word in ipairs({ "today", "tomorrow" }) do
+		local n = os.date("*t", math.floor(Extra.Now()) + (i - 1) * 86400)
+		if n.day == d.day and n.month == d.month and n.year == d.year then return word .. " at " .. clock end
+	end
+	return day .. ", " .. clock
+end
+
 function Extra.KeyLeft(v)
 	local at = Extra.When(v)
 	if not at or at <= 0 then return nil end
-	local left = at - os.time()
+	local left = at - Extra.Now()
 	if left <= 0 then return nil end
 	local n, unit = math.ceil(left / 86400), "day"
 	if left < 86400 then n, unit = math.ceil(left / 3600), "hour" end
 	return "Key accepted. " .. n .. " " .. unit .. (n == 1 and "" or "s") .. " left."
 end
-function Extra.KeyGood(ends, premium, tier)
-	return true, Extra.KeyLeft(ends), { Premium = premium == true, Tier = tier, Expires = ends }
+function Extra.KeyGood(ends, premium, tier, began, silent)
+	return true, Extra.KeyLeft(ends), { Premium = premium == true, Tier = tier, Expires = ends, Started = began, Lifetime = not silent and (Extra.When(ends) or 0) <= 0 }
 end
 function Extra.KeyFact(service, info, keyless, trial)
 	info = type(info) == "table" and info or {}
-	local ends = Extra.When(info.Expires)
+	local ends, began = Extra.When(info.Expires), Extra.When(info.Started)
+	ends = ends and ends > 0 and ends < math.huge and ends or nil
 	return {
 		Service = service, Premium = info.Premium == true, Tier = info.Tier ~= nil and tostring(info.Tier) or nil,
-		Expires = ends and ends > 0 and ends or nil, Keyless = keyless == true, Trial = trial == true,
+		Expires = ends, Started = ends and began and began > 0 and began < ends and began or nil,
+		Lifetime = not ends and not keyless and info.Lifetime == true, Keyless = keyless == true, Trial = trial == true,
 	}
+end
+function Extra.KeyEnds(ks, key, info)
+	local ends, began = ks.Expires, nil
+	if type(ends) == "function" then
+		local ok, a, b = pcall(Extra.Within, 10, function()
+			local e, st = ks.Expires(key, info)
+			return { e, st }
+		end)
+		if not ok then Report("KeySystem.Expires", a) return end
+		ends, began = a[1], a[2] or b
+	end
+	if ends == nil then return end
+	if ends == math.huge or type(ends) == "string" and ends:lower() == "lifetime" then
+		info.Expires, info.Started, info.Lifetime = nil, nil, true
+		return
+	end
+	local at = Extra.When(ends)
+	if not at then
+		Report("KeySystem.Expires", "needs a Unix time, a date like \"2027-01-31\" or \"Lifetime\", got " .. tostring(ends))
+		return
+	end
+	if at <= 0 then
+		info.Expires, info.Started, info.Lifetime = nil, nil, true
+		return
+	end
+	began = Extra.When(began) or info.Started
+	info.Expires, info.Lifetime = at, false
+	info.Started = began and began > 0 and began < at and began or nil
+end
+function Extra.KeyClock(win)
+	if win._trial then return "Trial", math.max(win._trial.Ends - os.clock(), 0), win._trial.Time end
+	local info = win.KeyInfo
+	if not info or not win.KeyValid then return "None", 0, nil end
+	if info.Expires then
+		local left = info.Expires - Extra.Now()
+		if left > 315360000 then return "Lifetime", 0, nil end
+		return left > 0 and "Left" or "Over", math.max(left, 0), info.Started and info.Expires - info.Started or nil
+	end
+	return info.Lifetime and "Lifetime" or "Active", 0, nil
+end
+function Extra.KeyTone(left, total)
+	if left <= math.min(600, (total or 600) * 0.1) then return "Danger" end
+	return left <= (total and math.clamp(total * 0.1, math.min(3600, total * 0.25), 86400) or 3600) and "Warning" or nil
 end
 function Extra.KeyTier(want, ...)
 	if want == nil then return true end
@@ -5039,7 +5388,7 @@ end
 
 function Extra.KeyOver(v)
 	local at = Extra.When(v)
-	return at ~= nil and at > 0 and at <= os.time()
+	return at ~= nil and at > 0 and at <= Extra.Now()
 end
 
 function Extra.KeySame(entry, key)
@@ -5073,7 +5422,8 @@ function Extra.KeySetup()
 			local why = back.reason or back.message
 			Extra.KeyBan(nil, why ~= "You can't use this script." and why or nil, back.left)
 		end
-		return back.ok, back.message
+		local ends, lasts = tonumber(back["until"]), tonumber(back.lasts)
+		return back.ok, back.message, { Expires = ends, Started = ends and lasts and lasts > 0 and ends - lasts or nil, Lifetime = back.ok and not ends }
 	end }
 
 	S.luarmor = { Name = "Luarmor", Needs = { "ScriptId" }, Check = function(o, key)
@@ -5104,7 +5454,7 @@ function Extra.KeySetup()
 		if back.valid == true then
 			if o.Premium and back.is_premium ~= true then return false, PREMIUM end
 			if not Extra.KeyTier(o.Tier, back.JD_TIER, back.JD_TIER_NAME) then return false, PLAN end
-			return Extra.KeyGood(nil, back.is_premium, back.JD_TIER)
+			return Extra.KeyGood(nil, back.is_premium, back.JD_TIER, nil, true)
 		end
 		local why = tostring(back.error)
 		if why == "HWID_BANNED" then Extra.KeyBan("device") end
@@ -5235,7 +5585,7 @@ function Extra.KeySetup()
 		local info = type(back.info) == "table" and back.info or {}
 		if back.valid ~= true or info.linkId == nil then return false end
 		if tonumber(info.linkId) ~= tonumber(o.LinkId) then return false end
-		return Extra.KeyGood(not o.OneUse and info.expiresAfter or nil)
+		return Extra.KeyGood(not o.OneUse and info.expiresAfter or nil, false, nil, info.createdAt, o.OneUse)
 	end }
 
 	S.keyauth = { Name = "KeyAuth", Needs = { "AppName", "OwnerId" }, Check = function(o, key)
@@ -5276,7 +5626,7 @@ function Extra.KeySetup()
 			end
 		end
 		if o.Subscription and not best then return false, PLAN end
-		return Extra.KeyGood(best and best.expiry or nil, Extra.KeyTier("premium", best and best.subscription or ""), best and best.subscription or nil)
+		return Extra.KeyGood(best and best.expiry or nil, Extra.KeyTier("premium", best and best.subscription or ""), best and best.subscription or nil, info.createdate, not best)
 	end }
 
 	S.lemonsqueezy = { Name = "LemonSqueezy", Needs = { "ProductId" }, Check = function(o, key)
@@ -5287,7 +5637,7 @@ function Extra.KeySetup()
 		if info.status == "expired" then return false, GONE end
 		if info.status == "disabled" then return false, OFF end
 		if back.valid ~= true then return false end
-		return Extra.KeyGood(info.expires_at)
+		return Extra.KeyGood(info.expires_at, false, nil, info.created_at)
 	end }
 
 	S.gumroad = { Name = "Gumroad", Needs = { "ProductId" }, Check = function(o, key)
@@ -5313,7 +5663,7 @@ function Extra.KeySetup()
 		if code ~= 200 then error("Polar answered " .. code .. ". Is OrganizationId right?", 0) end
 		if back.status ~= "granted" then return false end
 		if Extra.KeyOver(back.expires_at) then return false, GONE end
-		return Extra.KeyGood(back.expires_at)
+		return Extra.KeyGood(back.expires_at, false, nil, back.created_at)
 	end }
 
 	S.keygen = { Name = "Keygen", Needs = { "Account" }, Check = function(o, key)
@@ -5325,7 +5675,7 @@ function Extra.KeySetup()
 		local meta = type(back.meta) == "table" and back.meta or {}
 		if type(meta.valid) ~= "boolean" then error("Keygen answered " .. code .. ". Is Account right?", 0) end
 		local info = type(back.data) == "table" and type(back.data.attributes) == "table" and back.data.attributes or {}
-		if meta.valid then return Extra.KeyGood(info.expiry) end
+		if meta.valid then return Extra.KeyGood(info.expiry, false, nil, info.created) end
 		if meta.code == "EXPIRED" then return false, GONE end
 		if meta.code == "BANNED" then Extra.KeyBan("account") end
 		if meta.code == "SUSPENDED" then return false, OFF end
@@ -5342,7 +5692,8 @@ function Extra.KeySetup()
 			back = Extra.SeekTable(root .. "activate", ask)
 		end
 		if back.isValid == true then
-			return Extra.KeyGood(type(back.license) == "table" and back.license.expiresAt or nil)
+			local info = type(back.license) == "table" and back.license or {}
+			return Extra.KeyGood(info.expiresAt, false, nil, info.createdAt, type(back.license) ~= "table")
 		end
 		local err = type(back.error) == "table" and back.error or {}
 		if err.code == "invalid_license" then return false end
@@ -5374,7 +5725,7 @@ function Extra.KeySetup()
 				end
 				if user and user ~= string.format("%.0f", LocalPlayer.UserId) then
 					why = "This key belongs to another Roblox account."
-				elseif last and Extra.When(last) + 86400 <= os.time() then
+				elseif last and Extra.When(last) + 86400 <= Extra.Now() then
 					why = GONE
 				else
 					return Extra.KeyGood(last and Extra.When(last) + 86400 or nil)
@@ -5407,7 +5758,7 @@ function Extra.KeySetup()
 			return false, { Banned = true, Reason = data.reason or data.message, Time = data.time, Until = data["until"] }
 		end
 		if code < 200 or code > 299 then return false, type(data) == "table" and data.message or nil end
-		local facts = type(data) == "table" and { Premium = data.premium, Tier = data.tier, Expires = data.expires } or nil
+		local facts = type(data) == "table" and { Premium = data.premium, Tier = data.tier, Expires = data.expires, Started = data.started, Lifetime = data.lifetime } or nil
 		if o.Field then
 			local at = data
 			for part in tostring(o.Field):gmatch("[^%.]+") do at = type(at) == "table" and at[part] or nil end
@@ -5660,7 +6011,10 @@ local function CheckKey(ks, key)
 		local keys = ks.Keys or ks.Key
 		if type(keys) == "string" then keys = { keys } end
 		for _, k in ipairs(type(keys) == "table" and keys or {}) do
-			if Extra.KeySame(k, key) then return true end
+			if Extra.KeySame(k, key) then
+				Extra.KeyFacts[ks] = { From = nil, Info = Extra.KeyFact(nil, { Lifetime = true }) }
+				return true
+			end
 		end
 	end
 	for i, s in ipairs(Extra.KeyEntries(ks)) do
@@ -5874,7 +6228,9 @@ function Extra.TrialRun(win, ks, t)
 		local now = os.clock()
 		local left = t.Ends - now
 		if left <= 0 then break end
-		if win._trialPill then win._trialPill:Set(left) end
+		if win._timePill and t.Timer then
+			win._timePill:Set(t, Extra.ClockText(left), left <= math.min(60, t.Time * 0.1) and "Danger" or left <= math.min(300, t.Time * 0.25) and "Warning" or "Accent", "timer", "Free trial: " .. Extra.ClockText(left))
+		end
 		if not told and win.Visible and not win._gated then
 			told = true
 			Library:Notify({ Title = "Free trial", Content = "You have `" .. Extra.TimeText(left):lower() .. "` left.", Icon = "timer", Duration = 6 })
@@ -5906,8 +6262,78 @@ function Extra.TrialRun(win, ks, t)
 		t.State = "over"
 		win:_lockAgain(t)
 	end
-	if win._trialPill then win._trialPill:Hide() end
+	if win._timePill then win._timePill:Hide(t) end
 	if over and type(t.OnEnd) == "function" then Spawn(t.OnEnd) end
+end
+
+function Extra.KeyTimeRun(win, ks)
+	local mine, o = {}, win._keyTime
+	win._keyTimeLoop = mine
+	if not o then return end
+	local function alive() return win._keyTimeLoop == mine and win.KeyValid and not win._trial and not win.Destroyed end
+	local function remind(at)
+		Library:Notify({ Title = "Your key", Content = "`" .. Extra.TimeText(at):lower() .. "` left.", Type = "warning", Icon = "timer", Duration = 7 })
+	end
+	local told, ended, again, last = false, false, 0, nil
+	while alive() do
+		local state, left, total = Extra.KeyClock(win)
+		local pill = win._timePill
+		if pill and o.Title then
+			local words, long, glyph, tone = nil, nil, "timer", o.Color or "Success"
+			if state == "Left" then
+				words = o.Date and Extra.DateText(win.KeyInfo.Expires, true) or Extra.ClockText(left)
+				long, tone, glyph = (o.Date and "Key ends " or "Key: ") .. words .. (o.Date and "" or " left"), Extra.KeyTone(left, total) or tone, o.Date and "calendar" or "timer"
+			elseif state == "Over" then
+				words, long, tone = "Ended", "Your key has ended", "Danger"
+			elseif state == "Lifetime" and o.Lifetime then
+				words, long, glyph = o.Lifetime, "Key: " .. o.Lifetime, "infinity"
+			elseif state == "Active" and o.Active then
+				words, long, glyph = o.Active, "Key: " .. o.Active, "key"
+			end
+			if words then pill:Set(mine, words, tone, o.Icon or glyph, long) else pill:Hide(mine) end
+		end
+		if state == "Left" then
+			ended = false
+			if win.Visible and not win._gated then
+				local due = nil
+				for _, at in ipairs(o.Warn) do
+					if not due and left <= at and (last == nil or last > at) then due = at end
+				end
+				if due then remind(told and due or left) end
+				told, last = true, left
+			end
+		elseif state == "Over" and os.clock() >= again then
+			local good, wait = false, false
+			if o.Lock then
+				local key = win.Key
+				if key then good = CheckKey(ks, key) else good = Extra.KeyAllowed(ks) or Extra.KeyKeyless(ks) end
+				if not alive() then break end
+				if good then
+					local info = Extra.KeyFacts[ks] and Extra.KeyFacts[ks].Info or Extra.KeyFact()
+					Extra.KeyEnds(ks, key, info)
+					if not alive() then break end
+					win.KeyInfo = info
+					wait = Extra.KeyClock(win) == "Over" and ks.Expires == nil
+					good = wait or Extra.KeyClock(win) ~= "Over"
+				elseif win:_shut() then
+					break
+				end
+			end
+			again = os.clock() + 300
+			if not good and not ended then
+				ended = true
+				if o.Lock then
+					win._keyOver = o.Ended
+					win:_lockAgain({ Ended = o.Ended, Key = true })
+				else
+					Library:Notify({ Title = "Key ended", Content = "You'll need a new one the next time you start this.", Type = "warning", Icon = "timer", Duration = 8 })
+				end
+				if type(o.OnEnd) == "function" then Spawn(o.OnEnd) end
+			end
+		end
+		task.wait(0.25)
+	end
+	if win._timePill then win._timePill:Hide(mine) end
 end
 
 local function KeyButton(parent, text, primary, size, order)
@@ -5931,6 +6357,7 @@ local function KeyButton(parent, text, primary, size, order)
 		Text = text, FontFace = primary and Fonts.Bold or Fonts.Medium, TextSize = 13, Size = UDim2.fromScale(1, 1), ZIndex = 2,
 		TextColor3 = primary and WHITE or nil, Parent = b,
 	})
+	if primary then react(lbl, function() lbl.TextColor3 = Palette.Ink() end) end
 	OnHover(b, function() Spring(tint, { BackgroundColor3 = WHITE, BackgroundTransparency = 0.92 }, Presets.Smooth) end,
 		function() Spring(tint, { BackgroundColor3 = WHITE, BackgroundTransparency = 1 }, Presets.Gentle) end)
 	b.MouseButton1Down:Connect(Guard(function() Spring(tint, { BackgroundColor3 = BLACK, BackgroundTransparency = 0.86 }, Presets.Fast) end))
@@ -5988,15 +6415,14 @@ local function PanelShell(parent, win, onClose, floating, maxW, tone)
 			or { nkp(0, 0.15), nkp(0.5, 0.82), nkp(1, 0.45) }),
 		Parent = rim,
 	})
-	react(card, function()
-		if tone then
+	if tone then
+		react(card, function()
 			local c = Theme[tone]
 			rimG.Color = ColorSequence.new({ ckp(0, c), ckp(0.5, c:Lerp(WHITE, 0.25)), ckp(1, c) })
-			return
-		end
-		rimG.Color = floating and ColorSequence.new({ ckp(0, Theme.Accent2), ckp(0.5, Theme.Accent), ckp(1, Theme.Accent2) })
-			or ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.3), Theme.Accent2)
-	end)
+		end)
+	else
+		Palette.Paint(rimG, not floating and 0.3 or nil, nil, floating)
+	end
 	if floating then
 		local spin
 		spin = function(dt)
@@ -6071,7 +6497,7 @@ local function PanelShell(parent, win, onClose, floating, maxW, tone)
 	end
 	local divider = New("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = WHITE, LayoutOrder = 1, Parent = card })
 	local divG = New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 0.35), nkp(0.6, 0.85), nkp(1, 1) }), Parent = divider })
-	react(divider, function() divG.Color = ColorSequence.new(Theme.Accent, Theme.Accent2) end)
+	Palette.Paint(divG)
 	New("Frame", { Size = UDim2.new(1, 0, 0, 4), BackgroundTransparency = 1, LayoutOrder = 1, Parent = card })
 
 	local shell = { Card = card, Scale = scale, RefitSoon = refitSoon }
@@ -6199,23 +6625,24 @@ local function GroupBox(card, order, padX, padY, gap)
 	return box
 end
 
-function Extra.TrialPill(win, parent, t, line)
-	local api = { Shown = false, Tone = "Accent" }
+function Extra.TimePill(win, parent, line)
+	local api = { Owner = nil, Tone = "Accent", Icon = "timer", Text = "" }
 	if line then
 		local before = nil
-		function api:Set(left)
-			if not self.Shown then self.Shown, before = true, line.Text end
-			line.Text = "Free trial: " .. Extra.ClockText(left)
+		function api:Set(owner, _, _, _, long)
+			if not self.Owner then before = line.Text end
+			self.Owner = owner
+			if line.Text ~= long then line.Text = long end
 		end
-		function api:Hide()
-			if not self.Shown then return end
-			self.Shown = false
+		function api:Hide(owner)
+			if self.Owner == nil or self.Owner ~= owner then return end
+			self.Owner = nil
 			line.Text = before ~= "" and before or fetchPlaceName() or "Roblox"
 		end
 		return api
 	end
 	local pill = New("TextButton", {
-		Text = "", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), LayoutOrder = 4, Visible = false,
+		Name = "TimePill", Text = "", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), LayoutOrder = 4, Visible = false,
 		BackgroundTransparency = 0.84, BackgroundColor3 = WHITE, Parent = parent,
 	})
 	Corner(pill, "full")
@@ -6227,14 +6654,17 @@ function Extra.TrialPill(win, parent, t, line)
 	local text = New("TextLabel", {
 		Text = "", FontFace = Fonts.Mono, TextSize = 11, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 2, Parent = pill,
 	})
-	local function paint()
-		local c = Theme[api.Tone]
-		pill.BackgroundColor3 = c
-		stroke.Color = c
-		icon:Paint(c:Lerp(WHITE, 0.3))
-		text.TextColor3 = c:Lerp(WHITE, 0.45)
+	local tint = Proxy({ C = Theme.Accent }, function(v)
+		pill.BackgroundColor3 = v.C
+		stroke.Color = v.C
+		icon:Paint(v.C:Lerp(WHITE, 0.3))
+		text.TextColor3 = v.C:Lerp(WHITE, 0.45)
+	end)
+	local function tone()
+		local c = resolveColor(api.Tone)
+		return typeof(c) == "Color3" and c or Theme.Accent
 	end
-	react(pill, paint)
+	react(pill, function() Snap(tint, { C = tone() }) end)
 	OnHover(pill, function()
 		Spring(pill, { BackgroundTransparency = 0.72 }, Presets.Smooth)
 		Spring(stroke, { Transparency = 0.1 }, Presets.Smooth)
@@ -6245,27 +6675,115 @@ function Extra.TrialPill(win, parent, t, line)
 	pill.MouseButton1Click:Connect(Tap(Guard(function() win:OpenKey() end)))
 	local fade = GroupFade({ pill })
 	fade.A = 1
-	function api:Set(left)
-		text.Text = Extra.ClockText(left)
-		local tone = left <= math.min(60, t.Time * 0.1) and "Danger" or left <= math.min(300, t.Time * 0.25) and "Warning" or "Accent"
-		if tone ~= self.Tone then
-			self.Tone = tone
-			paint()
+	function api:Set(owner, words, color, glyph)
+		if self.Text ~= words then
+			self.Text = words
+			text.Text = words
 		end
-		if not self.Shown and win.Visible then
-			self.Shown, pill.Visible = true, true
+		if glyph ~= self.Icon then
+			self.Icon = glyph
+			icon.Holder:Destroy()
+			icon = DrawIcon(pill, glyph, 11, WHITE)
+			icon.Holder.LayoutOrder = 1
+			Snap(tint, { C = tint.C })
+		end
+		if color ~= self.Tone then
+			self.Tone = color
+			if self.Owner then Spring(tint, { C = tone() }, Presets.Smooth) else Snap(tint, { C = tone() }) end
+		end
+		if not self.Owner and win.Visible then
+			pill.Visible = true
 			Spring(fade, { A = 0 }, Presets.Gentle)
+			self.Owner = owner
+		elseif self.Owner then
+			self.Owner = owner
 		end
 	end
-	function api:Hide()
-		if not self.Shown then return end
-		self.Shown = false
+	function api:Hide(owner)
+		if self.Owner == nil or self.Owner ~= owner then return end
+		self.Owner = nil
 		local function gone()
-			if not api.Shown then pill.Visible = false end
+			if api.Owner == nil then pill.Visible = false end
 		end
 		if win._gated then Delay(0.6, gone) else Spring(fade, { A = 1 }, Presets.Smooth, gone) end
 	end
 	return api
+end
+
+function Extra.KeyTimeSetup(v)
+	if v == nil or v == false then return nil end
+	if v ~= true and type(v) ~= "string" and type(v) ~= "table" then
+		Report("KeySystem ShowTime", "needs true, \"Title\", \"Card\" or a table, got " .. type(v))
+		return nil
+	end
+	local o = type(v) == "table" and v or { Where = type(v) == "string" and v or nil }
+	local t = {
+		Title = false, Card = false, Date = false, Bar = o.Bar ~= false, Color = o.Color, Icon = o.Icon, Lock = o.Lock == true, OnEnd = o.OnEnd,
+		Lifetime = o.Lifetime == nil and "Lifetime" or o.Lifetime and tostring(o.Lifetime) or nil, Active = o.Unknown and tostring(o.Unknown) or nil,
+		Ended = o.Ended and tostring(o.Ended) or "Your key has ended.", Warn = {},
+	}
+	for _, where in ipairs(type(o.Where) == "table" and o.Where or { o.Where or "Both" }) do
+		local at = tostring(where):lower()
+		if at == "title" or at == "both" then t.Title = true end
+		if at == "card" or at == "both" then t.Card = true end
+		if at ~= "title" and at ~= "card" and at ~= "both" then Report("KeySystem ShowTime Where", "\"" .. tostring(where) .. "\" isn't Title, Card or Both") end
+	end
+	local shape = tostring(o.Format or "Left"):lower()
+	t.Date = shape == "date"
+	if shape ~= "left" and shape ~= "date" then Report("KeySystem ShowTime Format", "\"" .. tostring(o.Format) .. "\" isn't Left or Date. Using Left") end
+	for _, w in ipairs(o.Warn == nil and { "1h", "10m" } or type(o.Warn) == "table" and o.Warn or { o.Warn or nil }) do
+		local at = Extra.ReadTime(w)
+		if at > 0 then t.Warn[#t.Warn + 1] = at end
+	end
+	table.sort(t.Warn)
+	return t
+end
+
+function Extra.KeyTimeBox(win, card, order, o)
+	local state = Extra.KeyClock(win)
+	if state == "None" or state == "Trial" or state == "Lifetime" and not o.Lifetime or state == "Active" and not o.Active then return end
+	local box = GroupBox(card, order, 14, 11, 7)
+	box.Name = "KeyTime"
+	local rows = {}
+	local function row(name, at)
+		local line = New("Frame", { Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = at, Parent = box })
+		New("TextLabel", {
+			Text = name, TextSize = 13, Size = UDim2.new(0.4, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, Bind = { TextColor3 = "SubText" }, Parent = line,
+		})
+		rows[name] = New("TextLabel", {
+			Text = "", FontFace = Fonts.Bold, TextSize = 13, Size = UDim2.fromScale(0.6, 1), Position = UDim2.fromScale(0.4, 0), TextXAlignment = Enum.TextXAlignment.Right,
+			TextTruncate = Enum.TextTruncate.AtEnd, Parent = line,
+		})
+	end
+	row("Time left", 1)
+	if state == "Left" or state == "Over" then row("Ends", 2) end
+	local bar = Extra.KeyTimeBar(box, 3, 5)
+	bar.Holder.Visible = false
+	local tone = Proxy({ C = Theme.Text }, function(v) rows["Time left"].TextColor3 = v.C end)
+	local function paint(first)
+		local now, left, total = Extra.KeyClock(win)
+		if now == "None" then return end
+		local color = now == "Over" and "Danger" or now == "Left" and Extra.KeyTone(left, total) or o.Color or "Text"
+		local c = resolveColor(color)
+		c = typeof(c) == "Color3" and c or Theme.Text
+		if first then Snap(tone, { C = c }) else Spring(tone, { C = c }, Presets.Smooth) end
+		rows["Time left"].Text = now == "Over" and "Ended" or now == "Left" and Extra.ClockText(left) or now == "Lifetime" and (o.Lifetime or "Lifetime") or o.Active or "Active"
+		if rows.Ends then
+			rows.Ends.Text = win.KeyInfo.Expires and Extra.DateText(win.KeyInfo.Expires):gsub("^%l", string.upper) or ""
+		end
+		if o.Bar and total and now ~= "Lifetime" then
+			bar.Holder.Visible = true
+			bar.Set(left / total, color == "Text" and "Accent" or color, first)
+		end
+	end
+	paint(true)
+	react(box, function() paint(true) end)
+	Spawn(function()
+		while box.Parent and not win.Destroyed do
+			task.wait(0.25)
+			if box.Parent then paint(false) end
+		end
+	end)
 end
 
 Extra.KeyLooks = {
@@ -6337,6 +6855,10 @@ function Extra.KeyButton(win, header, ks, texts, onWidth)
 		if v == false then return { Look = "Quiet" } end
 		return type(v) == "table" and v or { Look = v }
 	end
+	local function timeText()
+		local kind, left = Extra.KeyClock(win)
+		return kind == "Left" and Extra.ClockText(left) or kind == "Lifetime" and "Lifetime" or kind == "Over" and "Ended" or "Active"
+	end
 	local function planOf()
 		local list = win._plans
 		local i = list and Extra.FindPlan(list, win.Plan)
@@ -6394,8 +6916,7 @@ function Extra.KeyButton(win, header, ks, texts, onWidth)
 			v = ok and out or nil
 		end
 		if v == nil or v == false or v == "" then return nil end
-		local info = win.KeyInfo
-		local left = info and info.Expires and Extra.ClockText(info.Expires - os.time()) or "Lifetime"
+		local left = timeText()
 		local out = tostring(v):gsub("{(%a+)}", function(key)
 			key = key:lower()
 			if key == "plan" then return name or "Premium" end
@@ -6415,8 +6936,8 @@ function Extra.KeyButton(win, header, ks, texts, onWidth)
 		if s.Tooltip ~= nil then return tostring(s.Tooltip) end
 		local open = s.Click == nil or tostring(s.Click):lower() == "key"
 		if state ~= "Key" then return (state == "Trial" and "You're on a free trial." or "You have no active key.") .. (open and " Click to enter one." or "") end
-		local info = win.KeyInfo
-		local left = info and info.Expires and Extra.ClockText(info.Expires - os.time()) .. " left" or nil
+		local kind, rest = Extra.KeyClock(win)
+		local left = kind == "Left" and Extra.ClockText(rest) .. " left" or kind == "Lifetime" and "never ends" or nil
 		return "Key active" .. (name and ": " .. name or "") .. (left and (name and ", " or ": ") .. left or "")
 	end
 
@@ -6779,6 +7300,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	})
 	local function noteText()
 		if active then return "Premium features are unlocked." end
+		if win._keyOver and not win._trial then return win._keyOver .. " Enter a new one to keep using " .. tostring(win.Title or "this script") .. "." end
 		local more = ks.Note or ks.Required == false and "Enter a key to unlock premium features."
 			or "Enter a key to keep using " .. tostring(win.Title or "this script") .. "."
 		if win._trial then return Extra.TimeText(win._trial.Ends - os.clock()) .. " left. " .. more end
@@ -6798,6 +7320,8 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 			end
 		end)
 	end
+
+	if active and win._keyTime and win._keyTime.Card then Extra.KeyTimeBox(win, card, 4, win._keyTime) end
 
 	local field = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 42), LayoutOrder = 5, ClipsDescendants = true, Bind = { BackgroundColor3 = "Element" }, Parent = card,
@@ -9231,7 +9755,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 	local edgeG = New("UIGradient", {
 		Rotation = 35, Transparency = NumberSequence.new({ nkp(0, 0.05), nkp(0.5, 0.8), nkp(1, 0.3) }), Parent = edge,
 	})
-	react(edgeG, function() edgeG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.3), Theme.Accent2) end)
+	Palette.Paint(edgeG, 0.3)
 	local gloss = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.85, Parent = card })
 	NonInteract(gloss)
 	local glossRound = Corner(gloss, 26)
@@ -9277,7 +9801,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 	local arcG = New("UIGradient", {
 		Transparency = NumberSequence.new({ nkp(0, 0), nkp(0.45, 0.55), nkp(0.7, 1), nkp(1, 1) }), Parent = arcLine,
 	})
-	react(arcG, function() arcG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.35), Theme.Accent2) end)
+	Palette.Paint(arcG, 0.35)
 	local orbitFade = GroupFade({ orbit })
 	orbitFade.A = 1
 
@@ -9493,7 +10017,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 	List(badge, 6, true).VerticalAlignment = Enum.VerticalAlignment.Center
 	local badgeEdge = New("UIStroke", { Thickness = 1, Color = WHITE, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = badge })
 	local badgeG = New("UIGradient", { Parent = badgeEdge })
-	react(badgeG, function() badgeG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.3), Theme.Accent2) end)
+	Palette.Paint(badgeG, 0.3)
 	local badgeMark = New("Frame", { Size = UDim2.fromOffset(16, 16), BackgroundTransparency = 1, LayoutOrder = 1, Parent = badge })
 	Logo(badgeMark, 16):Set(1)
 	New("TextLabel", {
@@ -9544,7 +10068,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		Corner(f, "full")
 		local line = New("UIStroke", { Thickness = i == 1 and 2 or 1.25, Color = WHITE, Transparency = 1, Parent = f })
 		local g = New("UIGradient", { Rotation = 40 * i, Parent = line })
-		react(g, function() g.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.4), Theme.Accent2) end)
+		Palette.Paint(g, 0.4)
 		rings[i] = { f = f, line = line, to = to }
 	end
 	local _, flash = Glow(pin(stage, lx, ly, 5), 220, WHITE, 0.42, 28)
@@ -10115,7 +10639,7 @@ local function OutroScene(stage, from, title, done, icon)
 	local edgeG = New("UIGradient", {
 		Rotation = 35, Transparency = NumberSequence.new({ nkp(0, 0.05), nkp(0.5, 0.8), nkp(1, 0.3) }), Parent = edge,
 	})
-	react(edgeG, function() edgeG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.3), Theme.Accent2) end)
+	Palette.Paint(edgeG, 0.3)
 	local gloss = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.85, Parent = card })
 	NonInteract(gloss)
 	local glossRound = Corner(gloss, 0)
@@ -10168,7 +10692,7 @@ local function OutroScene(stage, from, title, done, icon)
 	Corner(ring, "full")
 	local ringLine = New("UIStroke", { Thickness = 1.5, Color = WHITE, Transparency = 1, Parent = ring })
 	local ringG = New("UIGradient", { Rotation = 40, Parent = ringLine })
-	react(ringG, function() ringG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.4), Theme.Accent2) end)
+	Palette.Paint(ringG, 0.4)
 
 	local embers = {}
 	local trail = NumberSequence.new({ nkp(0, 1), nkp(0.55, 0.65), nkp(0.9, 0.12), nkp(1, 0) })
@@ -11147,7 +11671,7 @@ function Extra.Binds(win, gui, ko)
 	})
 	local line = New("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = WHITE, LayoutOrder = 2, Parent = card })
 	local lineG = New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 0.35), nkp(0.6, 0.85), nkp(1, 1) }), Parent = line })
-	react(lineG, function() lineG.Color = ColorSequence.new(Theme.Accent, Theme.Accent2) end)
+	Palette.Paint(lineG)
 	local holder = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 3, Parent = card,
 	})
@@ -11341,7 +11865,7 @@ function Extra.Watermark(win, gui, wo, icon)
 	local rimG = New("UIGradient", {
 		Rotation = 12, Transparency = NumberSequence.new({ nkp(0, 0.15), nkp(0.45, 0.82), nkp(1, 0.55) }), Parent = rim,
 	})
-	react(rimG, function() rimG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.25), Theme.Accent2) end)
+	Palette.Paint(rimG, 0.25)
 	Pad(bar, 6, 0, 13, 0)
 	local lay = List(bar, 9, true)
 	lay.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -11822,7 +12346,7 @@ function Extra.Settings(tab, so)
 			if not named or named[k] and named[k]:ToHex() ~= Theme[k]:ToHex() then now = "Custom" end
 		end
 		out.Theme = sec:AddDropdown({
-			Name = "Theme", Options = names, Default = now, Flag = flag("Theme"),
+			Name = "Theme", Options = names, Default = now, Flag = flag("Theme"), _swatch = function(name) return Library.Themes[name] end,
 			Callback = function(name)
 				if name == "Custom" or not Library.Themes[name] then return end
 				pending = nil
@@ -11830,6 +12354,14 @@ function Extra.Settings(tab, so)
 				if picker then picker:Set(Theme.Accent, true) end
 			end,
 		})
+		if flags then
+			local base = { Type = "ThemeBase" }
+			function base:Get() return Settings.Theme end
+			function base:Set(name)
+				if type(name) == "string" and Library.Themes[name] and name ~= Settings.Theme then Library:SetTheme(name) end
+			end
+			register({ Flag = "NyxBase" }, base, Settings.Theme)
+		end
 		if so.Accent ~= false then
 			local queued = false
 			picker = sec:AddColorPicker({
@@ -12039,7 +12571,8 @@ function Library:CreateWindow(o)
 	end
 	win._log = log
 	win.Banned, win._asking, win._previewing, win._cover = false, false, false, nil
-	win._trial, win._trialPill = nil, nil
+	win._trial, win._timePill = nil, nil
+	win._keyTime, win._keyTimeLoop, win._keyOver = ks and Extra.KeyTimeSetup(ks.ShowTime) or nil, nil, nil
 	win._skippable = ks ~= nil and ks.Required == false
 	win._gated = gated
 	local games = type(o.Games) == "table" and o.Games or nil
@@ -12124,14 +12657,31 @@ function Library:CreateWindow(o)
 	local winFade = GroupFade({ body }, { Visible = true })
 	Corner(body, 16)
 
+	local backdrop = New("Frame", { Name = "Backdrop", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, Parent = body })
+	NonInteract(backdrop)
+	Corner(backdrop, 16)
+	local backdropG = New("UIGradient", { Parent = backdrop })
 	local aurora = New("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = body })
 	NonInteract(aurora)
 	Corner(aurora, 16)
-	local blobA = Glow(aurora, 600, "Accent", 0.26, 20)
-	local blobB = Glow(aurora, 520, "Accent2", 0.18, 18)
-	local blobC = Glow(aurora, 460, "Accent", 0.10, 16)
+	local blobA, fadeA = Glow(aurora, 600, function() return Palette.Show.G1 end, 0.26, 20)
+	local blobB, fadeB = Glow(aurora, 520, function() return Palette.Show.G2 end, 0.18, 18)
+	local blobC, fadeC = Glow(aurora, 460, function() return Palette.Show.G3 end, 0.10, 16)
 	local vignette = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, Parent = aurora })
 	New("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.55, 1), nkp(1, 0.55) }), Parent = vignette })
+	Palette.Watch(backdropG, function(show)
+		backdropG.Color = ColorSequence.new({ ckp(0, show.X), ckp(0.5, show.Y), ckp(1, show.Z) })
+		backdropG.Rotation = show.R
+		vignette.BackgroundTransparency = 1 - show.V
+		for blob, tone in pairs({ [blobA] = show.G1, [blobB] = show.G2, [blobC] = show.G3 }) do
+			for _, f in ipairs(blob:GetChildren()) do
+				if f:IsA("Frame") then f.BackgroundColor3 = tone end
+			end
+		end
+		for _, fade in ipairs({ fadeA, fadeB, fadeC }) do
+			if fade.A ~= 1 - show.P then fade.A = 1 - show.P end
+		end
+	end)
 
 	local rimFrame = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 5, Parent = root })
 	NonInteract(rimFrame)
@@ -12146,9 +12696,7 @@ function Library:CreateWindow(o)
 		Transparency = NumberSequence.new({ nkp(0, 0.3), nkp(0.1, 0.7), nkp(0.25, 1), nkp(0.75, 1), nkp(0.9, 0.7), nkp(1, 0.3) }),
 		Parent = cometStroke,
 	})
-	react(cometG, function()
-		cometG.Color = ColorSequence.new({ ckp(0, Theme.Accent2), ckp(0.5, Theme.Accent), ckp(1, Theme.Accent2) })
-	end)
+	Palette.Paint(cometG, nil, nil, true)
 
 	local header = New("Frame", { Size = UDim2.new(1, 0, 0, 58), BackgroundTransparency = 1, Parent = body })
 
@@ -12177,11 +12725,12 @@ function Library:CreateWindow(o)
 	if keyBtn then keyBtn.Set(ks.Button) end
 	local rightEdge = keyBtn and 104 + keyBtn.Widest() or 96
 	local rightReserve = rightEdge + (showBadge and (41 + math.ceil(#exName * 6.6) + 12) or 10)
-	local timed = ks and Extra.Trials[ks] and Extra.Trials[ks].Timer and Extra.Trials[ks] or nil
+	local timed = ks and Extra.Trials[ks] and Extra.Trials[ks].Timer or false
+	local dated = win._keyTime and win._keyTime.Title and win._keyTime.Date
 	local showVer = not (compactHeader and po)
 	local longestPlan = 0
 	for _, p in ipairs(win._plans or {}) do longestPlan = math.max(longestPlan, #p.Name) end
-	local tagsW = (showVer and 52 or 0) + (po and (34 + longestPlan * 7) or 0) + (timed and not compactHeader and 90 or 0)
+	local tagsW = (showVer and 52 or 0) + (po and (34 + longestPlan * 7) or 0) + ((timed or win._keyTime and win._keyTime.Title) and not compactHeader and (dated and 116 or 90) or 0)
 	local titleMax = math.max(70, W - 62 - rightReserve - tagsW - 16)
 
 	local titleRow = New("Frame", {
@@ -12258,7 +12807,7 @@ function Library:CreateWindow(o)
 	end
 	local pillFade = GroupFade({ verPill, planPill })
 	pillFade.A = 1
-	if timed then win._trialPill = Extra.TrialPill(win, titleRow, timed, compactHeader and subLbl or nil) end
+	if ks then win._timePill = Extra.TimePill(win, titleRow, compactHeader and subLbl or nil) end
 
 	if not subtitle then
 		Spawn(function()
@@ -12368,7 +12917,7 @@ function Library:CreateWindow(o)
 	pillGlow.Position = UDim2.new(0, 10, 0.5, 0)
 	local pillStroke = New("UIStroke", { Thickness = 1, Color = WHITE, Parent = pill })
 	local pillStrokeG = New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 0.45), nkp(1, 0.9) }), Parent = pillStroke })
-	react(pillStrokeG, function() pillStrokeG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.3), Theme.Accent2) end)
+	Palette.Paint(pillStrokeG, 0.3)
 	local notch = New("Frame", {
 		Size = UDim2.new(0, 3, 0.48, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
 		BackgroundColor3 = WHITE, Parent = pill,
@@ -12405,7 +12954,7 @@ function Library:CreateWindow(o)
 	})
 	local ring = New("UIStroke", { Thickness = 1.5, Color = WHITE, Parent = avatarBack })
 	local ringG = New("UIGradient", { Rotation = 45, Parent = ring })
-	react(ringG, function() ringG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.3), Theme.Accent2) end)
+	Palette.Paint(ringG, 0.3)
 	local online = New("Frame", {
 		Size = UDim2.fromOffset(10, 10), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -1, 1, -1),
 		Bind = { BackgroundColor3 = "Success" }, Parent = avatarBack,
@@ -12447,7 +12996,7 @@ function Library:CreateWindow(o)
 	})
 	local ribbon = New("Frame", { Size = UDim2.new(1, -40, 0, 1), Position = UDim2.fromOffset(20, 64), BackgroundColor3 = WHITE, Parent = content })
 	local ribbonG = New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 0.25), nkp(0.5, 0.8), nkp(1, 1) }), Parent = ribbon })
-	react(ribbonG, function() ribbonG.Color = ColorSequence.new(Theme.Accent, Theme.Accent2) end)
+	Palette.Paint(ribbonG)
 
 	local pages = New("Frame", {
 		Position = UDim2.fromOffset(0, 72), Size = UDim2.new(1, 0, 1, -72), BackgroundTransparency = 1, ClipsDescendants = true,
@@ -12483,7 +13032,7 @@ function Library:CreateWindow(o)
 	local fabRimG = New("UIGradient", {
 		Rotation = 15, Transparency = NumberSequence.new({ nkp(0, 0.1), nkp(0.5, 0.75), nkp(1, 0.2) }), Parent = fabRim,
 	})
-	react(fabRimG, function() fabRimG.Color = ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.25), Theme.Accent2) end)
+	Palette.Paint(fabRimG, 0.25)
 	Pad(fab, 8, 0, 18, 0)
 	List(fab, 10, true).VerticalAlignment = Enum.VerticalAlignment.Center
 	local fabLogoHolder = New("Frame", { Size = UDim2.fromOffset(30, 30), BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 21, Parent = fab })
@@ -13447,15 +13996,23 @@ function Library:CreateWindow(o)
 	end
 	function win:_acceptKey(key, quiet, trial)
 		if not ks or self.Destroyed or self.KeyValid and not self._trial or trial and self._trial then return end
+		local info = nil
+		if not trial then
+			info = Extra.KeyFacts[ks] and Extra.KeyFacts[ks].Info or Extra.KeyFact()
+			if ks.Expires ~= nil then
+				Extra.KeyEnds(ks, key, info)
+				if self.Destroyed or self.KeyValid and not self._trial then return end
+			end
+		end
 		if self._trial then self:_planBack() end
-		self._trial = trial
+		self._trial, self._keyOver = trial, nil
 		self.KeyValid = not trial or trial.Premium
 		self.Key = key
 		self.KeyFree = key == nil and not trial
 		if trial then
-			self.KeyInfo = Extra.KeyFact(nil, { Expires = os.time() + math.ceil(trial.Ends - os.clock()) }, false, true)
+			self.KeyInfo = Extra.KeyFact(nil, { Expires = math.floor(Extra.Now()) + math.ceil(trial.Ends - os.clock()) }, false, true)
 		else
-			self.KeyInfo = Extra.KeyFacts[ks] and Extra.KeyFacts[ks].Info or Extra.KeyFact()
+			self.KeyInfo = info
 		end
 		if key and not quiet then saveKey(ks, key) end
 		for _, item in ipairs(self._premium) do
@@ -13469,7 +14026,12 @@ function Library:CreateWindow(o)
 		if keyBtn then keyBtn.Refresh() end
 		self:_logRun()
 		if type(ks.OnSuccess) == "function" then Spawn(ks.OnSuccess, key, self.KeyInfo) end
-		if trial then Spawn(Extra.TrialRun, self, ks, trial) else Extra.KeyRun(ks, key) end
+		if trial then
+			Spawn(Extra.TrialRun, self, ks, trial)
+		else
+			Spawn(Extra.KeyTimeRun, self, ks)
+			Extra.KeyRun(ks, key)
+		end
 		if self._gated then
 			self._gated = false
 			local p = gatePanel
@@ -13549,6 +14111,23 @@ function Library:CreateWindow(o)
 		if not keyBtn.Set(v) then return false end
 		keyBtn.Refresh()
 		return true
+	end
+
+	function win:SetKeyTime(v)
+		if not ks then
+			Report("SetKeyTime", "this window has no KeySystem")
+			return false
+		end
+		local o = Extra.KeyTimeSetup(v)
+		if v and not o then return false end
+		self._keyTime = o
+		if self.KeyValid and not self._trial then Spawn(Extra.KeyTimeRun, self, ks) end
+		return true
+	end
+	function win:GetKeyTime()
+		local state, left = Extra.KeyClock(self)
+		if state == "Lifetime" then return math.huge end
+		return (state == "Left" or state == "Over" or state == "Trial") and left or nil
 	end
 
 	local function trySavedKey()
@@ -13707,7 +14286,7 @@ function Library:CreateWindow(o)
 				gatePanel = KeyPanel(gui, win, ks, closeGate, nil, true)
 			end)
 		elseif over then
-			Library:Notify({ Title = "Free trial", Content = over.Ended .. " Premium features are locked again.", Icon = "timer", Duration = 8 })
+			Library:Notify({ Title = over.Key and "Key ended" or "Free trial", Content = over.Ended .. " Premium features are locked again.", Icon = "timer", Duration = 8 })
 		else
 			Library:Notify({
 				Title = tried and "Free trial stopped" or "Key removed", Content = "Premium features are locked again.",
@@ -13860,6 +14439,7 @@ Library.ConfigFolder = "NyxUI"
 function Library:GetConfig()
 	local out = {}
 	for flag, value in pairs(self.Flags) do out[flag] = serialize(value) end
+	if out.NyxBase then out.NyxBase = Settings.Theme end
 	for flag, opt in pairs(self.Options) do
 		if out[flag] == nil and (opt.Type == "Keybind" or opt.Type == "Dropdown") then out[flag] = { __n = true } end
 		if opt._held ~= nil then out[flag] = opt._held.Raw end

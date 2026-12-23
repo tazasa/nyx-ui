@@ -30,7 +30,7 @@ local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/ny
 ## Quick start
 
 ```lua
-local Window = Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Theme = "Ocean" })
+local Window = Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Theme = "Nebula" })
 local Main = Window:AddTab("Main")
 local Player = Main:AddSection("Player")
 
@@ -59,11 +59,11 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 |---|---|
 | Spring animation | Every motion is a damped spring that can be interrupted mid-way and keeps its speed. Pages and pop-ups glide in and fade without any snap at the end. |
 | Startup animation | A spark opens into a card, embers spiral into the logo, it ignites, the title decodes, a fuse burns across, and the card grows into the window. |
-| Elements | Button, toggle, slider, range slider, dropdown (single and multi), player dropdown, textbox, keybind, colour picker, label, paragraph, progress bar, divider. Short one-line forms for all of them, and a tooltip on any of them. Slider numbers can be typed as well as dragged. |
+| Elements | Button, toggle, slider, range slider, dropdown (single and multi), player dropdown, textbox, keybind, colour picker, label, paragraph, progress bar, key time, divider. Short one-line forms for all of them, and a tooltip on any of them. Slider numbers can be typed as well as dragged. |
 | Show and hide | Give any element or section `ShowIf = "Flag"` and it folds away while that toggle is off, or hide it yourself with `:SetVisible(false)`. |
-| Themes | Six built in (Ember is the default). Any colour can be set exactly, live, with a smooth fade. |
+| Themes | 20 built in, 14 of them with their own background, glows and gradients. Make your own from one colour, or set every shade exactly, live, with a smooth fade. |
 | Customizing | Font, corner roundness, text size, animation speed and curves, reduced motion, each visual effect on or off, notification position. |
-| Locks and keys | Lock any element, section or tab with a reason, or mark it Premium and unlock it with the optional key system. Keys work with [15 services](DOCS.md#key-services), like Luarmor, Junkie, Panda, Platoboost, Work.ink, KeyAuth and Gumroad. People they ban get a full blocked screen with your appeal link. No key service? There's a free server of your own you [set up with one button](server/README.md). Give people a [free trial](DOCS.md#free-trial) that belongs to their device and locks when the time is up. Game passes, groups and names can skip the key. [The key button](DOCS.md#the-key-button) glows when there's no key and can look different for every plan. Logging out of a key re-locks everything live. |
+| Locks and keys | Lock any element, section or tab with a reason, or mark it Premium and unlock it with the optional key system. Keys work with [15 services](DOCS.md#key-services), like Luarmor, Junkie, Panda, Platoboost, Work.ink, KeyAuth and Gumroad. People they ban get a full blocked screen with your appeal link. No key service? There's a free server of your own you [set up with one button](server/README.md). Give people a [free trial](DOCS.md#free-trial) that belongs to their device and locks when the time is up. Game passes, groups and names can skip the key. One option shows [how long the key still works](DOCS.md#showing-how-long-a-key-lasts), with every service that says so. [The key button](DOCS.md#the-key-button) glows when there's no key and can look different for every plan. Logging out of a key re-locks everything live. |
 | Player log | See who runs your script, on which device and when, and block an account or a device for as long as you like, with a reason and an appeal link. Runs on your own free server, and is [off until you turn it on](DOCS.md#player-log). |
 | Plans | Optional Free / Premium / Pro / Ultra pill with an upgrade pop-up and link. Prices in money, Robux or both. |
 | Executor support | Green, yellow or red support dot that explains itself when clicked. Mark functions as vital, and block the script on executors that don't have them. |

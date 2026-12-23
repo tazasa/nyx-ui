@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.24.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.25.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -74,7 +74,7 @@ Version 2.24.0. This file lists every option, method and field the library has, 
 
 **Who can use what**
 - [Locks](#locks)
-- [Key system](#key-system): [key services](#key-services), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [the key button](#the-key-button), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [logging out](#logging-out)
+- [Key system](#key-system): [key services](#key-services), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [the key button](#the-key-button), [showing how long a key lasts](#showing-how-long-a-key-lasts), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [logging out](#logging-out)
 - [Your own server](#your-own-server): one free server for icons, a player log and keys: [making it](#making-your-server), [times](#times), [player log](#player-log), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
 - [Plans](#plans)
 - [Supported games](#supported-games)
@@ -284,6 +284,8 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:CloseKey()` | - | Closes the key card. |
 | `Window:ForgetKey()` | - | Logs out of the key. See [Logging out](#logging-out). |
 | `Window:GetTrial()` | number or nil | The seconds left of the [free trial](#free-trial), or `nil` without a running one. |
+| `Window:GetKeyTime()` | number or nil | The seconds left on the key, `math.huge` if it never ends, or `nil` without a key or an end date. |
+| `Window:SetKeyTime(options)` | boolean | Changes or turns off [the display of how long the key lasts](#showing-how-long-a-key-lasts). Returns `false` if the window has no key system or the options make no sense. |
 | `Window:SetKeyButton(options)` | boolean | Changes [the key button](#the-key-button). Returns `false` if there is none, or the options aren't text or a table. |
 | `Window:ResetTrial()` | `ok, reason` | Lets this device start its [free trial](#giving-someone-a-new-trial) again. Only for trials kept in a file, and only if you choose to call it. |
 | `Window:SetPlan(name)` | boolean | Changes the user's [plan](#plans). The name isn't case sensitive. Returns `false` (and prints a warning) if there's no plan with that name, or no plans at all. |
@@ -406,6 +408,7 @@ Short form: `Tab:AddSection(name)`.
 | [Label](#label) | `Section:AddLabel` | none |
 | [Paragraph](#paragraph) | `Section:AddParagraph` | none |
 | [Progress bar](#progress-bar) | `Section:AddProgress` | a number, set from your code |
+| [Key time](#key-time) | `Section:AddKeyTime` | how long the key still works |
 | [Divider](#divider) | `Section:AddDivider` | none |
 
 ### Rules every element follows
@@ -916,6 +919,33 @@ A bar that you fill from your code: auto-farm progress, loading steps, a cooldow
 
 Fields: `.Value`, `.Max`, `.Type` (`"Progress"`). A progress bar has no flag and isn't saved in configs.
 
+### Key time
+
+```lua
+Section:AddKeyTime()
+```
+
+Shows how long someone's key still works: the plan or tier it gives, the date it ends, the time left, and a bar when the service says when the key started. During a [free trial](#free-trial) it counts down the trial. Without a key it says so. Pressing it opens the key card.
+
+You don't need [`ShowTime`](#showing-how-long-a-key-lasts) for it. That section also lists which key services say when a key ends.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Name` | string | the plan or tier, like `Premium key` | The text on the row while a key is active. Short form: `AddKeyTime(name)`. |
+| `Color` | color | `"Success"` | The color while there's plenty of time. |
+| `Icon` | string or image ID | depends on the state | The picture on the left. |
+| `Bar` | boolean | `true` | `false` never shows the bar. |
+| `Lifetime` | string | `"Lifetime"` | The word for a key that never ends. |
+| `Unknown` | string | `"Active"` | The word for a key without a known end. |
+| `Callback` | function | opens the key card | `function(state)`, called when it's pressed. |
+
+| Method | Returns | What it does |
+|---|---|---|
+| `:Get()` | number or nil | The same as `Window:GetKeyTime()`. |
+| `:Destroy()` | - | Removes it. |
+
+Fields: `.Type` (`"KeyTime"`), `.State`: `"None"`, `"Trial"`, `"Left"`, `"Over"`, `"Lifetime"` or `"Active"`.
+
 ### Divider
 
 ```lua
@@ -1109,7 +1139,7 @@ SettingsTab:AddSettings()
 
 | Row | What it does | Part option | Flag |
 |---|---|---|---|
-| **Theme** | Every theme in `Nyx.Themes` (Ember first, then A to Z), plus **Custom**. | `Theme` | `NyxTheme` |
+| **Theme** | Every theme in `Nyx.Themes` (Ember first, then A to Z) with a small preview of its colours, plus **Custom**. | `Theme` | `NyxTheme` |
 | **Accent colour** | A colour picker for the main colour. The second gradient colour is made from it to match, and Theme switches to **Custom**. Picking a theme moves the picker to that theme's colour. | `Accent` | `NyxAccent` |
 | **Menu key** | The key that shows and hides the menu. Escape or Backspace puts the current key back instead of leaving it empty. Not shown on touch-only screens, and not listed in the keybind list. | `MenuKey` | `NyxMenuKey` |
 | *a divider* | | | |
@@ -1132,6 +1162,7 @@ SettingsTab:AddSettings()
 SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false })
 ```
 
+- One more flag, `NyxBase`, remembers which theme's background goes with an own accent colour. It has no row.
 - Each row starts at the current value, so call `AddSettings` after your `Configure` and theme settings.
 - It returns `{ Section, Theme, Accent, MenuKey, Search, KeybindList, Watermark, Notifications, Motion, Effects }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`.
 
@@ -2876,7 +2907,7 @@ KeySystem = {
 
 - With `ScriptId`, the script starts right after `OnSuccess`, once per run. Don't use it when Nyx itself is inside the **UI Source** of that same script, or it would load itself again.
 - Someone let in by [`Allow`](#letting-people-in-without-a-key) has no Junkie key, so the protected script isn't started for them.
-- Junkie doesn't tell Nyx when a key ends, so the key card can't show it.
+- Junkie's key check doesn't say when a key ends. Protected scripts can find out: see [`Expires`](#showing-how-long-a-key-lasts).
 - **Don't use Nyx's check with one-time keys.** Checking one uses it up.
 
 ### Panda
@@ -2938,6 +2969,8 @@ end,
 | `Premium` | boolean | The service said it's a premium key: Junkie, Panda, or a KeyAuth subscription called "premium". |
 | `Tier` | string or nil | Junkie's tier, like `"elite"`, or the name of the KeyAuth subscription. |
 | `Expires` | number or nil | When the key or the trial ends, as a Unix time. `nil` when it never ends or the service doesn't say. |
+| `Lifetime` | boolean | The key never ends. When this is `false` and `Expires` is `nil`, the service doesn't say. |
+| `Started` | number or nil | When the key began, if the service says so. |
 | `Keyless` | boolean | A keyless Junkie service let them in. |
 | `Trial` | boolean | It's a [free trial](#free-trial), not a key. |
 
@@ -2998,7 +3031,7 @@ Service = {
 
 - `{key}`, `{user}` (Roblox user ID), `{name}` (Roblox name), `{hwid}` (this device) and `{place}` (place ID) are filled in, in the address, headers and body.
 - Without `Field` or `Good`, a key works when the answer is just `true`, or JSON with `ok`, `valid` or `success` set to `true`. A `message` in the JSON is shown on the card.
-- `premium`, `tier` and `expires` (a date or a Unix time) in the JSON end up in [`Window.KeyInfo`](#what-a-key-tells-you).
+- `premium`, `tier`, `expires` and `started` (dates or Unix times) and `lifetime` (`true` for a key that never ends) in the JSON end up in [`Window.KeyInfo`](#what-a-key-tells-you).
 - `"banned": true` in the JSON shows [the blocked screen](#banned-players). `reason` and `until` (a date like `"2027-01-31"` or a Unix time) are optional.
 - For Firebase, make a `keys` list with `true` next to each key, and use `https://your-project-default-rtdb.firebaseio.com/keys/{key}.json`. Set its rules so people can read one key but not the whole list.
 
@@ -3013,7 +3046,7 @@ Check = function(key)
 end,
 ```
 
-A third value fills in [`Window.KeyInfo`](#what-a-key-tells-you): `return true, nil, { Premium = true, Tier = "gold", Expires = 1893456000 }`.
+A third value fills in [`Window.KeyInfo`](#what-a-key-tells-you): `return true, nil, { Premium = true, Tier = "gold", Expires = 1893456000 }`. `Started` and `Lifetime = true` work too.
 
 An entry in the `Service` list can have its own `Check` too, to use it together with the others: `{ Name = "Mine", Check = function(key) ... end }`.
 
@@ -3052,7 +3085,7 @@ Lets people use your script for a while without a key. The time belongs to their
 
 ```lua
 KeySystem = {
-	Service = { Name = "Junkie", Service = "MyScript", Identifier = "12345" },
+	Service = { Name = "Junkie", ServiceId = "my-service", UserId = "1234" },
 	Link = "https://discord.gg/yourserver",
 	Trial = { Time = "1h", Server = "https://your-worker.your-name.workers.dev" },
 },
@@ -3237,6 +3270,8 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `Note` | string | - | Text under the heading. |
 | `Placeholder` | string | `"Paste your key here"` | Grey text in the empty key box. |
 | `Link` | string or function | - | Adds a **Get key** button that copies this link. A function can make the link: `function() return url end`. Used instead of the [service's own link](#key-services). |
+| `ShowTime` | boolean, string or table | `false` | [Shows how long the key lasts](#showing-how-long-a-key-lasts). |
+| `Expires` | number, string or function | what the service says | [When the key ends](#showing-how-long-a-key-lasts), for services that don't say. |
 | `Button` | string, table or `false` | glows without a key, green dot with one | [The key button](#the-key-button) at the top right. |
 | `Appeal` | table or string | - | Where [banned players](#banned-players) can appeal: `{ Discord = link }` or `{ Web = link }`. |
 | `BanReason` | string | a line that says to ask you | The reason [banned players](#banned-players) see when your service doesn't send one. |
@@ -3289,7 +3324,7 @@ Button = {
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `Look` | string | `"Dot"` | A look from the list below. |
-| `Text` | string, function or `false` | depends on the look | Words next to the icon. `{plan}` becomes the plan's name and `{time}` the time left on the key (`Lifetime` if it doesn't end). A function gets `(window, state, plan)` and is asked twice a second. |
+| `Text` | string, function or `false` | depends on the look | Words next to the icon. `{plan}` becomes the plan's name and `{time}` the time left on the key (`Lifetime` if it never ends, `Active` if the service doesn't say). A function gets `(window, state, plan)` and is asked twice a second. |
 | `Icon` | string or image ID | the plan's icon, or `"key"` | The picture on it. |
 | `Color` | color or gradient | the plan's color, or `"Accent"` | The color most looks are built from. |
 | `Click` | string or function | `"Key"` | What it does when pressed. See below. |
@@ -3330,6 +3365,83 @@ All [icon looks](#how-icons-look) work too, except `Classic`: `Medal`, `Solid`, 
 - When `Click` isn't `"Key"`, people can't reach **Forget key** from there. Add your own button that calls `Window:OpenKey()` if they should be able to log out.
 - Windows under 600 pixels wide, like on phones, show the button without words, so the title still fits.
 - With `Required = true` the key card covers the menu until a key works, so people only see the look for a key or a trial.
+
+### Showing how long a key lasts
+
+Off unless you turn it on. One line shows people how long their key still works:
+
+```lua
+KeySystem = {
+	Service = { Name = "Luarmor", ScriptId = "your script id" },
+	ShowTime = true,
+},
+```
+
+The time left then counts down next to your menu's title, like `29d 4h`, and the key card gets a box with the time left and the date. You can also put it in any tab with [`AddKeyTime`](#key-time).
+
+It turns yellow when the key is almost over and red for the last minutes. Without a key nothing is shown, and during a [free trial](#free-trial) you see the trial's time instead.
+
+```lua
+ShowTime = {
+	Where = "Title",
+	Format = "Date",
+	Warn = { "1d", "1h" },
+	Lock = true,
+},
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Where` | string or list | `"Both"` | `"Title"`: next to your menu's title. `"Card"`: on the key card. `"Both"`: both. `ShowTime = "Title"` is short for `ShowTime = { Where = "Title" }`. |
+| `Format` | string | `"Left"` | What the title shows. `"Left"`: the time left, like `29d 4h`. `"Date"`: the day it ends, like `21 Jan`. |
+| `Lifetime` | string or `false` | `"Lifetime"` | The word for a key that never ends. `false` shows nothing for those. |
+| `Unknown` | string | - | A word for keys whose service doesn't say when they end, like `"Active"`. Without it, nothing is shown for those. |
+| `Color` | color | `"Success"` | The color while there's plenty of time. |
+| `Icon` | string or image ID | depends on what it shows | The picture in the title. |
+| `Bar` | boolean | `true` | A bar on the key card that gets shorter. Only shown when the service also says when the key started. |
+| `Warn` | string, list or `false` | `{ "1h", "10m" }` | When to show a notification that the key is almost over: [times](#times) like `"1d"`. Someone who starts your script with less time than that is told right away. |
+| `Lock` | boolean | `false` | What happens when the time is up while your script is running. `false`: they can go on, and need a new key the next time. `true`: the key is checked once more, and if it's really over the menu locks and the key card comes back. |
+| `Ended` | string | `"Your key has ended."` | What the key card says after `Lock`. |
+| `OnEnd` | function | - | `function()`, called when the time runs out while your script is running. |
+
+**Which services say when a key ends:**
+
+| Service | End date | Bar |
+|---|---|---|
+| Luarmor, Panda | yes | no |
+| KeyAuth, Lemon Squeezy, Polar, Keygen | yes | yes |
+| Work.ink | yes, except with `OneUse` | yes |
+| Keyforge | yes | if it sends the start |
+| `"List"` | yes, with a date behind the key | no |
+| Your own Nyx server | yes | yes, with the newest `server.js` |
+| `"Web"` | if your server sends `expires` | if it sends `started` |
+| Your own `Check` | if you return `Expires` | if you return `Started` |
+| `Keys` in your script | they never end | no |
+| Junkie, Platoboost, LicenseGate | they don't tell scripts: use `Expires` | with `Expires` |
+| Gumroad | a purchase has no end date | no |
+
+**When your service doesn't say,** or you know better, use `Expires` in `KeySystem`:
+
+```lua
+KeySystem = {
+	Service = { Name = "Junkie", ServiceId = "my-service", UserId = "1234" },
+	Expires = JD_EXPIRES_AT or "Lifetime",
+	ShowTime = true,
+},
+```
+
+- `JD_EXPIRES_AT` is a variable Junkie fills in, but only inside a script that Junkie protects. The line above is for that. Somewhere else it's empty, and every key would say Lifetime.
+- `Expires` can be a Unix time, a date like `"2027-01-31"`, `"Lifetime"`, or a function: `function(key, info) return ends, started end`. `started` is optional and gives you the bar. Returning `nil` keeps what the service said.
+- It only changes what people see, and `Lock`. Whether a key works is still up to your service.
+- If you find out later, set it yourself: `Window.KeyInfo.Expires = time`. Everything on screen follows.
+
+**In your code:**
+
+- `Window:GetKeyTime()` gives the seconds left, `math.huge` for a key that never ends, or `nil` without a key or an end date.
+- `Window:SetKeyTime(options)` changes the display while the script runs. It takes the same things as `ShowTime`, and `false` turns it off.
+- The time comes from Roblox's own clock, so a wrong clock on someone's computer doesn't change it.
+- A key with more than 10 years left counts as Lifetime.
+- On windows under 600 pixels wide, like on phones, the time is on the line under the title.
 
 ### Banned players
 
@@ -3974,13 +4086,38 @@ Every key here can also go straight into `CreateWindow`. The current values are 
 
 ## Themes
 
-Built in: **Ember** (the default, orange to pink), **Verdant**, **Sakura**, **Solar**, **Ocean** and **Mono**.
+20 themes are built in. Pick one by name:
 
 ```lua
-Nyx:SetTheme("Ocean")
+Nyx:SetTheme("Nebula")
 ```
 
-Colours change with a smooth fade, on everything that's open. Or set colours yourself:
+Or put it in `CreateWindow`: `Theme = "Nebula"`. Colours change with a smooth fade, on everything that's open.
+
+**With their own background.** These bring a background that blends from one colour to another, their own glows, and cards, borders and text in matching shades.
+
+| Theme | Looks like |
+|---|---|
+| **Midnight** | Deep navy with blue and violet. |
+| **Nebula** | Purple space with a pink, violet and blue gradient. |
+| **Aurora** | Dark teal into violet, with a green, cyan and purple gradient. |
+| **Sunset** | Purple dusk into warm red, with an orange, coral and pink gradient. |
+| **Synthwave** | 80s purple with a yellow, pink and magenta gradient. |
+| **Royal** | Navy and gold. |
+| **Velvet** | Dark wine red. |
+| **Jade** | Deep green with mint and lime. |
+| **Abyss** | Deep sea teal and blue. |
+| **Candy** | Soft purple with a pink, lilac and sky blue gradient. One of the lighter ones. |
+| **Frost** | Cool blue-grey with ice blue. One of the lighter ones. |
+| **Graphite** | Neutral grey with a clean blue, hardly any glow. One of the lighter ones. |
+| **Mocha** | Warm coffee brown with cream. One of the lighter ones. |
+| **Voltage** | Near black with bright lime. |
+
+**On the dark background.** These share one near-black background and only change the two accent colours: **Ember** (the default, orange to pink), **Verdant** (green to blue), **Sakura** (pink to purple), **Solar** (yellow to orange), **Ocean** (blue to teal) and **Mono** (greys).
+
+All of them are dark themes with light text. There's no white theme.
+
+### Your own colours
 
 ```lua
 Nyx:SetTheme({
@@ -3989,27 +4126,51 @@ Nyx:SetTheme({
 })
 ```
 
-| Key | Used for |
-|---|---|
-| `Accent`, `Accent2` | The gradient's two colours: highlights, active states, sliders, toggles. The background shades get a slight tint of `Accent`. |
-| `Success`, `Warning`, `Danger` | Notification colours, status dots, lock tags. |
-| `Background` | The window background. |
-| `Surface` | The side rail and the header. |
-| `Raised` | Section cards. |
-| `Element` | Element rows. |
-| `Hover` | A row under the cursor. |
-| `Stroke` | Borders. |
-| `Text`, `SubText`, `Muted` | Main, secondary and faint text. |
+| Key | Type | Used for |
+|---|---|---|
+| `Accent`, `Accent2` | `Color3` | The gradient's two colours: highlights, active states, sliders, toggles. Without a `Shade`, the background shades get a slight tint of `Accent`. |
+| `AccentMid` | `Color3` | A colour in the middle of the gradient, for three-colour gradients. Left out, it's the blend of the other two. Setting `Accent` or `Accent2` without it takes it away again. |
+| `Shade` | `Color3` | **The quick way to a whole look.** One colour for the element rows. `Background`, `Surface`, `Raised`, `Hover`, `Stroke`, `Text`, `SubText` and `Muted` are all made from it, darker or lighter. Pick something dark, like `35, 42, 78`. |
+| `Depth` | number | With `Shade`: how much darker the background and cards are than the rows. `1` is normal, `0.6` is softer and lighter, `1.3` is the most. |
+| `Backdrop` | `Color3`, a list or `false` | The window's background as a gradient of one to three colours, top to bottom. `false` is one plain colour (`Background`). With more than three, the first, second and last are used. |
+| `BackdropAngle` | number | The direction of that gradient in degrees. `90` is top to bottom (the default), `0` is left to right. |
+| `Glow` | `Color3` or a list | The colours of the three soft lights behind the window: top left, top right, bottom. Left out, they use the accent colours. |
+| `GlowPower` | number | How strong those lights are. `1` is normal, `0` is off, `3` is the most. |
+| `Success`, `Warning`, `Danger` | `Color3` | Notification colours, status dots, lock tags. |
+| `Background` | `Color3` | The window background. If you set it yourself, a theme's `Backdrop` doesn't cover it. |
+| `Surface` | `Color3` | The side rail and the page panel. |
+| `Raised` | `Color3` | Section cards. |
+| `Element` | `Color3` | Element rows. |
+| `Hover` | `Color3` | A row under the cursor. |
+| `Stroke` | `Color3` | Borders. |
+| `Text`, `SubText`, `Muted` | `Color3` | Main, secondary and faint text. |
 
-- Keys you leave out keep their current colour.
-- Background shades you set yourself are used exactly as given, without the accent tint, and stay when you change themes later. `Nyx:SetTheme({ Reset = true })` goes back to the tinted defaults.
+- Keys you leave out keep their current value.
+- `Accent`, `Accent2` and `AccentMid` change with the next theme. Everything else you set yourself is used exactly as given and stays when you change themes later. `Nyx:SetTheme({ Reset = true })` takes your own ones away, so you see the theme's again.
+- Words on an accent-coloured button turn dark by themselves when the accent is bright.
+- A wrong value is reported in the console and changes nothing.
+- The moving lights are the `Aurora` [effect](#effects). Turned off, the background gradient stays.
 
-Add your own named theme, so `SetTheme` and dropdowns can use the name:
+### Your own named theme
+
+Give your look a name, and `SetTheme` and the theme list in the [settings section](#settings-section) can use it. Add it before `AddSettings`. Every key from the table above works in it:
 
 ```lua
-Nyx.Themes.Midnight = { Accent = Color3.fromRGB(90, 120, 255), Accent2 = Color3.fromRGB(200, 90, 255) }
-Nyx:SetTheme("Midnight")
+Nyx.Themes.Lagoon = {
+	Accent = Color3.fromRGB(80, 230, 200),
+	AccentMid = Color3.fromRGB(70, 170, 255),
+	Accent2 = Color3.fromRGB(150, 120, 255),
+	Shade = Color3.fromRGB(26, 46, 66),
+	Backdrop = { Color3.fromRGB(10, 60, 80), Color3.fromRGB(8, 14, 32) },
+	Glow = { Color3.fromRGB(40, 200, 190), Color3.fromRGB(90, 90, 255) },
+	GlowPower = 1.3,
+}
+Nyx:SetTheme("Lagoon")
 ```
+
+If players should be able to switch between your look and others, name it like this. Colours set with `SetTheme({ ... })` stay on top of whatever theme they pick.
+
+To leave built-in themes out of the list, remove them before `AddSettings`: `Nyx.Themes.Candy = nil`.
 
 `Nyx.Theme` holds the colours in use right now, if you want to colour your own UI to match.
 
@@ -4549,11 +4710,11 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.24.0"`. |
+| `Nyx.Version` | string | `"2.25.0"`. |
 
 ### Window
 
-`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
+`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `GetKeyTime`, `SetKeyTime`, `SetKeyButton`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
 
 ### Tab
 
