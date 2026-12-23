@@ -118,6 +118,8 @@ function snippets(request) {
 	Link = "https://discord.gg/yourserver",
 },</pre>
 <button data-copy="keys">Copy</button>`,
+    trials: `<pre id="trials">Trial = { Time = "1h", Server = "${address}" },</pre>
+<button data-copy="trials">Copy</button>`,
     players: `<pre id="players">PlayerLog = {
 	Server = "${address}",
 	Appeal = { Discord = "https://discord.gg/yourserver" },
@@ -177,7 +179,7 @@ function home(request) {
   const show = snippets(request);
   return page("Nyx server", `
 <h1>Your server works</h1>
-<p>It checks keys, logs who runs your script and shares icons. Use what you need.</p>
+<p>It checks keys, times free trials, logs who runs your script and shares icons. Use what you need.</p>
 <div id="door">
 <p>Type your admin password to manage keys and players.</p>
 <form id="enter"><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button>Open</button></form>
@@ -215,6 +217,15 @@ function home(request) {
 <p>Put this inside <b>Nyx:CreateWindow</b>. Change the note and the link to yours:</p>
 ${show.keys}
 <p>Already use Luarmor, Junkie or another key service? Keep it for your keys and bans. <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#key-services">List both</a>, and this server is only asked when the other one doesn't say yes.</p>
+<h2>Free trials</h2>
+<div id="tests" hidden>
+<p id="tried"></p>
+<form id="hunt"><label>Find a device ID or name<input id="which" maxlength="80"></label><button>Find</button></form>
+<div class="wide"><table><thead><tr><th>Device</th><th>Name</th><th>Started</th><th>Time played</th><th></th></tr></thead><tbody id="trying"></tbody></table></div>
+<p>Everyone gets one trial per device. <b>Give a new trial</b> lets a device start again from zero. Names need the player log below, and the time played needs <b>Count = "Playing"</b>.</p>
+</div>
+<p>Let people use your script for a while before they need a key. Put this inside your <b>KeySystem</b>, next to any key service, and change the time to what you like:</p>
+${show.trials}
 <h2>Players</h2>
 <div id="crowd" hidden>
 <p id="sums"></p>
@@ -301,6 +312,15 @@ async function meet() {
     [button("Unblock", { do: "unblock", id: k.what }, "", meet)],
   )));
 }
+async function tested() {
+  const back = await ask({ do: "trials", find: $("which").value });
+  if (!back) return;
+  $("tried").textContent = back.total + (back.total === 1 ? " device" : " devices") + " started a trial, " + back.week + " in the last 7 days." + (back.trials.length === 200 ? " Showing the newest 200." : "");
+  $("trying").replaceChildren(...back.trials.map((t) => line(
+    [t.id || "?", t.names || "", when(t.began), t.played],
+    [button("Give a new trial", { do: "again", id: t.device }, "Let " + (t.names || t.id || "this device") + " start a new trial?", tested)],
+  )));
+}
 async function show() {
   const back = await ask({ do: "list", find: $("find").value, sort: $("order").value });
   if (!back) return false;
@@ -317,7 +337,7 @@ async function show() {
 $("enter").onsubmit = async (e) => {
   e.preventDefault();
   password = $("password").value;
-  if (await show()) { $("door").hidden = true; $("room").hidden = false; $("spare").hidden = false; $("crowd").hidden = false; meet(); }
+  if (await show()) { $("door").hidden = true; $("room").hidden = false; $("spare").hidden = false; $("crowd").hidden = false; $("tests").hidden = false; meet(); tested(); }
 };
 $("make").onsubmit = async (e) => {
   e.preventDefault();
@@ -335,6 +355,7 @@ $("backup").onclick = async () => {
   $("backup").textContent = "Copied " + back.lines.length + (back.lines.length === 1 ? " key" : " keys");
 };
 $("seek").onsubmit = (e) => { e.preventDefault(); meet(); };
+$("hunt").onsubmit = (e) => { e.preventDefault(); tested(); };
 $("stop").onsubmit = async (e) => {
   e.preventDefault();
   if (!(await ask(stop($("target").value)))) return;
@@ -399,6 +420,7 @@ async function prepare(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS players (user TEXT PRIMARY KEY, name TEXT NOT NULL, device TEXT NOT NULL, id TEXT NOT NULL, key TEXT, first INTEGER NOT NULL, last INTEGER NOT NULL, runs INTEGER NOT NULL, refused INTEGER NOT NULL) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS devices (hash TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS blocks (what TEXT PRIMARY KEY, name TEXT NOT NULL, reason TEXT NOT NULL, made INTEGER NOT NULL, until INTEGER) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS trials (device TEXT PRIMARY KEY, began INTEGER NOT NULL, used INTEGER NOT NULL, paid INTEGER NOT NULL) WITHOUT ROWID"),
   ]);
   await addColumn(db, "keys", "lasts");
   await addColumn(db, "blocks", "until");
@@ -469,7 +491,7 @@ function tidyUp(db, now) {
   return [
     db.prepare("DELETE FROM players WHERE last < ?").bind(now - KEEP_DAYS * DAY),
     db.prepare("DELETE FROM blocks WHERE until <= ?").bind(now),
-    db.prepare("DELETE FROM devices WHERE hash NOT IN (SELECT device FROM players) AND 'd' || hash NOT IN (SELECT what FROM blocks)"),
+    db.prepare("DELETE FROM devices WHERE hash NOT IN (SELECT device FROM players) AND 'd' || hash NOT IN (SELECT what FROM blocks) AND hash NOT IN (SELECT device FROM trials)"),
   ];
 }
 
@@ -480,6 +502,29 @@ async function visit(db, ask) {
   if (stop) return answer(stop);
   if (ask.look === true) return answer({ ok: true, look: true });
   return answer({ ok: true, id: await remember(db, who, true, null) });
+}
+
+async function trial(db, ask) {
+  const who = visitor(ask);
+  if (!who || !who.device) return answer({ ok: false, message: "Bad request." }, 400);
+  const stop = await blocked(db, who);
+  if (stop) return answer(stop);
+  const now = Math.floor(Date.now() / 1000);
+  const find = () => db.prepare("SELECT began, used, paid FROM trials WHERE device = ?").bind(who.device).first();
+  let row = await find();
+  if (!row && ask.start === true) {
+    await db.prepare("INSERT OR IGNORE INTO trials (device, began, used, paid) VALUES (?, ?, 0, ?)").bind(who.device, now, now).run();
+    await deviceId(db, who.device);
+    row = await find();
+  }
+  if (!row) return answer({ ok: true, started: false });
+  const rest = Number.isInteger(ask.total) ? ask.total - row.used : 0;
+  const slice = Number.isInteger(ask.slice) ? Math.min(ask.slice, rest, 3600) : 0;
+  if (slice > 0 && row.paid <= now) {
+    await db.prepare("UPDATE trials SET used = used + ?, paid = ? WHERE device = ? AND paid <= ?").bind(slice, now + slice, who.device, now).run();
+    row = await find();
+  }
+  return answer({ ok: true, started: true, age: Math.max(0, now - row.began), used: row.used, paid: Math.max(0, row.paid - now) });
 }
 
 async function check(db, ask) {
@@ -568,7 +613,24 @@ async function people(db, ask) {
   return answer({ ok: true });
 }
 
+async function trials(db, ask) {
+  if (ask.do === "again") {
+    if (typeof ask.id !== "string") return answer({ ok: false, message: "Unknown request." }, 400);
+    await db.prepare("DELETE FROM trials WHERE device = ?").bind(ask.id).run();
+    return answer({ ok: true });
+  }
+  const find = typeof ask.find === "string" ? ask.find.trim().slice(0, 80) : "";
+  const names = "(SELECT group_concat(name, ', ') FROM players WHERE players.device = trials.device AND name <> '')";
+  const where = find === "" ? "" : ` WHERE devices.id = upper(?1) OR instr(lower(${names}), lower(?1)) > 0`;
+  const [rows, sums] = await db.batch([
+    db.prepare(`SELECT trials.device, began, used, devices.id, ${names} AS names FROM trials LEFT JOIN devices ON devices.hash = trials.device${where} ORDER BY began DESC, trials.device LIMIT 200`).bind(...(find === "" ? [] : [find])),
+    db.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(began >= ?), 0) AS week FROM trials").bind(Math.floor(Date.now() / 1000) - 7 * DAY),
+  ]);
+  return answer({ ok: true, ...sums.results[0], trials: rows.results.map(({ used, ...t }) => ({ ...t, played: used > 0 ? sayTime(used) : "" })) });
+}
+
 async function manage(db, ask) {
+  if (ask.do === "trials" || ask.do === "again") return trials(db, ask);
   if (["players", "block", "unblock", "forget"].includes(ask.do)) return people(db, ask);
   if (ask.do === "make") {
     const { count, days } = ask;
@@ -663,7 +725,7 @@ export default {
 
     const icons = path === "/";
     const no = (message, status) => answer(icons ? { error: message } : { ok: false, message }, status);
-    if (!icons && path !== "/check" && path !== "/player" && path !== "/admin") return no("Nothing here.", 404);
+    if (!icons && path !== "/check" && path !== "/player" && path !== "/trial" && path !== "/admin") return no("Nothing here.", 404);
 
     try {
       const fast = icons || path === "/admin" ? await tooFast(request, env.ICON_LIMIT, ICONS_PER_MINUTE, path) : await tooFast(request, env.LIMIT, TRIES_PER_MINUTE, path);
@@ -685,6 +747,7 @@ export default {
       await prepare(env.DB);
       if (icons) return await share(env.DB, ask);
       if (path === "/player") return await visit(env.DB, ask);
+      if (path === "/trial") return await trial(env.DB, ask);
       return path === "/check" ? await check(env.DB, ask) : await manage(env.DB, ask);
     } catch (problem) {
       console.error(problem);

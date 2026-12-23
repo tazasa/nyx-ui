@@ -1,10 +1,11 @@
 # Nyx server
 
-One small server for your script that does three things:
+One small server for your script that does four things:
 
 - **Icons:** people who use your script see [each other's icons](../DOCS.md#user-icons) over their heads.
 - **Players:** you see [who runs your script](../DOCS.md#player-log), on which device and when, and you can block people.
 - **Keys:** it can check the keys for your [key system](../DOCS.md#key-system). You make them on a web page, and each key works for one Roblox account.
+- **Trials:** it remembers who had a [free trial](../DOCS.md#free-trial), so nobody gets a second one by deleting a file.
 
 **Already use Luarmor, Junkie, KeyAuth or another [key service](../DOCS.md#key-services)?** Keep it for your keys and bans. It's always asked first, and this server is only the fallback.
 
@@ -22,7 +23,7 @@ You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a 
 
 **3. Open your server's address.** It ends in `.workers.dev`. The page says **Your server works**.
 
-**4. Copy the code from that page into your script.** There's one piece each for keys, players and icons. [`examples/keys.lua`](../examples/keys.lua) and [`examples/icons.lua`](../examples/icons.lua) are full scripts.
+**4. Copy the code from that page into your script.** There's one piece each for keys, trials, players and icons. [`examples/keys.lua`](../examples/keys.lua) and [`examples/icons.lua`](../examples/icons.lua) are full scripts.
 
 Setting it up without the button is explained [in the documentation](../DOCS.md#setting-it-up-by-hand).
 
@@ -41,6 +42,19 @@ Open your server's address and type your password.
 | **Free from account** | Lets another Roblox account use the key. The time that's left stays the same. |
 | **Delete** | Removes the key for good. |
 | **Copy backup list** | Copies every key that's in use, scrambled, for your [backup](../DOCS.md#a-backup-for-your-keys). |
+
+## Free trials
+
+Copy the `Trial` line from the page into your `KeySystem`, and change the time. It works next to any key service. The **Free trials** part of the page shows every device that started one, when, and with `Count = "Playing"` how long they played.
+
+| On the page | What it does |
+|---|---|
+| **Find** | Looks for a device ID or a name. Names need the player log. |
+| **Give a new trial** | Lets that device start again from zero. Tell them to start your script again. |
+
+Only you can do this, because it takes your password. Players never see a reset button, and your script can't reset a trial that's kept here. To find people by name, the [player log](../DOCS.md#player-log) has to be on. [Giving someone a new trial](../DOCS.md#giving-someone-a-new-trial) has every step.
+
+How long a trial lasts is in your script, not here. The documentation explains [every option](../DOCS.md#free-trial).
 
 ## Seeing and blocking players
 
@@ -63,7 +77,7 @@ The documentation explains [what it saves, what players are told and what it can
 - **Your address is public.** Anyone who can read your script can read it, and it contains your account's `workers.dev` name. If that's your own name, change it first: in Cloudflare, open **Workers & Pages** and choose **Change** next to **Your subdomain**. Your password never goes in your script.
 - **The free plan** allows 100,000 requests a day, for your whole Cloudflare account. A key is one request each time your script starts, or two without a saved key when the player log is on. Icons use far more, so the server [slows them down](../DOCS.md#when-your-script-gets-busy) when many people are on, and keeps the rest for keys.
 - **Make a [backup for your keys](../DOCS.md#a-backup-for-your-keys).** Then people with a key still get in when your server can't be reached.
-- **Limits.** One internet connection can try 20 keys, start your script 20 times and send 60 icon updates a minute. After that it has to wait.
+- **Limits.** One internet connection can try 20 keys, start your script 20 times and send 60 icon updates a minute. After that it has to wait. Free trials get 20 a minute too.
 
 **About keys**
 
@@ -76,6 +90,11 @@ The documentation explains [what it saves, what players are told and what it can
 
 - **It's for statistics and stopping abuse, not for ads.** Many Roblox players are children, and the law is strict about their data. Don't sell, share or post the list.
 - **What it stores:** the Roblox name and user ID, a scrambled device ID, the first and last run, the number of runs, refused keys and the start of their key. It's deleted after 30 days without a run.
+- **It can be faked** by someone who edits your script.
+
+**About free trials**
+
+- **What it stores:** a scrambled device ID, when the trial started and how long they played. It keeps them until you press **Give a new trial**, because otherwise people could start again later.
 - **It can be faked** by someone who edits your script.
 
 **About icons**
@@ -92,6 +111,7 @@ The documentation explains [what it saves, what players are told and what it can
 | The button doesn't work | Set it up [by hand](../DOCS.md#setting-it-up-by-hand). |
 | You forgot your password | Give `ADMIN_PASSWORD` a new value: in Cloudflare, open the Worker, then **Settings**, then **Variables and Secrets**. Your keys stay. |
 | People see "Couldn't check the key right now" | Check the address in your script, and open it in a browser to see if it works. |
+| The free trial says "Couldn't start the free trial right now" | Check the address. If it's right, your server is older than 2.23: [update it](../DOCS.md#making-your-server). |
 | Nobody sees each other's icons | Print `Icons.Status` and `Icons.Error` in your script. Both people need the same `Server` and `Id`, and have to be in the same game server. |
 | `Icons.Error` says `429` or `1027` | Too many requests. With "Too many tries" it's one connection, and it works again within a minute or so. Otherwise the free plan's requests for today are used up: see [when your script gets busy](../DOCS.md#when-your-script-gets-busy). |
 
