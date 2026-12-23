@@ -63,7 +63,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Show and hide | Give any element or section `ShowIf = "Flag"` and it folds away while that toggle is off, or hide it yourself with `:SetVisible(false)`. |
 | Themes | Six built in (Ember is the default). Any colour can be set exactly, live, with a smooth fade. |
 | Customizing | Font, corner roundness, text size, animation speed and curves, reduced motion, each visual effect on or off, notification position. |
-| Locks and keys | Lock any element, section or tab with a reason, or mark it Premium and unlock it with the optional key system. Keys work with [15 services](DOCS.md#key-services), like Luarmor, Junkie, Panda, Platoboost, Work.ink, KeyAuth and Gumroad, or with a free server of your own you [set up with one button](key-server/README.md). Game passes, groups and names can skip the key. Logging out of a key re-locks everything live. |
+| Locks and keys | Lock any element, section or tab with a reason, or mark it Premium and unlock it with the optional key system. Keys work with [15 services](DOCS.md#key-services), like Luarmor, Junkie, Panda, Platoboost, Work.ink, KeyAuth and Gumroad, or with a free server of your own you [set up with one button](server/README.md). Game passes, groups and names can skip the key. Logging out of a key re-locks everything live. |
 | Plans | Optional Free / Premium / Pro / Ultra pill with an upgrade pop-up and link. Prices in money, Robux or both. |
 | Executor support | Green, yellow or red support dot that explains itself when clicked. Mark functions as vital, and block the script on executors that don't have them. |
 | Supported games | List your games and anywhere else shows an Unsupported game card, with Load anyway and Close, or locked to your games only. Long lists get a scrolling, searchable list. |
@@ -71,7 +71,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Dialogs | Confirm pop-ups with your own buttons, plus a "What's new" notice that shows once after each update. |
 | Notifications | Toasts with a type tag, a glowing progress bar, and a pause when hovered. |
 | Billboards | Cards or plain text lists that float above, below or beside players and objects, with your own text, bars, icons and colors. They stay readable from far away and move apart when players stand close together. |
-| User icons | Everyone on your script can wear an icon over their head that the others see, picked from your list or by image ID. Uses a small free server you [set up with one button](server/README.md). |
+| User icons | Everyone on your script can wear an icon over their head that the others see, picked from your list or by image ID. Uses the same free server as the keys. |
 | Panels | Draggable boxes for session stats, cash per hour or a farm timer, with bars and buttons. |
 | Target card | Picture, health, team and distance of one player, picked by hand, by distance, or by where you aim. |
 | Live lists | Leaderboards, nearby players and spawn timers that fill and sort themselves. |
@@ -93,9 +93,8 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | `examples/demo.lua` | The demo menu, using every element. |
 | `examples/billboards.lua` | Eight ready-made player card styles to try and copy. |
 | `examples/icons.lua` | A full menu for icons over heads: picker, sharing switch and size. |
-| `server/` | The small server that shares those icons, and [how to set up your own](server/README.md). |
 | `examples/keys.lua` | A menu whose keys are checked by your own server. |
-| `key-server/` | The small server that checks those keys, and [how to set up your own](key-server/README.md). |
+| `server/` | The small server that checks keys and shares icons, and [how to set up your own](server/README.md). |
 | `examples/overlays.lua` | Ready-made panels, target card, lists and action bar to try and copy. |
 | `Nyx_Demo.lua` | The demo, with the library built in, for pasting and running. Don't load it from your script. Rebuild it with `python tools/build.py`. |
 | `icons.html` | Search every icon by name. |

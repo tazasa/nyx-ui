@@ -1,4 +1,4 @@
--- Nyx UI v2.16.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.17.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.16.0
+--[[ Nyx UI v2.17.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.16.0",
+	Version = "2.17.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -4532,6 +4532,7 @@ function Extra.Seek(url, send, headers, method)
 	else
 		Extra.KeySay("Your executor can't check keys.")
 	end
+	if code >= 400 and body:lower():find("error[^%d]+1027") then error("the server has used up its requests for today", 0) end
 	if code == 429 then Extra.KeySay("Too many tries. Wait a minute and try again.") end
 	if code >= 500 or code == 0 then error("the server answered " .. code, 0) end
 	local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
@@ -4839,7 +4840,7 @@ function Extra.KeySetup()
 		local why
 		for line in body:gmatch("[^\r\n]+") do
 			local name, rest = line:match("^([^|]*)|?(.*)$")
-			if not line:find("^%s*#") and Extra.KeySame(name, key) then
+			if not line:find("^%s*#") and (Extra.KeySame(name, key) or o.Backup and Extra.KeySame(name, key:upper())) then
 				local user, last
 				for part in rest:gmatch("[^|]+") do
 					part = trimKey(part)
@@ -5011,9 +5012,11 @@ local function CheckKey(ks, key)
 			if Extra.KeySame(k, key) then return true end
 		end
 	end
-	for _, s in ipairs(Extra.KeyEntries(ks)) do
-		local good, msg = ask("KeySystem (" .. s.Name .. ")", s.Check, s.Opt, key)
-		if good then return true, msg end
+	for i, s in ipairs(Extra.KeyEntries(ks)) do
+		if i == 1 or down or not s.Opt.Backup then
+			local good, msg = ask("KeySystem (" .. s.Name .. ")", s.Check, s.Opt, key)
+			if good then return true, msg end
+		end
 	end
 	return false, why or asked or down or "That key isn't valid."
 end
@@ -13609,7 +13612,7 @@ function Extra.Overlays()
 		}
 		local mine, sharing, visible = false, o.Sharing ~= false, true
 		local marks, room = {}, nil
-		local busy, due, sent, fails, again, met = false, 0, -10, 0, false, false
+		local busy, due, sent, fails, again, met, pace = false, 0, -10, 0, false, false, 0
 		local env = getgenv and getgenv() or _G
 		local secret = rawget(env, "__NYX_ICON_KEY")
 		if type(secret) ~= "string" then
@@ -13752,6 +13755,7 @@ function Extra.Overlays()
 				return
 			end
 			fails, met = 0, true
+			pace = type(back.wait) == "number" and math.clamp(back.wait, 0, 900) or 0
 			local others = false
 			for _, player in ipairs(Players:GetPlayers()) do
 				if player ~= LocalPlayer then
@@ -13762,7 +13766,7 @@ function Extra.Overlays()
 					wear(player, v)
 				end
 			end
-			local rest = others and every() or math.min(every() * 2, 120)
+			local rest = math.max(others and every() or math.min(every() * 2, 120), pace)
 			due = clock + (again and 3 or rest * (0.9 + math.random() * 0.2))
 			state("Online")
 		end
@@ -13841,7 +13845,7 @@ function Extra.Overlays()
 			busy = true
 			Spawn(sync)
 		end
-		hub._joined = Players.PlayerAdded:Connect(Guard(function() soon(12) end))
+		hub._joined = Players.PlayerAdded:Connect(Guard(function() soon(math.max(12, pace)) end))
 		hub._left = Players.PlayerRemoving:Connect(Guard(function(player)
 			marks[player] = nil
 			wear(player, false)
@@ -16343,11 +16347,11 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.16",
+		Version = "2.17",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
-			"The key system works with 15 key services, game passes and groups",
+			"The key system works with 15 key services, game passes and groups, and can have a backup",
 			"Plans can show prices in Robux (click the plan next to the title)",
 			"On screen tab: pick an icon to wear over your head",
 			"Player cards move apart when people stand close together",

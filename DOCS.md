@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.16.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.17.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -63,7 +63,7 @@ Version 2.16.0. This file lists every option, method and field the library has, 
   - [What it attaches to](#what-it-attaches-to), [where it sits](#where-it-sits), [players close together](#when-players-stand-close-together), [rows](#rows), [text shortcuts](#text-shortcuts), [bars](#bars)
   - [The card's look](#the-cards-look), [list style](#list-style), [size and distance](#size-and-distance), [colors](#colors-in-billboards), [showing and hiding](#showing-and-hiding-billboards), [your own rows](#rows-you-draw-yourself), [changing them later](#changing-billboards-later)
 - [User icons](#user-icons): icons over heads that everyone on your script can see
-  - [Options](#user-icon-options), [making your server](#making-your-icon-server), [what gets sent](#what-gets-sent), [icons only some may wear](#icons-only-some-people-may-wear), [changing them later](#changing-user-icons-later)
+  - [Options](#user-icon-options), [what gets sent](#what-gets-sent), [icons only some may wear](#icons-only-some-people-may-wear), [changing them later](#changing-user-icons-later)
 - [Panels](#panels): [options](#panel-options), [buttons](#buttons-in-panels), [changing them later](#changing-panels-later)
 - [Target card](#target-card)
 - [Live lists](#live-lists)
@@ -72,7 +72,8 @@ Version 2.16.0. This file lists every option, method and field the library has, 
 
 **Who can use what**
 - [Locks](#locks)
-- [Key system](#key-system): [key services](#key-services), [making your key server](#making-your-key-server), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [logging out](#logging-out)
+- [Key system](#key-system): [key services](#key-services), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [logging out](#logging-out)
+- [Your own server](#your-own-server): one free server for keys and icons: [making it](#making-your-server), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
 - [Plans](#plans)
 - [Supported games](#supported-games)
 - [Executor support](#executor-support): [what your script needs](#script-requirements), [vital features](#vital-features), [blocking unsupported executors](#blocking-unsupported-executors)
@@ -139,9 +140,8 @@ The files:
 | `examples/demo.lua` | The demo menu on its own. It uses every feature. |
 | `examples/billboards.lua` | Eight ready-made [billboard](#billboards) styles to try and copy. |
 | `examples/icons.lua` | A full menu for [icons over heads](#user-icons). |
-| `server/` | The small server that shares those icons, with a button to set up your own. |
-| `examples/keys.lua` | A menu whose keys are checked by [your own server](#making-your-key-server). |
-| `key-server/` | The small server that checks those keys, with a button to set up your own. |
+| `examples/keys.lua` | A menu whose keys are checked by [your own server](#your-own-server). |
+| `server/` | [The small server](#your-own-server) that checks keys and shares icons, with a button to set up your own. |
 | `examples/overlays.lua` | Ready-made [panels](#panels), a [target card](#target-card), [lists](#live-lists) and an [action bar](#action-bar) to try and copy. |
 | `icons.html` | Search every icon name in your browser. |
 
@@ -1830,7 +1830,7 @@ local Icons = Nyx:AddUserIcons({
 Section:AddIconPicker({ Name = "Your icon", For = Icons, Flag = "MyIcon" })
 ```
 
-**Why it needs a server.** Roblox doesn't let one player's script send anything to another player's script. So each copy tells a small web server which icon it wears, and asks who else is here. The server is yours: you make it once, for free, with one button. See [Making your icon server](#making-your-icon-server).
+**Why it needs a server.** Roblox doesn't let one player's script send anything to another player's script. So each copy tells a small web server which icon it wears, and asks who else is here. The server is yours: you make it once, for free, with one button. See [Your own server](#your-own-server).
 
 Without `Server` everything still works, but people only see their own icon.
 
@@ -1840,7 +1840,7 @@ Without `Server` everything still works, but people only see their own icon.
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
-| `Server` | string | - | The address of your icon server. |
+| `Server` | string | - | The address of [your server](#your-own-server). |
 | `Id` | string | `"main"` | Your script's name. People see each other when both `Server` and `Id` are the same, so give each of your scripts its own. Up to 60 letters. |
 | `Icon` | icon | none | The icon everyone starts with. Leave out the picker, and it's the only one. |
 | `Icons` | table | 12 starter icons | The icons people can choose from. See below. |
@@ -1852,7 +1852,7 @@ Without `Server` everything still works, but people only see their own icon.
 | `Show` | boolean | `true` | `false` draws nothing over heads, for when you only want the icons [in your own cards](#icons-inside-your-own-cards). |
 | `Filter` | function | - | `(player, icon)`. Return `false` to not show that player's icon. |
 | `Each` | function | - | `(player, icon)`. Return a table with `Size` or billboard options for only that player. |
-| `Update` | number | `30` | Seconds between updates while others with an icon are around, from 10 to 120. When you're the only one it takes twice as long. |
+| `Update` | number | `30` | Seconds between updates while others with an icon are around, from 10 to 120. When you're the only one it takes twice as long. The server can [slow it down](#when-your-script-gets-busy) when many people are on. |
 | `OnChange` | function | - | `(player, icon)`. Runs when someone's icon appears, changes or goes away. `icon` is `nil` when it's gone. |
 | `OnStatus` | function | - | `(status, error)`. Runs when the connection changes. |
 | `Send` | function | - | Use [something else than the server](#sharing-icons-another-way). |
@@ -1869,43 +1869,6 @@ Every icon is a [billboard](#billboards), so all billboard options work too, lik
 | A table with a name and color | `{ Name = "Gold", Icon = "gem", Color = Color3.fromRGB(255, 200, 60) }` |
 
 The names are what gets shared, so everyone needs the same list. If someone still runs an older version of your script without an icon, they don't see that one.
-
-### Making your icon server
-
-You need a free Cloudflare account and a GitHub or GitLab account. You don't write any code.
-
-1. Press this button, sign in and follow the page. You can keep every name it fills in.
-
-   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tazasa/nyx-ui/tree/main/server)
-
-2. Open your server's address in a browser. It ends in `.workers.dev`. The page says **Your icon server works**, and shows the lines to paste with your address already in them.
-3. Paste them into your script and change `my-script` to your script's name.
-
-**Everyone who can read your script can read this address.** It contains your account's `workers.dev` name. If that's your own name or part of your email, change it first: in **Workers & Pages**, choose **Change** next to **Your subdomain**.
-
-#### Setting it up by hand
-
-Only needed if the button doesn't work for you, or if you don't want a copy on your GitHub.
-
-1. Sign in at [dash.cloudflare.com](https://dash.cloudflare.com) and open **Workers & Pages**.
-2. Choose **Create application**, then **Start with Hello World!**. Give it a name and choose **Deploy**.
-3. Open the **D1 SQL database** page, choose **Create Database**, give it any name and choose **Create**.
-4. Go back to your Worker and open its **Bindings** tab. Choose **Add binding**, then **D1 database**. Type `DB` as the variable name, in capitals, pick your database and choose **Add binding**.
-5. Choose **Edit code**, delete what's there, and paste in all of [`server/icons.js`](server/icons.js). Save and deploy it.
-6. Open your Worker's address in a browser. If it says **Almost done**, repeat step 4.
-
-Cloudflare moves its buttons now and then. If a name here doesn't match, look for the closest one.
-
-#### Server settings
-
-Two settings are at the top of `icons.js`. If you used the button, change them in the copy on your GitHub, and Cloudflare updates your server by itself. If you set it up by hand, choose **Edit code** on your Worker and deploy again.
-
-| Setting | Default | What it does |
-|---|---|---|
-| `ONLY_THESE_IDS` | `[]` | A list like `["my-script"]` makes the server refuse every other `Id`. Empty allows any. |
-| `FORGET_AFTER` | `180` | Seconds until someone who stopped answering is forgotten. Keep it above twice your `Update`. |
-
-**What the free plan can handle.** It allows 100,000 requests a day, for your whole Cloudflare account. With the default `Update`, one person makes 60 to 120 an hour, so that's roughly 800 to 1,600 hours of play a day, added up over everyone. If you run out, icons stop updating until midnight UTC and the rest of your script keeps working. A higher `Update` stretches it further. For more than that, Cloudflare has a paid plan.
 
 ### What gets sent
 
@@ -1990,6 +1953,8 @@ and answers with everyone in that `room`, by their `me` code:
 { "users": { "32 letters": "crown", "32 other letters": "#1234567890" } }
 ```
 
+Add `"wait": 60` to the answer to make that script wait at least that many seconds before it asks again, up to 900.
+
 An empty `icon` means that person isn't wearing one. To not use the web at all, give a `Send` function. It gets the same table, and returns the answer as a table:
 
 ```lua
@@ -2003,7 +1968,7 @@ Nyx:AddUserIcons({
 ### User icon tips
 
 - **Nobody sees each other?** Check `Icons.Status` and `Icons.Error`. Both people need the same `Server` and `Id`, and have to be in the same game server.
-- **It can take up to a minute** before a new person's icon shows.
+- **It can take up to a minute** before a new person's icon shows, or longer when [many people are on](#when-your-script-gets-busy).
 - **The executor needs web requests.** Without a `request` function, people only see their own icon.
 - **An image doesn't show?** Roblox only shows images that passed its moderation.
 - **Roblox's own name tag** sits above the head too. Raise `Offset` if they overlap.
@@ -2704,7 +2669,7 @@ Leave `KeySystem` out and there are no keys at all. Add it to `CreateWindow` to 
 
 | You want | Use |
 |---|---|
-| Your own free server, with a web page to make keys | [`Service = { Name = "Nyx" }`](#making-your-key-server) |
+| Your own free server, with a web page to make keys | [`Service = { Name = "Nyx" }`](#your-own-server) |
 | A key service you already use, like Luarmor, Junkie, Panda, Platoboost, Work.ink or KeyAuth | [`Service`](#key-services) |
 | To sell keys through a shop, like Lemon Squeezy, Gumroad or Polar | [`Service`](#key-services) |
 | A list of keys in a text file online | [`Service = { Name = "List" }`](#a-list-of-keys-online) |
@@ -2733,7 +2698,7 @@ Put the service's name and its options in `Service`. Capitals, spaces and dots i
 
 | `Name` | Options (**bold** ones are needed) | One key per person | Get key button |
 |---|---|---|---|
-| `"Nyx"` | **`Server`**: your [key server's](#making-your-key-server) address | yes, by Roblox account | your `Link` |
+| `"Nyx"` | **`Server`**: [your server's](#your-own-server) address | yes, by Roblox account | your `Link` |
 | `"Luarmor"` | **`ScriptId`** | yes, by device | your `Link` |
 | `"Junkie"` | **`ServiceId`** (its name or number), **`UserId`** (your Junkie user ID), `Provider` (for the button), `Premium` | yes, by device | made for you, with `Provider` |
 | `"Panda"` | **`ServiceId`**, `Premium` | yes, by device | made for you |
@@ -2763,11 +2728,12 @@ More than one, in a list. They're asked in order until one says yes:
 
 ```lua
 Service = {
-	{ Name = "Nyx", Server = "https://keys.your-name.workers.dev" },
+	{ Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
 	{ Name = "Gumroad", ProductId = "your product id" },
 },
 ```
 
+- `Backup = true` on one of them means it's only asked when one above it couldn't be reached. Nyx's own server can make [a backup list of your keys](#a-backup-for-your-keys).
 - `Premium = true` (Junkie and Panda) only accepts premium keys.
 - **Luarmor and Junkie:** Nyx loads their official library to check the key. If your script itself is protected by them, set the key in `OnSuccess` before you load it: `script_key = key` for Luarmor, `getgenv().SCRIPT_KEY = key` for Junkie. Don't use this with Junkie's one-time keys, because checking one uses it up.
 - **Work.ink:** set your link's destination to `https://work.ink/token`. `LinkId` matters: without it, a key from anyone's Work.ink link would work, so Nyx doesn't check without one. `OneUse = true` deletes a key once it's used, so people need a new one every time.
@@ -2777,36 +2743,6 @@ Service = {
 - **What is sent:** the key, plus this device's ID for services that lock keys to a device, or the Roblox user ID for `"Nyx"`.
 - A wrong name or a missing option is explained in the console, and no key works until it's fixed. If a service doesn't answer within 20 seconds, people see "Couldn't check the key right now."
 - `Nyx.KeyServices` lists every name.
-
-### Making your key server
-
-A free server of your own on Cloudflare. You need a free Cloudflare account and a GitHub or GitLab account. You don't write any code.
-
-1. Press this button, sign in and follow the page. You can keep every name it fills in. For `ADMIN_PASSWORD`, make up a password of at least 12 characters that you don't use anywhere else.
-
-   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tazasa/nyx-ui/tree/main/key-server)
-
-2. Open your server's address in a browser. It ends in `.workers.dev`. Type your password, and make your first keys.
-3. The same page shows the lines for your script, with your address already in them:
-
-```lua
-KeySystem = {
-	Service = { Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
-	Note = "Get a key in our Discord.",
-	Link = "https://discord.gg/yourserver",
-},
-```
-
-Each key works for one Roblox account: the first one that uses it. You can give keys an end date, turn them off, or free them for another account. The server only keeps a scrambled version of each key, so copy new keys right away. [`key-server/README.md`](key-server/README.md) explains the page, the free plan's limits and what to do when something is wrong. [`examples/keys.lua`](examples/keys.lua) is a full script.
-
-#### Setting up the key server by hand
-
-Only needed if the button doesn't work for you, or if you don't want a copy on your GitHub.
-
-1. Sign in at [dash.cloudflare.com](https://dash.cloudflare.com) and open **Workers & Pages**.
-2. Choose **Create application**, then **Start with Hello World!**. Give it a name and choose **Deploy**.
-3. Choose **Edit code**, delete what's there, and paste in all of [`key-server/keys.js`](key-server/keys.js). Save and deploy it.
-4. Open your Worker's address in a browser. It tells you how to add the database, and then the password.
 
 ### A list of keys online
 
@@ -2880,7 +2816,7 @@ An entry in the `Service` list can have its own `Check` too, to use it together 
 
 ```lua
 KeySystem = {
-	Service = { Name = "Nyx", Server = "https://keys.your-name.workers.dev" },
+	Service = { Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
 	Allow = {
 		Users = { 1234567, "SomeName" },       -- Roblox user IDs or usernames
 		GamePass = 987654,                     -- owns this game pass, or any in a list
@@ -2945,6 +2881,133 @@ Once a key works, the key card has a **Forget key** button. `Window:ForgetKey()`
 5. If `KeyPlan` moved the user up a [plan](#plans), they go back to the plan they had before. A plan you set with `SetPlan` stays.
 6. `OnForget` runs.
 7. With `Required = true`, the menu hides and the key card comes back, as at the start. Otherwise the menu stays open with a short notice.
+
+---
+
+## Your own server
+
+One small, free server on Cloudflare that does two things for your script. Use one of them or both.
+
+| | What it does | In your script |
+|---|---|---|
+| **Keys** | You make keys on a web page, and it checks them. Each key works for one Roblox account. | [`KeySystem`](#key-system) with `Service = { Name = "Nyx" }` |
+| **Icons** | People who use your script see each other's icons. | [`Nyx:AddUserIcons`](#user-icons) |
+
+### Making your server
+
+You need a free Cloudflare account and a GitHub or GitLab account. You don't write any code.
+
+1. Press this button, sign in and follow the page. You can keep every name it fills in. For `ADMIN_PASSWORD`, make up a password of at least 12 characters that you don't use anywhere else.
+
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tazasa/nyx-ui/tree/main/server)
+
+2. Open your server's address in a browser. It ends in `.workers.dev`. The page says **Your server works**.
+3. The page shows the lines for your script, with your address already in them. Copy the ones you want:
+
+```lua
+KeySystem = {
+	Service = { Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
+	Note = "Get a key in our Discord.",
+	Link = "https://discord.gg/yourserver",
+},
+```
+
+```lua
+local Icons = Nyx:AddUserIcons({
+	Id = "my-script",
+	Server = "https://your-worker.your-name.workers.dev",
+	Icon = "star",
+})
+```
+
+**To make keys,** type your password on that page. A key belongs to the first Roblox account that uses it. You can give keys an end date, turn them off, or free them for another account. The server only keeps a scrambled version of each key, so copy new keys right away.
+
+**Everyone who can read your script can read your server's address.** It contains your account's `workers.dev` name. If that's your own name or part of your email, change it first: in **Workers & Pages**, choose **Change** next to **Your subdomain**. Your password never goes in your script.
+
+[`server/README.md`](server/README.md) explains the page and what to do when something is wrong. [`examples/keys.lua`](examples/keys.lua) and [`examples/icons.lua`](examples/icons.lua) are full scripts.
+
+> Until December 2026 these were two servers, one for keys and one for icons. If you already have one of those, it keeps working and you don't have to change anything.
+
+### When your script gets busy
+
+Cloudflare's free plan allows 100,000 requests a day, for your whole account.
+
+- **Keys** use one each time someone starts your script.
+- **Icons** use 60 to 120 an hour for each person, with the default `Update`.
+
+**Icons slow down by themselves,** so there's always room for keys. The server counts who's on and tells each script how long to wait, aiming for at most 75,000 requests a day for icons:
+
+| People on at once | How often icons update |
+|---|---|
+| Up to 25 | Every 30 seconds, or your `Update` |
+| 50 | Every minute |
+| 100 | Every 2 minutes |
+| 300 | Every 6 minutes |
+| 780 or more | Every 15 minutes, the slowest it gets |
+
+Your own icon still changes right away for you. The others see it at their next update.
+
+**If the requests run out anyway,** icons stop updating and the server can't check keys until midnight UTC. What helps, best first:
+
+1. **[Set up a backup for your keys](#a-backup-for-your-keys).** It's free, and people with a key still get in.
+2. **Get Cloudflare's paid plan.** It costs $5 a month and includes 10 million requests a month. Then raise `ICONS_PER_DAY` in the [server settings](#server-settings), to `250000` for example.
+3. **Put keys and icons in different places.** `Service` and `AddUserIcons` each have their own `Server`, so they don't have to be the same one. Icons can go to [your own web server](#sharing-icons-another-way), or keys can use another [key service](#key-services).
+4. **Turn icons off.** Leave `Server` out of `AddUserIcons`, and people only see their own.
+
+**What doesn't help:**
+
+- **A second database, or a second server on the same account.** The limit counts every request to your account.
+- **A second free Cloudflare account to get more requests.** Cloudflare's [terms](https://www.cloudflare.com/terms/) don't allow getting around its limits, so you could lose your server.
+
+### A backup for your keys
+
+A list of your keys in a text file somewhere else, like GitHub. Nyx only reads it when your server can't be reached.
+
+1. Open your server's address, type your password and press **Copy backup list**.
+2. Paste it into a new file at [gist.github.com](https://gist.github.com), name it `keys.txt` and save it. Press **Raw** and copy that address. Take out the long code after `/raw/`, so the link always gives the newest version: `https://gist.githubusercontent.com/you/abc123/raw/keys.txt`.
+3. Add it after your server:
+
+```lua
+Service = {
+	{ Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
+	{ Name = "List", Url = "https://gist.githubusercontent.com/you/abc123/raw/keys.txt", Backup = true },
+},
+```
+
+Copy the list again now and then, like once a week.
+
+- **On the list:** every key that someone has used, that isn't turned off and hasn't expired. Each one still only works for its own Roblox account.
+- **Not on the list:** keys nobody has used yet, because the list can't remember who used one first. Those have to wait until the server is back.
+- **A key you turn off** keeps working during an outage until you copy the list again. While your server works, it decides.
+- **Anyone with the link can read the file.** The keys in it are scrambled, but the Roblox user IDs of the people who use your script aren't.
+
+`Backup = true` works for any [key service](#key-services) in the list, not only this one. It's only asked when one above it couldn't be reached. "That key isn't valid" and "Too many tries" don't count as that.
+
+### Setting it up by hand
+
+Only needed if the button doesn't work for you, or if you don't want a copy on your GitHub.
+
+1. Sign in at [dash.cloudflare.com](https://dash.cloudflare.com) and open **Workers & Pages**.
+2. Choose **Create application**, then **Start with Hello World!**. Give it a name and choose **Deploy**.
+3. Choose **Edit code**, delete what's there, and paste in all of [`server/server.js`](server/server.js). Save and deploy it.
+4. Open your Worker's address in a browser. It tells you how to add the database, and then the password. Icons work without the password.
+
+Cloudflare moves its buttons now and then. If a name here doesn't match, look for the closest one.
+
+### Server settings
+
+They're at the top of `server.js`. If you used the button, change them in the copy on your GitHub, and Cloudflare updates your server by itself. If you set it up by hand, choose **Edit code** on your Worker and deploy again.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ONLY_THESE_IDS` | `[]` | A list like `["my-script"]` makes the server refuse icons from every other `Id`. Empty allows any. It stops people who only copied your address. It can't stop someone who read your script, because your `Id` is in it. |
+| `FORGET_AFTER` | `180` | Seconds until someone who stopped answering loses their icon. Keep it above twice your `Update`. While icons are slowed down, the server waits longer by itself. |
+| `ICONS_PER_DAY` | `75000` | How many requests icons may use in a day. They [slow down](#when-your-script-gets-busy) to stay under it. |
+| `TRIES_PER_MINUTE` | `20` | Key tries from one internet connection. |
+| `ICONS_PER_MINUTE` | `60` | Icon updates from one internet connection. That's enough for about 30 people who share one. |
+| `KEY_START` | `"NYX"` | What new keys start with. Use capital letters and numbers. |
+
+If you used the button, the two limits are in `wrangler.jsonc` instead, as `LIMIT` and `ICON_LIMIT`.
 
 ---
 
@@ -3746,7 +3809,7 @@ Yes, with [user icons](#user-icons). You make a small free server with one butto
 Yes, but they share flags, configs, the theme and notifications, and each has its own toggle key. Most scripts need only one.
 
 **Is the key system secure?**
-Keys written in your script can be read by anyone with the script. Use a [key service](#key-services) instead. Nyx has [a free server of its own](#making-your-key-server), set up with one button. Someone who edits your script can still take the check out.
+Keys written in your script can be read by anyone with the script. Use a [key service](#key-services) instead. Nyx has [a free server of its own](#your-own-server), set up with one button. Someone who edits your script can still take the check out.
 
 **Will it run on a phone?**
 Yes. See [Phones and tablets](#phones-and-tablets).
@@ -3805,7 +3868,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.16.0"`. |
+| `Nyx.Version` | string | `"2.17.0"`. |
 
 ### Window
 
