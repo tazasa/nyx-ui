@@ -77,7 +77,8 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Target card | Picture, health, team and distance of one player, picked by hand, by distance, or by where you aim. |
 | Live lists | Leaderboards, nearby players and spawn timers that fill and sort themselves. |
 | Action bar | Quick on-screen buttons for phones and PC, with cooldowns, hold buttons and links to your toggles. |
-| Mobile | Floating button, touch controls, the window scales to the screen. |
+| Mobile | Floating button you can drag anywhere, touch controls, the window scales to the screen. |
+| Performance | Ask people once if they want the full look or a light one for weak devices. They can change it in the menu. |
 | Configs | Flag any element and save or load every value with one call, or drop in a full config manager (save, load, delete, autoload) with one line. Each script saves in its own folder, so nothing mixes. |
 | Search | A search bar that finds any element or tab across the menu and jumps straight to it. |
 | Keybind list | A draggable card listing every bound key, lit up while a key is held or toggled on. |

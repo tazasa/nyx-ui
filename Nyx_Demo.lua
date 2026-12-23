@@ -1,4 +1,4 @@
--- Nyx UI v2.27.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.28.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.27.0
+--[[ Nyx UI v2.28.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.27.0",
+	Version = "2.28.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -430,6 +430,7 @@ local Settings = {
 	AnimationSpeed = 1,
 	ReduceMotion = false,
 	Quality = "Auto",
+	Performance = "High",
 	Roundness = 1,
 	TextScale = 1,
 	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
@@ -448,7 +449,7 @@ local function Handheld()
 end
 local function Lite()
 	local q = Settings.Quality
-	if q == "Low" then return true end
+	if q == "Low" or Settings.Performance == "Low" then return true end
 	if q == "High" then return false end
 	return Handheld()
 end
@@ -624,6 +625,19 @@ local function Spring(obj, props, preset, done)
 		end
 	end
 
+	if Settings.Performance == "Low" and props.A ~= nil and typeof(obj) ~= "Instance" and (tonumber(obj.N) or 0) > 80 then
+		local m = Index[obj]
+		for prop, target in pairs(props) do
+			if m and m[prop] then
+				m[prop].dead = true
+				m[prop] = nil
+			end
+			obj[prop] = target
+		end
+		if done then Spawn(done) end
+		return
+	end
+
 	local count = 0
 	for _ in pairs(props) do count = count + 1 end
 	if count == 0 then
@@ -752,6 +766,10 @@ local function GroupFade(roots, opt)
 		__index = function(_, k)
 			if k == "A" then return cur end
 			if k == "Roots" then return roots end
+			if k == "N" then
+				if cur <= 0.0001 then collect() end
+				return n
+			end
 			return nil
 		end,
 		__newindex = function(_, k, v) if k == "A" then write(math.clamp(v, 0, 1)) end end,
@@ -993,11 +1011,17 @@ local function List(parent, padding, horizontal)
 end
 
 local function Shade(obj, amount)
+	if Settings.Performance == "Low" then return nil end
 	local d = 1 - (amount or 0.14)
 	return New("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, Color3.new(d, d, d)), Parent = obj })
 end
 
 local function Rim(parent, top, bottom, base)
+	if Settings.Performance == "Low" then
+		return New("UIStroke", {
+			Thickness = 1, Transparency = base or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Bind = { Color = "Stroke" }, Parent = parent,
+		})
+	end
 	local s = New("UIStroke", {
 		Color = WHITE, Thickness = 1, Transparency = base or 0,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = parent,
@@ -1040,7 +1064,9 @@ end
 
 local function Glow(parent, size, color, intensity, layers, fadeable)
 	layers = layers or 18
-	if Lite() then
+	if Settings.Performance == "Low" then
+		layers = 0
+	elseif Lite() then
 		layers = math.min(layers, math.max(math.ceil(layers / 2), math.ceil((intensity or 0.3) / 0.028)))
 	elseif size >= 300 then
 		layers = math.ceil(layers * 1.5)
@@ -1068,6 +1094,11 @@ local function Glow(parent, size, color, intensity, layers, fadeable)
 		frames[i], base[i] = f, t
 	end
 	react(holder, function()
+		if Settings.Performance == "Low" then
+			for _, f in ipairs(frames) do f:Destroy() end
+			frames, base = {}, {}
+			return
+		end
 		local c = resolveColor(color)
 		for _, f in ipairs(frames) do f.BackgroundColor3 = c end
 	end)
@@ -1078,7 +1109,7 @@ local function Glow(parent, size, color, intensity, layers, fadeable)
 end
 
 local function SoftShadow(parent, target, radius, drop, strength, spread)
-	local n = Lite() and 14 or 28
+	local n = Settings.Performance == "Low" and 0 or Lite() and 14 or 28
 	spread = spread or 44
 	local holder = New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = target.ZIndex - 1, Parent = parent,
@@ -1102,6 +1133,10 @@ local function SoftShadow(parent, target, radius, drop, strength, spread)
 	follow()
 	target:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(follow))
 	target:GetPropertyChangedSignal("Position"):Connect(Guard(follow))
+	react(holder, function()
+		if Settings.Performance ~= "Low" then return end
+		for _, f in ipairs(holder:GetChildren()) do f.Visible = false end
+	end)
 	return holder
 end
 
@@ -1308,6 +1343,11 @@ local function OnHover(obj, enter, leave)
 end
 
 local Extra = {}
+function Extra.Repaint()
+	for _, r in ipairs(table.move(Reactors, 1, #Reactors, 1, {})) do
+		if r[1]:IsDescendantOf(game) then r[2]() end
+	end
+end
 local DRAW = { 13, 1 }
 
 local function Logo(parent, S)
@@ -3179,7 +3219,7 @@ function SectionAPI:AddKeybind(o)
 			end
 			return
 		end
-		if not processed and key and input.KeyCode == key and not (win.Destroyed or win._gated or win._blocked) then
+		if not processed and key and input.KeyCode == key and not (win.Destroyed or win._gated or win._blocked or win._choosing) then
 			local blocked = rawget(o, "_nyxBlocked")
 			if blocked and blocked() then return end
 			if mode == "Hold" then
@@ -4337,7 +4377,7 @@ function Extra.ShapeLayer(parent, shape, order, round)
 end
 
 function Extra.Halo(parent, from, to, strength, wide)
-	local n = Lite() and 6 or 11
+	local n = Settings.Performance == "Low" and 2 or Lite() and 6 or 11
 	local holder = New("Frame", {
 		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = wide and UDim2.fromScale(1, 1) or UDim2.fromOffset(to, to), Parent = parent,
 	})
@@ -5132,6 +5172,22 @@ function SectionAPI:AddPlayerDropdown(o, callback)
 	win:_conn(Players.PlayerAdded:Connect(function() Delay(0.1, sync) end))
 	win:_conn(Players.PlayerRemoving:Connect(function() Delay(0.1, sync) end))
 	return dd
+end
+
+function SectionAPI:AddPerformance(o)
+	if type(o) ~= "table" then o = { Name = o } end
+	local win = self.Window
+	local rows = win._perf.Rows
+	local row = self:AddDropdown({
+		Name = o.Name or "Performance", Options = { "High", "Low" }, Default = Settings.Performance, Search = o.Search,
+		Callback = function(choice)
+			win:SetPerformance(choice)
+			if o.Callback then o.Callback(choice) end
+		end,
+	})
+	rows[#rows + 1] = row
+	if win._perf.Tell then win._perf.Tell() end
+	return row
 end
 
 function SectionAPI:AddKeybindListToggle(o)
@@ -9694,18 +9750,19 @@ function Library:Configure(c)
 		local n = tonumber(c[k])
 		if n then Settings[k] = k == "AnimationSpeed" and math.clamp(n, 0.1, 10) or math.max(n, 0) end
 	end
-	if c.ReduceMotion ~= nil then Settings.ReduceMotion = c.ReduceMotion == true end
+	local into = Extra.Wish or Settings
+	if c.ReduceMotion ~= nil then into.ReduceMotion = c.ReduceMotion == true end
 	if c.Quality ~= nil then
 		local q = ({ auto = "Auto", high = "High", low = "Low" })[string.lower(tostring(c.Quality))]
 		if q then Settings.Quality = q else Report("Configure", "Quality should be Auto, High or Low") end
 	end
 	if type(c.Effects) == "table" then
 		for k, v in pairs(c.Effects) do
-			if Settings.Effects[k] == nil then Report("Configure", "unknown effect '" .. tostring(k) .. "'") end
-			Settings.Effects[k] = v ~= false
+			if into.Effects[k] == nil then Report("Configure", "unknown effect '" .. tostring(k) .. "'") end
+			into.Effects[k] = v ~= false
 		end
 	elseif c.Effects == false then
-		for k in pairs(Settings.Effects) do Settings.Effects[k] = false end
+		for k in pairs(into.Effects) do into.Effects[k] = false end
 	end
 	if type(c.Notifications) == "table" then
 		for k, v in pairs(c.Notifications) do Settings.Notifications[k] = v end
@@ -12055,7 +12112,7 @@ function Extra.Configs(tab, co)
 		local auto = Library:GetAutoload()
 		if auto and find(auto) then
 			Delay(0.2, function()
-				while (win._gated or win._blocked or win._barred) and not win.Destroyed do task.wait(0.1) end
+				while (win._gated or win._blocked or win._barred or win._choosing) and not win.Destroyed do task.wait(0.1) end
 				if win.Destroyed then return end
 				local ok = Library:LoadConfig(auto)
 				if not ok then return end
@@ -12901,16 +12958,18 @@ function Extra.Settings(tab, so)
 		})
 	end
 
+	if so.Performance ~= false then out.Performance = sec:AddPerformance() end
+
 	if so.Motion ~= false then
 		out.Motion = sec:AddToggle({
-			Name = "Reduce motion", Default = Settings.ReduceMotion, Flag = flag("ReduceMotion"),
+			Name = "Reduce motion", Default = (Extra.Wish or Settings).ReduceMotion, Flag = flag("ReduceMotion"),
 			Callback = function(on) Library:Configure({ ReduceMotion = on }) end,
 		})
 	end
 
 	if so.Effects ~= false then
 		local base, any = {}, false
-		for k, v in pairs(Settings.Effects) do
+		for k, v in pairs((Extra.Wish or Settings).Effects) do
 			base[k] = v
 			if v then any = true end
 		end
@@ -12928,6 +12987,229 @@ function Extra.Settings(tab, so)
 		})
 	end
 
+	return out
+end
+
+function Extra.Tone(choice)
+	local low = choice == "Low"
+	if (Settings.Performance == "Low") == low then return false end
+	if low then
+		local effects = {}
+		for k, v in pairs(Settings.Effects) do
+			effects[k] = v
+			Settings.Effects[k] = false
+		end
+		Extra.Wish = { ReduceMotion = Settings.ReduceMotion, Effects = effects }
+		Settings.ReduceMotion, Settings.Performance = true, "Low"
+		Extra.Repaint()
+	else
+		local wish = Extra.Wish or { ReduceMotion = false, Effects = {} }
+		Extra.Wish = nil
+		Settings.ReduceMotion, Settings.Performance = wish.ReduceMotion, "High"
+		for k, v in pairs(wish.Effects) do Settings.Effects[k] = v end
+	end
+	return true
+end
+
+function Extra.PerfWord(v)
+	local word = type(v) == "string" and string.lower(v) or nil
+	return word == "low" and "Low" or word == "high" and "High" or nil
+end
+
+function Extra.PerfSetup(v)
+	local o = type(v) == "table" and v or { Ask = v }
+	local ask = o.Ask == nil and "never" or o.Ask == true and "both" or o.Ask == false and "never" or string.lower(tostring(o.Ask))
+	if ask == "phone" then ask = "mobile" elseif ask == "always" then ask = "both" end
+	if ask ~= "mobile" and ask ~= "pc" and ask ~= "both" and ask ~= "never" then
+		Report("Performance", "Ask should be \"Mobile\", \"PC\", \"Both\" or \"Never\", not " .. tostring(o.Ask))
+		ask = "never"
+	end
+	local path = Library.ConfigFolder .. "/performance.txt"
+	local ok, raw = pcall(function() return isfile(path) and readfile(path) or "" end)
+	local first = Library.Windows[1]
+	local saved = Extra.PerfWord(ok and tostring(raw):match("%a+") or nil) or first and first._perf and first._perf.Saved or nil
+	if o.Default ~= nil and not Extra.PerfWord(o.Default) then Report("Performance", "Default should be \"High\" or \"Low\"") end
+	local out = {
+		Path = path, Options = o, Saved = saved, Rows = {}, Tell = nil,
+		Ask = saved == nil and (ask == "both" or ask == (Handheld() and "mobile" or "pc")),
+	}
+	Extra.Tone(saved or Extra.PerfWord(o.Default) or first and Settings.Performance or "High")
+	return out
+end
+
+function Extra.PerfPick(gui, win, perf, done)
+	local o = perf.Options
+	local shell = PanelShell(gui, win, nil, true, 384)
+	local card = shell.Card
+	local function text(v, usual) return v ~= nil and tostring(v) or usual end
+	New("TextLabel", {
+		Text = text(o.Title, "Pick your performance"), FontFace = Fonts.Heavy, TextSize = 20, TextTruncate = Enum.TextTruncate.AtEnd,
+		Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 2, Parent = card,
+	})
+	local hint = New("TextLabel", {
+		Text = "",
+		TextSize = 13, TextWrapped = true, LineHeight = 1.15, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		Bind = { TextColor3 = "SubText" }, LayoutOrder = 3, Parent = card,
+	})
+	function perf.Tell()
+		if hint.Parent then
+			hint.Text = text(o.Text, "Not sure? Try High first, and take Low if it lags." .. (#perf.Rows > 0 and " You can change it in the menu later." or ""))
+		end
+	end
+	perf.Tell()
+	local row = New("Frame", { Size = UDim2.new(1, 0, 0, 124), BackgroundTransparency = 1, LayoutOrder = 4, Parent = card })
+	local picked = false
+	local function tile(choice, icon, about, side)
+		local b = New("TextButton", {
+			Name = choice, Text = "", AnchorPoint = Vector2.new(side, 1), Position = UDim2.fromScale(side, 1), Size = UDim2.new(0.5, -5, 1, -8),
+			Bind = { BackgroundColor3 = "Element" }, Parent = row,
+		})
+		Corner(b, 14)
+		local line = New("UIStroke", { Thickness = 1.25, Color = Theme.Stroke, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b })
+		local box = New("Frame", { Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(34, 34), Bind = { BackgroundColor3 = "Raised" }, Parent = b })
+		Corner(box, 10)
+		local ic = DrawIcon(box, icon, 18, WHITE)
+		ic.Holder.AnchorPoint = Vector2.new(0.5, 0.5)
+		ic.Holder.Position = UDim2.fromScale(0.5, 0.5)
+		local name = New("TextLabel", {
+			Text = choice, FontFace = Fonts.Heavy, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.fromOffset(56, 12), Size = UDim2.new(1, -66, 0, 34), Parent = b,
+		})
+		local words = New("TextLabel", {
+			Text = about, TextSize = 12, TextWrapped = true, LineHeight = 1.12, TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(12, 56), Size = UDim2.new(1, -24, 1, -64),
+			Bind = { TextColor3 = "SubText" }, Parent = b,
+		})
+		for _, part in ipairs({ box, name, words }) do NonInteract(part) end
+		react(ic.Holder, function() ic:Paint(choice == "High" and Theme.Accent:Lerp(WHITE, 0.25) or Theme.SubText) end)
+		local function light(on)
+			if picked then return end
+			Spring(line, { Color = on and Theme.Accent or Theme.Stroke }, on and Presets.Smooth or Presets.Gentle)
+			Spring(b, { BackgroundColor3 = on and Theme.Hover or Theme.Element }, on and Presets.Smooth or Presets.Gentle)
+		end
+		OnHover(b, function() light(true) end, function() light(false) end)
+		b.MouseButton1Click:Connect(Tap(Guard(function()
+			if picked then return end
+			light(true)
+			picked = true
+			shell:Close(function() done(choice) end)
+		end, "performance choice")))
+	end
+	tile("High", "wand-2", text(o.High, "The full look, with every glow and animation."), 0)
+	tile("Low", "feather", text(o.Low, "A simple look with almost no effects. Runs smoother."), 1)
+	shell:Open()
+	shell.RefitSoon()
+	return shell
+end
+
+function Extra.WholeScreen(gui, screen)
+	local function probe(kind)
+		local g = New("ScreenGui", { Name = HttpService:GenerateGUID(false), ResetOnSpawn = false, DisplayOrder = 0 })
+		local ok = pcall(function() g.ScreenInsets = Enum.ScreenInsets[kind] end)
+		Mount(g)
+		return g, ok
+	end
+	local device, wide = probe("DeviceSafeInsets")
+	local top, knows = probe("TopbarSafeInsets")
+	local out = {}
+	function out.Area()
+		local g, z = gui.AbsolutePosition, screen()
+		local a, s = device.AbsolutePosition, device.AbsoluteSize
+		if wide and s.X > 10 and s.Y > 10 then
+			local x, y = a.X - g.X, a.Y - g.Y
+			return math.min(x, 0), math.min(y, 0), math.max(x + s.X, z.X), math.max(y + s.Y, z.Y)
+		end
+		local ok, bar = pcall(function() return (game:GetService("GuiService"):GetGuiInset()).Y end)
+		return 0, ok and type(bar) == "number" and -math.max(bar, 0) or 0, z.X, z.Y
+	end
+	function out.Strip()
+		local s = top.AbsoluteSize
+		if not knows or s.X < 10 or s.Y < 10 or s.Y > 120 then return nil, nil end
+		local x = top.AbsolutePosition.X - gui.AbsolutePosition.X
+		return x, x + s.X
+	end
+	function out.Watch(win, fn)
+		for _, g in ipairs({ device, top }) do
+			for _, prop in ipairs({ "AbsoluteSize", "AbsolutePosition" }) do
+				win:_conn(g:GetPropertyChangedSignal(prop):Connect(Guard(fn)))
+			end
+		end
+	end
+	function out.Destroy()
+		device:Destroy()
+		top:Destroy()
+	end
+	return out
+end
+
+function Extra.ButtonMoves(gui, fab, pad, holder, rim, style, twinkle)
+	local kind = style == nil and "pulse" or style == false and "none" or string.lower(tostring(style))
+	if kind ~= "pulse" and kind ~= "pop" and kind ~= "spin" and kind ~= "none" then
+		Report("ButtonAnimation", "it should be \"Pulse\", \"Spin\", \"Pop\" or \"None\", not " .. tostring(style))
+		kind = "pulse"
+	end
+	local out = { Kind = kind }
+	local shape = Proxy({ S = 0 }, function(v)
+		local n = math.floor(v.S + 0.5)
+		fab.Size = UDim2.fromOffset(0, 46 + n * 2)
+		pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 8 + n), UDim.new(0, 18 + n)
+	end)
+	local zoom = Extra.EvenScale(holder, 30, 1)
+	local ring = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Visible = false, ZIndex = 19, Parent = gui })
+	NonInteract(ring)
+	Corner(ring, "full")
+	local line = New("UIStroke", { Thickness = 2, Color = WHITE, Transparency = 1, Parent = ring })
+	Palette.Paint(New("UIGradient", { Rotation = 20, Parent = line }), 0.3)
+	local turn = 0
+	local HIT = { 34, 1 }
+	function out.Down(on)
+		if kind == "none" then return end
+		Spring(shape, { S = on and -3 or 0 }, on and Presets.Fast or Presets.Bouncy)
+		Spring(zoom, { Scale = on and 0.86 or 1 }, on and Presets.Fast or Presets.Pop)
+	end
+	local function pulse(open, mine)
+		local a, s, g = fab.AbsolutePosition, fab.AbsoluteSize, gui.AbsolutePosition
+		local near, far = UDim2.fromOffset(s.X, s.Y), UDim2.fromOffset(s.X + 48, s.Y + 48)
+		ring.Position = UDim2.fromOffset(a.X - g.X + s.X / 2, a.Y - g.Y + s.Y / 2)
+		ring.Visible = true
+		Snap(ring, { Size = open and near or far })
+		Snap(line, { Transparency = open and 0.1 or 1 })
+		Spring(ring, { Size = open and far or near }, Presets.Glide)
+		local function leave()
+			Spring(line, { Transparency = 1 }, open and Presets.Gentle or Presets.Smooth, function()
+				if turn == mine then ring.Visible = false end
+			end)
+		end
+		if open then
+			leave()
+		else
+			Spring(line, { Transparency = 0.1 }, Presets.Snappy)
+			Delay(0.16, function() if turn == mine then leave() end end)
+		end
+	end
+	function out.Kick(open)
+		if kind == "none" or Settings.ReduceMotion then return end
+		turn = turn + 1
+		local mine, way = turn, open and 1 or -1
+		if kind == "pulse" then pulse(open, mine) end
+		Spring(shape, { S = 3 }, HIT)
+		Spring(zoom, { Scale = 1.14 }, HIT)
+		Spring(rim, { Transparency = 0 }, Presets.Fast)
+		if kind == "spin" then
+			Snap(holder, { Rotation = -360 * way })
+			Spring(holder, { Rotation = 0 }, Presets.Smooth)
+		elseif kind == "pulse" then
+			Spring(holder, { Rotation = 14 * way }, HIT)
+		end
+		Delay(0.09, function()
+			if turn ~= mine or not fab.Parent then return end
+			Spring(shape, { S = 0 }, Presets.Bouncy)
+			Spring(zoom, { Scale = 1 }, Presets.Pop)
+			Spring(rim, { Transparency = 0.25 }, Presets.Gentle)
+			if kind == "pulse" then Spring(holder, { Rotation = 0 }, Presets.Bouncy) end
+			twinkle()
+		end)
+	end
 	return out
 end
 
@@ -12951,6 +13233,36 @@ end
 local WindowAPI = {}
 WindowAPI.__index = WindowAPI
 
+function WindowAPI:GetPerformance() return Settings.Performance end
+
+function WindowAPI:SetPerformance(choice, quiet)
+	local word = Extra.PerfWord(choice)
+	if not word then
+		Report("SetPerformance", "it should be \"High\" or \"Low\", not " .. tostring(choice))
+		return false
+	end
+	local perf = self._perf
+	perf.Saved = word
+	pcall(function()
+		Extra.MakeFolder()
+		writefile(perf.Path, word)
+	end)
+	local changed = Extra.Tone(word)
+	for _, w in ipairs(Library.Windows) do
+		w._perf.Saved = word
+		for _, row in ipairs(w._perf.Rows) do row:Set(word, true) end
+	end
+	if type(perf.Options.OnChange) == "function" then Spawn(perf.Options.OnChange, word) end
+	if changed and quiet ~= true then
+		Library:Notify({
+			Title = word .. " performance", Icon = word == "Low" and "feather" or "wand-2", Duration = 6,
+			Content = word == "Low" and "The effects are off now. The simple look is complete the next time you start the script."
+				or "The animations are back. The full look returns the next time you start the script.",
+		})
+	end
+	return true
+end
+
 function WindowAPI:_conn(c)
 	self._maid[#self._maid + 1] = c
 	return c
@@ -12973,6 +13285,7 @@ function Library:CreateWindow(o)
 	end
 	local ks = type(o.KeySystem) == "table" and o.KeySystem or nil
 	if ks then Extra.KeyEntries(ks) end
+	local perf = Extra.PerfSetup(o.Performance)
 	local log = Extra.LogSetup(o.PlayerLog, ks)
 	if ks then Extra.TrialSetup(ks, log) end
 	local gated = ks ~= nil and (ks.Required ~= false or ks.Prompt ~= false)
@@ -13042,6 +13355,7 @@ function Library:CreateWindow(o)
 		end
 	end
 	win._log = log
+	win._perf, win._choosing = perf, perf.Ask
 	win.Banned, win._asking, win._previewing, win._cover = false, false, false, nil
 	win._trial, win._timePill = nil, nil
 	win._keyTime, win._keyTimeLoop, win._keyOver = ks and Extra.KeyTimeSetup(ks.ShowTime) or nil, nil, nil
@@ -13111,7 +13425,7 @@ function Library:CreateWindow(o)
 		BackgroundTransparency = 1, ZIndex = 0, Parent = root,
 	})
 	NonInteract(shadow)
-	for i = 1, 7 do
+	for i = 1, Settings.Performance == "Low" and 0 or 7 do
 		local inset = i * 2
 		local f = New("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
@@ -13490,12 +13804,13 @@ function Library:CreateWindow(o)
 	fabGlow.GroupTransparency = 1
 	fabGlow.Visible = false
 
-	local fabPos = UDim2.new(0.5, 0, 0, 10)
+	local whole = Extra.WholeScreen(gui, screen)
+	local fabPos, fabAt = UDim2.new(0.5, 0, 0, 33), nil
 	local fabShown = false
-	local function fabHiddenPos() return UDim2.new(fabPos.X.Scale, fabPos.X.Offset, 0, -80) end
+	local function fabHiddenPos() return UDim2.new(fabPos.X.Scale, fabPos.X.Offset, 0, -200) end
 
 	local fab = New("TextButton", {
-		Text = "", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 46), AnchorPoint = Vector2.new(0.5, 0),
+		Text = "", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 46), AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = fabHiddenPos(), BackgroundTransparency = 0.04, ZIndex = 20, Bind = { BackgroundColor3 = "Background" }, Parent = gui,
 	})
 	Corner(fab, "full")
@@ -13505,7 +13820,7 @@ function Library:CreateWindow(o)
 		Rotation = 15, Transparency = NumberSequence.new({ nkp(0, 0.1), nkp(0.5, 0.75), nkp(1, 0.2) }), Parent = fabRim,
 	})
 	Palette.Paint(fabRimG, 0.25)
-	Pad(fab, 8, 0, 18, 0)
+	local fabPad = Pad(fab, 8, 0, 18, 0)
 	List(fab, 10, true).VerticalAlignment = Enum.VerticalAlignment.Center
 	local fabLogoHolder = New("Frame", { Size = UDim2.fromOffset(30, 30), BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 21, Parent = fab })
 	local fabLogo = Logo(fabLogoHolder, 30, o.Icon)
@@ -13513,7 +13828,33 @@ function Library:CreateWindow(o)
 	fabWord.LayoutOrder = 2
 	fab.Visible = fabAlways
 
-	local fabScale = New("UIScale", { Parent = fab })
+	local fabMoves = Extra.ButtonMoves(gui, fab, fabPad, fabLogoHolder, fabRim, o.ButtonAnimation, function()
+		if #fabLogo.Beats > 1 then fabLogo:Twinkle() end
+	end)
+	local function fabFit(x, y, rest)
+		local half = fab.AbsoluteSize.X / 2 + 6
+		local left, top, right, bottom = whole.Area()
+		y = math.clamp(y, top + 29, math.max(bottom - 29, top + 29))
+		if rest and y < 23 then
+			local from, to = whole.Strip()
+			if from and to - from >= half * 2 then
+				left, right = math.max(left, from), math.min(right, to)
+			elseif from then
+				y = 29
+			end
+		end
+		x = right - left < half * 2 and (left + right) / 2 or math.clamp(x, left + half, right - half)
+		return UDim2.new(0.5, x - screen().X / 2, 0, y)
+	end
+	local function fabBack()
+		local left, top, right, bottom = whole.Area()
+		if fabAt then
+			fabPos = fabFit(left + (right - left) * fabAt.X, top + (bottom - top) * fabAt.Y, true)
+		else
+			fabPos = fabFit(screen().X / 2, 33, true)
+		end
+		if fabShown then Spring(fab, { Position = fabPos }, Presets.Smooth) end
+	end
 	local function dockSpot()
 		local a, s, g = fab.AbsolutePosition, fab.AbsoluteSize, gui.AbsolutePosition
 		return UDim2.fromOffset(a.X - g.X + s.X / 2, a.Y - g.Y + s.Y / 2)
@@ -13524,6 +13865,10 @@ function Library:CreateWindow(o)
 	local function setFab(show)
 		if show == fabShown then return end
 		fabShown = show
+		if show then
+			fabBack()
+			Snap(fab, { Position = UDim2.new(fabPos.X.Scale, fabPos.X.Offset, 0, select(2, whole.Area()) - 50) })
+		end
 		Spring(fab, { Position = show and fabPos or fabHiddenPos() }, show and Presets.Glide or Presets.Smooth)
 		if show then fabLogo:Twinkle() end
 	end
@@ -13537,18 +13882,29 @@ function Library:CreateWindow(o)
 	local fabStart, fabFrom, fabMoved
 	Dragger(fab, function(pos)
 		fabStart, fabFrom, fabMoved = pos, fabPos, false
+		fabMoves.Down(true)
 	end, function(pos)
 		local d = pos - fabStart
-		if not fabMoved and d.Magnitude < 8 then return end
-		fabMoved = true
-		local s = screen()
-		local half = fab.AbsoluteSize.X / 2
-		local x = math.clamp(fabFrom.X.Offset + d.X, -s.X / 2 + half + 6, s.X / 2 - half - 6)
-		local y = math.clamp(fabFrom.Y.Offset + d.Y, 6, s.Y - fab.AbsoluteSize.Y - 6)
-		fabPos = UDim2.new(0.5, x, 0, y)
+		if not fabMoved then
+			if d.Magnitude < 8 then return end
+			fabMoved = true
+			fabMoves.Down(false)
+		end
+		fabPos = fabFit(screen().X / 2 + fabFrom.X.Offset + d.X, fabFrom.Y.Offset + d.Y)
 		Spring(fab, { Position = fabPos }, Presets.Drag)
 	end, function()
-		if not fabMoved then win:Toggle() end
+		if not fabMoved then
+			fabMoves.Down(false)
+			win:Toggle()
+			return
+		end
+		local left, top, right, bottom = whole.Area()
+		fabPos = fabFit(screen().X / 2 + fabPos.X.Offset, fabPos.Y.Offset, true)
+		fabAt = {
+			X = (screen().X / 2 + fabPos.X.Offset - left) / math.max(right - left, 1),
+			Y = (fabPos.Y.Offset - top) / math.max(bottom - top, 1),
+		}
+		Spring(fab, { Position = fabPos }, Presets.Smooth)
 	end)
 
 	local clock, drift = 0, 0
@@ -13568,12 +13924,12 @@ function Library:CreateWindow(o)
 			end
 			if fx.Comet and not still then cometG.Rotation = (c * 28) % 360 end
 		end
-		local ap, as = fab.AbsolutePosition, fab.AbsoluteSize
-		local out = fab.Visible and ap.Y + as.Y > 0
+		local ap, as, ag = fab.AbsolutePosition, fab.AbsoluteSize, gui.AbsolutePosition
+		local out = fab.Visible and Settings.Performance ~= "Low" and (fabShown or ap.Y - ag.Y + as.Y > -150)
 		if fabGlow.Visible ~= out then fabGlow.Visible = out end
 		if out then
 			fabRimG.Rotation = (c * 40) % 360
-			fabGlow.Position = UDim2.fromOffset(ap.X + as.X / 2, ap.Y + as.Y / 2)
+			fabGlow.Position = UDim2.fromOffset(ap.X - ag.X + as.X / 2, ap.Y - ag.Y + as.Y / 2)
 			fabGlow.GroupTransparency = 0.3 + 0.35 * (0.5 + 0.5 * math.sin(c * 2.2))
 		end
 	end
@@ -13671,15 +14027,15 @@ function Library:CreateWindow(o)
 	local introDone = false
 	function win:SetVisible(v)
 		if v == self.Visible or self.Destroyed then return end
-		if v and (self._gated or self._blocked or self._intro) then return end
+		if v and (self._gated or self._blocked or self._intro or self._choosing) then return end
 		self.Visible = v
 		if not v and self._tip then self._tip.hide() end
 		if self._onVisible then self._onVisible(v) end
 		if v then
 			local arrive = self._arrive and os.clock() - self._arrive < 2
 			self._arrive = nil
-			local undock = self._docked and fabShown and not Settings.ReduceMotion
-			self._docked = nil
+			local undock = not arrive and fabShown and fab.Visible and not Settings.ReduceMotion
+			if undock then fabMoves.Kick(true) end
 			if not root.Visible then
 				Snap(scale, { Scale = undock and fit() * 0.12 or fit() })
 				Snap(winFade, { A = 1 })
@@ -13700,16 +14056,11 @@ function Library:CreateWindow(o)
 			if introDone and self.Current then self:_cascade(self.Current, 0.05) end
 		else
 			local dock = fabShown and fab.Visible and not Settings.ReduceMotion
-			self._docked = dock or nil
 			if dock then
 				Spring(root, { Position = dockSpot() }, Presets.Smooth)
 				Spring(scale, { Scale = fit() * 0.12 }, Presets.Smooth)
 				Delay(0.2, function()
-					if not self.Visible and not self.Destroyed then
-						fabLogo:Twinkle()
-						Snap(fabScale, { Scale = 1.12 })
-						Spring(fabScale, { Scale = 1 }, Presets.Bouncy)
-					end
+					if not self.Visible and not self.Destroyed then fabMoves.Kick(false) end
 				end)
 			else
 				Spring(root, { Position = dragTarget + UDim2.fromOffset(0, 10) }, Presets.Smooth)
@@ -13733,6 +14084,18 @@ function Library:CreateWindow(o)
 		end)))
 	end
 
+	win:_conn(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(function()
+		local s = screen()
+		local x, y = s.X * dragTarget.X.Scale + dragTarget.X.Offset, s.Y * dragTarget.Y.Scale + dragTarget.Y.Offset
+		local nx, ny = math.clamp(x, math.min(60, s.X / 2), math.max(s.X - 60, s.X / 2)), math.clamp(y, math.min(40, s.Y / 2), math.max(s.Y - 40, s.Y / 2))
+		if nx ~= x or ny ~= y then
+			dragTarget = UDim2.new(0.5, nx - s.X / 2, 0.5, ny - s.Y / 2)
+			if win.Visible then Spring(root, { Position = dragTarget }, Presets.Smooth) end
+		end
+		fabBack()
+	end)))
+	whole.Watch(win, fabBack)
+
 	function win:Destroy(quick)
 		if self.Destroyed then return end
 		self.Destroyed = true
@@ -13748,7 +14111,7 @@ function Library:CreateWindow(o)
 			fabShown = false
 			local fabFade = GroupFade({ fab })
 			Spring(fabFade, { A = 1 }, Presets.Fast)
-			Spring(fabScale, { Scale = 0.6 }, Presets.Fast)
+			fabMoves.Down(true)
 		end
 		local function teardown()
 			Sealed[root], Sealed[fab] = nil, nil
@@ -13756,6 +14119,7 @@ function Library:CreateWindow(o)
 			for _, c in ipairs(self._maid) do pcall(function() c:Disconnect() end) end
 			if self._cover then self._cover:Destroy() end
 			if self._previewing then Extra.HushToasts(false) end
+			whole.Destroy()
 			gui:Destroy()
 		end
 		local played = false
@@ -14447,7 +14811,7 @@ function Library:CreateWindow(o)
 		openModal("executor", function(back, close) return ExecutorPanel(back, self, close) end)
 	end
 	function win:ClosePopup() closeModal() end
-	function win:_busy() return modal ~= nil or gatePanel ~= nil or self._gated == true or self._blocked == true end
+	function win:_busy() return modal ~= nil or gatePanel ~= nil or self._choosing == true or self._gated == true or self._blocked == true end
 	function win:Dialog(d)
 		if type(d) ~= "table" then d = { Content = d } end
 		self._dialogs = (self._dialogs or 0) + 1
@@ -14782,6 +15146,16 @@ function Library:CreateWindow(o)
 
 	local function startUp()
 		if win.Destroyed or win.Banned then return end
+		if win._choosing then
+			if win._picker then return end
+			win._picker = Extra.PerfPick(gui, win, perf, function(choice)
+				if win.Destroyed or win.Banned then return end
+				win._choosing, win._picker = false, nil
+				win:SetPerformance(choice, true)
+				startUp()
+			end)
+			return
+		end
 		if not win._gated then
 			runIntro()
 			return
@@ -14859,7 +15233,7 @@ function Library:CreateWindow(o)
 	end
 
 	local function arrival()
-		if win.Destroyed or win.Visible or win._blocked then return nil end
+		if win.Destroyed or win.Visible or win._blocked or win._choosing then return nil end
 		if win._gated then
 			if pre and not pre.done then return "wait" end
 			if not (pre and pre.good) then return nil end
@@ -16137,7 +16511,7 @@ function Extra.Overlays()
 		end
 		if o.WaitForKey == false then return false end
 		for _, w in ipairs(Library.Windows) do
-			if w._gated or w._blocked or w._intro then return true end
+			if w._gated or w._blocked or w._intro or w._choosing then return true end
 		end
 		return false
 	end
@@ -16995,10 +17369,10 @@ function Extra.Overlays()
 			local list = {}
 			for b in pairs(boards) do list[#list + 1] = b end
 			for _, b in ipairs(list) do
-				b._step()
+				if Settings.Performance ~= "Low" or frames % 3 == 0 then b._step() end
 				if b._zoom then b._zoom(dt) end
 			end
-			if clock - solved >= 0.05 then
+			if clock - solved >= (Settings.Performance == "Low" and 0.15 or 0.05) then
 				solved = clock
 				local ok, err = xpcall(spread, debug.traceback)
 				if not ok and err ~= jam then
@@ -19831,6 +20205,7 @@ local Window = Nyx:CreateWindow({
 	Tagline = "crafted in motion",
 	ToggleKey = Enum.KeyCode.RightShift,
 	ToggleButton = "Auto",
+	Performance = "Both",
 	Theme = "Ember",
 
 	KeySystem = {
@@ -19878,15 +20253,15 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.27",
+		Version = "2.28",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Logging out of a key can't get you a new free trial",
-			"The wait after wrong keys stays when you start the script again",
-			"Script owners can hide the Forget key button",
-			"Your own icon stays in the middle while the menu loads",
-			"Click Nyx Library at the start to copy its link",
+			"Nyx asks once if you want High or Low performance",
+			"Change it any time in the Settings tab",
+			"Low turns off the glows and effects, for weak phones and PCs",
+			"The phone button goes all the way to the top of the screen",
+			"The phone button has an animation when the menu opens or closes",
 		},
 	},
 })

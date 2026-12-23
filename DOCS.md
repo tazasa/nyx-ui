@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.27.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.28.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -16,6 +16,7 @@ Version 2.27.0. This file lists every option, method and field the library has, 
 | Change the colors, font or animations | [Themes](#themes), [Nyx:Configure](#nyxconfigure) |
 | Use my own logo | [Your own icon](#your-own-icon) |
 | Pop up a message or ask "Are you sure?" | [Notifications](#notifications), [Dialogs](#dialogs) |
+| Let people pick a lighter look for weak phones and PCs | [High and Low performance](#high-and-low-performance) |
 | Add a key system or paid plans | [Key system](#key-system), [Plans](#plans), [Locks](#locks) |
 | Change the key button at the top right | [The key button](#the-key-button) |
 | Only allow certain games | [Supported games](#supported-games) |
@@ -92,6 +93,7 @@ Version 2.27.0. This file lists every option, method and field the library has, 
 **Behaviour**
 - [Showing, hiding and closing](#showing-hiding-and-closing)
 - [Phones and tablets](#phones-and-tablets)
+- [High and Low performance](#high-and-low-performance)
 - [Errors and debugging](#errors-and-debugging)
 - [Camera and right-click problems](#camera-and-right-click-problems)
 
@@ -238,6 +240,8 @@ local Window = Nyx:CreateWindow({
 | `ToggleKey` | `Enum.KeyCode` or string | `RightShift` | The key that shows and hides the window. A name that isn't a real key falls back to `RightShift`. |
 | `ToggleButton` | string | `"Auto"` | The floating button that shows and hides the menu. `"Auto"`: only on phones and tablets. `"Always"`: everywhere. `"Never"`: nowhere. |
 | `ButtonText` | string | the title | Text on the floating button. Shown in capitals. |
+| `ButtonAnimation` | string or `false` | `"Pulse"` | What the floating button does when the menu opens or closes. `"Pulse"`: it pops and a ring runs out of it (opening) or into it (closing). `"Spin"`: the logo turns once. `"Pop"`: only the pop. `false`: nothing. |
+| `Performance` | string or table | never asks | Asks people once whether they want the full look or a light one: `"Mobile"`, `"PC"` or `"Both"`. See [High and Low performance](#high-and-low-performance). |
 | `Credit` | string | **required** | Where the Nyx credit shows during the [startup animation](#the-nyx-credit): `"Below"`, `"Card"` or `"Both"`. The menu doesn't open without it. |
 | `Tagline` | string | the subtitle | The line under the title on the startup card. |
 | `Hint` | boolean | `true` | `false` skips the welcome notification that names the toggle key. |
@@ -271,11 +275,13 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 |---|---|---|
 | `Window:AddTab(options)` | tab | Adds a tab. See [Tabs](#tabs). |
 | `Window:SelectTab(tab)` | - | Opens a tab. Pass the object `AddTab` returned. |
-| `Window:SetVisible(on)` | - | Shows (`true`) or hides (`false`) the window. Does nothing while the startup animation, the key card, the unsupported-game card or the unsupported-executor card is up. |
+| `Window:SetVisible(on)` | - | Shows (`true`) or hides (`false`) the window. Does nothing while the startup animation, the performance question, the key card, the unsupported-game card or the unsupported-executor card is up. |
 | `Window:Toggle()` | - | Shows it if hidden, hides it if shown. Same as the toggle key. |
 | `Window:SetToggleKey(key)` | boolean | Changes the key that shows and hides the window: an `Enum.KeyCode` or a key name like `"F4"`. The keybind list and the close pop-up's hint follow it. Returns `false` (and prints a warning) if it isn't a key. |
 | `Window:SetTitle(title, subtitle)` | - | Changes the title and/or subtitle. Pass `nil` for one to leave it as it is. |
 | `Window:SetIcon(icon)` | - | Changes the logo live. `nil` goes back to the Nyx logo. See [Your own icon](#your-own-icon). |
+| `Window:SetPerformance(choice)` | boolean | Switches between `"High"` and `"Low"` and remembers it. See [High and Low performance](#high-and-low-performance). Returns `false` for any other word. |
+| `Window:GetPerformance()` | string | `"High"` or `"Low"`. |
 | `Window:SetSearch(on)` | - | Shows or hides the [search](#search) button. |
 | `Window:SetWatermark(on)` | boolean | Shows or hides the [watermark](#watermark), making it first if needed. Returns `false` when it isn't allowed to be hidden. |
 | `Window:SetKeybindList(on)` | - | Shows or hides the [keybind list](#keybind-list), making it first if needed. |
@@ -381,6 +387,7 @@ Short form: `Tab:AddSection(name)`.
 | `Section:AddSearchToggle(name)` | toggle | A toggle for the [search](#search) button. |
 | `Section:AddWatermarkToggle(name)` | toggle | A toggle for the [watermark](#watermark). |
 | `Section:AddKeybindListToggle(name)` | toggle | A toggle for the [keybind list](#keybind-list). |
+| `Section:AddPerformance(name)` | dropdown | A High and Low choice for the [performance](#high-and-low-performance). |
 | `Section:Lock(reason)` | section | Locks the section. |
 | `Section:Unlock()` | section | Removes the section's lock. |
 | `Section:IsLocked()` | boolean | `true` if the section *or its tab* is locked. |
@@ -1084,6 +1091,7 @@ local Window = Nyx:CreateWindow({
 | `<folder>/<name>.json` | A config. |
 | `<folder>/autoload.txt` | The autoload config's name. |
 | `<folder>/key.key` | A saved key, from the [key system](#key-system). The name comes from `SaveAs`. |
+| `<folder>/performance.txt` | `High` or `Low`, once someone [picked one](#high-and-low-performance). |
 | `<folder>/version.txt` | The last [update notice](#update-notice) shown. The name comes from `SaveAs`. |
 
 - `Nyx.ConfigFolder` holds the folder in use, like `"NyxUI/yourname-myhub"`. It's worked out in `CreateWindow`, so save and load after that line.
@@ -1147,6 +1155,7 @@ SettingsTab:AddSettings()
 | **Keybind list** | Only if the window has a [keybind list](#keybind-list). | `Interface` | `NyxKeybindList` |
 | **Watermark** | Only if the window has a [watermark](#watermark). Follows its "who can hide it" rules. | `Interface` | `NyxWatermark` |
 | **Notifications** | Which corner notifications appear in. Shows a sample notification when changed. | `Notifications` | `NyxNotifications` |
+| **Performance** | High or Low. See [High and Low performance](#high-and-low-performance). It's kept in its own file, so loading a config never changes it. | `Performance` | - |
 | **Reduce motion** | Same as `ReduceMotion` in [Configure](#nyxconfigure). | `Motion` | `NyxReduceMotion` |
 | **Visual effects** | Off turns every [effect](#effects) off. On puts back the effects you had set (or all of them, if all were off at the start). | `Effects` | `NyxEffects` |
 
@@ -1156,7 +1165,7 @@ SettingsTab:AddSettings()
 | `Icon` | string | `"sliders-horizontal"` | The section icon. |
 | `Side` | string | the next column | `"Left"` or `"Right"`. |
 | `Flags` | boolean | `true` | Gives each row the flag in the table above, so the [config manager](#config-manager) saves them. `false` gives no flags. |
-| `Theme`, `Accent`, `MenuKey`, `Interface`, `Notifications`, `Motion`, `Effects` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
+| `Theme`, `Accent`, `MenuKey`, `Interface`, `Notifications`, `Performance`, `Motion`, `Effects` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
 
 ```lua
 SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false })
@@ -1164,7 +1173,7 @@ SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false
 
 - One more flag, `NyxBase`, remembers which theme's background goes with an own accent colour. It has no row.
 - Each row starts at the current value, so call `AddSettings` after your `Configure` and theme settings.
-- It returns `{ Section, Theme, Accent, MenuKey, Search, KeybindList, Watermark, Notifications, Motion, Effects }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`.
+- It returns `{ Section, Theme, Accent, MenuKey, Search, KeybindList, Watermark, Notifications, Performance, Motion, Effects }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`.
 
 ## Notifications
 
@@ -4362,7 +4371,7 @@ When a window is made, a small card plays in the middle of the screen for about 
 2. Embers spiral in from around the card and feed the logo while it draws itself.
 3. The logo ignites: a flash, two shockwave rings and a light sweep across the card. The [Nyx credit](#the-nyx-credit) shows here, where you picked it.
 4. Your script takes over: the logo becomes [your own icon](#your-own-icon) if you set one, and your title decodes letter by letter from the middle out, while a fuse burns across with sparks. Under it, your executor rises in with a dot in its [support colour](#executor-support).
-5. The card hands over. If the menu opens next, the card grows into the window and the menu appears inside it. If a key card or unsupported-game card comes next, the card folds into the logo and bursts open into that card.
+5. The card hands over. With [`Performance`](#high-and-low-performance) set, the High or Low question comes here the first time. If the menu opens next, the card grows into the window and the menu appears inside it. If a key card or unsupported-game card comes next, the card folds into the logo and bursts open into that card.
 
 - It follows `AnimationSpeed`, up to twice as fast. With `ReduceMotion = true` a short, calm version plays instead (no particles, about a second).
 - **To change the big logo,** set `Icon` on the window. Without it, the Nyx mark stays.
@@ -4451,8 +4460,9 @@ print(#Nyx.Icons)                        -- how many icon names there are
 - **Close** removes the window and calls `OnClose`. The script's own loops keep running unless you stop them in `OnClose`.
 - `ConfirmClose = false` makes X close without asking.
 - On a touch screen with `ToggleButton = "Never"`, nothing could bring a minimized menu back, so the X pop-up only offers Close.
-- When the floating button is showing, minimizing shrinks the menu into the button, and opening it grows it back out.
-- The floating button can be dragged anywhere and can't be dragged off the screen.
+- When the floating button is showing, minimizing shrinks the menu into the button, and opening it grows it back out. The button gives a little when pressed and pops with a ring around it. `ButtonAnimation` picks another animation or turns it off.
+- The floating button can be dragged anywhere on the screen, also up into Roblox's top bar. It never leaves the screen or goes under the camera notch. If you let go of it on top of Roblox's own buttons, it slides next to them.
+- When the phone is turned, the button stays in the same part of the screen, and a menu that would end up outside comes back in.
 
 ---
 
@@ -4477,10 +4487,79 @@ Nyx:Configure({ Quality = "High" })  -- full detail, even on phones
 
 Set it before `CreateWindow` (or in `CreateWindow`), because glows are made with the window. `Nyx.Lite()` returns `true` when the lighter mode is on.
 
+Is that still too much for some phones? [Low performance](#high-and-low-performance) goes much further, and people can pick it themselves.
+
 ```lua
 Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", ScreenFill = 0.7 })                 -- at most 70% of the screen
 Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", ScreenFill = { X = 0.6, Y = 0.9 } }) -- narrow but tall
 ```
+
+---
+
+## High and Low performance
+
+Nyx can ask people how strong their device is. The question comes once, after the loading animation and before the menu (or the key card). Their answer is remembered.
+
+```lua
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Performance = "Mobile" })
+```
+
+| `Performance` | Who gets the question |
+|---|---|
+| `"Mobile"` | People on phones and tablets. |
+| `"PC"` | Everyone else. |
+| `"Both"` (or `true`) | Everyone. |
+| `"Never"`, `false` or left out | Nobody. Everyone starts with High. |
+
+**What the two do**
+
+| | High | Low |
+|---|---|---|
+| Look | The normal Nyx look. | Flat and simple: same layout, same colours, no glows, shadows or shading. |
+| [Effects](#effects) | The ones you set. | All off. |
+| Movement | Everything. | Only small, short movements. The menu opens and closes at once. |
+| Startup | The full animation. | The short, calm one. The [Nyx credit](#the-nyx-credit) still shows. |
+| Cards over players | Updated every frame. | Updated every third frame. |
+
+Every button, toggle and feature works the same in both.
+
+**Changing it later.** [`AddSettings`](#settings-section) has a **Performance** row. To put the choice somewhere else:
+
+```lua
+Section:AddPerformance("Performance")   -- a dropdown with High and Low
+Window:SetPerformance("Low")            -- from your own code
+print(Window:GetPerformance())          -- "High" or "Low"
+```
+
+The effects switch at once. The rest of the look (shadows and shading) is made together with the menu, so it's complete the next time the script starts. A notification says so.
+
+**More options.** Give a table to change the words or the start value:
+
+```lua
+Performance = {
+	Ask = "Both",
+	Default = "High",
+	Title = "Pick your performance",
+	Text = "Not sure? Try High first.",
+	High = "The full look.",
+	Low = "Runs smoother.",
+	OnChange = function(choice) print("They picked", choice) end,
+},
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Ask` | string or boolean | `"Never"` | Who gets the question. The words in the table above. |
+| `Default` | string | `"High"` | What's used until someone picks. `Ask = "Never"` with `Default = "Low"` starts everyone on Low without asking. |
+| `Title`, `Text` | string | ready-made | The heading and the line under it. |
+| `High`, `Low` | string | ready-made | The text in each of the two boxes. |
+| `OnChange` | function | - | Runs with `"High"` or `"Low"` when someone answers the question or changes it later. |
+
+- The answer is saved per script in [`performance.txt`](#where-things-are-saved). On an executor that can't save files, the question comes back each time.
+- The question can't be closed without picking one, and the toggle key does nothing until then.
+- People who are [blocked](#player-log), or whose game or executor isn't supported, see that card first.
+- In Low, the **Reduce motion** and **Visual effects** rows and `Nyx:Configure` still remember what's set, but it only shows in High.
+- `Quality` is something else: it's about how finely glows are drawn, and the look stays the same. Low performance leaves them out.
 
 ---
 
@@ -4799,11 +4878,11 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.27.0"`. |
+| `Nyx.Version` | string | `"2.28.0"`. |
 
 ### Window
 
-`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `GetKeyTime`, `SetKeyTime`, `SetKeyButton`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
+`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetPerformance`, `GetPerformance`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `GetKeyTime`, `SetKeyTime`, `SetKeyButton`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
 
 ### Tab
 
@@ -4827,7 +4906,7 @@ Every public function and value. Links go to the full description.
 | `AddParagraph` | `(title, content)` |
 | `AddProgress` | `(name)` |
 | `AddDivider` | `()` |
-| `AddSearchToggle`, `AddWatermarkToggle`, `AddKeybindListToggle` | `(name)` |
+| `AddSearchToggle`, `AddWatermarkToggle`, `AddKeybindListToggle`, `AddPerformance` | `(name)` |
 | `Lock`, `Unlock`, `IsLocked`, `SetVisible`, `SetShowIf` | |
 
 Field: `Visible`.
