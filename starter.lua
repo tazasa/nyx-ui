@@ -2,6 +2,7 @@ local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/ny
 
 local Window = Nyx:CreateWindow({
 	Title = "My Script",
+	Credit = "Both",
 	Subtitle = "v1.0",
 	ToggleKey = "RightShift",
 	Watermark = true,

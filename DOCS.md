@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.17.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.18.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -18,6 +18,7 @@ Version 2.17.0. This file lists every option, method and field the library has, 
 | Pop up a message or ask "Are you sure?" | [Notifications](#notifications), [Dialogs](#dialogs) |
 | Add a key system or paid plans | [Key system](#key-system), [Plans](#plans), [Locks](#locks) |
 | Only allow certain games | [Supported games](#supported-games) |
+| See who runs your script, or block someone | [Player log](#player-log) |
 | Stop people whose executor can't run it | [Blocking unsupported executors](#blocking-unsupported-executors) |
 | Show names, health or tools over players | [Billboards](#billboards) |
 | Give people an icon over their head that others see | [User icons](#user-icons) |
@@ -73,7 +74,7 @@ Version 2.17.0. This file lists every option, method and field the library has, 
 **Who can use what**
 - [Locks](#locks)
 - [Key system](#key-system): [key services](#key-services), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [logging out](#logging-out)
-- [Your own server](#your-own-server): one free server for keys and icons: [making it](#making-your-server), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
+- [Your own server](#your-own-server): one free server for keys, icons and a player log: [making it](#making-your-server), [player log](#player-log), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
 - [Plans](#plans)
 - [Supported games](#supported-games)
 - [Executor support](#executor-support): [what your script needs](#script-requirements), [vital features](#vital-features), [blocking unsupported executors](#blocking-unsupported-executors)
@@ -84,7 +85,7 @@ Version 2.17.0. This file lists every option, method and field the library has, 
 - [Fonts](#fonts)
 - [Animation](#animation)
 - [Effects](#effects)
-- [Startup and closing animations](#startup-and-closing-animations)
+- [Startup and closing animations](#startup-and-closing-animations): [the Nyx credit](#the-nyx-credit)
 - [Icons](#icons)
 
 **Behaviour**
@@ -152,7 +153,7 @@ The files:
 ```lua
 local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
-local Window = Nyx:CreateWindow({ Title = "My Hub" })
+local Window = Nyx:CreateWindow({ Title = "My Hub", Credit = "Both" })
 local Main = Window:AddTab("Main")
 local Player = Main:AddSection("Player")
 
@@ -208,12 +209,13 @@ Window                 Nyx:CreateWindow({...})       the whole menu
 ```lua
 local Window = Nyx:CreateWindow({
 	Title = "My Hub",
+	Credit = "Both",
 	Subtitle = "v1.0",
 	ToggleKey = "RightShift",
 })
 ```
 
-`Nyx:CreateWindow(options)` makes the window and returns it. Every option is optional. `Nyx:CreateWindow()` with nothing works too.
+`Nyx:CreateWindow(options)` makes the window and returns it. Only `Credit` is required: without it [the menu doesn't open](#the-nyx-credit). Every other option is optional.
 
 ### Window options
 
@@ -235,7 +237,7 @@ local Window = Nyx:CreateWindow({
 | `ToggleKey` | `Enum.KeyCode` or string | `RightShift` | The key that shows and hides the window. A name that isn't a real key falls back to `RightShift`. |
 | `ToggleButton` | string | `"Auto"` | The floating button that shows and hides the menu. `"Auto"`: only on phones and tablets. `"Always"`: everywhere. `"Never"`: nowhere. |
 | `ButtonText` | string | the title | Text on the floating button. Shown in capitals. |
-| `Intro` | boolean | `true` | `false` skips the [startup animation](#startup-and-closing-animations). |
+| `Credit` | string | **required** | Where the Nyx credit shows during the [startup animation](#the-nyx-credit): `"Below"`, `"Card"` or `"Both"`. The menu doesn't open without it. |
 | `Tagline` | string | the subtitle | The line under the title on the startup card. |
 | `Hint` | boolean | `true` | `false` skips the welcome notification that names the toggle key. |
 | `ConfirmClose` | boolean | `true` | When `true`, the X button asks "Minimize or Close?". When `false`, X closes straight away. |
@@ -254,6 +256,7 @@ local Window = Nyx:CreateWindow({
 | `Games` | table | every game | The games your script supports. See [Supported games](#supported-games). |
 | `Requires` | table | - | The executor functions your script needs. See [Executor support](#executor-support). |
 | `BlockUnsupported` | boolean or table | `false` | `true` stops your script on executors that can't run it. See [Blocking unsupported executors](#blocking-unsupported-executors). |
+| `PlayerLog` | boolean, string or table | off | Logs who runs your script on your own server, where you can block people. See [Player log](#player-log). |
 | `ExecutorSupport` | table or function | worked out by itself | Decide the executor colour yourself. See [Executor support](#deciding-the-colour-yourself). |
 | `Changelog` | table | off | Shows a "What's new" dialog once after you update your script. See [Update notice](#update-notice). |
 
@@ -275,6 +278,7 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:SetSearch(on)` | - | Shows or hides the [search](#search) button. |
 | `Window:SetWatermark(on)` | boolean | Shows or hides the [watermark](#watermark), making it first if needed. Returns `false` when it isn't allowed to be hidden. |
 | `Window:SetKeybindList(on)` | - | Shows or hides the [keybind list](#keybind-list), making it first if needed. |
+| `Window:PreviewBlocked(message)` | boolean | Shows what a [blocked](#player-log) player sees, without blocking anyone. |
 | `Window:OpenKey()` | - | Opens the key card. Only with a [key system](#key-system). |
 | `Window:CloseKey()` | - | Closes the key card. |
 | `Window:ForgetKey()` | - | Logs out of the key. See [Logging out](#logging-out). |
@@ -307,6 +311,7 @@ Read these. Don't set them: use the methods above to change things.
 | `Window.GameSupported` | boolean | `false` when `Games` is set and this game isn't in it. |
 | `Window.ExecutorSupport` | string | `"Full"`, `"Partial"`, `"Unstable"` or `"Unsupported"`. See [Executor support](#executor-support). |
 | `Window.Blocked` | boolean | `true` while [`BlockUnsupported`](#blocking-unsupported-executors) is keeping the menu closed. |
+| `Window.Banned` | boolean | `true` when you blocked this player on your server. See [Player log](#player-log). |
 | `Window.ExecutorChecks` | table | What was checked, as `{ { Name, Key, Ok, Required, Vital, Why }, ... }`: your `Requires` list, or the basics if you didn't set one. |
 | `Window.Watermark` | object or nil | The [watermark](#watermark), once it exists. |
 | `Window.KeybindList` | object or nil | The [keybind list](#keybind-list), once it exists. |
@@ -651,7 +656,7 @@ The callback gets the number. Any value given to `Default` or `:Set()` is rounde
 With typing on, the number sits in a small box. Click it (or tap it on a phone), type a new number and press Enter. Dragging still works as normal.
 
 ```lua
-local Window = Nyx:CreateWindow({ Title = "My Hub", SliderTyping = true })    -- every slider in this window
+local Window = Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", SliderTyping = true })    -- every slider in this window
 
 Section:AddSlider({ Name = "Silent FOV", Min = 0, Max = 600, Typing = true })  -- or just this one
 ```
@@ -1034,6 +1039,7 @@ NyxUI/
 ```lua
 local Window = Nyx:CreateWindow({
 	Title = "My Hub v1.2",
+	Credit = "Both",
 	SaveId = "yourname-myhub",
 })
 ```
@@ -1222,6 +1228,7 @@ Tell people what changed after you update your script. It shows once, the first 
 ```lua
 Nyx:CreateWindow({
 	Title = "My Hub",
+	Credit = "Both",
 	Changelog = {
 		Version = "1.3",
 		Changes = { "Added auto farm", "Fixed the teleport menu", "Faster ESP" },
@@ -1296,8 +1303,8 @@ Every window has a search button at the top right of the page. Clicking it opens
 A small card at the side of the screen listing every keybind and its key. Rows light up while they're active: a Hold key being held, or a Toggle key switched on. The key that opens the menu is listed first.
 
 ```lua
-Nyx:CreateWindow({ Title = "My Hub", KeybindList = true })
-Nyx:CreateWindow({ Title = "My Hub", KeybindList = { Title = "Binds", Width = 210 } })
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", KeybindList = true })
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", KeybindList = { Title = "Binds", Width = 210 } })
 ```
 
 | Option | Type | Default | What it does |
@@ -1325,9 +1332,9 @@ Nyx:CreateWindow({ Title = "My Hub", KeybindList = { Title = "Binds", Width = 21
 A slim bar in a corner of the screen with your logo, your script's name and live info like FPS and ping. It stays up while the menu is hidden, and updates twice a second.
 
 ```lua
-Nyx:CreateWindow({ Title = "My Hub", Watermark = true })
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Watermark = true })
 
-Nyx:CreateWindow({ Title = "My Hub", Watermark = {
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Watermark = {
 	Show = { "FPS", "Ping", "Players", "Time" },
 	Position = "TopRight",
 	AlwaysOn = { "Free" },
@@ -2609,16 +2616,16 @@ Nyx:AddActionBar({
 Use your own logo instead of the Nyx one:
 
 ```lua
-Nyx:CreateWindow({ Title = "My Hub", Icon = "flame" })                   -- an icon name
-Nyx:CreateWindow({ Title = "My Hub", Icon = "rbxassetid://1234567890" }) -- your own image
-Nyx:CreateWindow({ Title = "My Hub", Icon = 1234567890 })                -- the same image, as a number
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Icon = "flame" })                   -- an icon name
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Icon = "rbxassetid://1234567890" }) -- your own image
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Icon = 1234567890 })                -- the same image, as a number
 ```
 
 - It shows in the window header, the floating button, the welcome notification and the watermark, and as the big logo in the [startup and closing animations](#startup-and-closing-animations).
 - Icon names are drawn in your theme's accent colour. Images are shown as they are, cropped to a rounded square.
 - `Window:SetIcon(icon)` changes it while the script runs. `Window:SetIcon(nil)` goes back to the Nyx logo.
 - An `Icon` that isn't an icon name or an image prints a warning and uses the Nyx logo.
-- The startup animation begins with the Nyx mark for a moment before yours takes over, and keeps a small **Made with NYX** badge under the card, as the library's credit.
+- The startup animation also shows the library's credit. You pick [where it goes](#the-nyx-credit).
 
 ---
 
@@ -2682,6 +2689,7 @@ You can use several at once: a key works if any of them says yes.
 ```lua
 local Window = Nyx:CreateWindow({
 	Title = "My Hub",
+	Credit = "Both",
 	KeySystem = {
 		Service = { Name = "Luarmor", ScriptId = "your script id" },
 		Note = "Get a key in our Discord.",
@@ -2886,12 +2894,13 @@ Once a key works, the key card has a **Forget key** button. `Window:ForgetKey()`
 
 ## Your own server
 
-One small, free server on Cloudflare that does two things for your script. Use one of them or both.
+One small, free server on Cloudflare that does three things for your script. Use what you need.
 
 | | What it does | In your script |
 |---|---|---|
 | **Keys** | You make keys on a web page, and it checks them. Each key works for one Roblox account. | [`KeySystem`](#key-system) with `Service = { Name = "Nyx" }` |
 | **Icons** | People who use your script see each other's icons. | [`Nyx:AddUserIcons`](#user-icons) |
+| **Players** | You see who runs your script and when, and you can block people. | [`PlayerLog`](#player-log) |
 
 ### Making your server
 
@@ -2928,11 +2937,86 @@ local Icons = Nyx:AddUserIcons({
 
 > Until December 2026 these were two servers, one for keys and one for icons. If you already have one of those, it keeps working and you don't have to change anything.
 
+### Player log
+
+See who runs your script, and block people who abuse it or share keys. It's off until you turn it on, and it works with or without keys.
+
+```lua
+local Window = Nyx:CreateWindow({
+	Title = "My script",
+	Credit = "Both",
+	PlayerLog = { Server = "https://your-worker.your-name.workers.dev" },
+})
+```
+
+If your keys already come from this server, `PlayerLog = true` is enough. You need [your own server](#making-your-server), from version 2.18 or newer.
+
+Open your server's address, type your password and scroll to **Players**:
+
+| On the page | What it is |
+|---|---|
+| **Name**, **User ID** | Their Roblox account. |
+| **Device** | A code like `K7QM-3XWD`. Every device gets its own, and no two are the same. It stays the same when someone switches accounts. |
+| **Key** | The start of the last key that worked, if they used one from this server. |
+| **Last run**, **First run**, **Runs** | When they started your script and how often, in your own time zone. |
+| **Refused keys** | How many keys the server turned down. A high number can mean someone is guessing. |
+
+Above the table are your totals: people in the last 24 hours, in the last 7 days, how many of those are new, and in the last 30 days. Use **Find** to look up a name, user ID, device or key start. The same device next to many names is one person with many accounts.
+
+**To block someone,** press **Block account** or **Block device** in their row, or type a user ID or device ID under **Block someone**. Fill in **What they see** first if you want your own message. Blocking the device also stops their other accounts. Two doors slam shut on their screen, and then they get a card with your message and their device ID, so they can ask you about it. **Unblock** undoes it.
+
+#### Player log options
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Server` | string | your `Nyx` key server | Your server's address. |
+| `Notice` | string | a short line about what's saved | The line players see. You can change the words, but you can't leave it out. |
+| `OnBlocked` | function | - | `function(message, deviceId)`, called when someone is blocked. |
+
+`PlayerLog` can also be just the address, as text.
+
+A block closes the menu. It can't stop code of yours that runs outside the menu, so check `Window.Banned` or stop that code in `OnBlocked`:
+
+```lua
+local running = true
+
+local Window = Nyx:CreateWindow({
+	Title = "My script",
+	Credit = "Both",
+	PlayerLog = {
+		Server = "https://your-worker.your-name.workers.dev",
+		OnBlocked = function() running = false end,
+	},
+})
+```
+
+**To see what blocked people see,** call `Window:PreviewBlocked("Your message")` while your menu is open, from a button for example. It plays the whole thing and brings your menu back when you press **Close**. Nobody gets blocked. It returns `false` if something else is in front of the menu.
+
+`Nyx:GetDeviceId()` gives you the player's device ID, for a "Copy my ID" button for example.
+
+#### What it saves
+
+The Roblox name and user ID, the device ID, the first and last run, the number of runs, refused keys, and the start of their key. Nothing else.
+
+- **The real hardware ID never leaves the player's computer.** Nyx scrambles it first, and your server turns that into the short code.
+- **Players are told.** The key card shows the line. Without a key card, it's a notification the first time.
+- **It's deleted after 30 days** without a run. The server cleans up once a day when someone starts your script, and when you open the list. Blocks stay until you remove them. **Forget** deletes someone right away, for when they ask you to.
+
+**Use it for statistics and stopping abuse, not for ads.** Many Roblox players are children, and privacy laws like COPPA in the US and GDPR in Europe have strict rules about their data, above all for advertising. Don't sell the list, share it or post it. You run the server, so following those laws is up to you.
+
+#### Good to know
+
+- **It can be faked.** The script runs on the player's computer, so someone who edits it can send another name or device, or nothing. Blocking works best together with keys from the same server, because then they still need a key that works.
+- **Some executors can't tell devices apart.** Nyx then uses the device ID Roblox gives, or the account if there's none either.
+- **It uses one request per start.** With keys from the same server it goes along with the key check, so it uses no extra ones.
+- **If your server can't be reached,** nobody is logged or blocked. That includes people who get in through your [backup list](#a-backup-for-your-keys).
+- **It only works with your own Nyx server.** Services like Luarmor have their own logs and blacklists on their site.
+
 ### When your script gets busy
 
 Cloudflare's free plan allows 100,000 requests a day, for your whole account.
 
-- **Keys** use one each time someone starts your script.
+- **Keys** use one each time someone starts your script. The [player log](#player-log) goes along with it, or uses one by itself if you don't have keys here.
 - **Icons** use 60 to 120 an hour for each person, with the default `Update`.
 
 **Icons slow down by themselves,** so there's always room for keys. The server counts who's on and tells each script how long to wait, aiming for at most 75,000 requests a day for icons:
@@ -3003,8 +3087,10 @@ They're at the top of `server.js`. If you used the button, change them in the co
 | `ONLY_THESE_IDS` | `[]` | A list like `["my-script"]` makes the server refuse icons from every other `Id`. Empty allows any. It stops people who only copied your address. It can't stop someone who read your script, because your `Id` is in it. |
 | `FORGET_AFTER` | `180` | Seconds until someone who stopped answering loses their icon. Keep it above twice your `Update`. While icons are slowed down, the server waits longer by itself. |
 | `ICONS_PER_DAY` | `75000` | How many requests icons may use in a day. They [slow down](#when-your-script-gets-busy) to stay under it. |
-| `TRIES_PER_MINUTE` | `20` | Key tries from one internet connection. |
-| `ICONS_PER_MINUTE` | `60` | Icon updates from one internet connection. That's enough for about 30 people who share one. |
+| `TRIES_PER_MINUTE` | `20` | Key tries from one internet connection, and starts for the player log. |
+| `ICONS_PER_MINUTE` | `60` | Icon updates from one internet connection, and clicks on your server's page. That's enough for about 30 people who share one. |
+| `KEEP_DAYS` | `30` | Days until someone who stopped running your script is deleted from the [player log](#player-log). |
+| `BLOCKED` | `"You can't use this script."` | What blocked people see if you don't write a message. |
 | `KEY_START` | `"NYX"` | What new keys start with. Use capital letters and numbers. |
 
 If you used the button, the two limits are in `wrangler.jsonc` instead, as `LIMIT` and `ICON_LIMIT`.
@@ -3063,6 +3149,7 @@ List the games your script works in. In any other game, Nyx shows an **Unsupport
 ```lua
 local Window = Nyx:CreateWindow({
 	Title = "My Hub",
+	Credit = "Both",
 	Games = {
 		[2753915549] = "Blox Fruits",       -- place id = the name shown on the card
 		[4442272183] = "Blox Fruits",       -- the same name twice is shown once
@@ -3190,6 +3277,7 @@ Turn on `BlockUnsupported` to stop people from using your script when something 
 ```lua
 local Window = Nyx:CreateWindow({
 	Title = "My Hub",
+	Credit = "Both",
 	Requires = { Vital = { "hookmetamethod" } },
 	BlockUnsupported = true,
 })
@@ -3363,7 +3451,7 @@ Nyx:SetTheme("Midnight")
 ## Fonts
 
 ```lua
-Nyx:CreateWindow({ Title = "My Hub", Font = "Montserrat" })
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Font = "Montserrat" })
 ```
 
 `Font` and `MonoFont` each take any of these:
@@ -3457,21 +3545,40 @@ When a window is made, a small card plays in the middle of the screen for about 
 
 1. A spark lights up and stretches into a thin line, which opens into the card.
 2. Embers spiral in from around the card and feed the logo while it draws itself.
-3. The logo ignites: a flash, two shockwave rings and a light sweep across the card. **NYX** appears under it for a moment, and a **Made with NYX** badge slides out below the card and stays there.
-4. Your script takes over: the Nyx mark spins into [your own icon](#your-own-icon) if you set one, and your title decodes letter by letter from the middle out, while a fuse burns across with sparks. Under it, your executor rises in with a dot in its [support colour](#executor-support).
+3. The logo ignites: a flash, two shockwave rings and a light sweep across the card. The [Nyx credit](#the-nyx-credit) shows here, where you picked it.
+4. Your script takes over: the logo becomes [your own icon](#your-own-icon) if you set one, and your title decodes letter by letter from the middle out, while a fuse burns across with sparks. Under it, your executor rises in with a dot in its [support colour](#executor-support).
 5. The card hands over. If the menu opens next, the card grows into the window and the menu appears inside it. If a key card or unsupported-game card comes next, the card folds into the logo and bursts open into that card.
 
-- It follows `AnimationSpeed`. With `ReduceMotion = true` a short, calm version plays instead (no particles, about a second).
+- It follows `AnimationSpeed`, up to twice as fast. With `ReduceMotion = true` a short, calm version plays instead (no particles, about a second).
 - **To change the big logo,** set `Icon` on the window. Without it, the Nyx mark stays.
-- The short NYX moment and the **Made with NYX** badge are the library's credit, and show whatever `Title` and `Icon` you use. A script that is itself called Nyx skips the NYX moment. With `ReduceMotion`, only the badge shows, and your icon is there from the start.
-- `Intro = false` skips it. `Tagline` sets the line under the title.
+- It can't be skipped. `Tagline` sets the line under the title.
 - The toggle key does nothing until the animation has handed over, so the menu can't open half-built.
 - Titles with accents or emoji appear in one piece instead of decoding letter by letter.
 
 ```lua
-Nyx:CreateWindow({ Title = "My Hub", Tagline = "v1.2  |  made by you" })
-Nyx:CreateWindow({ Title = "My Hub", Intro = false })   -- straight to the menu
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Tagline = "v1.2  |  made by you" })
 ```
+
+### The Nyx credit
+
+Nyx is free, and its credit shows for a moment when your script starts. You pick where:
+
+```lua
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Below" })
+```
+
+| `Credit` | What people see |
+|---|---|
+| `"Below"` | A small **Made with NYX** badge slides out under the card and stays there. The card only shows your script. |
+| `"Card"` | The card says **NYX UI LIBRARY** for a moment, then changes to your icon and name. No badge. |
+| `"Both"` | First NYX in the card, then your script, with the badge under it. |
+
+Capital letters don't matter. **You have to pick one.** The menu doesn't open, and a notification and your executor's console say what to change, when:
+
+- `Credit` is missing, or isn't one of the three.
+- `Intro = false` is in your options. It used to skip the animation. Take it out.
+
+A script that is itself called Nyx has the name in its card already, so it skips the NYX moment. With `ReduceMotion`, `"Card"` fades the words in and out without the Nyx logo, and `"Both"` shows only the badge.
 
 ### Closing
 
@@ -3554,8 +3661,8 @@ Nyx:Configure({ Quality = "High" })  -- full detail, even on phones
 Set it before `CreateWindow` (or in `CreateWindow`), because glows are made with the window. `Nyx.Lite()` returns `true` when the lighter mode is on.
 
 ```lua
-Nyx:CreateWindow({ Title = "My Hub", ScreenFill = 0.7 })                 -- at most 70% of the screen
-Nyx:CreateWindow({ Title = "My Hub", ScreenFill = { X = 0.6, Y = 0.9 } }) -- narrow but tall
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", ScreenFill = 0.7 })                 -- at most 70% of the screen
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", ScreenFill = { X = 0.6, Y = 0.9 } }) -- narrow but tall
 ```
 
 ---
@@ -3721,6 +3828,7 @@ Nyx removes its own things when the menu closes or your script runs again, but i
 ```lua
 local Window = Nyx:CreateWindow({
 	Title = "My Hub",
+	Credit = "Both",
 	OnClose = function()
 		if loop then loop:Disconnect(); loop = nil end
 		game:GetService("ContextActionService"):UnbindAction("Zoom")
@@ -3737,7 +3845,7 @@ Any variable you use in there, like `loop`, has to be made with `local` *above* 
 ## Common questions
 
 **Nothing shows up when I run it.**
-Check you ran your own script (or `Nyx_Demo.lua`), not `Nyx_Library.lua` on its own; that file only shows a notification saying so. Then check your executor's console for a `[Nyx]` message. If the startup card plays but the menu doesn't appear, a key card or unsupported-game card may be waiting.
+Check you ran your own script (or `Nyx_Demo.lua`), not `Nyx_Library.lua` on its own; that file only shows a notification saying so. If a notification says **This menu didn't open**, add [`Credit`](#the-nyx-credit) or take out `Intro = false`. Then check your executor's console for a `[Nyx]` message. If the startup card plays but the menu doesn't appear, a key card or unsupported-game card may be waiting.
 
 **The demo menu opens instead of mine, or I get "You loaded Nyx_Demo.lua".**
 Your `loadstring` line points at the demo. Change the file name at the end of the link to `Nyx_Library.lua`. If your link ends in `Nyx.lua`, that is the demo's old name and the file is gone; the fix is the same. See [Install](#install).
@@ -3843,6 +3951,7 @@ Every public function and value. Links go to the full description.
 | `Nyx:ListConfigs()` | list | [Configs](#configs) |
 | `Nyx:DeleteConfig(name)` | `ok, reason` | [Configs](#configs) |
 | `Nyx:SetAutoload(name)` | `ok, reason` | [Configs](#configs) |
+| `Nyx:GetDeviceId()` | string | The player's device ID, like `K7QM-3XWD`. See [Player log](#player-log). |
 | `Nyx:HashKey(key)` | string | [A scrambled key](#a-list-of-keys-online) |
 | `Nyx:GetAutoload()` | string or nil | [Configs](#configs) |
 | `Nyx:CheckFeatures(list)` | `ok, missing, rows` | [Script requirements](#script-requirements) |
@@ -3868,7 +3977,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.17.0"`. |
+| `Nyx.Version` | string | `"2.18.0"`. |
 
 ### Window
 

@@ -30,7 +30,7 @@ local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/ny
 ## Quick start
 
 ```lua
-local Window = Nyx:CreateWindow({ Title = "My Hub", Theme = "Ocean" })
+local Window = Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Theme = "Ocean" })
 local Main = Window:AddTab("Main")
 local Player = Main:AddSection("Player")
 
@@ -64,6 +64,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Themes | Six built in (Ember is the default). Any colour can be set exactly, live, with a smooth fade. |
 | Customizing | Font, corner roundness, text size, animation speed and curves, reduced motion, each visual effect on or off, notification position. |
 | Locks and keys | Lock any element, section or tab with a reason, or mark it Premium and unlock it with the optional key system. Keys work with [15 services](DOCS.md#key-services), like Luarmor, Junkie, Panda, Platoboost, Work.ink, KeyAuth and Gumroad, or with a free server of your own you [set up with one button](server/README.md). Game passes, groups and names can skip the key. Logging out of a key re-locks everything live. |
+| Player log | See who runs your script, on which device and when, and block an account or a device. Runs on your own free server, and is [off until you turn it on](DOCS.md#player-log). |
 | Plans | Optional Free / Premium / Pro / Ultra pill with an upgrade pop-up and link. Prices in money, Robux or both. |
 | Executor support | Green, yellow or red support dot that explains itself when clicked. Mark functions as vital, and block the script on executors that don't have them. |
 | Supported games | List your games and anywhere else shows an Unsupported game card, with Load anyway and Close, or locked to your games only. Long lists get a scrolling, searchable list. |
@@ -81,7 +82,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Search | A search bar that finds any element or tab across the menu and jumps straight to it. |
 | Keybind list | A draggable card listing every bound key, lit up while a key is held or toggled on. |
 | Watermark | Your logo, FPS, ping, time and more in a corner. You decide who can hide it, down to per-plan rules. |
-| Your logo | Use any icon or image as your script's logo, also as the big logo in the startup and closing animations. A small "Made with NYX" badge stays under the startup card. |
+| Your logo | Use any icon or image as your script's logo, also as the big logo in the startup and closing animations. The Nyx credit shows in the startup card, under it, or both: [you pick](DOCS.md#the-nyx-credit). |
 | Safe | A bad call is reported to the executor console and skipped; the rest of the menu still builds. |
 
 ## Files
@@ -94,7 +95,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | `examples/billboards.lua` | Eight ready-made player card styles to try and copy. |
 | `examples/icons.lua` | A full menu for icons over heads: picker, sharing switch and size. |
 | `examples/keys.lua` | A menu whose keys are checked by your own server. |
-| `server/` | The small server that checks keys and shares icons, and [how to set up your own](server/README.md). |
+| `server/` | The small server that checks keys, logs players and shares icons, and [how to set up your own](server/README.md). |
 | `examples/overlays.lua` | Ready-made panels, target card, lists and action bar to try and copy. |
 | `Nyx_Demo.lua` | The demo, with the library built in, for pasting and running. Don't load it from your script. Rebuild it with `python tools/build.py`. |
 | `icons.html` | Search every icon by name. |

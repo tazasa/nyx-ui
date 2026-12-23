@@ -1,4 +1,4 @@
--- Nyx UI v2.17.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.18.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.17.0
+--[[ Nyx UI v2.18.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.17.0",
+	Version = "2.18.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -4569,6 +4569,68 @@ function Extra.Device()
 	return "user-" .. tostring(LocalPlayer.UserId)
 end
 
+function Extra.DeviceHash()
+	if Extra._device == nil then Extra._device = Extra.Hash("nyx-device|" .. Extra.Device()) end
+	return Extra._device
+end
+function Library:GetDeviceId()
+	if Extra.Log and Extra.Log.Id then return Extra.Log.Id end
+	local letters, hash, out = "ABCDEFGHJKMNPQRSTVWXYZ23456789", Extra.DeviceHash(), ""
+	for i = 0, 7 do
+		local at = tonumber(hash:sub(i * 2 + 1, i * 2 + 2), 16) % #letters + 1
+		out = out .. letters:sub(at, at) .. (i == 3 and "-" or "")
+	end
+	return out
+end
+function Extra.ServerAt(address)
+	local at = tostring(address):gsub("%s", ""):gsub("/+$", "")
+	return at:find("^https?://") and at or "https://" .. at
+end
+function Extra.LogAnswer(log, back)
+	if type(back.id) == "string" and back.id:find("^%w%w%w%w%-%w%w%w%w$") then log.Id = back.id end
+	if back.blocked == true then
+		log.Blocked = type(back.message) == "string" and back.message:sub(1, 200) or "You can't use this script."
+	else
+		log.Blocked = nil
+		if back.ok == true then log.Done = true end
+	end
+end
+function Extra.LogSetup(rule, ks)
+	Extra.Log = nil
+	if rule == nil or rule == false then return nil end
+	local o = type(rule) == "table" and rule or {}
+	local server = type(rule) == "string" and rule or o.Server
+	for _, one in ipairs(ks and Extra.KeyEntries(ks) or {}) do
+		if server == nil and one.Name == "Nyx" then server = one.Opt.Server end
+	end
+	if type(server) ~= "string" or server == "" then
+		Report("PlayerLog", "needs Server, the address of your Nyx server")
+		return nil
+	end
+	local log = {
+		Server = Extra.ServerAt(server), OnBlocked = o.OnBlocked, Done = false, Told = false, Id = nil, Blocked = nil,
+		Notice = type(o.Notice) == "string" and o.Notice:find("%S") and o.Notice
+			or "This script saves your Roblox name and ID, a device ID and when you run it, to see how it's used and stop abuse.",
+	}
+	Extra.Log = log
+	return log
+end
+function Extra.LogTell(win, log)
+	local path = Library.ConfigFolder .. "/told.txt"
+	local ok, told = pcall(function() return isfile(path) and readfile(path) == log.Notice end)
+	if ok and told then return end
+	if not log.Told then
+		while not win.Visible and not win.Destroyed do task.wait(0.2) end
+		if win.Destroyed then return end
+		log.Told = true
+		Library:Notify({ Title = "What's saved", Content = log.Notice, Icon = "info", Duration = 10 })
+	end
+	pcall(function()
+		Extra.MakeFolder()
+		writefile(path, log.Notice)
+	end)
+end
+
 function Extra.When(v)
 	if type(v) == "number" or tonumber(v) then
 		v = tonumber(v)
@@ -4615,10 +4677,16 @@ function Extra.KeySetup()
 	Extra.KeyServices = S
 
 	S.nyx = { Name = "Nyx", Needs = { "Server" }, Check = function(o, key)
-		local server = tostring(o.Server):gsub("%s", ""):gsub("/+$", "")
-		if not server:find("^https?://") then server = "https://" .. server end
-		local back = Extra.SeekTable(server .. "/check", { key = key, user = string.format("%.0f", LocalPlayer.UserId) })
-		if type(back.ok) ~= "boolean" then error("Server isn't the address of a Nyx key server", 0) end
+		local server, log = Extra.ServerAt(o.Server), Extra.Log
+		local ask = { key = key, user = string.format("%.0f", LocalPlayer.UserId) }
+		if log and log.Server ~= server then log = nil end
+		if log then ask.name, ask.device = LocalPlayer.Name, Extra.DeviceHash() end
+		local back = Extra.SeekTable(server .. "/check", ask)
+		if type(back.ok) ~= "boolean" then error("Server isn't the address of a Nyx server", 0) end
+		if log then Extra.LogAnswer(log, back) end
+		if back.blocked == true then
+			error({ Say = type(back.message) == "string" and back.message or "You can't use this script.", Blocked = true }, 0)
+		end
 		return back.ok, back.message
 	end }
 
@@ -4988,7 +5056,7 @@ end
 local function CheckKey(ks, key)
 	key = trimKey(key)
 	if key == "" then return false, "Enter a key first." end
-	local why, down, asked = nil, nil, nil
+	local why, down, asked, banned = nil, nil, nil, nil
 	local function ask(where, fn, ...)
 		local ok, good, msg = pcall(fn, ...)
 		if ok then
@@ -4996,6 +5064,7 @@ local function CheckKey(ks, key)
 			if type(msg) == "string" and msg ~= "" then why = why or msg end
 		elseif type(good) == "table" and good.Say then
 			asked = asked or good.Say
+			if good.Blocked then banned = good.Say end
 		else
 			Report(where, good)
 			down = "Couldn't check the key right now. Try again."
@@ -5016,6 +5085,7 @@ local function CheckKey(ks, key)
 		if i == 1 or down or not s.Opt.Backup then
 			local good, msg = ask("KeySystem (" .. s.Name .. ")", s.Check, s.Opt, key)
 			if good then return true, msg end
+			if banned then return false, banned end
 		end
 	end
 	return false, why or asked or down or "That key isn't valid."
@@ -5123,8 +5193,8 @@ local function maskKey(k)
 	return string.sub(k, 1, show) .. string.rep("\226\128\162", math.clamp(#k - show, 4, 12))
 end
 
-local function PanelShell(parent, win, onClose, floating, maxW)
-	local glow = floating and Glow(parent, 620, "Accent", 0.14, 26)
+local function PanelShell(parent, win, onClose, floating, maxW, tone)
+	local glow = floating and Glow(parent, 620, tone or "Accent", 0.14, 26)
 	local card = New("TextButton", {
 		Text = "", Size = UDim2.new(1, -40, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 0,
@@ -5149,6 +5219,11 @@ local function PanelShell(parent, win, onClose, floating, maxW)
 		Parent = rim,
 	})
 	react(card, function()
+		if tone then
+			local c = Theme[tone]
+			rimG.Color = ColorSequence.new({ ckp(0, c), ckp(0.5, c:Lerp(WHITE, 0.25)), ckp(1, c) })
+			return
+		end
 		rimG.Color = floating and ColorSequence.new({ ckp(0, Theme.Accent2), ckp(0.5, Theme.Accent), ckp(1, Theme.Accent2) })
 			or ColorSequence.new(Theme.Accent:Lerp(WHITE, 0.3), Theme.Accent2)
 	end)
@@ -5432,6 +5507,14 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		end)))
 	end
 
+	if win._log and not active then
+		win._log.Told = true
+		New("TextLabel", {
+			Text = win._log.Notice, TextSize = 11, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+			Bind = { TextColor3 = "SubText" }, LayoutOrder = 9, Parent = card,
+		})
+	end
+
 	local busy, linking = false, false
 	local function submit()
 		if busy or active then return end
@@ -5453,7 +5536,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 				Snap(tileScale, { Scale = 1.14 })
 				Spring(tileScale, { Scale = 1 }, Presets.Pop)
 				win:_acceptKey(not free and trimKey(typed) or nil)
-			else
+			elseif not win:_shut() then
 				okLbl.Text = "Unlock"
 				setStatus(msg, "bad")
 				shell.Shake()
@@ -6163,6 +6246,30 @@ local function CloseAskPanel(parent, win, onClose, hint, onMinimize, onDestroy)
 		mini.MouseButton1Click:Connect(Tap(Guard(onMinimize)))
 	end
 	quit.MouseButton1Click:Connect(Tap(Guard(onDestroy)))
+	shell:Open()
+	return shell
+end
+
+function Extra.BlockedPanel(parent, win, log, onClose)
+	local shell = PanelShell(parent, win, onClose, true, 340, "Danger")
+	local card = shell.Card
+	local top = InfoTop(card, 1, "shield-close", "Danger", "Blocked")
+	StatusPill(top.Sub, "Danger", "Access denied", 1)
+	New("TextLabel", {
+		Text = log.Blocked .. (log.Id and "\n\nYour ID: " .. log.Id or ""),
+		TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, LineHeight = 1.15,
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Bind = { TextColor3 = "SubText" },
+		LayoutOrder = 2, Parent = card,
+	})
+	local buttons = New("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, LayoutOrder = 3, Parent = card })
+	List(buttons, 8, true)
+	local both = UDim2.new(0.5, -4, 1, 0)
+	if log.Id then
+		local copy, label = KeyButton(buttons, "Copy ID", false, both, 1)
+		copy.MouseButton1Click:Connect(Tap(Guard(function() label.Text = copyText(log.Id) and "Copied" or log.Id end)))
+	end
+	local quit = KeyButton(buttons, "Close", true, log.Id and both or UDim2.fromScale(1, 1), 2)
+	quit.MouseButton1Click:Connect(Tap(Guard(onClose)))
 	shell:Open()
 	return shell
 end
@@ -7210,13 +7317,300 @@ local function scrambled(text, p)
 	return table.concat(out)
 end
 
+function Extra.Lockdown(gui, done)
+	local veil = New("Frame", {
+		Position = UDim2.fromOffset(0, -80), Size = UDim2.new(1, 0, 1, 160), BackgroundColor3 = BLACK, BackgroundTransparency = 1,
+		ZIndex = 0, Parent = gui,
+	})
+	NonInteract(veil)
+	local function lift()
+		Spring(veil, { BackgroundTransparency = 1 }, Presets.Smooth, function() veil:Destroy() end)
+	end
+	if Settings.ReduceMotion then
+		Spring(veil, { BackgroundTransparency = 0.5 }, Presets.Smooth)
+		Spawn(done)
+		return lift
+	end
+
+	local DOOR = 96
+	local lite = Lite()
+	local speed = math.clamp(tonumber(Settings.AnimationSpeed) or 1, 0.1, 2)
+	local wide = gui.AbsoluteSize.X
+	if wide < 10 then wide = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 1280 end
+	local mid = UDim2.fromScale(0.5, 0.5)
+	local stage = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = mid, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 60, Parent = gui,
+	})
+	NonInteract(stage)
+	local function red(obj, prop, light)
+		react(obj, function() obj[prop] = Theme.Danger:Lerp(WHITE, light) end)
+	end
+	local function box(parent, size, at, z)
+		local f = New("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = at or mid, Size = size, BackgroundTransparency = 1, ZIndex = z or 1, Parent = parent,
+		})
+		NonInteract(f)
+		return f
+	end
+	local _, haze = Glow(box(stage, UDim2.new(), nil, 1), 760, "Danger", 0.3, 26)
+	haze.A = 1
+
+	local ends = NumberSequence.new({ nkp(0, 1), nkp(0.22, 0.06), nkp(0.78, 0.06), nkp(1, 1) })
+	local doors, stripes = {}, {}
+	for i = 1, 2 do
+		local up = i == 1 and -1 or 1
+		local door = New("Frame", {
+			AnchorPoint = Vector2.new(0.5, i == 1 and 1 or 0), Position = UDim2.new(0.5, 0, 0.5, up * 260), Size = UDim2.new(1, 0, 0, DOOR),
+			BackgroundColor3 = WHITE, ClipsDescendants = true, ZIndex = 2, Parent = stage,
+		})
+		NonInteract(door)
+		local tint = New("UIGradient", { Transparency = ends, Parent = door })
+		react(door, function()
+			local dark, warm = Theme.Background:Lerp(BLACK, 0.35), Theme.Background:Lerp(Theme.Danger, 0.13)
+			tint.Color = ColorSequence.new({ ckp(0, dark), ckp(0.5, warm), ckp(1, dark) })
+		end)
+		local lip = New("Frame", {
+			AnchorPoint = Vector2.new(0, i == 1 and 0 or 1), Position = UDim2.fromScale(0, i == 1 and 0 or 1), Size = UDim2.new(1, 0, 0, 1), Parent = door,
+		})
+		red(lip, "BackgroundColor3", 0.1)
+		New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.3, 0.45), nkp(0.7, 0.45), nkp(1, 1) }), Parent = lip })
+		local row = { Holder = box(door, UDim2.new(1, 120, 0, 12), nil, 2), Dir = -up, X = 0, Marks = {} }
+		row.Home = UDim2.new(0.5, 0, i == 1 and 0 or 1, -up * 15)
+		row.Holder.Position = row.Home
+		for k = 0, math.ceil((wide + 120) / 26) do
+			local m = New("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, k * 26, 0.5, 0), Size = UDim2.fromOffset(12, 3), Rotation = -55, Parent = row.Holder,
+			})
+			red(m, "BackgroundColor3", 0)
+			local far = math.clamp(math.abs(k * 26 - (wide + 120) / 2) / (wide * 0.36), 0, 1)
+			m.BackgroundTransparency = 0.45 + 0.55 * far * far
+			row.Marks[#row.Marks + 1] = m
+		end
+		stripes[i] = row
+		doors[i] = { f = door, up = up, fade = GroupFade({ door }) }
+		doors[i].fade.A = 1
+	end
+
+	local seam = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = mid, Size = UDim2.new(0, 0, 0, 2), BackgroundTransparency = 1, ZIndex = 4, Parent = stage,
+	})
+	NonInteract(seam)
+	red(seam, "BackgroundColor3", 0.35)
+	New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.3, 0.35), nkp(0.5, 0), nkp(0.7, 0.35), nkp(1, 1) }), Parent = seam })
+	local _, flash = Glow(box(stage, UDim2.new(), nil, 5), 420, "Danger", 0.6, 24)
+	flash.A = 1
+	local rings = {}
+	for i, to in ipairs({ 520, 340, 210 }) do
+		local f = box(stage, UDim2.fromOffset(60, 60), nil, 5)
+		Corner(f, "full")
+		local line = New("UIStroke", { Thickness = i == 1 and 2 or 1.25, Transparency = 1, Parent = f })
+		red(line, "Color", 0.2)
+		rings[i] = { f = f, line = line, to = to }
+	end
+
+	local seal = box(stage, UDim2.fromOffset(150, 150), UDim2.new(0.5, 0, 0.5, -30), 7)
+	local sealRound = Corner(seal, 40)
+	react(seal, function() seal.BackgroundColor3 = Theme.Background:Lerp(Theme.Danger, 0.08) end)
+	local sealLine = New("UIStroke", { Thickness = 1.5, Transparency = 1, Parent = seal })
+	red(sealLine, "Color", 0.1)
+	local mark = DrawIcon(seal, "shield-close", 32, WHITE)
+	mark.Holder.AnchorPoint, mark.Holder.Position = Vector2.new(0.5, 0.5), mid
+	mark.Holder.Size, mark.Holder.ImageTransparency = UDim2.fromScale(0.5, 0.5), 1
+	react(mark.Holder, function() mark:Paint(Theme.Danger:Lerp(WHITE, 0.3)) end)
+
+	local word = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 36), Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, ZIndex = 7, Parent = stage,
+	})
+	NonInteract(word)
+	local small = wide < 520
+	local lay = List(word, small and 4 or 7, true)
+	lay.HorizontalAlignment, lay.VerticalAlignment = Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center
+	local letters = {}
+	for ch in ("ACCESS DENIED"):gmatch(".") do
+		local px = small and 18 or 24
+		local slot = New("TextLabel", {
+			Text = ch, FontFace = Fonts.Heavy, TextSize = px, TextTransparency = 1, AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(ch == " " and 8 or 0, px + 8), LayoutOrder = #letters + 1, Parent = word,
+		})
+		letters[#letters + 1] = {
+			ch = ch, t0 = nil, flip = -1, done = false,
+			l = New("TextLabel", {
+				Text = ch, FontFace = Fonts.Heavy, TextSize = px, TextTransparency = 1, Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 7), Parent = slot,
+			}),
+		}
+	end
+
+	local scan = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.2, 0, 0.5, 0), Size = UDim2.fromOffset(220, DOOR * 2 - 4), BackgroundTransparency = 0, ZIndex = 6, Parent = stage,
+	})
+	NonInteract(scan)
+	red(scan, "BackgroundColor3", 0.3)
+	New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.55, 0.9), nkp(0.8, 0.82), nkp(1, 1) }), Parent = scan })
+
+	local sparks = {}
+	for i = 1, lite and 18 or 40 do
+		local f = box(stage, UDim2.fromOffset(6, 2), nil, 5)
+		Corner(f, "full")
+		red(f, "BackgroundColor3", math.random() * 0.6)
+		local side = i % 2 == 0 and 1 or -1
+		sparks[i] = {
+			f = f, x = side * math.random() * wide * 0.22, y = 0, vx = side * (120 + math.random() * 520), vy = -260 + math.random() * 380,
+			life = 0.45 + math.random() * 0.55, age = 0, grow = 0.5 + math.random(),
+		}
+	end
+
+	local T, flying, folding, over = 0, false, false, false
+	local cues, nextCue = {}, 1
+	local function cue(t, fn) cues[#cues + 1] = { t, fn } end
+	local function finish()
+		if over then return end
+		over = true
+		Spawn(done)
+	end
+	cue(0, function()
+		Spring(veil, { BackgroundTransparency = 0.42 }, Presets.Smooth)
+		Spring(haze, { A = 0.35 }, Presets.Gentle)
+		Spring(seam, { Size = UDim2.new(0.9, 0, 0, 2), BackgroundTransparency = 0.3 }, Presets.Smooth)
+		for _, d in ipairs(doors) do Spring(d.fade, { A = 0 }, Presets.Smooth) end
+	end)
+	cue(0.16, function()
+		for _, d in ipairs(doors) do Spring(d.f, { Position = mid }, { 19, 0.86 }) end
+	end)
+	cue(0.36, function()
+		flying = true
+		Snap(flash, { A = 0 })
+		Spring(flash, { A = 1 }, Presets.Gentle)
+		Spring(haze, { A = 0 }, Presets.Smooth)
+		Spring(seam, { BackgroundTransparency = 0 }, Presets.Fast)
+		Snap(stage, { Position = UDim2.new(0.5, 0, 0.5, 7) })
+		Spring(stage, { Position = mid }, { 30, 0.3 })
+		for i, r in ipairs(rings) do
+			Delay((i - 1) * 0.07 / speed, function()
+				if not r.f.Parent then return end
+				Snap(r.line, { Transparency = 0.1 })
+				Spring(r.f, { Size = UDim2.fromOffset(r.to, r.to) }, Presets.Glide)
+				Spring(r.line, { Transparency = 1 }, Presets.Gentle)
+			end)
+		end
+	end)
+	cue(0.5, function()
+		Spring(seal, { Size = UDim2.fromOffset(62, 62), BackgroundTransparency = 0 }, Presets.Fluid)
+		Spring(sealRound, { CornerRadius = UDim.new(0, 18) }, Presets.Fluid)
+		Spring(sealLine, { Transparency = 0.1 }, Presets.Smooth)
+		Spring(mark.Holder, { ImageTransparency = 0 }, Presets.Smooth)
+	end)
+	cue(0.62, function()
+		local centre = (#letters + 1) / 2
+		for i, L in ipairs(letters) do L.t0 = 0.62 + math.abs(i - centre) * 0.035 end
+	end)
+	cue(0.95, function() Spring(scan, { Position = UDim2.new(1.2, 0, 0.5, 0) }, { 5, 1 }) end)
+	cue(1.95, function()
+		folding = true
+		for _, L in ipairs(letters) do
+			L.done = true
+			Spring(L.l, { TextTransparency = 1, Position = UDim2.fromOffset(0, -6) }, Presets.Snappy)
+		end
+		Spring(mark.Holder, { ImageTransparency = 1 }, Presets.Snappy)
+		Spring(sealLine, { Transparency = 1 }, Presets.Snappy)
+		Spring(seal, { Size = UDim2.fromOffset(44, 44), BackgroundTransparency = 1, Position = mid }, Presets.Snappy)
+		Spring(scan, { BackgroundTransparency = 1 }, Presets.Snappy)
+		for _, d in ipairs(doors) do
+			Spring(d.f, { Size = UDim2.new(1, 0, 0, 0) }, Presets.Glide)
+			Spring(d.fade, { A = 1 }, Presets.Smooth)
+		end
+		Spring(haze, { A = 1 }, Presets.Smooth)
+	end)
+	cue(2.1, function()
+		Spring(seam, { Size = UDim2.new(0, 0, 0, 2), BackgroundTransparency = 1 }, Presets.Smooth)
+		finish()
+	end)
+	cue(3.2, function() stage:Destroy() end)
+
+	local function frame(dt)
+		T = T + math.min(dt * speed, 0.05)
+		while cues[nextCue] and cues[nextCue][1] <= T do
+			nextCue = nextCue + 1
+			cues[nextCue - 1][2]()
+		end
+		if not stage.Parent then return end
+		for _, row in ipairs(stripes) do
+			row.X = (row.X + dt * 34) % 26
+			row.Holder.Position = row.Home + UDim2.fromOffset(row.Dir * row.X, 0)
+		end
+		for _, L in ipairs(letters) do
+			if L.t0 and not L.done and T >= L.t0 then
+				local tau = T - L.t0
+				if L.flip < 0 then Spring(L.l, { Position = UDim2.new() }, Presets.Glide) end
+				if tau >= 0.36 or L.ch == " " then
+					L.done = true
+					L.l.Text = L.ch
+					Spring(L.l, { TextTransparency = 0, TextColor3 = Theme.Text }, Presets.Gentle)
+				else
+					if L.flip < 0 or tau - L.flip >= 0.05 then
+						L.flip = tau
+						L.l.Text = glyph(L.ch)
+						L.l.TextColor3 = Theme.Danger:Lerp(WHITE, 0.3)
+					end
+					L.l.TextTransparency = math.max(0.15, 1 - tau * 8)
+				end
+			end
+		end
+		if not folding then sealLine.Thickness = 1.5 + 0.9 * (0.5 + 0.5 * math.sin(T * 7)) end
+		if not flying then return end
+		for _, s in ipairs(sparks) do
+			if s.age < s.life then
+				s.age = s.age + dt * speed
+				local slow = math.exp(-2.4 * dt * speed)
+				s.vx, s.vy = s.vx * slow, s.vy * slow + 420 * dt * speed
+				s.x, s.y = s.x + s.vx * dt * speed, s.y + s.vy * dt * speed
+				local left = math.clamp(1 - s.age / s.life, 0, 1)
+				s.f.Position = UDim2.new(0.5, s.x, 0.5, s.y)
+				s.f.Rotation = math.deg(math.atan2(s.vy, s.vx))
+				s.f.Size = UDim2.fromOffset(math.max(2, 14 * left * s.grow), 2)
+				s.f.BackgroundTransparency = 1 - left
+			end
+		end
+	end
+	local ticker
+	ticker = function(dt)
+		local ok, err = pcall(frame, dt)
+		if not ok then
+			Report("blocked animation", err)
+			if stage.Parent then stage:Destroy() end
+			finish()
+		end
+		if not stage.Parent then
+			Tickers[ticker] = nil
+			finish()
+		end
+	end
+	Tickers[ticker] = true
+	return lift
+end
+
+function Extra.ShowBlocked(gui, win, log, closed)
+	local lift
+	lift = Extra.Lockdown(gui, function()
+		if win.Destroyed or not gui.Parent then return end
+		win._burst = os.clock()
+		local panel, gone = nil, false
+		panel = Extra.BlockedPanel(gui, win, log, function()
+			if gone then return end
+			gone = true
+			if panel then panel:Close() end
+			if lift then lift() end
+			Delay(0.15, closed)
+		end)
+	end)
+end
+
 local OPEN = { 14, 0.72 }
 local MORPH = { 11, 0.92 }
 
-local function SplashScene(stage, gui, title, tagline, onDone, handoff, support, icon)
+local function SplashScene(stage, gui, title, tagline, onDone, handoff, support, icon, place)
 	local S, MARK, MARK_Y, WORD_Y, FUSE_Y = 232, 70, 28, 122, 184
 	local TRACK = S - 56
-	local speed = math.max(tonumber(Settings.AnimationSpeed) or 1, 0.1)
+	local speed = math.clamp(tonumber(Settings.AnimationSpeed) or 1, 0.1, 2)
 	local calm = Settings.ReduceMotion
 	local lite = Lite()
 
@@ -7305,12 +7699,12 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		BackgroundTransparency = 1, Parent = core,
 	})
 	local markScale = New("UIScale", { Scale = 0.001, Parent = markHolder })
-	local branded = not calm and string.upper(tostring(title)) ~= "NYX"
-	local logo = Logo(markHolder, MARK, not branded and icon() or nil)
+	local branded = place ~= "below" and string.upper(tostring(title)) ~= "NYX" and (not calm or place == "card")
+	local logo = Logo(markHolder, MARK, (calm or not branded) and icon() or nil)
 	logo:Set(0)
 	local nest = New("Frame", { Size = UDim2.fromOffset(MARK, MARK), BackgroundTransparency = 1, Parent = core })
 	New("UIScale", { Scale = 0.001, Parent = nest })
-	local mine, own = branded and icon() or nil, nil
+	local mine, own = branded and not calm and icon() or nil, nil
 	if mine then own = Logo(nest, MARK, mine) end
 
 	local info = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = face })
@@ -7411,7 +7805,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		lay.VerticalAlignment = Enum.VerticalAlignment.Center
 		for ch in ("NYX"):gmatch(".") do letter(ch, brand, row, 24) end
 		brandTag = New("TextLabel", {
-			Text = "UI LIBRARY", FontFace = Fonts.Bold, TextSize = 10, Position = UDim2.fromOffset(16, 159), Size = UDim2.new(1, -32, 0, 16),
+			Text = "UI LIBRARY", FontFace = Fonts.Bold, TextSize = 10, Position = UDim2.fromOffset(16, calm and 153 or 159), Size = UDim2.new(1, -32, 0, 16),
 			TextTransparency = 1, Bind = { TextColor3 = "SubText" }, Parent = info,
 		})
 	end
@@ -7613,6 +8007,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 	end
 	local function after(d, fn) cue(T + d, fn) end
 	local function credit()
+		if place == "card" then return end
 		if not calm then
 			Snap(badge, { Position = UDim2.fromOffset(cx, badgeY - 34) })
 			Spring(badge, { Position = UDim2.fromOffset(cx, badgeY) }, Presets.Glide)
@@ -7822,7 +8217,21 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 			Snap(markScale, { Scale = 1 })
 			logo:Set(1)
 		end)
-		cue(0.12, function()
+		local late = branded and 1 or 0
+		if branded then
+			cue(0.12, function()
+				for _, L in ipairs(brand) do
+					L.done = true
+					Spring(L.l, { TextTransparency = 0, TextColor3 = Theme.Text }, Presets.Smooth)
+				end
+				Spring(brandTag, { TextTransparency = 0 }, Presets.Smooth)
+			end)
+			cue(0.88, function()
+				for _, L in ipairs(brand) do Spring(L.l, { TextTransparency = 1 }, Presets.Smooth) end
+				Spring(brandTag, { TextTransparency = 1 }, Presets.Smooth)
+			end)
+		end
+		cue(0.12 + late, function()
 			for _, L in ipairs(letters) do
 				L.done = true
 				Spring(L.l, { TextTransparency = 0, TextColor3 = Theme.Text }, Presets.Smooth)
@@ -7834,8 +8243,8 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 			credit()
 			Spring(progress, { P = 0.5 }, Presets.Smooth)
 		end)
-		cue(0.6, executorLine)
-		cue(1.2, handOff)
+		cue(0.6 + late, executorLine)
+		cue(1.2 + late, handOff)
 	else
 		cue(0, function()
 			Snap(spark, { Rotation = -60 })
@@ -9931,6 +10340,23 @@ function Extra.Settings(tab, so)
 	return out
 end
 
+function Extra.StartRule(o)
+	local pick = o.Credit
+	local place = type(pick) == "string" and string.lower(pick) or nil
+	local good = place == "below" or place == "card" or place == "both"
+	if good and o.Intro ~= false then return place end
+	local why, fix
+	if good then
+		why, fix = "The startup animation can't be skipped.", "Take `Intro = false` out of `CreateWindow`."
+	else
+		why = pick == nil and "`Credit` is missing." or "`Credit = " .. tostring(pick) .. "` isn't one of the choices."
+		fix = "Add `Credit = \"Below\"`, `\"Card\"` or `\"Both\"` to `CreateWindow`"
+			.. (o.Intro == false and ", and take out `Intro = false`." or ".")
+	end
+	Library:Notify({ Title = "This menu didn't open", Content = why .. " " .. fix, Type = "error", Duration = 20 })
+	error("the menu didn't open. " .. (why .. " " .. fix):gsub("`", ""), 0)
+end
+
 local WindowAPI = {}
 WindowAPI.__index = WindowAPI
 
@@ -9940,7 +10366,8 @@ function WindowAPI:_conn(c)
 end
 
 function Library:CreateWindow(o)
-	o = o or {}
+	o = type(o) == "table" and o or {}
+	local place = Extra.StartRule(o)
 	Library:Configure(o)
 
 	local title = o.Title or "Nyx"
@@ -9978,6 +10405,8 @@ function Library:CreateWindow(o)
 			Report("KeySystem", "there's nothing to check keys with. Add Service, Check or Keys")
 		end
 	end
+	win._log = Extra.LogSetup(o.PlayerLog, ks)
+	win.Banned, win._asking, win._previewing = false, false, false
 	win._skippable = ks ~= nil and ks.Required == false
 	win._gated = ks ~= nil and (ks.Required ~= false or ks.Prompt ~= false)
 	local games = type(o.Games) == "table" and o.Games or nil
@@ -11235,7 +11664,7 @@ function Library:CreateWindow(o)
 		if not ok then Report("intro: " .. name, err) end
 	end
 	local function runIntro()
-		if introStarted or win.Destroyed then return end
+		if introStarted or win.Destroyed or win.Banned then return end
 		introStarted = true
 		attempt("show window", function() win:SetVisible(true) end)
 		attempt("tabs", function()
@@ -11290,6 +11719,7 @@ function Library:CreateWindow(o)
 	end
 
 	local function reveal()
+		if win.Banned then return end
 		if not introStarted then
 			runIntro()
 			return
@@ -11392,6 +11822,7 @@ function Library:CreateWindow(o)
 			self._planBeforeKey = self.Plan
 			self:SetPlan(po.KeyPlan)
 		end
+		self:_logRun()
 		if type(ks.OnSuccess) == "function" then Spawn(ks.OnSuccess, key) end
 		if self._gated then
 			self._gated = false
@@ -11405,6 +11836,65 @@ function Library:CreateWindow(o)
 			Delay(0.8, function() closeModal("key") end)
 			Library:Notify({ Title = "Key accepted", Content = "Premium features are unlocked.", Type = "success", Icon = "key", Duration = 4 })
 		end
+	end
+
+	function win:_shut()
+		local log = self._log
+		if not log or not log.Blocked or self.Destroyed then return false end
+		if self.Banned then return true end
+		self.Banned, self._blocked = true, true
+		closeModal()
+		local p = gatePanel
+		gatePanel = nil
+		if p then p:Close() end
+		setFab(false)
+		if self.Visible then self:SetVisible(false) end
+		if type(log.OnBlocked) == "function" then Spawn(log.OnBlocked, log.Blocked, log.Id) end
+		Spawn(function()
+			while (win._intro or win._barred or win._asking) and not win.Destroyed do task.wait() end
+			task.wait(0.35)
+			if win.Destroyed then return end
+			Extra.ShowBlocked(gui, win, log, function() win:Destroy() end)
+		end)
+		return true
+	end
+	function win:PreviewBlocked(message)
+		if self:_busy() or self._previewing or self.Destroyed then return false end
+		self._previewing, self._blocked = true, true
+		local shown = self.Visible
+		setFab(false)
+		self:SetVisible(false)
+		local text = type(message) == "string" and message:find("%S") and message:sub(1, 200) or "You can't use this script."
+		Delay(0.35, function()
+			if win.Destroyed then return end
+			Extra.ShowBlocked(gui, win, { Blocked = text, Id = Library:GetDeviceId() }, function()
+				win._previewing = false
+				if win.Banned or win.Destroyed then return end
+				win._blocked = false
+				if fabAlways then setFab(true) end
+				if shown then win:SetVisible(true) elseif not fabAlways then setFab(true) end
+			end)
+		end)
+		return true
+	end
+	function win:_logRun()
+		local log = self._log
+		if not log then return end
+		Spawn(Extra.LogTell, self, log)
+		if log.Done then return end
+		log.Done = true
+		Spawn(function()
+			local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
+				user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(),
+			})
+			if not ok or type(back.ok) ~= "boolean" then
+				local why = ok and "Server isn't the address of a Nyx server" or type(back) == "table" and back.Say or back
+				Report("PlayerLog", why)
+				return
+			end
+			Extra.LogAnswer(log, back)
+			win:_shut()
+		end)
 	end
 
 	function win:OpenKey()
@@ -11434,17 +11924,23 @@ function Library:CreateWindow(o)
 		while not p.done do task.wait() end
 		if pre == p then pre = nil end
 		if p.dead or win.Destroyed then return false end
+		if win:_shut() then return true end
 		if p.good then
 			win:_acceptKey(p.key, true)
 			return true
 		end
 		return false
 	end
-	if ks and not win._gated then Spawn(trySavedKey) end
+	if not win._gated then
+		Spawn(function()
+			if not (ks and trySavedKey()) then win:_logRun() end
+		end)
+	end
 
 	local function skipGate()
 		if not win._gated or win.KeyValid then return end
 		win._gated = false
+		win:_logRun()
 		local p = gatePanel
 		gatePanel = nil
 		if p then p:Close() end
@@ -11538,7 +12034,7 @@ function Library:CreateWindow(o)
 	end
 
 	local function startUp()
-		if win.Destroyed then return end
+		if win.Destroyed or win.Banned then return end
 		if not win._gated then
 			runIntro()
 			return
@@ -11551,13 +12047,13 @@ function Library:CreateWindow(o)
 			else
 				Spawn(trySavedKey)
 			end
-			if win.Destroyed or not win._gated or gatePanel then return end
+			if win.Destroyed or not win._gated or gatePanel or win.Banned then return end
 			gatePanel = KeyPanel(gui, win, ks, closeGate, win._skippable and skipGate or nil, true)
 		end)
 	end
 
 	local function checkGame()
-		if win.Destroyed then return end
+		if win.Destroyed or win.Banned then return end
 		if win.GameSupported then
 			win._blocked = false
 			startUp()
@@ -11570,13 +12066,15 @@ function Library:CreateWindow(o)
 			panel = nil
 			if not p then return end
 			p:Close()
+			win._asking = false
 			if load then
-				win._blocked = false
+				win._blocked = win.Banned
 				Delay(0.25, startUp)
 			else
 				win:Destroy()
 			end
 		end
+		win._asking = true
 		panel = GamePanel(gui, win, games, gameNames, function() leave(false) end, function() leave(true) end)
 	end
 
@@ -11627,18 +12125,14 @@ function Library:CreateWindow(o)
 		}
 	end
 
-	if o.Intro == false then
-		afterSplash()
+	if ks and win._gated and not win._blocked then precheck() end
+	win._intro = true
+	local ok, res = xpcall(Splash, debug.traceback, gui, title, o.Tagline or subtitle, afterSplash, arrival, win.ExecutorSupport, win._ownIcon, place)
+	if ok then
+		win._splash = res
 	else
-		if ks and win._gated and not win._blocked then precheck() end
-		win._intro = true
-		local ok, res = xpcall(Splash, debug.traceback, gui, title, o.Tagline or subtitle, afterSplash, arrival, win.ExecutorSupport, win._ownIcon)
-		if ok then
-			win._splash = res
-		else
-			Report("startup splash", res)
-			afterSplash()
-		end
+		Report("startup splash", res)
+		afterSplash()
 	end
 
 	if win._barred and win._barred.Stop ~= false and coroutine.isyieldable() then
@@ -16310,6 +16804,7 @@ local __scriptOk, __scriptError = xpcall(function()
 
 local Window = Nyx:CreateWindow({
 	Title = "NYX",
+	Credit = "Both",
 	Size = Vector2.new(700, 480),
 	Tagline = "crafted in motion",
 	ToggleKey = Enum.KeyCode.RightShift,
@@ -16347,10 +16842,13 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.17",
+		Version = "2.18",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"Settings tab: pick where the Nyx credit shows at startup, and play it",
+			"Settings tab: press Blocked player to see the lockdown animation",
+			"Script owners can see who runs their script and block people (needs your own server, so it's off here)",
 			"The key system works with 15 key services, game passes and groups, and can have a backup",
 			"Plans can show prices in Robux (click the plan next to the title)",
 			"On screen tab: pick an icon to wear over your head",
@@ -16739,13 +17237,33 @@ Access:AddButton({
 	Name = "Unsupported executor", Tooltip = "Shows the card people get when a vital function is missing. Close brings you back here.",
 	Callback = function()
 		Nyx:CreateWindow({
-			Title = "Example script", Intro = false,
+			Title = "Example script", Credit = "Below",
 			Requires = {
 				"writefile", "Drawing",
 				Vital = { { Name = "a made-up function", Why = "This one doesn't exist, so the example is always blocked.", Check = function() return false end } },
 			},
 			BlockUnsupported = true,
 		})
+	end,
+})
+Access:AddButton({
+	Name = "Blocked player", Tooltip = "Shows what someone sees when you block them. Close brings you back here.",
+	Callback = function() Window:PreviewBlocked("You were blocked for sharing your key. Ask in our Discord if this is a mistake.") end,
+})
+local place = "Card"
+Access:AddDropdown({
+	Name = "Nyx credit at startup", Options = { "Below", "Card", "Both" }, Default = place,
+	Tooltip = "Below: a badge under the card. Card: inside the card, before your script's name. Both: both of them.",
+	Callback = function(pick) place = pick end,
+})
+Access:AddButton({
+	Name = "Play the startup", Tooltip = "Opens a small example menu with the choice above. Close it to come back here.",
+	Callback = function()
+		local Example = Nyx:CreateWindow({
+			Title = "My script", Credit = place, Icon = "flame", Size = Vector2.new(480, 320),
+			ToggleKey = "RightControl", ToggleButton = "Never", Hint = false, ConfirmClose = false,
+		})
+		Example:AddTab({ Name = "Example", Icon = "home" }):AddSection("That's it"):AddLabel("Close this menu and try another one.")
 	end,
 })
 Access:AddDropdown({
