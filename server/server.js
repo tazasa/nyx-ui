@@ -1,0 +1,433 @@
+const ONLY_THESE_IDS = [];
+const FORGET_AFTER = 180;
+const TRIES_PER_MINUTE = 20;
+const ICONS_PER_MINUTE = 60;
+const ICONS_PER_DAY = 75000;
+const KEY_START = "NYX";
+const LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
+const DAY = 86400;
+
+const code = /^[0-9a-f]{32}$/;
+const bytes = new TextEncoder();
+let ready = false;
+let minute = 0;
+let tries = new Map();
+
+function answer(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+}
+
+function page(title, body, status = 200) {
+  const nonce = crypto.randomUUID();
+  const html = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${title}</title>
+<style>
+  body { margin: 0; padding: 48px 20px; background: #0d0b10; color: #ece8f0; font: 16px/1.6 system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { margin: 0 0 8px; font-size: 26px; }
+  h2 { margin: 36px 0 8px; font-size: 18px; }
+  h3 { margin: 24px 0 8px; font-size: 15px; }
+  p, li { color: #b9b2c3; }
+  b { color: #ece8f0; }
+  pre { padding: 16px; overflow-x: auto; border: 1px solid #2c2633; border-radius: 10px; background: #15121a; color: #ffb48a; font: 14px/1.6 ui-monospace, monospace; }
+  form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  label { display: grid; gap: 4px; color: #b9b2c3; font-size: 13px; }
+  input { padding: 8px 10px; border: 1px solid #2c2633; border-radius: 8px; background: #15121a; color: #ece8f0; font: 14px system-ui, sans-serif; }
+  button { padding: 9px 16px; border: 0; border-radius: 8px; background: #ff6b4a; color: #1a0d09; font: 600 14px system-ui, sans-serif; cursor: pointer; }
+  td button { margin: 2px 4px 2px 0; padding: 4px 10px; background: #2c2633; color: #ece8f0; font-size: 12px; }
+  .wide { overflow-x: auto; }
+  table { width: 100%; min-width: 660px; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px 10px 8px 0; border-bottom: 1px solid #2c2633; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  th { color: #8d8698; font-weight: 500; }
+  td:first-child { white-space: nowrap; }
+  a { color: #ff8f6b; }
+  [hidden] { display: none; }
+</style>
+<main>${body.replaceAll("<script>", `<script nonce="${nonce}">`)}</main>
+</html>`;
+  return new Response(html, {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    },
+  });
+}
+
+function snippets(request) {
+  const address = new URL(request.url).origin.replace(/[^\w:/.\-[\]]/g, "");
+  const id = ONLY_THESE_IDS.length > 0 ? String(ONLY_THESE_IDS[0]).replace(/[^\w .-]/g, "") : "my-script";
+  return {
+    keys: `<pre id="keys">KeySystem = {
+	Service = { Name = "Nyx", Server = "${address}" },
+	Note = "Get a key in our Discord.",
+	Link = "https://discord.gg/yourserver",
+},</pre>
+<button data-copy="keys">Copy</button>`,
+    icons: `<pre id="icons">local Icons = Nyx:AddUserIcons({
+	Id = "${id}",
+	Server = "${address}",
+	Icon = "star",
+})</pre>
+<button data-copy="icons">Copy</button>
+<p>To let people pick their own icon, add this to any section of your menu:</p>
+<pre>Section:AddIconPicker({ Name = "Your icon", For = Icons, Flag = "MyIcon" })</pre>`,
+    id,
+  };
+}
+
+const copying = `
+for (const b of document.querySelectorAll("[data-copy]")) {
+  b.onclick = async () => {
+    await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);
+    b.textContent = "Copied";
+  };
+}`;
+
+function noDatabase() {
+  return page("Nyx server", `
+<h1>Almost done</h1>
+<p>The server runs, but it has no database yet.</p>
+<ol>
+<li>In Cloudflare, open the <b>D1 SQL database</b> page and choose <b>Create Database</b>. Any name is fine.</li>
+<li>Go back to this Worker and open its <b>Bindings</b> tab.</li>
+<li>Choose <b>Add binding</b>, then <b>D1 database</b>.</li>
+<li>Type <b>DB</b> as the variable name, in capitals, and pick your database.</li>
+<li>Save, wait a few seconds and reload this page.</li>
+</ol>`, 500);
+}
+
+function noPassword(request) {
+  const show = snippets(request);
+  return page("Nyx server", `
+<h1>One step left</h1>
+<p>The server needs a password, so only you can make keys. Use at least 12 characters, and not a password you use anywhere else.</p>
+<ol>
+<li>In Cloudflare, open this Worker and go to <b>Settings</b>, then <b>Variables and Secrets</b>.</li>
+<li>Add one with the type <b>Secret</b>, and <b>ADMIN_PASSWORD</b> as its name, in capitals.</li>
+<li>Type your password as the value and choose <b>Deploy</b>.</li>
+<li>Wait a few seconds and reload this page.</li>
+</ol>
+<h2>Only want icons?</h2>
+<p>They already work, without a password. Paste this below the line that loads Nyx, and change <b>${show.id}</b> to your script's name:</p>
+${show.icons}
+<script>${copying}</script>`, 500);
+}
+
+function home(request) {
+  const show = snippets(request);
+  return page("Nyx server", `
+<h1>Your server works</h1>
+<p>It checks keys and shares icons. Use one of them or both.</p>
+<h2>Keys</h2>
+<div id="door">
+<p>Type your admin password to make and manage keys.</p>
+<form id="enter"><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button>Open</button></form>
+</div>
+<p id="note" role="status"></p>
+<div id="room" hidden>
+<h3>Make keys</h3>
+<form id="make">
+<label>How many<input id="count" type="number" min="1" max="100" value="1" required></label>
+<label>Days (0 is forever)<input id="days" type="number" min="0" max="3650" value="30" required></label>
+<label>Note, only for you<input id="about" maxlength="60" placeholder="Who it's for"></label>
+<button>Make</button>
+</form>
+<div id="fresh" hidden>
+<p><b>Copy these now.</b> The server only keeps a scrambled version, so it can't show them again.</p>
+<pre id="new"></pre>
+<button id="copy" data-copy="new">Copy</button>
+</div>
+<h3>Your keys</h3>
+<form id="search"><label>Find a key, note or Roblox user ID<input id="find" maxlength="80"></label><button>Find</button></form>
+<p id="total"></p>
+<div class="wide"><table><thead><tr><th>Starts with</th><th>Note</th><th>Account</th><th>Time left</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+</div>
+<div id="spare" hidden>
+<h3>Backup list</h3>
+<p>So your keys still work when this server can't be reached. Copy it into a text file online, like a GitHub gist, and copy it again now and then. <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#a-backup-for-your-keys">How to use it</a></p>
+<button id="backup">Copy backup list</button>
+</div>
+<h3>Use them in your script</h3>
+<p>Put this inside <b>Nyx:CreateWindow</b>. Change the note and the link to yours:</p>
+${show.keys}
+<h2>Icons over heads</h2>
+<p>Everyone who uses your script sees each other's icons. Paste this below the line that loads Nyx, and change <b>${show.id}</b> to your script's name:</p>
+${show.icons}
+<p>Everything else it can do is in the Nyx documentation: <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#key-system">keys</a> and <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#user-icons">icons</a>.</p>
+<script>
+const $ = (id) => document.getElementById(id);
+let password = "";
+async function ask(body) {
+  $("note").textContent = "";
+  try {
+    const res = await fetch("/admin", { method: "POST", body: JSON.stringify({ password, ...body }) });
+    const back = await res.json();
+    if (back.ok) return back;
+    $("note").textContent = back.message;
+  } catch {
+    $("note").textContent = "The server didn't answer. Try again.";
+  }
+  return null;
+}
+function left(k) {
+  if (k.off) return "Turned off";
+  if (k.until) {
+    const days = Math.ceil((k.until - Date.now() / 1000) / 86400);
+    return days > 0 ? days + (days === 1 ? " day" : " days") : "Expired";
+  }
+  return k.days ? k.days + " days, from first use" : "Forever";
+}
+function button(row, text, action, sure) {
+  const b = document.createElement("button");
+  b.textContent = text;
+  b.onclick = async () => {
+    if (sure && !confirm(sure)) return;
+    if (await ask({ do: action, id: row.hash })) show();
+  };
+  return b;
+}
+async function show() {
+  const back = await ask({ do: "list", find: $("find").value });
+  if (!back) return false;
+  $("total").textContent = back.keys.length < back.total ? "Showing " + back.keys.length + " of " + back.total : back.total + (back.total === 1 ? " key" : " keys");
+  $("rows").replaceChildren(...back.keys.map((k) => {
+    const tr = document.createElement("tr");
+    const cells = [k.hint + "...", k.note, k.account || "Not used yet", left(k)];
+    for (const text of cells) tr.append(Object.assign(document.createElement("td"), { textContent: text }));
+    const last = document.createElement("td");
+    last.append(k.off ? button(k, "Turn on", "on") : button(k, "Turn off", "off"));
+    if (k.account) last.append(button(k, "Free from account", "free", "Let another Roblox account use this key?"));
+    last.append(button(k, "Delete", "delete", "Delete this key for good?"));
+    tr.append(last);
+    return tr;
+  }));
+  return true;
+}
+$("enter").onsubmit = async (e) => {
+  e.preventDefault();
+  password = $("password").value;
+  if (await show()) { $("door").hidden = true; $("room").hidden = false; $("spare").hidden = false; }
+};
+$("make").onsubmit = async (e) => {
+  e.preventDefault();
+  const back = await ask({ do: "make", count: Number($("count").value), days: Number($("days").value), note: $("about").value });
+  if (!back) return;
+  $("new").textContent = back.made.join("\\n");
+  $("fresh").hidden = false;
+  $("copy").textContent = "Copy";
+  show();
+};
+$("backup").onclick = async () => {
+  const back = await ask({ do: "backup" });
+  if (!back) return;
+  await navigator.clipboard.writeText(["# Nyx backup list, " + new Date().toISOString().slice(0, 10), ...back.lines].join("\\n"));
+  $("backup").textContent = "Copied " + back.lines.length + (back.lines.length === 1 ? " key" : " keys");
+};
+$("search").onsubmit = (e) => { e.preventDefault(); show(); };
+${copying}
+</script>`);
+}
+
+async function hash(text) {
+  const out = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes.encode(text)));
+  return Array.from(out, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function same(a, b) {
+  const [x, y] = await Promise.all([hash(a), hash(b)]);
+  let off = 0;
+  for (let i = 0; i < x.length; i++) off |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return off === 0;
+}
+
+function tidy(key) {
+  return typeof key === "string" ? key.replace(/\s/g, "").toUpperCase() : "";
+}
+
+function newKey() {
+  const most = 256 - (256 % LETTERS.length);
+  let out = "";
+  while (out.length < 20) {
+    for (const b of crypto.getRandomValues(new Uint8Array(32))) {
+      if (b < most && out.length < 20) out += LETTERS[b % LETTERS.length];
+    }
+  }
+  return KEY_START + "-" + out.match(/.{5}/g).join("-");
+}
+
+async function tooFast(request, limit, most, what) {
+  let who = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (who.includes(":")) who = who.split(":").slice(0, 4).join(":");
+  who = what + " " + who;
+  if (limit) return !(await limit.limit({ key: who })).success;
+
+  const now = Math.floor(Date.now() / 60000);
+  if (now !== minute || tries.size > 10000) {
+    minute = now;
+    tries = new Map();
+  }
+  tries.set(who, (tries.get(who) || 0) + 1);
+  return tries.get(who) > most;
+}
+
+async function prepare(db) {
+  if (ready) return;
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS keys (hash TEXT PRIMARY KEY, hint TEXT NOT NULL, note TEXT NOT NULL, days INTEGER NOT NULL, made INTEGER NOT NULL, account TEXT, until INTEGER, off INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS icons (room TEXT NOT NULL, me TEXT NOT NULL, secret TEXT NOT NULL, icon TEXT NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (room, me)) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS pace (id INTEGER PRIMARY KEY, wait INTEGER NOT NULL)"),
+  ]);
+  ready = true;
+}
+
+async function check(db, ask) {
+  const key = tidy(ask.key);
+  const user = String(ask.user);
+  if (!/^[1-9]\d{0,15}$/.test(user)) return answer({ ok: false, message: "Your Roblox account is missing." }, 400);
+  if (!/^[A-Z0-9-]{8,64}$/.test(key)) return answer({ ok: false, message: "That key isn't valid." });
+
+  const id = await hash(key);
+  const now = Math.floor(Date.now() / 1000);
+  const find = () => db.prepare("SELECT account, until, off FROM keys WHERE hash = ?").bind(id).first();
+  let row = await find();
+  if (row && !row.off && row.account === null) {
+    await db.prepare(
+      "UPDATE keys SET account = ?, until = CASE WHEN until IS NULL AND days > 0 THEN ? + days * ? ELSE until END WHERE hash = ? AND account IS NULL AND off = 0"
+    ).bind(user, now, DAY, id).run();
+    row = await find();
+  }
+
+  if (!row) return answer({ ok: false, message: "That key isn't valid." });
+  if (row.off) return answer({ ok: false, message: "This key was turned off." });
+  if (row.until !== null && row.until <= now) return answer({ ok: false, message: "This key has expired." });
+  if (row.account !== user) return answer({ ok: false, message: "This key belongs to another Roblox account." });
+  if (row.until === null) return answer({ ok: true, message: "Key accepted. Welcome in!" });
+  const days = Math.ceil((row.until - now) / DAY);
+  return answer({ ok: true, message: `Key accepted. ${days} ${days === 1 ? "day" : "days"} left.`, until: row.until });
+}
+
+async function manage(db, ask) {
+  if (ask.do === "make") {
+    const { count, days } = ask;
+    const note = typeof ask.note === "string" ? ask.note.trim().slice(0, 60) : "";
+    if (!Number.isInteger(count) || count < 1 || count > 100) return answer({ ok: false, message: "Make 1 to 100 keys at a time." }, 400);
+    if (!Number.isInteger(days) || days < 0 || days > 3650) return answer({ ok: false, message: "Days has to be 0 to 3650." }, 400);
+    const now = Math.floor(Date.now() / 1000);
+    const made = Array.from({ length: count }, newKey);
+    const add = db.prepare("INSERT INTO keys (hash, hint, note, days, made) VALUES (?, ?, ?, ?, ?)");
+    await db.batch(await Promise.all(made.map(async (key) => add.bind(await hash(key), key.slice(0, KEY_START.length + 6), note, days, now))));
+    return answer({ ok: true, made });
+  }
+
+  if (ask.do === "list") {
+    const find = typeof ask.find === "string" ? ask.find.trim().slice(0, 80) : "";
+    const where = find === "" ? "" : " WHERE hash = ?1 OR account = ?2 OR instr(lower(note), lower(?2)) > 0 OR hint = upper(?2)";
+    const args = find === "" ? [] : [await hash(tidy(find)), find];
+    const [rows, all] = await db.batch([
+      db.prepare("SELECT hash, hint, note, days, account, until, off FROM keys" + where + " ORDER BY made DESC, hash LIMIT 200").bind(...args),
+      db.prepare("SELECT COUNT(*) AS n FROM keys" + where).bind(...args),
+    ]);
+    return answer({ ok: true, keys: rows.results, total: all.results[0].n });
+  }
+
+  if (ask.do === "backup") {
+    const now = Math.floor(Date.now() / 1000);
+    const { results } = await db.prepare("SELECT hash, account, until FROM keys WHERE account IS NOT NULL AND off = 0 AND (until IS NULL OR until > ?) ORDER BY hash").bind(now).all();
+    const lines = results.map((k) => "sha256:" + k.hash + " | " + k.account + (k.until === null ? "" : " | " + new Date(k.until * 1000).toISOString().slice(0, 10)));
+    return answer({ ok: true, lines });
+  }
+
+  const change = {
+    off: "UPDATE keys SET off = 1 WHERE hash = ?",
+    on: "UPDATE keys SET off = 0 WHERE hash = ?",
+    free: "UPDATE keys SET account = NULL WHERE hash = ?",
+    delete: "DELETE FROM keys WHERE hash = ?",
+  };
+  if (!Object.hasOwn(change, ask.do) || typeof ask.id !== "string") return answer({ ok: false, message: "Unknown request." }, 400);
+  await db.prepare(change[ask.do]).bind(ask.id).run();
+  return answer({ ok: true });
+}
+
+function text(value, most) {
+  return typeof value === "string" && value.length <= most;
+}
+
+async function share(db, ask) {
+  const fine = text(ask.script, 60) && text(ask.icon, 80) && text(ask.key, 64) && ask.key.length >= 16
+    && code.test(ask.room) && code.test(ask.me);
+  if (!fine) return answer({ error: "bad request" }, 400);
+  if (ONLY_THESE_IDS.length > 0 && !ONLY_THESE_IDS.includes(ask.script)) return answer({ error: "this Id isn't in ONLY_THESE_IDS" }, 403);
+
+  const pace = await db.prepare("SELECT wait FROM pace").first();
+  const wait = pace ? pace.wait : 0;
+  const now = Math.floor(Date.now() / 1000);
+  const old = now - Math.max(FORGET_AFTER, Math.ceil(wait * 2.5));
+  const room = ask.script + "/" + ask.room;
+  const work = [
+    db.prepare(
+      "INSERT INTO icons (room, me, secret, icon, seen) VALUES (?, ?, ?, ?, ?) ON CONFLICT (room, me) DO UPDATE SET secret = excluded.secret, icon = excluded.icon, seen = excluded.seen WHERE icons.secret = excluded.secret OR icons.icon = '' OR icons.seen < ?"
+    ).bind(room, ask.me, ask.key, ask.icon, now, old),
+  ];
+  if (Math.random() < 0.02) {
+    work.push(db.prepare("DELETE FROM icons WHERE seen < ?").bind(old));
+    work.push(db.prepare("INSERT OR REPLACE INTO pace (id, wait) SELECT 1, CAST(MIN(900, COUNT(*) * 86400.0 / ?) AS INTEGER) FROM icons").bind(ICONS_PER_DAY));
+  }
+  work.push(db.prepare("SELECT me, icon FROM icons WHERE room = ? AND seen >= ? AND icon <> '' LIMIT 200").bind(room, old));
+
+  const done = await db.batch(work);
+  const users = {};
+  for (const row of done[done.length - 1].results) users[row.me] = row.icon;
+  return answer({ users, wait });
+}
+
+export default {
+  async fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    const secret = typeof env.ADMIN_PASSWORD === "string" ? env.ADMIN_PASSWORD : "";
+    if (request.method !== "POST") {
+      if (path !== "/") return page("Nyx server", "<h1>Nothing here</h1>", 404);
+      if (!env.DB) return noDatabase();
+      return secret.length < 12 ? noPassword(request) : home(request);
+    }
+
+    const icons = path === "/";
+    const no = (message, status) => answer(icons ? { error: message } : { ok: false, message }, status);
+    if (!icons && path !== "/check" && path !== "/admin") return no("Nothing here.", 404);
+
+    try {
+      const fast = icons ? await tooFast(request, env.ICON_LIMIT, ICONS_PER_MINUTE, path) : await tooFast(request, env.LIMIT, TRIES_PER_MINUTE, path);
+      if (fast) return no("Too many tries. Wait a minute and try again.", 429);
+      if (!env.DB) return no("The server isn't set up yet. Open its address in a browser to see what's missing.", 500);
+
+      const raw = await request.text();
+      if (raw.length > 2000) return no("That's too long.", 413);
+      let ask = null;
+      try {
+        ask = JSON.parse(raw);
+      } catch {}
+      if (!ask || typeof ask !== "object") return no("Bad request.", 400);
+
+      if (path === "/admin") {
+        if (secret.length < 12) return no("Set ADMIN_PASSWORD first.", 500);
+        if (typeof ask.password !== "string" || !(await same(ask.password, secret))) return no("Wrong password.", 401);
+      }
+      await prepare(env.DB);
+      if (icons) return await share(env.DB, ask);
+      return path === "/check" ? await check(env.DB, ask) : await manage(env.DB, ask);
+    } catch (problem) {
+      console.error(problem);
+      return no("The server has a problem. Try again later.", 503);
+    }
+  },
+};

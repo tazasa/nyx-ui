@@ -1,7 +1,7 @@
 {
-  "name": "nyx-icons",
+  "name": "nyx-server",
   "version": "1.0.0",
-  "description": "Icon server for scripts made with Nyx UI",
+  "description": "Checks keys and shares icons for scripts made with Nyx UI",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,12 +9,15 @@
     "dev": "wrangler dev"
   },
   "devDependencies": {
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.36.0"
   },
   "cloudflare": {
     "bindings": {
       "DB": {
-        "description": "Remembers for a few minutes who wears which icon. Any name is fine."
+        "description": "Holds your keys, scrambled, and who wears which icon. Any name is fine."
+      },
+      "ADMIN_PASSWORD": {
+        "description": "The password for making keys. At least 12 characters, and not one you use anywhere else. Icons don't need it, but fill it in anyway."
       }
     }
   }

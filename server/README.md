@@ -1,6 +1,11 @@
-# Nyx icon server
+# Nyx server
 
-This small server lets people who use the same script see [each other's icons](../DOCS.md#user-icons) over their heads. Every script maker runs their own. It's free to start, and you don't have to write any code.
+One small server for your script that does two things:
+
+- **Keys:** it checks the keys for your [key system](../DOCS.md#key-system). You make them on a web page, and each key works for one Roblox account.
+- **Icons:** people who use your script see [each other's icons](../DOCS.md#user-icons) over their heads.
+
+Use one of them or both. What you don't use does nothing. Every script maker runs their own server. It's free to start, and you don't have to write any code.
 
 ## Set it up
 
@@ -10,30 +15,63 @@ You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a 
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tazasa/nyx-ui/tree/main/server)
 
-**2. Sign in and follow the page.** Connect your GitHub account when it asks. You can keep every name it fills in. Cloudflare then copies this folder to your GitHub, makes the database and starts the server.
+**2. Sign in and follow the page.** You can keep every name it fills in. For `ADMIN_PASSWORD`, make up a password of at least 12 characters that you don't use anywhere else. You need it to make keys.
 
-**3. Open your server's address.** It ends in `.workers.dev`. The page says **Your icon server works** and shows the lines to copy into your script.
+**3. Open your server's address.** It ends in `.workers.dev`. The page says **Your server works**.
 
-That's all. Run your script together with a friend in the same game server, and you'll see each other's icons within about a minute.
+**4. Copy the code from that page into your script.** There's one piece for keys and one for icons. [`examples/keys.lua`](../examples/keys.lua) and [`examples/icons.lua`](../examples/icons.lua) are full scripts.
+
+Setting it up without the button is explained [in the documentation](../DOCS.md#setting-it-up-by-hand).
+
+**Did you already make a separate key server or icon server?** They keep working, and you don't have to change anything. To move your icons here, put the new address in your script. Keys can't be moved: the new server doesn't know the old ones.
+
+## Making and managing keys
+
+Open your server's address and type your password.
+
+| On the page | What it does |
+|---|---|
+| **Make** | Makes 1 to 100 keys. **Days** starts counting when a key is first used, and `0` is forever. Copy the keys right away: the page can't show them again. |
+| **Find** | Looks for a whole key, a note or a Roblox user ID. |
+| **Turn off** | The key stops working the next time someone starts your script. **Turn on** brings it back. |
+| **Free from account** | Lets another Roblox account use the key. The days that are left stay the same. |
+| **Delete** | Removes the key for good. |
+| **Copy backup list** | Copies every key that's in use, scrambled, for your [backup](../DOCS.md#a-backup-for-your-keys). |
+
+## Good to know
+
+- **Your address is public.** Anyone who can read your script can read it, and it contains your account's `workers.dev` name. If that's your own name, change it first: in Cloudflare, open **Workers & Pages** and choose **Change** next to **Your subdomain**. Your password never goes in your script.
+- **The free plan** allows 100,000 requests a day, for your whole Cloudflare account. A key is one request each time your script starts. Icons use far more, so the server [slows them down](../DOCS.md#when-your-script-gets-busy) when many people are on, and keeps the rest for keys.
+- **Make a [backup for your keys](../DOCS.md#a-backup-for-your-keys).** Then people with a key still get in when your server can't be reached.
+- **Limits.** One internet connection can try 20 keys and send 60 icon updates a minute. After that it has to wait.
+
+**About keys**
+
+- **They keep out people without a key. They can't stop someone who edits your script.** Your script runs on their computer, so they can take the check out. Keep it obfuscated, and don't leave anything really secret in it.
+- **The account is what the script says it is.** Someone who edits it can pretend to be another account, but still needs a working key and the account it belongs to.
+- **One server holds the keys of one script.** For a second script with its own keys, press the button again and give it another name.
+- **What it stores:** the scrambled key, its first letters, your note, its dates, and the Roblox user ID that uses it.
+
+**About icons**
+
+- **Tell your users.** An icon shows others that they use your script. [What gets sent](../DOCS.md#what-gets-sent) explains the rest.
+- **One server can share the icons of all your scripts.** Give each script its own `Id`.
 
 ## If something is wrong
 
 | What you see | What to do |
 |---|---|
 | The page says **Almost done** | The database isn't connected. The page lists the steps. |
-| The button doesn't work | Set it up [by hand](../DOCS.md#setting-it-up-by-hand). It takes about five minutes. |
-| Nobody sees each other | Print `Icons.Status` and `Icons.Error` in your script. Both people need the same `Server` and `Id`, and have to be in the same game server. |
-| It says `Offline` and `answered 429` or `1027` | The free plan's 100,000 requests for today are used up. It starts again at midnight UTC. |
-
-## Before you share your script
-
-- **Your address is public.** Anyone who can read your script can read it, and it contains your account's `workers.dev` name. If that's your own name, change it first: in Cloudflare, open **Workers & Pages** and choose **Change** next to **Your subdomain**.
-- **Keep others from using your server.** Put your script's `Id` in `ONLY_THESE_IDS` at the top of `icons.js`, like `["my-script"]`. Change it in the copy on your GitHub, and Cloudflare updates your server by itself.
-- **Tell your users.** An icon shows others that they use your script. [What gets sent](../DOCS.md#what-gets-sent) explains the rest.
+| The page says **One step left** | `ADMIN_PASSWORD` is missing or shorter than 12 characters. The page lists the steps. Icons already work. |
+| The button doesn't work | Set it up [by hand](../DOCS.md#setting-it-up-by-hand). |
+| You forgot your password | Give `ADMIN_PASSWORD` a new value: in Cloudflare, open the Worker, then **Settings**, then **Variables and Secrets**. Your keys stay. |
+| People see "Couldn't check the key right now" | Check the address in your script, and open it in a browser to see if it works. |
+| Nobody sees each other's icons | Print `Icons.Status` and `Icons.Error` in your script. Both people need the same `Server` and `Id`, and have to be in the same game server. |
+| `Icons.Error` says `429` or `1027` | Too many requests. With "Too many tries" it's one connection, and it works again within a minute or so. Otherwise the free plan's requests for today are used up: see [when your script gets busy](../DOCS.md#when-your-script-gets-busy). |
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `icons.js` | The whole server. |
-| `wrangler.jsonc`, `package.json` | Settings the button needs. You don't have to touch them. |
+| `server.js` | The whole server. A few [settings](../DOCS.md#server-settings) are at the top. |
+| `wrangler.jsonc`, `package.json`, `.dev.vars.example` | Settings the button needs. You don't have to touch them. |

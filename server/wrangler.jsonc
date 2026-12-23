@@ -1,13 +1,26 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "nyx-icons",
-  "main": "icons.js",
+  "name": "nyx-server",
+  "main": "server.js",
   "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "nyx-icons",
+      "database_name": "nyx-server",
       "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "LIMIT",
+      "namespace_id": "7301",
+      "simple": { "limit": 20, "period": 60 }
+    },
+    {
+      "name": "ICON_LIMIT",
+      "namespace_id": "7302",
+      "simple": { "limit": 60, "period": 60 }
     }
   ]
 }
