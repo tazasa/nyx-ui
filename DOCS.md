@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.21.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.22.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -307,6 +307,7 @@ Read these. Don't set them: use the methods above to change things.
 | `Window.KeyValid` | boolean | `true` once a key was accepted. |
 | `Window.KeyFree` | boolean | `true` when [`Allow`](#letting-people-in-without-a-key) let this person in, so there's no key. |
 | `Window.Key` | string or nil | The accepted key, or `nil`. |
+| `Window.KeyInfo` | table or nil | [What the key is worth](#what-a-key-tells-you): premium, tier, end date and which service said yes. `nil` until a key was accepted. |
 | `Window.Plan` | string or nil | The current plan's name, or `nil` without plans. |
 | `Window.GameSupported` | boolean | `false` when `Games` is set and this game isn't in it. |
 | `Window.ExecutorSupport` | string | `"Full"`, `"Partial"`, `"Unstable"` or `"Unsupported"`. See [Executor support](#executor-support). |
@@ -2725,11 +2726,11 @@ Put the service's name and its options in `Service`. Capitals, spaces and dots i
 | `Name` | Options (**bold** ones are needed) | One key per person | Get key button |
 |---|---|---|---|
 | `"Luarmor"` | **`ScriptId`** | yes, by device | your `Link` |
-| `"Junkie"` | **`ServiceId`** (its name or number), **`UserId`** (your Junkie user ID), `Provider` (for the button), `Premium` | yes, by device | made for you, with `Provider` |
-| `"Panda"` | **`ServiceId`**, `Premium` | yes, by device | made for you |
+| `"Junkie"` | **`ServiceId`** (its name or number), **`UserId`** (your Junkie user ID), `Provider` (for the button), `Premium`, `Tier`, `Keyless`, `ScriptId`: see [Junkie](#junkie) | yes, by device | made for you, with `Provider` |
+| `"Panda"` | **`ServiceId`**, `Premium`, `Accounts`, `Sdk`: see [Panda](#panda) | yes, by device | made for you |
 | `"Platoboost"` | **`ServiceId`** (a number), `Secret` | yes, by device | made for you |
 | `"WorkInk"` | **`LinkId`**: the number of your link, `OneUse` | no | your `Link` |
-| `"KeyAuth"` | **`AppName`**, **`OwnerId`**, `Version` (`"1.0"`) | yes, by device | your `Link` |
+| `"KeyAuth"` | **`AppName`**, **`OwnerId`**, `Version` (`"1.0"`), `Subscription`: see [KeyAuth](#keyauth) | yes, by device | your `Link` |
 | `"LemonSqueezy"` | **`ProductId`**, `VariantId` | no | your `Link` |
 | `"Gumroad"` | **`ProductId`** | no | your `Link` |
 | `"Polar"` | **`OrganizationId`**, `BenefitId` | no | your `Link` |
@@ -2762,14 +2763,109 @@ Service = {
 - **Your key service always comes first.** It's asked before `"Nyx"`, wherever you put them in the list. Your own Nyx server is the fallback: it's only asked when the others didn't say yes, and never for someone they [banned](#banned-players).
 - `Backup = true` on one of them means it's only asked when another one couldn't be reached. Backups come last. Nyx's own server can make [a backup list of your keys](#a-backup-for-your-keys).
 - `Premium = true` (Junkie and Panda) only accepts premium keys.
-- **Luarmor and Junkie:** Nyx loads their official library to check the key. If your script itself is protected by them, set the key in `OnSuccess` before you load it: `script_key = key` for Luarmor, `getgenv().SCRIPT_KEY = key` for Junkie. Don't use this with Junkie's one-time keys, because checking one uses it up.
+- **Luarmor and Junkie:** Nyx loads their official library to check the key. If your script itself is protected by Luarmor, set `script_key = key` in `OnSuccess` before you load it. For Junkie, use [`ScriptId`](#junkie).
 - **Work.ink:** set your link's destination to `https://work.ink/token`. `LinkId` matters: without it, a key from anyone's Work.ink link would work, so Nyx doesn't check without one. `OneUse = true` deletes a key once it's used, so people need a new one every time.
 - **Platoboost:** with `Secret`, Nyx also checks that the answer is signed. The secret is inside your script, so obfuscate it.
 - **KeyAuth, Lemon Squeezy, Gumroad, Polar, Keygen, Keyforge, LicenseGate:** nothing secret goes in your script. Never paste a seller key or API token.
 - **Linkvertise, Lootlabs and other ad links** can't check a key by themselves. Use them through Luarmor, Junkie, Panda or Platoboost.
-- **What is sent:** the key, plus this device's ID for services that lock keys to a device, or the Roblox user ID for `"Nyx"`.
+- **What is sent:** the key, plus this device's ID for services that lock keys to a device, and the Roblox user ID for `"Nyx"` and `"Panda"`.
 - A wrong name or a missing option is explained in the console, and no key works until it's fixed. If a service doesn't answer within 20 seconds, people see "Couldn't check the key right now."
 - `Nyx.KeyServices` lists every name.
+
+### Junkie
+
+```lua
+KeySystem = {
+	Service = {
+		Name = "Junkie",
+		ServiceId = "my-service",
+		UserId = "1234",
+		Provider = "my-provider",
+	},
+},
+```
+
+`ServiceId`, `UserId` and `Provider` are the service, your own Junkie user ID and the provider from your Junkie dashboard. None of them is secret. Never put an API key in your script.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Provider` | string | - | Adds a **Get key** button that makes a link through this provider. That's where your ad links go. |
+| `Premium` | boolean | `false` | `true` only accepts keys that are premium or higher. |
+| `Tier` | string or list | - | Only accepts keys of these tiers, like `Tier = { "premium", "elite" }`. |
+| `Keyless` | boolean | `false` | `true` lets people in without a key while your service has keyless turned on. A saved key is tried first. |
+| `ScriptId` | string | - | The public token of your protected script. Nyx sets `SCRIPT_KEY` and starts that script once the key is accepted. |
+
+- With `ScriptId`, the script starts right after `OnSuccess`, once per run. Don't use it when Nyx itself is inside the **UI Source** of that same script, or it would load itself again.
+- Someone let in by [`Allow`](#letting-people-in-without-a-key) has no Junkie key, so the protected script isn't started for them.
+- Junkie doesn't tell Nyx when a key ends, so the key card can't show it.
+- **Don't use Nyx's check with one-time keys.** Checking one uses it up.
+
+### Panda
+
+```lua
+KeySystem = {
+	Service = { Name = "Panda", ServiceId = "myhub" },
+},
+```
+
+`ServiceId` is the **Identifier** in your Panda service's general settings. The **Get key** button is made for you.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Premium` | boolean | `false` | `true` only accepts premium keys. |
+| `Accounts` | boolean | `false` | `true` also counts Roblox accounts, for services with **Multi-Account per Key** turned on. A key that's used by too many accounts is refused. |
+| `Sdk` | `true` or table | - | Checks through Panda's own library instead of a normal request. See below. |
+
+- Nyx sends the player's Roblox ID with the key, so your dashboard can show which accounts use it. You can turn that off on Panda, under **Log Roblox Accounts**.
+- **`Sdk = true`** loads Panda's library, which signs its answers and keeps checking the key while the script runs. It's over 1 MB, so the first check takes longer. Follow Panda's own docs if something in it doesn't work on an executor, or take `Sdk` out.
+- Inside a Kryptic Vault script the library is already there: `Sdk = PandaAuthV4`.
+- Panda's **Keyless Mode** doesn't work through Nyx, because Panda doesn't document how a script asks for it.
+
+### KeyAuth
+
+```lua
+KeySystem = {
+	Service = { Name = "KeyAuth", AppName = "My Hub", OwnerId = "abcdefghij", Version = "1.0" },
+	Link = "https://discord.gg/yourserver",
+},
+```
+
+People log in with only a license key. `AppName` and `OwnerId` are in your KeyAuth dashboard. Never put the application secret or a seller key in your script.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Version` | string | `"1.0"` | Has to match the version in your app's settings. |
+| `Subscription` | string or list | - | Only accepts keys with one of these subscriptions, like `Subscription = "premium"`. |
+
+- KeyAuth makes a user for every key that's used, and your KeyAuth plan limits how many users you can have.
+- In your app's settings, leave the **hash check** and the **token system** off. They're made for programs on a computer, and a script can't pass them.
+- When you pause the app, block VPNs or turn it off, people see the message you wrote for that in KeyAuth. It doesn't count as a wrong key.
+- KeyAuth has no ad links. Sell your keys, or add a second service for free keys: `Service = { { Name = "KeyAuth", ... }, { Name = "WorkInk", LinkId = 12345 } }`.
+
+### What a key tells you
+
+`Window.KeyInfo` says what the accepted key is worth. `OnSuccess` gets the same table:
+
+```lua
+OnSuccess = function(key, info)
+	if info.Premium then print("premium key") end
+	print(info.Service, info.Tier, info.Expires)
+end,
+```
+
+| Field | Type | What it is |
+|---|---|---|
+| `Service` | string or nil | Which service said yes, like `"Junkie"`. `nil` for `Keys`, your own `Check` and `Allow`. |
+| `Premium` | boolean | The service said it's a premium key: Junkie, Panda, or a KeyAuth subscription called "premium". |
+| `Tier` | string or nil | Junkie's tier, like `"elite"`, or the name of the KeyAuth subscription. |
+| `Expires` | number or nil | When the key ends, as a Unix time. `nil` when it never ends or the service doesn't say. |
+| `Keyless` | boolean | A keyless Junkie service let them in. |
+
+To give each kind of key its own [plan](#plans), use a table for `KeyPlan`: `KeyPlan = { Premium = "Pro", Default = "Premium" }`.
+
+`CreateWindow` can be done before the key is accepted, so read `Window.KeyInfo` in `OnSuccess` or later.
+
+This is for showing and hiding things. Like everything in your script, someone who edits it can change it.
 
 ### A list of keys online
 
@@ -2822,6 +2918,7 @@ Service = {
 
 - `{key}`, `{user}` (Roblox user ID), `{name}` (Roblox name), `{hwid}` (this device) and `{place}` (place ID) are filled in, in the address, headers and body.
 - Without `Field` or `Good`, a key works when the answer is just `true`, or JSON with `ok`, `valid` or `success` set to `true`. A `message` in the JSON is shown on the card.
+- `premium`, `tier` and `expires` (a date or a Unix time) in the JSON end up in [`Window.KeyInfo`](#what-a-key-tells-you).
 - `"banned": true` in the JSON shows [the blocked screen](#banned-players). `reason` and `until` (a date like `"2027-01-31"` or a Unix time) are optional.
 - For Firebase, make a `keys` list with `true` next to each key, and use `https://your-project-default-rtdb.firebaseio.com/keys/{key}.json`. Set its rules so people can read one key but not the whole list.
 
@@ -2835,6 +2932,8 @@ Check = function(key)
 	return ok, "That key isn't right."
 end,
 ```
+
+A third value fills in [`Window.KeyInfo`](#what-a-key-tells-you): `return true, nil, { Premium = true, Tier = "gold", Expires = 1893456000 }`.
 
 An entry in the `Service` list can have its own `Check` too, to use it together with the others: `{ Name = "Mine", Check = function(key) ... end }`.
 
@@ -2902,7 +3001,7 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `Limit` | table or `false` | `{ Tries = 3, Within = 30, Wait = 30 }` | [The wait after wrong keys](#too-many-wrong-keys). `false` turns it off. |
 | `Save` | boolean | `true` | Remembers a working key on this device, so people don't type it every time. Only this script can see it ([its own folder](#where-things-are-saved)). `false` asks every time. |
 | `SaveAs` | string | `"key"` | The saved key's file name: `<ConfigFolder>/<SaveAs>.key`. |
-| `OnSuccess` | function | - | `function(key)`, called when a key is accepted. |
+| `OnSuccess` | function | - | `function(key, info)`, called when a key is accepted. `info` is [what the key is worth](#what-a-key-tells-you). |
 | `OnForget` | function | - | `function()`, called when the user logs out of their key. |
 | `ResetOnForget` | boolean | `true` | On logout, put `Premium` toggles, sliders, dropdowns and colour pickers back to their defaults. See below. |
 
@@ -2927,7 +3026,8 @@ KeySystem = {
 |---|---|---|
 | Luarmor | the key is blacklisted | It doesn't tell scripts, so people see your `BanReason`. |
 | Junkie | the device is banned | The same. |
-| KeyAuth | the license or user is banned, or the device is blacklisted | The reason, if you put `{reason}` in the "banned" messages in your KeyAuth app's settings. Keep the word "banned" or "blacklisted" in them, because that's how Nyx knows. |
+| KeyAuth | the license or user is banned, or the device or connection is blacklisted | The reason, if you put `{reason}` in the "banned" messages in your KeyAuth app's settings. Keep the word "banned" in the license and user messages, because that's how Nyx knows. |
+| Panda | the device is blacklisted, if Panda's answer has that word in it | What Panda says. Its docs don't show the exact answer. |
 | Keygen | the user is banned | Your `BanReason`. |
 | `"Web"`, or your own `Check` | [you say so](#any-other-server) | Whatever you send. |
 | Your own Nyx server | you blocked them | Both. |
@@ -3274,7 +3374,7 @@ Plan = {
 | `Perks` | table | - | Perks by name instead of in each plan: `Perks = { Pro = { "Early updates" } }`. |
 | `UpgradeLink` | string | - | The link Upgrade copies. A plan's own `Link` is used instead when it has one. |
 | `OnUpgrade` | function | - | `function(from, to)`, called when Upgrade is pressed, with the plan names. |
-| `KeyPlan` | string | - | A working key moves the user up to this plan. |
+| `KeyPlan` | string, table or function | - | A working key moves the user up to this plan. A table picks by [the key's tier](#what-a-key-tells-you): `{ Elite = "Ultra", Premium = "Pro", Default = "Premium" }`. A function gets `info` and returns a plan name, or `nil` for no change. |
 | `Note` | string | - | Text under the pop-up's heading. |
 
 - **Money, Robux or both.** `Price` is shown as you write it, like `"$4.99"`. `Robux` is a number, shown with the Robux symbol and commas. Give a plan one of them, or both to show them under each other. Text in `Robux` that isn't a number, like `"R$ 499"`, is shown as you write it.
@@ -4121,7 +4221,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.21.0"`. |
+| `Nyx.Version` | string | `"2.22.0"`. |
 
 ### Window
 

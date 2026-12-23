@@ -1,4 +1,4 @@
---[[ Nyx UI v2.21.0
+--[[ Nyx UI v2.22.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.21.0",
+	Version = "2.22.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -4634,6 +4634,26 @@ function Extra.KeyLeft(v)
 	if left < 86400 then n, unit = math.ceil(left / 3600), "hour" end
 	return "Key accepted. " .. n .. " " .. unit .. (n == 1 and "" or "s") .. " left."
 end
+function Extra.KeyGood(ends, premium, tier)
+	return true, Extra.KeyLeft(ends), { Premium = premium == true, Tier = tier, Expires = ends }
+end
+function Extra.KeyFact(service, info, keyless)
+	info = type(info) == "table" and info or {}
+	local ends = Extra.When(info.Expires)
+	return {
+		Service = service, Premium = info.Premium == true, Tier = info.Tier ~= nil and tostring(info.Tier) or nil,
+		Expires = ends and ends > 0 and ends or nil, Keyless = keyless == true,
+	}
+end
+function Extra.KeyTier(want, ...)
+	if want == nil then return true end
+	for _, w in ipairs(type(want) == "table" and want or { want }) do
+		for _, have in ipairs({ ... }) do
+			if tostring(w):lower() == tostring(have):lower() then return true end
+		end
+	end
+	return false
+end
 
 function Extra.KeyOver(v)
 	local at = Extra.When(v)
@@ -4654,6 +4674,8 @@ function Library:HashKey(key) return "sha256:" .. Extra.Hash(trimKey(key)) end
 
 function Extra.KeySetup()
 	local GONE, OFF, OTHER = "This key has expired.", "This key was turned off.", "This key belongs to another device."
+	local ELSE, SLOW = "This key is for something else.", "Too many tries. Wait a minute and try again."
+	local PREMIUM, PLAN = "This needs a premium key.", "This key's plan doesn't include this script."
 	local S = {}
 	Extra.KeyServices = S
 
@@ -4677,7 +4699,7 @@ function Extra.KeySetup()
 		api.script_id = o.ScriptId
 		local back = Extra.Within(20, api.check_key, key)
 		local code = type(back) == "table" and back.code or nil
-		if code == "KEY_VALID" then return true, Extra.KeyLeft(type(back.data) == "table" and back.data.auth_expire or nil) end
+		if code == "KEY_VALID" then return Extra.KeyGood(type(back.data) == "table" and back.data.auth_expire or nil) end
 		if code == "KEY_EXPIRED" then return false, GONE end
 		if code == "KEY_BANNED" then Extra.KeyBan("key") end
 		if code == "KEY_HWID_LOCKED" then return false, OTHER end
@@ -4686,56 +4708,101 @@ function Extra.KeySetup()
 	end }
 
 	local JUNKIE = {
-		KEY_EXPIRED = GONE, KEY_INVALIDATED = OFF, HWID_MISMATCH = OTHER,
-		PREMIUM_REQUIRED = "This needs a premium key.",
+		KEY_EXPIRED = GONE, KEY_INVALIDATED = OFF, HWID_MISMATCH = OTHER, PREMIUM_REQUIRED = PREMIUM,
+		ALREADY_USED = "This key was already used.", SERVICE_MISMATCH = ELSE,
 	}
 	local function junkie(o)
 		local api = Extra.Remote("https://jnkie.com/sdk/library.lua")
 		api.service, api.identifier, api.provider = o.ServiceId, tostring(o.UserId), o.Provider
 		return api
 	end
+	local function junkieAsk(o, key)
+		local back = Extra.Within(20, junkie(o).check_key, key)
+		if type(back) ~= "table" then error("no answer", 0) end
+		if back.valid == true then
+			if o.Premium and back.is_premium ~= true then return false, PREMIUM end
+			if not Extra.KeyTier(o.Tier, back.JD_TIER, back.JD_TIER_NAME) then return false, PLAN end
+			return Extra.KeyGood(nil, back.is_premium, back.JD_TIER)
+		end
+		local why = tostring(back.error)
+		if why == "HWID_BANNED" then Extra.KeyBan("device") end
+		if JUNKIE[why] then return false, JUNKIE[why] end
+		if why == "KEY_INVALID" then return false end
+		if why:find("429", 1, true) then Extra.KeySay(SLOW) end
+		if why == "SERVICE_NOT_FOUND" or why == "http 400" then error("Junkie doesn't know this ServiceId and UserId", 0) end
+		error(why, 0)
+	end
 	S.junkie = {
-		Name = "Junkie", Needs = { "ServiceId", "UserId" },
-		Check = function(o, key)
-			local back = Extra.Within(20, junkie(o).check_key, key)
-			if type(back) ~= "table" then error("no answer", 0) end
-			if back.valid == true then
-				if o.Premium and back.is_premium ~= true then return false, JUNKIE.PREMIUM_REQUIRED end
-				return true
-			end
-			local why = tostring(back.error)
-			if why == "HWID_BANNED" then Extra.KeyBan("device") end
-			if JUNKIE[why] then return false, JUNKIE[why] end
-			if why == "KEY_INVALID" then return false end
-			if why:find("429", 1, true) then Extra.KeySay("Too many tries. Wait a minute and try again.") end
-			error(why, 0)
+		Name = "Junkie", Needs = { "ServiceId", "UserId" }, Check = junkieAsk,
+		Free = function(o) return junkieAsk(o, "KEYLESS") end,
+		Run = function(o, key)
+			local env = getgenv and getgenv() or _G
+			env.SCRIPT_KEY = key
+			local api = junkie(o)
+			api.script_id = o.ScriptId
+			api.load_script()
 		end,
 		Link = function(o)
 			if not o.Provider then return nil end
 			return Extra.Within(20, function()
 				local link, err = junkie(o).get_key_link()
-				if not link then error(tostring(err), 0) end
+				if not link then
+					if tostring(err):find("^RATE_LIMIT") then Extra.KeySay(SLOW) end
+					error(tostring(err), 0)
+				end
 				return link
 			end)
 		end,
 	}
 
+	local function pandaSdk(o, name)
+		local mine = type(o.Sdk) == "table"
+		local lib = mine and o.Sdk or Extra.Remote("https://secure.pandauth.com/pv4/lib")
+		if type(lib) ~= "table" then error("Panda's library didn't start on this executor. Take Sdk out to check keys without it", 0) end
+		if not mine and not o._ready then
+			lib.configure({ serviceId = o.ServiceId, debug = false, kickOnDetect = false })
+			o._ready = true
+		end
+		return lib[name] or lib[name:sub(1, 1):upper() .. name:sub(2)]
+	end
 	S.panda = {
 		Name = "Panda", Needs = { "ServiceId" },
 		Check = function(o, key)
-			local back = Extra.SeekTable("https://api.pandauth.com/api/v1/keys/validate", {
-				ServiceID = o.ServiceId, HWID = Extra.Device(), Key = key,
+			if o.Sdk then
+				local back = Extra.Within(40, function() return table.pack(pandaSdk(o, "validateEx")(key)) end)
+				if back[1] == true then
+					if o.Premium and back[3] ~= true then return false, PREMIUM end
+					o._live = true
+					local ends = pandaSdk(o, "getExpiryUnix")
+					return Extra.KeyGood(ends and ends() or nil, back[3])
+				end
+				local why = tostring(back[2])
+				if why == "INVALID_KEY" or why == "NO_KEY" then return false end
+				if why == "RATE_LIMITED" then Extra.KeySay(SLOW) end
+				error("Panda's library said " .. why, 0)
+			end
+			local me = string.format("%.0f", LocalPlayer.UserId)
+			local back = Extra.SeekTable("https://api.pandauth.com/api/v1/keys/" .. (o.Accounts and "validate-account" or "validate"), {
+				ServiceID = o.ServiceId, HWID = Extra.Device(), Key = key, RobloxUserId = me, AccountID = o.Accounts and me or nil,
 			})
 			if back.Authenticated_Status == "Success" then
-				if o.Premium and back.Key_Premium ~= true then return false, JUNKIE.PREMIUM_REQUIRED end
-				return true, Extra.KeyLeft(back.Expire_Date)
+				if o.Premium and back.Key_Premium ~= true then return false, PREMIUM end
+				return Extra.KeyGood(back.Expire_Date, back.Key_Premium)
 			end
 			local note = tostring(back.Note or "")
 			if back.Authenticated_Status ~= "Failed" or note:find("^Service") then error(note, 0) end
 			return false, note ~= "" and note or nil
 		end,
 		Link = function(o)
+			local own = o.Sdk and pandaSdk(o, "getKeyUrl")
+			if own then return own() end
 			return "https://ads.pandauth.com/getkey/" .. Extra.Escape(o.ServiceId) .. "?hwid=" .. Extra.Escape(Extra.Device())
+		end,
+		Stop = function(o)
+			if not o._live then return end
+			o._live = false
+			local stop = pandaSdk(o, "disconnect")
+			if stop then stop() end
 		end,
 	}
 
@@ -4786,7 +4853,7 @@ function Extra.KeySetup()
 		local info = type(back.info) == "table" and back.info or {}
 		if back.valid ~= true or info.linkId == nil then return false end
 		if tonumber(info.linkId) ~= tonumber(o.LinkId) then return false end
-		return true, not o.OneUse and Extra.KeyLeft(info.expiresAfter) or nil
+		return Extra.KeyGood(not o.OneUse and info.expiresAfter or nil)
 	end }
 
 	S.keyauth = { Name = "KeyAuth", Needs = { "AppName", "OwnerId" }, Check = function(o, key)
@@ -4799,11 +4866,35 @@ function Extra.KeySetup()
 		end
 		local start = call({ type = "init", ver = o.Version or "1.0" })
 		if start.message == "invalidver" then error("Version isn't the one set on KeyAuth", 0) end
-		if start.success ~= true then error(tostring(start.message), 0) end
-		local back = call({ type = "license", key = key, hwid = Extra.Device(), sessionid = start.sessionid })
-		if back.success ~= true then return false, back.message end
-		local subs = type(back.info) == "table" and back.info.subscriptions
-		return true, Extra.KeyLeft(type(subs) == "table" and type(subs[1]) == "table" and subs[1].expiry or nil)
+		if start.success ~= true then
+			if type(start.message) == "string" and start.message ~= "" then Extra.KeySay(start.message) end
+			error("KeyAuth's answer couldn't be read", 0)
+		end
+		local device = Extra.Device()
+		if #device < 20 then device = Extra.Hash(device) end
+		local back = call({ type = "license", key = key, hwid = device, sessionid = start.sessionid })
+		if back.success ~= true then
+			local why = tostring(back.message or "")
+			if not Extra.KeyBanWords(why) then
+				local ok, black = pcall(call, { type = "checkblacklist", hwid = device, sessionid = start.sessionid })
+				if ok and black.success == true then Extra.KeyBan("device") end
+			end
+			for _, setup in ipairs({ "^HWID must be", "^Force HWID", "disabled by app owner", "^Unhandled Error", "^Session " }) do
+				if why:find(setup) then error(why, 0) end
+			end
+			if why == "No active subscription(s) found" then return false, GONE end
+			return false, why ~= "" and why or nil
+		end
+		local info = type(back.info) == "table" and back.info or {}
+		local best, level, ends = nil, -1, -1
+		for _, sub in ipairs(type(info.subscriptions) == "table" and info.subscriptions or {}) do
+			if type(sub) == "table" and Extra.KeyTier(o.Subscription, sub.subscription) then
+				local l, at = tonumber(sub.level) or 0, Extra.When(sub.expiry) or 0
+				if l > level or l == level and at > ends then best, level, ends = sub, l, at end
+			end
+		end
+		if o.Subscription and not best then return false, PLAN end
+		return Extra.KeyGood(best and best.expiry or nil, Extra.KeyTier("premium", best and best.subscription or ""), best and best.subscription or nil)
 	end }
 
 	S.lemonsqueezy = { Name = "LemonSqueezy", Needs = { "ProductId" }, Check = function(o, key)
@@ -4813,7 +4904,8 @@ function Extra.KeySetup()
 		if o.VariantId and tonumber(meta.variant_id) ~= tonumber(o.VariantId) then return false end
 		if info.status == "expired" then return false, GONE end
 		if info.status == "disabled" then return false, OFF end
-		return back.valid == true, Extra.KeyLeft(info.expires_at)
+		if back.valid ~= true then return false end
+		return Extra.KeyGood(info.expires_at)
 	end }
 
 	S.gumroad = { Name = "Gumroad", Needs = { "ProductId" }, Check = function(o, key)
@@ -4839,7 +4931,7 @@ function Extra.KeySetup()
 		if code ~= 200 then error("Polar answered " .. code .. ". Is OrganizationId right?", 0) end
 		if back.status ~= "granted" then return false end
 		if Extra.KeyOver(back.expires_at) then return false, GONE end
-		return true, Extra.KeyLeft(back.expires_at)
+		return Extra.KeyGood(back.expires_at)
 	end }
 
 	S.keygen = { Name = "Keygen", Needs = { "Account" }, Check = function(o, key)
@@ -4851,7 +4943,7 @@ function Extra.KeySetup()
 		local meta = type(back.meta) == "table" and back.meta or {}
 		if type(meta.valid) ~= "boolean" then error("Keygen answered " .. code .. ". Is Account right?", 0) end
 		local info = type(back.data) == "table" and type(back.data.attributes) == "table" and back.data.attributes or {}
-		if meta.valid then return true, Extra.KeyLeft(info.expiry) end
+		if meta.valid then return Extra.KeyGood(info.expiry) end
 		if meta.code == "EXPIRED" then return false, GONE end
 		if meta.code == "BANNED" then Extra.KeyBan("account") end
 		if meta.code == "SUSPENDED" then return false, OFF end
@@ -4868,7 +4960,7 @@ function Extra.KeySetup()
 			back = Extra.SeekTable(root .. "activate", ask)
 		end
 		if back.isValid == true then
-			return true, Extra.KeyLeft(type(back.license) == "table" and back.license.expiresAt or nil)
+			return Extra.KeyGood(type(back.license) == "table" and back.license.expiresAt or nil)
 		end
 		local err = type(back.error) == "table" and back.error or {}
 		if err.code == "invalid_license" then return false end
@@ -4876,8 +4968,8 @@ function Extra.KeySetup()
 	end }
 
 	local GATE = {
-		EXPIRED = GONE, NOT_ACTIVE = OFF, LICENSE_SCOPE_FAILED = "This key is for something else.",
-		IP_LIMIT_EXCEEDED = "This key is used in too many places.", RATE_LIMIT_EXCEEDED = "Too many tries. Wait a minute and try again.",
+		EXPIRED = GONE, NOT_ACTIVE = OFF, LICENSE_SCOPE_FAILED = ELSE,
+		IP_LIMIT_EXCEEDED = "This key is used in too many places.", RATE_LIMIT_EXCEEDED = SLOW,
 	}
 	S.licensegate = { Name = "LicenseGate", Needs = { "UserId" }, Check = function(o, key)
 		local root = tostring(o.Server or "https://api.licensegate.io"):gsub("/+$", "")
@@ -4903,7 +4995,7 @@ function Extra.KeySetup()
 				elseif last and Extra.When(last) + 86400 <= os.time() then
 					why = GONE
 				else
-					return true, last and Extra.KeyLeft(Extra.When(last) + 86400) or nil
+					return Extra.KeyGood(last and Extra.When(last) + 86400 or nil)
 				end
 			end
 		end
@@ -4933,12 +5025,13 @@ function Extra.KeySetup()
 			return false, { Banned = true, Reason = data.reason or data.message, Time = data.time, Until = data["until"] }
 		end
 		if code < 200 or code > 299 then return false, type(data) == "table" and data.message or nil end
+		local facts = type(data) == "table" and { Premium = data.premium, Tier = data.tier, Expires = data.expires } or nil
 		if o.Field then
 			local at = data
 			for part in tostring(o.Field):gmatch("[^%.]+") do at = type(at) == "table" and at[part] or nil end
-			return at == true, type(data) == "table" and data.message or nil
+			return at == true, type(data) == "table" and data.message or nil, facts
 		end
-		if type(data) == "table" then return data.ok == true or data.valid == true or data.success == true, data.message end
+		if type(data) == "table" then return data.ok == true or data.valid == true or data.success == true, data.message, facts end
 		return trimKey(body):lower() == "true"
 	end }
 
@@ -4970,7 +5063,7 @@ function Extra.KeySetup()
 			local id = tostring(o.Name or ""):lower():gsub("[^%w]", "")
 			local def = S[ALSO[id] or id]
 			if type(o.Check) == "function" then
-				out[#out + 1] = { Name = tostring(o.Name or "your own check"), Opt = o, Check = function(_, key) return o.Check(key) end, Link = nil, Words = false }
+				out[#out + 1] = { Name = tostring(o.Name or "your own check"), Opt = o, Check = function(_, key) return o.Check(key) end, Link = nil, Words = false, Free = nil, Run = nil, Stop = nil }
 			elseif not def then
 				Report("KeySystem", "'" .. tostring(o.Name) .. "' isn't a key service. There are: " .. table.concat(Library.KeyServices, ", "))
 			else
@@ -4981,7 +5074,10 @@ function Extra.KeySetup()
 				if missing then
 					Report("KeySystem", def.Name .. " needs " .. missing)
 				else
-					out[#out + 1] = { Name = def.Name, Opt = o, Check = def.Check, Link = def.Link, Words = def ~= S.web and def ~= S.nyx }
+					out[#out + 1] = {
+						Name = def.Name, Opt = o, Check = def.Check, Link = def.Link, Words = def ~= S.web and def ~= S.nyx,
+						Free = o.Keyless and def.Free or nil, Run = o.ScriptId and def.Run or nil, Stop = def.Stop,
+					}
 				end
 			end
 		end
@@ -5090,26 +5186,80 @@ function Extra.KeyBanNote(ks, set)
 	return set
 end
 
+Extra.KeyFacts = setmetatable({}, { __mode = "k" })
+function Extra.KeyKeyless(ks)
+	for _, s in ipairs(Extra.KeyEntries(ks)) do
+		if s.Free then
+			local ok, good, _, info = pcall(s.Free, s.Opt)
+			if ok and good then
+				Extra.KeyFacts[ks] = { From = s, Info = Extra.KeyFact(s.Name, info, true) }
+				return true
+			elseif not ok and type(good) == "table" and good.Ban then
+				Extra.KeyBanned(ks, nil, good.Ban)
+				return false
+			end
+			Report("KeySystem (" .. s.Name .. ")", ok and "Keyless isn't turned on for this service, so people need a key" or type(good) == "table" and good.Say or good)
+		end
+	end
+	return false
+end
+function Extra.KeyRun(ks, key)
+	local facts = Extra.KeyFacts[ks]
+	for _, s in ipairs(Extra.KeyEntries(ks)) do
+		if s.Run and not s.Opt._ran then
+			if facts and facts.From == s then
+				s.Opt._ran = true
+				Spawn(function()
+					local ok, err = pcall(s.Run, s.Opt, key or "KEYLESS")
+					if not ok then Report("KeySystem (" .. s.Name .. ")", err) end
+				end)
+			else
+				Report("KeySystem (" .. s.Name .. ")", "ScriptId wasn't started, because this person got in without a " .. s.Name .. " key")
+			end
+		end
+	end
+end
+function Extra.KeyStop(ks)
+	for _, s in ipairs(ks and Extra.KeyEntries(ks) or {}) do
+		if s.Stop then pcall(s.Stop, s.Opt) end
+	end
+end
+function Extra.KeyPlan(rule, info)
+	if type(rule) == "function" then
+		local ok, plan = pcall(rule, info)
+		if not ok then Report("Plan.KeyPlan", plan) end
+		return ok and plan or nil
+	elseif type(rule) ~= "table" then
+		return rule
+	end
+	local by = {}
+	for name, plan in pairs(rule) do by[tostring(name):lower()] = plan end
+	return info.Tier and by[info.Tier:lower()] or info.Premium and by.premium or by.default
+end
+
 local function CheckKey(ks, key)
 	key = trimKey(key)
-	Extra.KeyBans[ks] = nil
+	Extra.KeyBans[ks], Extra.KeyFacts[ks] = nil, nil
 	if key == "" then return false, "Enter a key first.", false end
 	local why, down, asked, banned = nil, nil, nil, nil
-	local function ask(where, words, fn, ...)
-		local ok, good, msg = pcall(fn, ...)
+	local function ask(where, from, fn, ...)
+		local ok, good, msg, info = pcall(fn, ...)
 		local ban = nil
 		if not ok then
 			ban = type(good) == "table" and good.Ban or nil
 		elseif not good then
 			if type(msg) == "table" and msg.Banned then ban = msg end
-			if words and type(msg) == "string" then ban = Extra.KeyBanWords(msg) end
+			if from and from.Words and type(msg) == "string" then ban = Extra.KeyBanWords(msg) end
 		end
 		if ban then
 			banned = Extra.KeyBanned(ks, key, ban)
 			return false
 		end
 		if ok then
-			if good then return true, type(msg) == "string" and msg or nil end
+			if good then
+				Extra.KeyFacts[ks] = { From = from, Info = Extra.KeyFact(from and from.Name, info) }
+				return true, type(msg) == "string" and msg or nil
+			end
 			if type(msg) == "string" and msg ~= "" then why = why or msg end
 		elseif type(good) == "table" and good.Say then
 			asked = asked or good.Say
@@ -5120,7 +5270,7 @@ local function CheckKey(ks, key)
 		return false
 	end
 	if type(ks.Check) == "function" then
-		local good, msg = ask("KeySystem.Check", false, ks.Check, key)
+		local good, msg = ask("KeySystem.Check", nil, ks.Check, key)
 		if good then return true, msg end
 		if banned then return false, banned, false end
 	else
@@ -5132,7 +5282,7 @@ local function CheckKey(ks, key)
 	end
 	for i, s in ipairs(Extra.KeyEntries(ks)) do
 		if i == 1 or down or not s.Opt.Backup then
-			local good, msg = ask("KeySystem (" .. s.Name .. ")", s.Words, s.Check, s.Opt, key)
+			local good, msg = ask("KeySystem (" .. s.Name .. ")", s, s.Check, s.Opt, key)
 			if good then return true, msg end
 			if banned then return false, banned, false end
 		end
@@ -5616,7 +5766,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		local typed = box.Text
 		Spawn(function()
 			local ok, msg, wrong = CheckKey(ks, typed)
-			local free = not ok and trimKey(typed) == "" and Extra.KeyAllowed(ks)
+			local free = not ok and trimKey(typed) == "" and (Extra.KeyAllowed(ks) or Extra.KeyKeyless(ks))
 			if free then ok, msg = true, nil end
 			busy = false
 			if not card.Parent then return end
@@ -10683,10 +10833,14 @@ function Library:CreateWindow(o)
 			local ok, key, good = pcall(function()
 				if Extra.KeyAllowed(ks) then return nil, true end
 				local saved = readSavedKey(ks)
-				if saved == nil then return nil, false end
-				local works, _, wrong = CheckKey(ks, saved)
-				if Extra.KeyBans[ks] or works or wrong then Extra.KeyBanNote(ks, Extra.KeyBans[ks] ~= nil) end
-				return saved, works == true
+				if saved ~= nil then
+					local works, _, wrong = CheckKey(ks, saved)
+					if Extra.KeyBans[ks] or works or wrong then Extra.KeyBanNote(ks, Extra.KeyBans[ks] ~= nil) end
+					if works or Extra.KeyBans[ks] then return saved, works == true end
+				end
+				local open = Extra.KeyKeyless(ks)
+				if open or Extra.KeyBans[ks] then Extra.KeyBanNote(ks, not open) end
+				return not open and saved or nil, open
 			end)
 			p.key, p.good, p.done = ok and key or nil, ok and good or false, true
 		end)
@@ -10723,7 +10877,7 @@ function Library:CreateWindow(o)
 		_index = {}, _binds = {}, _overlays = {}, _planHooks = {},
 	}, WindowAPI)
 	win.KeySystem = ks
-	win.KeyValid, win.KeyFree = false, false
+	win.KeyValid, win.KeyFree, win.KeyInfo = false, false, nil
 	if ks then
 		if not log then Extra.AppealLink(ks.Appeal, "KeySystem") end
 		if not (ks.Check or ks.Keys or ks.Key or ks.Service or ks.Services or ks.Allow) then
@@ -11407,6 +11561,7 @@ function Library:CreateWindow(o)
 	function win:Destroy(quick)
 		if self.Destroyed then return end
 		self.Destroyed = true
+		Extra.KeyStop(ks)
 		if o.OnClose then Spawn(o.OnClose) end
 		local shown = self.Visible and root.Visible
 		self.Visible = false
@@ -12135,6 +12290,7 @@ function Library:CreateWindow(o)
 		self.KeyValid = true
 		self.Key = key
 		self.KeyFree = key == nil
+		self.KeyInfo = Extra.KeyFacts[ks] and Extra.KeyFacts[ks].Info or Extra.KeyFact()
 		if key and not quiet then saveKey(ks, key) end
 		for _, item in ipairs(self._premium) do
 			if item._lock and item._lock.premium then item:Unlock() end
@@ -12145,12 +12301,14 @@ function Library:CreateWindow(o)
 			keyDot.Visible = true
 			Spring(pop, { Scale = 1 }, Presets.Pop)
 		end
-		if po and po.KeyPlan then
-			self._planBeforeKey = self.Plan
-			self:SetPlan(po.KeyPlan)
+		local plan = po and Extra.KeyPlan(po.KeyPlan, self.KeyInfo) or nil
+		if plan then
+			self._planBeforeKey, self._keyPlan = self.Plan, plan
+			self:SetPlan(plan)
 		end
 		self:_logRun()
-		if type(ks.OnSuccess) == "function" then Spawn(ks.OnSuccess, key) end
+		if type(ks.OnSuccess) == "function" then Spawn(ks.OnSuccess, key, self.KeyInfo) end
+		Extra.KeyRun(ks, key)
 		if self._gated then
 			self._gated = false
 			local p = gatePanel
@@ -12264,7 +12422,8 @@ function Library:CreateWindow(o)
 		pre = nil
 		forgetKey(ks)
 		if not self.KeyValid then return end
-		self.KeyValid, self.Key, self.KeyFree = false, nil, false
+		self.KeyValid, self.Key, self.KeyFree, self.KeyInfo = false, nil, false, nil
+		Extra.KeyStop(ks)
 
 		local seen, items = {}, {}
 		local function take(e)
@@ -12317,10 +12476,10 @@ function Library:CreateWindow(o)
 				keyDot.Visible = false
 			end
 		end
-		if po and po.KeyPlan and self._planBeforeKey and findPlan(self._plans, self.Plan) == findPlan(self._plans, po.KeyPlan) then
+		if self._keyPlan and self._planBeforeKey and findPlan(self._plans, self.Plan) == findPlan(self._plans, self._keyPlan) then
 			self:SetPlan(self._planBeforeKey)
 		end
-		self._planBeforeKey = nil
+		self._planBeforeKey, self._keyPlan = nil, nil
 		if type(ks.OnForget) == "function" then Spawn(ks.OnForget) end
 
 		closeModal()
