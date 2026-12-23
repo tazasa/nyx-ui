@@ -20,9 +20,9 @@ local Window = Nyx:CreateWindow({
 		Current = "Free",
 		Plans = {
 			{ Name = "Free", Perks = { "Main and Visuals" } },
-			{ Name = "Premium", Price = "$4.99", Perks = { "Premium tab", "Teleports" } },
-			{ Name = "Pro", Price = "$9.99", Perks = { "All of Premium", "Early updates" } },
-			{ Name = "Ultra", Price = "$19.99", Perks = { "Everything", "Priority support" } },
+			{ Name = "Premium", Price = "$4.99", Robux = 499, Perks = { "Premium tab", "Teleports" } },
+			{ Name = "Pro", Price = "$9.99", Robux = 999, Perks = { "All of Premium", "Early updates" } },
+			{ Name = "Ultra", Price = "$19.99", Robux = 1999, Perks = { "Everything", "Priority support" } },
 		},
 		KeyPlan = "Premium",
 		UpgradeLink = "https://example.com/upgrade",
@@ -39,10 +39,12 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.14",
+		Version = "2.16",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"The key system works with 15 key services, game passes and groups",
+			"Plans can show prices in Robux (click the plan next to the title)",
 			"On screen tab: pick an icon to wear over your head",
 			"Player cards move apart when people stand close together",
 			"Click the number on a slider to type it",
