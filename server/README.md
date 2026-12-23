@@ -1,11 +1,12 @@
 # Nyx server
 
-One small server for your script that does two things:
+One small server for your script that does three things:
 
 - **Keys:** it checks the keys for your [key system](../DOCS.md#key-system). You make them on a web page, and each key works for one Roblox account.
 - **Icons:** people who use your script see [each other's icons](../DOCS.md#user-icons) over their heads.
+- **Players:** you see [who runs your script](../DOCS.md#player-log), on which device and when, and you can block people.
 
-Use one of them or both. What you don't use does nothing. Every script maker runs their own server. It's free to start, and you don't have to write any code.
+Use what you need. What you don't use does nothing. Every script maker runs their own server. It's free to start, and you don't have to write any code.
 
 ## Set it up
 
@@ -19,7 +20,7 @@ You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a 
 
 **3. Open your server's address.** It ends in `.workers.dev`. The page says **Your server works**.
 
-**4. Copy the code from that page into your script.** There's one piece for keys and one for icons. [`examples/keys.lua`](../examples/keys.lua) and [`examples/icons.lua`](../examples/icons.lua) are full scripts.
+**4. Copy the code from that page into your script.** There's one piece each for keys, players and icons. [`examples/keys.lua`](../examples/keys.lua) and [`examples/icons.lua`](../examples/icons.lua) are full scripts.
 
 Setting it up without the button is explained [in the documentation](../DOCS.md#setting-it-up-by-hand).
 
@@ -38,12 +39,27 @@ Open your server's address and type your password.
 | **Delete** | Removes the key for good. |
 | **Copy backup list** | Copies every key that's in use, scrambled, for your [backup](../DOCS.md#a-backup-for-your-keys). |
 
+## Seeing and blocking players
+
+Add `PlayerLog = { Server = "your address" }` to your menu. Then the **Players** part of the page fills up.
+
+| On the page | What it does |
+|---|---|
+| **Find** | Looks for a name, user ID, device ID or key start. |
+| **Block account** | Stops that Roblox account. |
+| **Block device** | Stops every account on that device. |
+| **Block someone** | Blocks a user ID or device ID you type in. **What they see** is your message to them, also for the two buttons above. |
+| **Unblock** | Lets them back in. |
+| **Forget** | Deletes what's saved about someone. |
+
+The documentation explains [what it saves, what players are told and what it can't do](../DOCS.md#player-log).
+
 ## Good to know
 
 - **Your address is public.** Anyone who can read your script can read it, and it contains your account's `workers.dev` name. If that's your own name, change it first: in Cloudflare, open **Workers & Pages** and choose **Change** next to **Your subdomain**. Your password never goes in your script.
 - **The free plan** allows 100,000 requests a day, for your whole Cloudflare account. A key is one request each time your script starts. Icons use far more, so the server [slows them down](../DOCS.md#when-your-script-gets-busy) when many people are on, and keeps the rest for keys.
 - **Make a [backup for your keys](../DOCS.md#a-backup-for-your-keys).** Then people with a key still get in when your server can't be reached.
-- **Limits.** One internet connection can try 20 keys and send 60 icon updates a minute. After that it has to wait.
+- **Limits.** One internet connection can try 20 keys start your script 20 times and send 60 icon updates a minute. After that it has to wait.
 
 **About keys**
 
@@ -51,6 +67,12 @@ Open your server's address and type your password.
 - **The account is what the script says it is.** Someone who edits it can pretend to be another account, but still needs a working key and the account it belongs to.
 - **One server holds the keys of one script.** For a second script with its own keys, press the button again and give it another name.
 - **What it stores:** the scrambled key, its first letters, your note, its dates, and the Roblox user ID that uses it.
+
+**About players**
+
+- **It's for statistics and stopping abuse, not for ads.** Many Roblox players are children, and the law is strict about their data. Don't sell, share or post the list.
+- **What it stores:** the Roblox name and user ID, a scrambled device ID, the first and last run, the number of runs, refused keys and the start of their key. It's deleted after 30 days without a run.
+- **It can be faked** by someone who edits your script.
 
 **About icons**
 

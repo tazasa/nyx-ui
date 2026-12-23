@@ -3,6 +3,8 @@ const FORGET_AFTER = 180;
 const TRIES_PER_MINUTE = 20;
 const ICONS_PER_MINUTE = 60;
 const ICONS_PER_DAY = 75000;
+const KEEP_DAYS = 30;
+const BLOCKED = "You can't use this script.";
 const KEY_START = "NYX";
 const LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
 const DAY = 86400;
@@ -10,6 +12,7 @@ const DAY = 86400;
 const code = /^[0-9a-f]{32}$/;
 const bytes = new TextEncoder();
 let ready = false;
+let tidied = 0;
 let minute = 0;
 let tries = new Map();
 
@@ -46,8 +49,9 @@ function page(title, body, status = 200) {
   table { width: 100%; min-width: 660px; border-collapse: collapse; font-size: 14px; }
   th, td { padding: 8px 10px 8px 0; border-bottom: 1px solid #2c2633; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
   th { color: #8d8698; font-weight: 500; }
-  td:first-child { white-space: nowrap; }
+  td:first-child, #folk td:nth-child(3), #folk td:nth-child(4) { white-space: nowrap; }
   a { color: #ff8f6b; }
+  #note:not(:empty) { position: sticky; top: 0; padding: 10px 0; background: #0d0b10; color: #ffb48a; }
   [hidden] { display: none; }
 </style>
 <main>${body.replaceAll("<script>", `<script nonce="${nonce}">`)}</main>
@@ -74,6 +78,8 @@ function snippets(request) {
 	Link = "https://discord.gg/yourserver",
 },</pre>
 <button data-copy="keys">Copy</button>`,
+    players: `<pre id="players">PlayerLog = { Server = "${address}" },</pre>
+<button data-copy="players">Copy</button>`,
     icons: `<pre id="icons">local Icons = Nyx:AddUserIcons({
 	Id = "${id}",
 	Server = "${address}",
@@ -128,13 +134,13 @@ function home(request) {
   const show = snippets(request);
   return page("Nyx server", `
 <h1>Your server works</h1>
-<p>It checks keys and shares icons. Use one of them or both.</p>
-<h2>Keys</h2>
+<p>It checks keys, logs who runs your script and shares icons. Use what you need.</p>
 <div id="door">
-<p>Type your admin password to make and manage keys.</p>
+<p>Type your admin password to manage keys and players.</p>
 <form id="enter"><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button>Open</button></form>
 </div>
 <p id="note" role="status"></p>
+<h2>Keys</h2>
 <div id="room" hidden>
 <h3>Make keys</h3>
 <form id="make">
@@ -161,10 +167,27 @@ function home(request) {
 <h3>Use them in your script</h3>
 <p>Put this inside <b>Nyx:CreateWindow</b>. Change the note and the link to yours:</p>
 ${show.keys}
+<h2>Players</h2>
+<div id="crowd" hidden>
+<p id="sums"></p>
+<form id="seek"><label>Find a name, user ID, device ID or key start<input id="whom" maxlength="80"></label><button>Find</button></form>
+<p id="many"></p>
+<div class="wide"><table><thead><tr><th>Name</th><th>User ID</th><th>Device</th><th>Key</th><th>Last run</th><th>First run</th><th>Runs</th><th>Refused keys</th><th></th></tr></thead><tbody id="folk"></tbody></table></div>
+<h3>Block someone</h3>
+<form id="stop">
+<label>User ID or device ID<input id="target" maxlength="20" placeholder="K7QM-3XWD" required></label>
+<label>What they see<input id="reason" maxlength="200" placeholder="${BLOCKED}"></label>
+<button>Block</button>
+</form>
+<div class="wide"><table id="stopped"><thead><tr><th>Blocked</th><th>What they see</th><th>Since</th><th></th></tr></thead><tbody id="stops"></tbody></table></div>
+</div>
+<h3>Turn it on in your script</h3>
+<p>See who runs your script, and block people. Put this inside <b>Nyx:CreateWindow</b>. It works with or without keys, and players see a short line about what is saved.</p>
+${show.players}
 <h2>Icons over heads</h2>
 <p>Everyone who uses your script sees each other's icons. Paste this below the line that loads Nyx, and change <b>${show.id}</b> to your script's name:</p>
 ${show.icons}
-<p>Everything else it can do is in the Nyx documentation: <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#key-system">keys</a> and <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#user-icons">icons</a>.</p>
+<p>Everything else it can do is in the Nyx documentation: <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#key-system">keys</a>, <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#player-log">players</a> and <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#user-icons">icons</a>.</p>
 <script>
 const $ = (id) => document.getElementById(id);
 let password = "";
@@ -188,36 +211,63 @@ function left(k) {
   }
   return k.days ? k.days + " days, from first use" : "Forever";
 }
-function button(row, text, action, sure) {
+function button(text, body, sure, after) {
   const b = document.createElement("button");
   b.textContent = text;
   b.onclick = async () => {
     if (sure && !confirm(sure)) return;
-    if (await ask({ do: action, id: row.hash })) show();
+    if (await ask(body)) after();
   };
   return b;
+}
+function line(cells, buttons) {
+  const tr = document.createElement("tr");
+  for (const text of cells) tr.append(Object.assign(document.createElement("td"), { textContent: text }));
+  const last = document.createElement("td");
+  last.append(...buttons);
+  tr.append(last);
+  return tr;
+}
+function when(t) {
+  return new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+async function meet() {
+  const back = await ask({ do: "players", find: $("whom").value });
+  if (!back) return;
+  const n = back.sums;
+  $("sums").textContent = "Last 24 hours: " + n.today + ". Last 7 days: " + n.week + ", " + n.fresh + " of them new. Last ${KEEP_DAYS} days: " + n.everyone + ".";
+  $("many").textContent = back.players.length < back.total ? "Showing " + back.players.length + " of " + back.total : back.total + (back.total === 1 ? " player" : " players");
+  $("folk").replaceChildren(...back.players.map((p) => line(
+    [p.name || "?", p.user, p.id, p.key ? p.key + "..." : "", when(p.last), when(p.first), p.runs, p.refused],
+    [
+      p.userOff ? "Account blocked. " : button("Block account", { do: "block", who: p.user, reason: $("reason").value }, "Block the account " + (p.name || p.user) + "?", meet),
+      p.deviceOff ? "Device blocked. " : button("Block device", { do: "block", who: p.id, reason: $("reason").value }, "Block the device " + p.id + "? That stops every account on it.", meet),
+      button("Forget", { do: "forget", id: p.user }, "Delete what is saved about " + (p.name || p.user) + "?", meet),
+    ],
+  )));
+  $("stopped").hidden = back.blocks.length === 0;
+  $("stops").replaceChildren(...back.blocks.map((k) => line(
+    [(k.what[0] === "u" ? "Account " : "Device ") + k.name, k.reason || "${BLOCKED}", when(k.made)],
+    [button("Unblock", { do: "unblock", id: k.what }, "", meet)],
+  )));
 }
 async function show() {
   const back = await ask({ do: "list", find: $("find").value });
   if (!back) return false;
   $("total").textContent = back.keys.length < back.total ? "Showing " + back.keys.length + " of " + back.total : back.total + (back.total === 1 ? " key" : " keys");
   $("rows").replaceChildren(...back.keys.map((k) => {
-    const tr = document.createElement("tr");
-    const cells = [k.hint + "...", k.note, k.account || "Not used yet", left(k)];
-    for (const text of cells) tr.append(Object.assign(document.createElement("td"), { textContent: text }));
-    const last = document.createElement("td");
-    last.append(k.off ? button(k, "Turn on", "on") : button(k, "Turn off", "off"));
-    if (k.account) last.append(button(k, "Free from account", "free", "Let another Roblox account use this key?"));
-    last.append(button(k, "Delete", "delete", "Delete this key for good?"));
-    tr.append(last);
-    return tr;
+    const act = (text, action, sure) => button(text, { do: action, id: k.hash }, sure, show);
+    const buttons = [k.off ? act("Turn on", "on") : act("Turn off", "off")];
+    if (k.account) buttons.push(act("Free from account", "free", "Let another Roblox account use this key?"));
+    buttons.push(act("Delete", "delete", "Delete this key for good?"));
+    return line([k.hint + "...", k.note, k.account || "Not used yet", left(k)], buttons);
   }));
   return true;
 }
 $("enter").onsubmit = async (e) => {
   e.preventDefault();
   password = $("password").value;
-  if (await show()) { $("door").hidden = true; $("room").hidden = false; $("spare").hidden = false; }
+  if (await show()) { $("door").hidden = true; $("room").hidden = false; $("spare").hidden = false; $("crowd").hidden = false; meet(); }
 };
 $("make").onsubmit = async (e) => {
   e.preventDefault();
@@ -233,6 +283,13 @@ $("backup").onclick = async () => {
   if (!back) return;
   await navigator.clipboard.writeText(["# Nyx backup list, " + new Date().toISOString().slice(0, 10), ...back.lines].join("\\n"));
   $("backup").textContent = "Copied " + back.lines.length + (back.lines.length === 1 ? " key" : " keys");
+};
+$("seek").onsubmit = (e) => { e.preventDefault(); meet(); };
+$("stop").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!(await ask({ do: "block", who: $("target").value, reason: $("reason").value }))) return;
+  $("target").value = "";
+  meet();
 };
 $("search").onsubmit = (e) => { e.preventDefault(); show(); };
 ${copying}
@@ -287,15 +344,87 @@ async function prepare(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS keys (hash TEXT PRIMARY KEY, hint TEXT NOT NULL, note TEXT NOT NULL, days INTEGER NOT NULL, made INTEGER NOT NULL, account TEXT, until INTEGER, off INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS icons (room TEXT NOT NULL, me TEXT NOT NULL, secret TEXT NOT NULL, icon TEXT NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (room, me)) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS pace (id INTEGER PRIMARY KEY, wait INTEGER NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS players (user TEXT PRIMARY KEY, name TEXT NOT NULL, device TEXT NOT NULL, id TEXT NOT NULL, key TEXT, first INTEGER NOT NULL, last INTEGER NOT NULL, runs INTEGER NOT NULL, refused INTEGER NOT NULL) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS devices (hash TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS blocks (what TEXT PRIMARY KEY, name TEXT NOT NULL, reason TEXT NOT NULL, made INTEGER NOT NULL) WITHOUT ROWID"),
   ]);
   ready = true;
 }
 
-async function check(db, ask) {
-  const key = tidy(ask.key);
+function shortId(device, turn) {
+  let out = "";
+  for (let i = 0; i < 8; i++) out += LETTERS[parseInt(device.substr((turn * 8 + i) * 2, 2), 16) % LETTERS.length];
+  return out.slice(0, 4) + "-" + out.slice(4);
+}
+
+async function deviceId(db, device) {
+  const find = () => db.prepare("SELECT id FROM devices WHERE hash = ?").bind(device).first();
+  let row = await find();
+  for (let turn = 0; !row && turn < 40; turn++) {
+    const from = turn < 4 ? device : await hash(device + turn);
+    await db.prepare("INSERT OR IGNORE INTO devices (hash, id) VALUES (?, ?)").bind(device, shortId(from, turn % 4)).run();
+    row = await find();
+  }
+  return row ? row.id : shortId(device, 0);
+}
+
+function visitor(ask) {
   const user = String(ask.user);
-  if (!/^[1-9]\d{0,15}$/.test(user)) return answer({ ok: false, message: "Your Roblox account is missing." }, 400);
-  if (!/^[A-Z0-9-]{8,64}$/.test(key)) return answer({ ok: false, message: "That key isn't valid." });
+  if (!/^[1-9]\d{0,15}$/.test(user)) return null;
+  const known = typeof ask.device === "string" && /^[0-9a-f]{64}$/.test(ask.device);
+  const name = typeof ask.name === "string" && /^\w{1,30}$/.test(ask.name) ? ask.name : "";
+  return { user, name, device: known ? ask.device : null };
+}
+
+async function blocked(db, who) {
+  const row = await db.prepare("SELECT reason FROM blocks WHERE what IN (?, ?) LIMIT 1").bind("u" + who.user, "d" + who.device).first();
+  if (!row) return null;
+  return { ok: false, blocked: true, message: row.reason || BLOCKED, id: who.device ? await deviceId(db, who.device) : undefined };
+}
+
+async function remember(db, who, came, key) {
+  if (!who.device) return undefined;
+  const id = await deviceId(db, who.device);
+  const now = Math.floor(Date.now() / 1000);
+  await db.prepare(
+    "INSERT INTO players (user, name, device, id, key, first, last, runs, refused) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8) ON CONFLICT (user) DO UPDATE SET name = excluded.name, device = excluded.device, id = excluded.id, key = COALESCE(excluded.key, players.key), last = excluded.last, runs = players.runs + excluded.runs, refused = players.refused + excluded.refused"
+  ).bind(who.user, who.name, who.device, id, key, now, came ? 1 : 0, came ? 0 : 1).run();
+  const today = Math.floor(now / DAY);
+  if (tidied !== today) {
+    tidied = today;
+    const turn = await db.prepare("INSERT INTO pace (id, wait) VALUES (2, ?) ON CONFLICT (id) DO UPDATE SET wait = excluded.wait WHERE wait < excluded.wait").bind(today).run();
+    if (turn.meta.changes > 0) await db.batch(tidyUp(db, now));
+  }
+  return id;
+}
+
+function tidyUp(db, now) {
+  return [
+    db.prepare("DELETE FROM players WHERE last < ?").bind(now - KEEP_DAYS * DAY),
+    db.prepare("DELETE FROM devices WHERE hash NOT IN (SELECT device FROM players) AND 'd' || hash NOT IN (SELECT what FROM blocks)"),
+  ];
+}
+
+async function visit(db, ask) {
+  const who = visitor(ask);
+  if (!who || !who.device) return answer({ ok: false, message: "Bad request." }, 400);
+  const stop = await blocked(db, who);
+  if (stop) return answer(stop);
+  return answer({ ok: true, id: await remember(db, who, true, null) });
+}
+
+async function check(db, ask) {
+  const who = visitor(ask);
+  if (!who) return answer({ ok: false, message: "Your Roblox account is missing." }, 400);
+  const stop = await blocked(db, who);
+  if (stop) return answer(stop);
+  const key = tidy(ask.key);
+  const back = await judge(db, key, who.user);
+  return answer({ ...back, id: await remember(db, who, back.ok, back.ok ? key.slice(0, KEY_START.length + 6) : null) });
+}
+
+async function judge(db, key, user) {
+  if (!/^[A-Z0-9-]{8,64}$/.test(key)) return { ok: false, message: "That key isn't valid." };
 
   const id = await hash(key);
   const now = Math.floor(Date.now() / 1000);
@@ -308,16 +437,57 @@ async function check(db, ask) {
     row = await find();
   }
 
-  if (!row) return answer({ ok: false, message: "That key isn't valid." });
-  if (row.off) return answer({ ok: false, message: "This key was turned off." });
-  if (row.until !== null && row.until <= now) return answer({ ok: false, message: "This key has expired." });
-  if (row.account !== user) return answer({ ok: false, message: "This key belongs to another Roblox account." });
-  if (row.until === null) return answer({ ok: true, message: "Key accepted. Welcome in!" });
+  if (!row) return { ok: false, message: "That key isn't valid." };
+  if (row.off) return { ok: false, message: "This key was turned off." };
+  if (row.until !== null && row.until <= now) return { ok: false, message: "This key has expired." };
+  if (row.account !== user) return { ok: false, message: "This key belongs to another Roblox account." };
+  if (row.until === null) return { ok: true, message: "Key accepted. Welcome in!" };
   const days = Math.ceil((row.until - now) / DAY);
-  return answer({ ok: true, message: `Key accepted. ${days} ${days === 1 ? "day" : "days"} left.`, until: row.until });
+  return { ok: true, message: `Key accepted. ${days} ${days === 1 ? "day" : "days"} left.`, until: row.until };
+}
+
+async function people(db, ask) {
+  const now = Math.floor(Date.now() / 1000);
+  if (ask.do === "players") {
+    const find = typeof ask.find === "string" ? ask.find.trim().slice(0, 80) : "";
+    const where = find === "" ? "" : " WHERE user = ?1 OR instr(lower(name), lower(?1)) > 0 OR id = upper(?1) OR key = upper(?1)";
+    const args = find === "" ? [] : [find];
+    await db.batch(tidyUp(db, now));
+    const [rows, all, sums, stops] = await db.batch([
+      db.prepare("SELECT user, name, id, key, first, last, runs, refused, EXISTS (SELECT 1 FROM blocks WHERE what = 'u' || user) AS userOff, EXISTS (SELECT 1 FROM blocks WHERE what = 'd' || device) AS deviceOff FROM players" + where + " ORDER BY last DESC, user LIMIT 200").bind(...args),
+      db.prepare("SELECT COUNT(*) AS n FROM players" + where).bind(...args),
+      db.prepare("SELECT COUNT(*) AS everyone, COALESCE(SUM(last >= ?1), 0) AS today, COALESCE(SUM(last >= ?2), 0) AS week, COALESCE(SUM(first >= ?2), 0) AS fresh FROM players").bind(now - DAY, now - 7 * DAY),
+      db.prepare("SELECT what, name, reason, made FROM blocks ORDER BY made DESC, what LIMIT 500"),
+    ]);
+    return answer({ ok: true, players: rows.results, total: all.results[0].n, sums: sums.results[0], blocks: stops.results });
+  }
+
+  if (ask.do === "block") {
+    const value = typeof ask.who === "string" ? ask.who.trim() : "";
+    const reason = typeof ask.reason === "string" ? ask.reason.trim().slice(0, 200) : "";
+    let what = null, name = value.toUpperCase();
+    if (/^[1-9]\d{0,15}$/.test(value)) {
+      const row = await db.prepare("SELECT name FROM players WHERE user = ?").bind(value).first();
+      what = "u" + value;
+      name = (row && row.name ? row.name + ", " : "") + value;
+    } else if (/^\w{4}-\w{4}$/.test(value)) {
+      const row = await db.prepare("SELECT hash FROM devices WHERE id = ?").bind(name).first();
+      if (!row) return answer({ ok: false, message: "No device with that ID is on the list." }, 400);
+      what = "d" + row.hash;
+    }
+    if (!what) return answer({ ok: false, message: "Type a Roblox user ID, or a device ID like K7QM-3XWD." }, 400);
+    await db.prepare("INSERT OR REPLACE INTO blocks (what, name, reason, made) VALUES (?, ?, ?, ?)").bind(what, name, reason, now).run();
+    return answer({ ok: true });
+  }
+
+  if (typeof ask.id !== "string") return answer({ ok: false, message: "Unknown request." }, 400);
+  const sql = ask.do === "unblock" ? "DELETE FROM blocks WHERE what = ?" : "DELETE FROM players WHERE user = ?";
+  await db.prepare(sql).bind(ask.id).run();
+  return answer({ ok: true });
 }
 
 async function manage(db, ask) {
+  if (["players", "block", "unblock", "forget"].includes(ask.do)) return people(db, ask);
   if (ask.do === "make") {
     const { count, days } = ask;
     const note = typeof ask.note === "string" ? ask.note.trim().slice(0, 60) : "";
@@ -369,7 +539,7 @@ async function share(db, ask) {
   if (!fine) return answer({ error: "bad request" }, 400);
   if (ONLY_THESE_IDS.length > 0 && !ONLY_THESE_IDS.includes(ask.script)) return answer({ error: "this Id isn't in ONLY_THESE_IDS" }, 403);
 
-  const pace = await db.prepare("SELECT wait FROM pace").first();
+  const pace = await db.prepare("SELECT wait FROM pace WHERE id = 1").first();
   const wait = pace ? pace.wait : 0;
   const now = Math.floor(Date.now() / 1000);
   const old = now - Math.max(FORGET_AFTER, Math.ceil(wait * 2.5));
@@ -403,10 +573,10 @@ export default {
 
     const icons = path === "/";
     const no = (message, status) => answer(icons ? { error: message } : { ok: false, message }, status);
-    if (!icons && path !== "/check" && path !== "/admin") return no("Nothing here.", 404);
+    if (!icons && path !== "/check" && path !== "/player" && path !== "/admin") return no("Nothing here.", 404);
 
     try {
-      const fast = icons ? await tooFast(request, env.ICON_LIMIT, ICONS_PER_MINUTE, path) : await tooFast(request, env.LIMIT, TRIES_PER_MINUTE, path);
+      const fast = icons || path === "/admin" ? await tooFast(request, env.ICON_LIMIT, ICONS_PER_MINUTE, path) : await tooFast(request, env.LIMIT, TRIES_PER_MINUTE, path);
       if (fast) return no("Too many tries. Wait a minute and try again.", 429);
       if (!env.DB) return no("The server isn't set up yet. Open its address in a browser to see what's missing.", 500);
 
@@ -424,6 +594,7 @@ export default {
       }
       await prepare(env.DB);
       if (icons) return await share(env.DB, ask);
+      if (path === "/player") return await visit(env.DB, ask);
       return path === "/check" ? await check(env.DB, ask) : await manage(env.DB, ask);
     } catch (problem) {
       console.error(problem);
