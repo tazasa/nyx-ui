@@ -40,13 +40,13 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.19",
+		Version = "2.20",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Blocked players see a clear reason, the time left, their ID and your appeal link (Settings tab, Blocked player)",
-			"A block now stops the whole script before anything shows",
-			"Keys and blocks can last 20m, 3h, 10d, 20mo or a lifetime, and you can sort them by time left (on your own server's page)",
+			"At most 5 notifications show at once, and the rest wait their turn (Main tab, Send 8 at once)",
+			"The same notification again shows as one with a counter (press Say hello a few times)",
+			"3 wrong keys in 30 seconds and the key card makes you wait 30 seconds",
 		},
 	},
 })
@@ -108,6 +108,14 @@ Misc:AddButton({
 	Name = "Break something",
 	Callback = function()
 		Nyx:Notify({ Title = "Error", Content = "Nothing actually broke.", Type = "error" })
+	end,
+})
+Misc:AddButton({
+	Name = "Send 8 at once", Tooltip = "Only 5 fit at a time. The others wait until there's room.",
+	Callback = function()
+		for i = 1, 8 do
+			Nyx:Notify({ Title = "Notification " .. i, Content = "Number " .. i .. " of 8.", Duration = 3 })
+		end
 	end,
 })
 Misc:AddButton({ Name = "Rage mode", Locked = "Coming soon" })
