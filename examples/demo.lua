@@ -9,6 +9,7 @@ local Window = Nyx:CreateWindow({
 	Tagline = "crafted in motion",
 	ToggleKey = Enum.KeyCode.RightShift,
 	ToggleButton = "Auto",
+	Performance = "Both",
 	Theme = "Ember",
 
 	KeySystem = {
@@ -56,15 +57,15 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.27",
+		Version = "2.28",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Logging out of a key can't get you a new free trial",
-			"The wait after wrong keys stays when you start the script again",
-			"Script owners can hide the Forget key button",
-			"Your own icon stays in the middle while the menu loads",
-			"Click Nyx Library at the start to copy its link",
+			"Nyx asks once if you want High or Low performance",
+			"Change it any time in the Settings tab",
+			"Low turns off the glows and effects, for weak phones and PCs",
+			"The phone button goes all the way to the top of the screen",
+			"The phone button has an animation when the menu opens or closes",
 		},
 	},
 })
