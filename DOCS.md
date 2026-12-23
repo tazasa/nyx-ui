@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.14.3. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.14.4. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -729,7 +729,7 @@ The closed dropdown shows the choice, "None", two names ("Head, Torso"), or a co
 
 | Extra method | What it does |
 |---|---|
-| `:Refresh(options, keep)` | Replaces the choices with a new list. The choice is cleared, unless `keep` is `true`. Doesn't run the callback. |
+| `:Refresh(options, keep)` | Replaces the choices with a new list. The choice is cleared, unless `keep` is `true`. With `keep`, a choice that isn't in the new list is still cleared. Doesn't run the callback. |
 | `:Toggle(open)` | Opens (`true`) or closes (`false`) the list. With no argument, flips it. |
 
 ### Player dropdown
@@ -1010,7 +1010,7 @@ The `reason` strings, so you can tell people what went wrong:
 
 **Names.** Before use, a name is cleaned: only letters, numbers, spaces, `-`, `_` and `.` are kept, spaces at the ends are removed, and it's cut to 40 characters. So `"My/Config!"` is saved as `"MyConfig"`.
 
-**What's saved.** Toggles, sliders, dropdowns, textboxes, keybinds and colours. Colours and keys are stored in a form that loads back exactly.
+**What's saved.** Toggles, sliders, dropdowns, textboxes, keybinds and colours. Colours and keys are stored in a form that loads back exactly. A keybind set to "None" and a dropdown with nothing chosen are saved too, so loading clears them. Configs saved before 2.14.4 don't have that, so they leave those as they are.
 
 ### Where things are saved
 
@@ -3530,7 +3530,7 @@ Yes, with `SliderTyping = true` on the window or `Typing = true` on one slider. 
 `Premium` unlocks only when a key is accepted, so it needs a [key system](#key-system). Use `Locked` for things you'll unlock from code.
 
 **Can I change the options in a dropdown later?**
-Yes: `Dropdown:Refresh(newOptions)`. Add `true` to keep what's chosen.
+Yes: `Dropdown:Refresh(newOptions)`. Add `true` to keep what's chosen, if it's in the new list.
 
 **Can I use my own logo?**
 Yes: `Icon = "flame"` or an image id. See [Your own icon](#your-own-icon).
@@ -3599,7 +3599,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.14.3"`. |
+| `Nyx.Version` | string | `"2.14.4"`. |
 
 ### Window
 

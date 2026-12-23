@@ -1,4 +1,4 @@
---[[ Nyx UI v2.14.3
+--[[ Nyx UI v2.14.4
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.14.3",
+	Version = "2.14.4",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -2698,7 +2698,12 @@ function SectionAPI:AddDropdown(o)
 	function obj:Get() return currentValue() end
 	function obj:Refresh(newOptions, keep)
 		options = newOptions or {}
-		if not keep then chosen, single = {}, nil end
+		local here = {}
+		for _, opt in ipairs(options) do here[opt] = true end
+		if not keep or not here[single] then single = nil end
+		for opt in pairs(chosen) do
+			if not keep or not here[opt] then chosen[opt] = nil end
+		end
 		build()
 		self.Value = currentValue()
 		setFlag(o, self.Value)
@@ -4310,12 +4315,8 @@ function SectionAPI:AddPlayerDropdown(o, callback)
 		local now = dd:Get()
 		if type(now) == "table" then
 			if #now ~= #(type(had) == "table" and had or {}) then dd:Set(now) end
-		elseif now ~= nil then
-			local here = false
-			for _, n in ipairs(list) do
-				if n == now then here = true end
-			end
-			if not here then dd:Set(nil) end
+		elseif had ~= nil and now == nil then
+			dd:Set(nil)
 		end
 	end
 	function dd:GetPlayer() return players(self:Get()) end
@@ -9125,33 +9126,44 @@ function Extra.Settings(tab, so)
 			return a < b
 		end)
 		names[#names + 1] = "Custom"
-		local picker
+		local picker, pending
 		local now = Settings.Theme
-		if not Library.Themes[now] then now = "Custom" end
+		local named = Library.Themes[now]
+		for _, k in ipairs({ "Accent", "Accent2" }) do
+			if not named or named[k] and named[k]:ToHex() ~= Theme[k]:ToHex() then now = "Custom" end
+		end
 		out.Theme = sec:AddDropdown({
 			Name = "Theme", Options = names, Default = now, Flag = flag("Theme"),
 			Callback = function(name)
 				if name == "Custom" or not Library.Themes[name] then return end
+				pending = nil
 				Library:SetTheme(name)
 				if picker then picker:Set(Theme.Accent, true) end
 			end,
 		})
 		if so.Accent ~= false then
-			local pending, queued = nil, false
+			local queued = false
 			picker = sec:AddColorPicker({
 				Name = "Accent colour", Default = Theme.Accent, Flag = flag("Accent"),
 				Callback = function(c)
+					local was = Theme.Accent
+					local off = math.max(math.abs(c.R - was.R), math.abs(c.G - was.G), math.abs(c.B - was.B))
+					if not pending and off < 0.002 then return end
 					pending = c
 					if out.Theme.Set then out.Theme:Set("Custom", true) end
 					if queued then return end
 					queued = true
 					Delay(0.12, function()
 						queued = false
-						local h, s, v = pending:ToHSV()
-						Library:SetTheme({ Accent = pending, Accent2 = Color3.fromHSV((h - 0.09) % 1, math.min(1, s * 1.05), v * 0.94) })
+						local col = pending
+						pending = nil
+						if not col then return end
+						local h, s, v = col:ToHSV()
+						Library:SetTheme({ Accent = col, Accent2 = Color3.fromHSV((h - 0.09) % 1, math.min(1, s * 1.05), v * 0.94) })
 					end)
 				end,
 			})
+			picker._late = true
 			out.Accent = picker
 		end
 	end
@@ -10944,6 +10956,7 @@ end
 
 local function deserialize(v)
 	if type(v) == "table" then
+		if v.__n then return nil end
 		if v.__c then return Color3.new(v.__c[1], v.__c[2], v.__c[3]) end
 		if v.__k then return Enum.KeyCode[v.__k] end
 	end
@@ -10955,6 +10968,9 @@ Library.ConfigFolder = "NyxUI"
 function Library:GetConfig()
 	local out = {}
 	for flag, value in pairs(self.Flags) do out[flag] = serialize(value) end
+	for flag, opt in pairs(self.Options) do
+		if out[flag] == nil and (opt.Type == "Keybind" or opt.Type == "Dropdown") then out[flag] = { __n = true } end
+	end
 	return HttpService:JSONEncode(out)
 end
 
@@ -10975,9 +10991,14 @@ function Library:LoadConfig(name)
 	if not isfile(path) then return false, "no such config" end
 	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
 	if not ok then return false, "corrupt config" end
-	for flag, value in pairs(data) do
-		local opt = self.Options[flag]
-		if opt and opt.Set then opt:Set(deserialize(value)) end
+	for _, late in ipairs({ false, true }) do
+		for flag, value in pairs(data) do
+			local opt = self.Options[flag]
+			if opt and opt.Set and (opt._late == true) == late then
+				local v = deserialize(value)
+				if v ~= nil or opt:Get() ~= nil then opt:Set(v) end
+			end
+		end
 	end
 	return true
 end
