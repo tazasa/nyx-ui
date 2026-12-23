@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.22.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.23.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -282,6 +282,8 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:OpenKey()` | - | Opens the key card. Only with a [key system](#key-system). |
 | `Window:CloseKey()` | - | Closes the key card. |
 | `Window:ForgetKey()` | - | Logs out of the key. See [Logging out](#logging-out). |
+| `Window:GetTrial()` | number or nil | The seconds left of the [free trial](#free-trial), or `nil` without a running one. |
+| `Window:ResetTrial()` | `ok, reason` | Lets this device start its [free trial](#giving-someone-a-new-trial) again. Only for trials kept in a file, and only if you choose to call it. |
 | `Window:SetPlan(name)` | boolean | Changes the user's [plan](#plans). The name isn't case sensitive. Returns `false` (and prints a warning) if there's no plan with that name, or no plans at all. |
 | `Window:SetUpgradeLink(url)` | - | Changes the link the Upgrade button copies. |
 | `Window:OpenPlans()` | - | Opens the plans pop-up. Only with [plans](#plans). |
@@ -304,10 +306,10 @@ Read these. Don't set them: use the methods above to change things.
 | `Window.Current` | tab | The open tab. |
 | `Window.Gui` | ScreenGui | The ScreenGui everything lives in. |
 | `Window.Destroyed` | boolean or nil | `true` once the window is closed for good. |
-| `Window.KeyValid` | boolean | `true` once a key was accepted. |
+| `Window.KeyValid` | boolean | `true` once a key was accepted, and during a [free trial](#free-trial). |
 | `Window.KeyFree` | boolean | `true` when [`Allow`](#letting-people-in-without-a-key) let this person in, so there's no key. |
 | `Window.Key` | string or nil | The accepted key, or `nil`. |
-| `Window.KeyInfo` | table or nil | [What the key is worth](#what-a-key-tells-you): premium, tier, end date and which service said yes. `nil` until a key was accepted. |
+| `Window.KeyInfo` | table or nil | [What the key is worth](#what-a-key-tells-you): premium, tier, end date and which service said yes. `nil` until a key was accepted or a [free trial](#free-trial) started. |
 | `Window.Plan` | string or nil | The current plan's name, or `nil` without plans. |
 | `Window.GameSupported` | boolean | `false` when `Games` is set and this game isn't in it. |
 | `Window.ExecutorSupport` | string | `"Full"`, `"Partial"`, `"Unstable"` or `"Unsupported"`. See [Executor support](#executor-support). |
@@ -2701,6 +2703,7 @@ Leave `KeySystem` out and there are no keys at all. Add it to `CreateWindow` to 
 | Any other server or database | [`Service = { Name = "Web" }`](#any-other-server) or [`Check`](#checking-keys-yourself) |
 | Something free because you have none of these, or as a second place to check | [`Service = { Name = "Nyx" }`, your own server](#your-own-server) |
 | To let people in for owning a game pass, being in a group, or by name | [`Allow`](#letting-people-in-without-a-key) |
+| To let people try it for a while first | [`Trial`](#free-trial) |
 | A quick test | [`Keys`](#keys-inside-your-script) |
 
 You can use several at once: a key works if any of them says yes.
@@ -2858,8 +2861,9 @@ end,
 | `Service` | string or nil | Which service said yes, like `"Junkie"`. `nil` for `Keys`, your own `Check` and `Allow`. |
 | `Premium` | boolean | The service said it's a premium key: Junkie, Panda, or a KeyAuth subscription called "premium". |
 | `Tier` | string or nil | Junkie's tier, like `"elite"`, or the name of the KeyAuth subscription. |
-| `Expires` | number or nil | When the key ends, as a Unix time. `nil` when it never ends or the service doesn't say. |
+| `Expires` | number or nil | When the key or the trial ends, as a Unix time. `nil` when it never ends or the service doesn't say. |
 | `Keyless` | boolean | A keyless Junkie service let them in. |
+| `Trial` | boolean | It's a [free trial](#free-trial), not a key. |
 
 To give each kind of key its own [plan](#plans), use a table for `KeyPlan`: `KeyPlan = { Premium = "Pro", Default = "Premium" }`.
 
@@ -2966,6 +2970,168 @@ KeySystem = {
 - User IDs are safer than names, because names can change.
 - `OnSuccess` gets `nil` as the key, and `Window.KeyFree` is `true`.
 
+### Free trial
+
+Lets people use your script for a while without a key. The time belongs to their device. When it's up, the script locks until they enter a real key.
+
+```lua
+KeySystem = {
+	Service = { Name = "Junkie", Service = "MyScript", Identifier = "12345" },
+	Link = "https://discord.gg/yourserver",
+	Trial = { Time = "1h", Server = "https://your-worker.your-name.workers.dev" },
+},
+```
+
+The key card gets a **Try it free for 1 hour** button. During the trial, the time left counts down next to your menu's title.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Time` | string | needed | How long it lasts: a [time](#times) like `"30m"`, `"2h"` or `"3d"`, at least 1 minute. `Trial = "1h"` is short for `Trial = { Time = "1h" }`. |
+| `Server` | string | the server from `Service = { Name = "Nyx" }` or `PlayerLog` | [Your own server](#your-own-server), which remembers who had a trial. Without one, it's [a file on their computer](#where-the-time-is-kept). |
+| `Count` | string | `"Always"` | `"Always"`: the clock keeps running, also when they leave. `"Playing"`: only the time your script is running counts. |
+| `Premium` | boolean | `true` | `false` keeps [`Premium`](#locks) things locked during the trial, so people try the normal part only. |
+| `Auto` | boolean | `false` | `true` starts the trial by itself the first time, without a key card. |
+| `Timer` | boolean | `true` | Shows the time left in the menu's header. |
+| `Warn` | list or `false` | `{ "5m", "1m" }` | When to show a notification that it's almost over. `false` shows none. |
+| `Button` | string | `"Try it free for 1 hour"` | The text on the button. |
+| `Ended` | string | `"Your free trial is over."` | What the key card says afterwards. |
+| `OnEnd` | function | - | `function()`, called when the time runs out while your script is running. |
+| `Check` | function | - | [Your own way](#where-the-time-is-kept) to remember trials. |
+
+**When the time is up:**
+
+1. Every toggle, slider, dropdown and colour picker goes back to its `Default`, and their callbacks run. So everything your script had on gets switched off. `ResetOnForget = false` turns this off.
+2. The menu closes, keybinds stop working, and the key card comes back with your `Ended` text.
+3. A real key opens everything again.
+
+With `Required = false`, people can already use the normal part without a key. The trial opens the `Premium` things, and only those lock and reset afterwards. The menu stays open.
+
+**In your code:**
+
+- `OnSuccess` runs when a trial starts, and when someone comes back during it. `key` is `nil` and `info.Trial` is `true`. **It runs again when they enter a real key,** so don't start things twice.
+- `Window:GetTrial()` gives the seconds left, or `nil` without a running trial.
+- `Window.KeyValid` is `true` during a trial, or `false` with `Premium = false`.
+- Loops you started yourself don't stop by themselves. End them in `OnEnd`, or have them check `Window.KeyValid`.
+- To give trials their own [plan](#plans), add `Trial` to `KeyPlan`: `KeyPlan = { Trial = "Free", Default = "Premium" }`. With one name, like `KeyPlan = "Premium"`, a trial gets that plan too, except with `Premium = false`.
+- A key someone enters during the trial takes over right away. A saved key is tried before the trial.
+- `ScriptId` from [Junkie](#junkie) waits for a real key.
+
+#### What you need
+
+| To use | You need |
+|---|---|
+| Any free trial | Nyx 2.23 or newer, and `Time`. |
+| The time on your own server | [Your own server](#making-your-server), version 2.23 or newer, with its database connected. The executor has to have `request`. |
+| The time in a file | An executor with `isfile`, `readfile` and `writefile`. Without them the button says "Your executor can't save files, so the free trial doesn't work on it." |
+| Your own `Check` | A place to keep the time, like your own website. |
+| To give someone a new trial | See [Giving someone a new trial](#giving-someone-a-new-trial). |
+
+You don't need the [player log](#player-log), [plans](#plans) or a saved key for any of this.
+
+#### Where the time is kept
+
+| | How safe it is |
+|---|---|
+| **On your own server** | Reinstalling the executor, deleting files or switching accounts doesn't give a new trial, as long as the device stays the same. **Use this if you can.** |
+| **In a file**, without a server | Copying or editing the file ends the trial. But **deleting the file starts a new one**, so anyone who finds it can go on forever. Fine for a test. On executors that can't save files, the trial doesn't start. |
+| **`Check`**, your own code | As safe as you make it. |
+
+It works with every [key service](#key-services): the server only keeps the trial, and your keys stay where they are. It has to be version 2.23 or newer. [Update yours](#making-your-server) if you already have one.
+
+Your server's page has a **Free trials** part with who started one and when. **Give a new trial** lets a device start again: see [Giving someone a new trial](#giving-someone-a-new-trial). With the [player log](#player-log) on, you also see names. People you blocked there don't get a trial.
+
+With `Check`, you keep the time yourself. `start` is `true` when someone presses the button, and `false` when Nyx only wants to know. `device` is a scrambled code that stays the same for that device. Return the seconds left, `0` when it's over, or `nil` when they haven't started:
+
+```lua
+Trial = {
+	Time = "1h",
+	Check = function(start, device)
+		local answer = request({
+			Url = "https://your.site/trial?device=" .. device .. (start and "&start=1" or ""),
+			Method = "GET",
+		})
+		return tonumber(answer.Body)
+	end,
+},
+```
+
+`Count` does nothing with `Check`. `Time` is still needed for the text on the button.
+
+#### Giving someone a new trial
+
+**This is up to you.** A trial counts once per device, and Nyx never shows players a way to get another one. There's no reset button unless you add it yourself. The one in the demo is only there so you can test.
+
+How it works depends on [where the time is kept](#where-the-time-is-kept):
+
+| The time is kept | How you reset it | What you need |
+|---|---|---|
+| **On your own server** | Press **Give a new trial** on your server's page. | Server version 2.23 or newer, and your admin password. To find people by name or device ID, turn on the [player log](#player-log) as well. |
+| **In a file** | Call [`Window:ResetTrial()`](#reset-it-from-your-script) in your script, on that player's own device. | Nyx 2.23 or newer, and an executor with `isfile` and `delfile`. |
+| **By your own `Check`** | Change it wherever you keep the time. | Whatever your code needs. |
+
+##### Reset it on your server
+
+1. Open your server's address and type your password.
+2. Scroll to **Free trials** and look the person up with **Find**.
+3. Press **Give a new trial** in their row, and confirm.
+4. Tell them to start your script again. The **Try it free** button is back, with the full time.
+
+- **To find the right person,** the [player log](#player-log) has to be on. Then you can search by Roblox name. You can also search by device ID, if you give people a button that copies `Nyx:GetDeviceId()`. Without the player log, the list only has device IDs and start times, and `GetDeviceId()` gives a different code than the one on the page.
+- **If their trial is still running,** nothing changes until they start the script again. With `Count = "Playing"`, their timer goes back to the full time within a few minutes.
+- **It only counts for that device.** There's no button for everyone at once. To give everyone more time, make `Time` longer.
+- **Someone who is blocked** still doesn't get a trial. Unblock them first.
+
+##### Reset it from your script
+
+`Window:ResetTrial()` only works when the time is kept in a file. It gives back `true`, or `false` and the reason:
+
+```lua
+local ok, why = Window:ResetTrial()
+if not ok then print(why) end
+```
+
+| Reason | What to do |
+|---|---|
+| `this script has no free trial` | Add `Trial` to your `KeySystem`. Also check the console: a `Time` that Nyx can't read turns the trial off. |
+| `your server keeps the time. Open its page and press Give a new trial` | Reset it [on your server](#reset-it-on-your-server). |
+| `your own Check keeps the time, so reset it there` | Reset it in your own code. |
+| `this executor can't delete files` | It has no `isfile` or `delfile`, or they don't work. Use another executor, or delete `<ConfigFolder>/<SaveAs>.trial` by hand. |
+
+What happens when it works:
+
+- **A trial is running:** it stops, the same way as [logging out](#logging-out). `Premium` things go back to their defaults and lock, and `OnForget` runs. `OnEnd` doesn't, because the time didn't run out.
+- **The key card is open because the trial was over:** the **Try it free** button comes back on it.
+- **They have a real key:** nothing changes for them, and their key stays.
+- They can start the new trial right away. They don't have to run the script again.
+
+> **Don't give this button to everyone.** Whoever can press it can use your script for free, forever. Use it while you're testing, or show it only to yourself:
+
+```lua
+local ME = 1234567 -- your own Roblox user ID
+
+if game:GetService("Players").LocalPlayer.UserId == ME then
+	Section:AddButton({
+		Name = "Reset my free trial",
+		Callback = function()
+			local ok, why = Window:ResetTrial()
+			Nyx:Notify({ Title = ok and "Trial reset" or "Couldn't reset it", Content = why })
+		end,
+	})
+end
+```
+
+This resets the trial on the device that runs it, not somebody else's. When the time is up the menu closes, so you can't press a button in it anymore. Reset it before that, or enter a key first.
+
+**Why can't a script reset a trial on a server?** Everything your script can do, a player who edits it can do too. If the script could ask your server for a new trial, so could they. That's why it takes your password, which is never in your script.
+
+#### Good to know
+
+- **It can't be perfect.** Someone who edits your script can take the trial check out, or pretend to be another device. Keep your script obfuscated.
+- **Changing `Time` counts for everyone,** also for people who already started. Make it longer, and people whose trial was over can go on.
+- **`"Playing"` counts in small parts,** paid ahead. Someone who leaves loses at most what's left of that part: 2 minutes with a 1 hour trial, and never more than 10. It asks your server once per part. `"Always"` only asks at the start.
+- **If your server can't be reached,** nobody can start a trial, and people have to wait to go on with theirs. A trial that's already running isn't interrupted.
+- **It saves** a scrambled device ID and the start time, and keeps them, because otherwise people could start again later. **Give a new trial** deletes them.
+
 ### Keys inside your script
 
 > **Anyone who has your script can read these keys**, and one shared key works for everybody. Use this for testing, or when it doesn't matter who gets in. Otherwise use a [key service](#key-services).
@@ -2986,6 +3152,7 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 |---|---|---|---|
 | `Service` | table, or a list of them | - | [The key service to ask](#key-services). |
 | `Allow` | table | - | [Who gets in without a key](#letting-people-in-without-a-key). |
+| `Trial` | string or table | - | [A free trial](#free-trial): how long people can use the script without a key, like `"1h"`. |
 | `Check` | function | - | `function(key) return ok, message end`. [Checks a key yourself](#checking-keys-yourself). Used instead of `Keys`. `message` is shown on the card. If it errors, people see "Couldn't check the key right now" and the error goes to the console. |
 | `Keys` | list of strings | - | The keys that work, [written in your script](#keys-inside-your-script). `Key = "..."` works for a single key. |
 | `Required` | boolean | `true` | `true`: the key card blocks the menu until a key works. `false`: the card has a **Skip for now** button, and skipping leaves `Premium` things locked. |
@@ -3009,6 +3176,7 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 - **A saved key is checked again every run**, so turning it off on your server (or removing it from `Keys`) revokes it. Nyx checks it during the startup animation, so a valid key goes straight to the menu with no key card. If your server is still answering when the animation ends, the card shows **Checking your key** for up to four seconds, then opens the key card. A late "yes" is still accepted the moment it arrives.
 - When a key is accepted, every `Premium` element, section and tab unlocks, and `Window.KeyValid` becomes `true`.
 - `Window:OpenKey()` opens the key card at any time. There's also a key button in the window header.
+- While the key card blocks the menu, [keybinds](#keybind) do nothing.
 
 ### Banned players
 
@@ -3076,15 +3244,16 @@ Once a key works, the key card has a **Forget key** button. `Window:ForgetKey()`
 
 ## Your own server
 
-One small, free server on Cloudflare that does three things for your script. Use what you need.
+One small, free server on Cloudflare that does four things for your script. Use what you need.
 
-**Already have a key service?** Keep using it for keys and bans. This server is for what it doesn't do: icons, the player log, and a second place to check keys. If you have none, it can do your keys too.
+**Already have a key service?** Keep using it for keys and bans. This server is for what it doesn't do: icons, the player log, free trials, and a second place to check keys. If you have none, it can do your keys too.
 
 | | What it does | In your script |
 |---|---|---|
 | **Icons** | People who use your script see each other's icons. | [`Nyx:AddUserIcons`](#user-icons) |
 | **Players** | You see who runs your script and when, and you can block people. | [`PlayerLog`](#player-log) |
 | **Keys** | You make keys on a web page, and it checks them. Each key works for one Roblox account. | [`KeySystem`](#key-system) with `Service = { Name = "Nyx" }` |
+| **Trials** | It remembers which devices had a [free trial](#free-trial), and when it ends. | `Trial` in [`KeySystem`](#key-system) |
 
 ### Making your server
 
@@ -3119,7 +3288,7 @@ local Icons = Nyx:AddUserIcons({
 
 [`server/README.md`](server/README.md) explains the page and what to do when something is wrong. [`examples/keys.lua`](examples/keys.lua) and [`examples/icons.lua`](examples/icons.lua) are full scripts.
 
-**To update a server you already have,** replace everything in its `server.js` with the newest [`server/server.js`](server/server.js). If you used the button, do that in the copy on your GitHub, and Cloudflare updates it by itself. If you set it up by hand, choose **Edit code** on your Worker, paste it in and deploy. If you changed settings at the top, change them again. Your keys, blocks, password and address stay. An older server keeps working with a newer Nyx, but without what's new.
+**To update a server you already have,** replace everything in its `server.js` with the newest [`server/server.js`](server/server.js). If you used the button, do that in the copy on your GitHub, and Cloudflare updates it by itself. If you set it up by hand, choose **Edit code** on your Worker, paste it in and deploy. If you changed settings at the top, change them again. Your keys, blocks, trials, password and address stay. An older server keeps working with a newer Nyx, but without what's new.
 
 > Until December 2026 these were two servers, one for keys and one for icons. If you already have one of those, it keeps working and you don't have to change anything.
 
@@ -3240,7 +3409,7 @@ The Roblox name and user ID, the device ID, the first and last run, the number o
 
 - **The real hardware ID never leaves the player's computer.** Nyx scrambles it first, and your server turns that into the short code.
 - **Players are told.** The key card shows the line. Without a key card, it's a notification the first time.
-- **It's deleted after 30 days** without a run. The server cleans up once a day when someone starts your script, and when you open the list. Blocks stay until they end or you remove them. **Forget** deletes someone right away, for when they ask you to.
+- **It's deleted after 30 days** without a run, except for the [free trials](#free-trial). The server cleans up once a day when someone starts your script, and when you open the list. Blocks stay until they end or you remove them. **Forget** deletes someone right away, for when they ask you to.
 
 **Use it for statistics and stopping abuse, not for ads.** Many Roblox players are children, and privacy laws like COPPA in the US and GDPR in Europe have strict rules about their data, above all for advertising. Don't sell the list, share it or post it. You run the server, so following those laws is up to you.
 
@@ -3259,6 +3428,7 @@ The Roblox name and user ID, the device ID, the first and last run, the number o
 Cloudflare's free plan allows 100,000 requests a day, for your whole account.
 
 - **Keys** use one each time someone starts your script. The [player log](#player-log) goes along with it, or uses one by itself if you don't have keys here. Someone without a saved key uses one more.
+- **[Free trials](#free-trial)** use one each time someone without a key starts your script, and one for pressing the button. With `Count = "Playing"` they also use one every few minutes: 30 an hour for each person on a 1 hour trial.
 - **Icons** use 60 to 120 an hour for each person, with the default `Update`.
 
 **Icons slow down by themselves,** so there's always room for keys. The server counts who's on and tells each script how long to wait, aiming for at most 75,000 requests a day for icons:
@@ -3330,7 +3500,7 @@ They're at the top of `server.js`. If you used the button, change them in the co
 | `ONLY_THESE_IDS` | `[]` | A list like `["my-script"]` makes the server refuse icons from every other `Id`. Empty allows any. It stops people who only copied your address. It can't stop someone who read your script, because your `Id` is in it. |
 | `FORGET_AFTER` | `180` | Seconds until someone who stopped answering loses their icon. Keep it above twice your `Update`. While icons are slowed down, the server waits longer by itself. |
 | `ICONS_PER_DAY` | `75000` | How many requests icons may use in a day. They [slow down](#when-your-script-gets-busy) to stay under it. |
-| `TRIES_PER_MINUTE` | `20` | Key tries from one internet connection, and starts for the player log. |
+| `TRIES_PER_MINUTE` | `20` | Key tries from one internet connection. The player log and free trials get as many again, each. |
 | `ICONS_PER_MINUTE` | `60` | Icon updates from one internet connection, and clicks on your server's page. That's enough for about 30 people who share one. |
 | `KEEP_DAYS` | `30` | Days until someone who stopped running your script is deleted from the [player log](#player-log). |
 | `NO_REASON` | `"No reason given."` | The reason blocked people see if you don't write one. |
@@ -4100,6 +4270,9 @@ Press the toggle key (`RightShift` by default) on PC, or tap the floating button
 **How do I change the toggle key?**
 `ToggleKey = "F4"` (or any key name) in `CreateWindow`, or `Window:SetToggleKey("F4")` later. To let people pick their own, add `Tab:AddSettings()`: its **Menu key** row does it, and saves with configs.
 
+**How do I give someone a second free trial?**
+Press **Give a new trial** on your server's page. Without a server, call `Window:ResetTrial()` in your script. Players never get a button for it unless you add one. See [Giving someone a new trial](#giving-someone-a-new-trial).
+
 **How do I ask people to confirm something?**
 `Window:Dialog({ Title = "Are you sure?", Buttons = { "Cancel", { Name = "Yes", Callback = doIt } } })`. See [Dialogs](#dialogs).
 
@@ -4221,11 +4394,11 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.22.0"`. |
+| `Nyx.Version` | string | `"2.23.0"`. |
 
 ### Window
 
-`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
+`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
 
 ### Tab
 

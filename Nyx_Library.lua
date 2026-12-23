@@ -1,4 +1,4 @@
---[[ Nyx UI v2.22.0
+--[[ Nyx UI v2.23.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.22.0",
+	Version = "2.23.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -2854,6 +2854,12 @@ function SectionAPI:AddKeybind(o)
 		end
 	end
 	function obj:Get() return key end
+	function obj:_off()
+		if not entry.Active then return end
+		entry.Active, self.Active = false, false
+		ping()
+		fire(o, false)
+	end
 	function obj:Destroy()
 		row:Destroy()
 		ping()
@@ -2878,7 +2884,7 @@ function SectionAPI:AddKeybind(o)
 			end
 			return
 		end
-		if not processed and key and input.KeyCode == key and not win.Destroyed and not win._previewing then
+		if not processed and key and input.KeyCode == key and not (win.Destroyed or win._gated or win._blocked) then
 			local blocked = rawget(o, "_nyxBlocked")
 			if blocked and blocked() then return end
 			if mode == "Hold" then
@@ -4494,6 +4500,13 @@ function Extra.TimeText(seconds)
 	end
 	return table.concat(parts, " ")
 end
+function Extra.ClockText(seconds)
+	local s = math.max(math.ceil(seconds), 0)
+	local days, hours, minutes = math.floor(s / 86400), math.floor(s / 3600) % 24, math.floor(s / 60) % 60
+	if days > 0 then return string.format("%.0fd %.0fh", days, hours) end
+	if hours > 0 then return string.format("%.0f:%02.0f:%02.0f", hours, minutes, s % 60) end
+	return string.format("%.0f:%02.0f", minutes, s % 60)
+end
 function Extra.ReadTime(v)
 	local text = string.lower(tostring(v))
 	local sizes = { y = 31536000, mo = 2592000, w = 604800, d = 86400, h = 3600, m = 60 }
@@ -4637,12 +4650,12 @@ end
 function Extra.KeyGood(ends, premium, tier)
 	return true, Extra.KeyLeft(ends), { Premium = premium == true, Tier = tier, Expires = ends }
 end
-function Extra.KeyFact(service, info, keyless)
+function Extra.KeyFact(service, info, keyless, trial)
 	info = type(info) == "table" and info or {}
 	local ends = Extra.When(info.Expires)
 	return {
 		Service = service, Premium = info.Premium == true, Tier = info.Tier ~= nil and tostring(info.Tier) or nil,
-		Expires = ends and ends > 0 and ends or nil, Keyless = keyless == true,
+		Expires = ends and ends > 0 and ends or nil, Keyless = keyless == true, Trial = trial == true,
 	}
 end
 function Extra.KeyTier(want, ...)
@@ -5224,16 +5237,17 @@ function Extra.KeyStop(ks)
 		if s.Stop then pcall(s.Stop, s.Opt) end
 	end
 end
-function Extra.KeyPlan(rule, info)
+function Extra.KeyPlan(rule, info, part)
 	if type(rule) == "function" then
 		local ok, plan = pcall(rule, info)
 		if not ok then Report("Plan.KeyPlan", plan) end
 		return ok and plan or nil
 	elseif type(rule) ~= "table" then
-		return rule
+		return not part and rule or nil
 	end
 	local by = {}
 	for name, plan in pairs(rule) do by[tostring(name):lower()] = plan end
+	if info.Trial then return by.trial or not part and by.default or nil end
 	return info.Tier and by[info.Tier:lower()] or info.Premium and by.premium or by.default
 end
 
@@ -5362,6 +5376,169 @@ local function forgetKey(ks)
 	pcall(function()
 		if delfile then delfile(keyPath(ks)) else writefile(keyPath(ks), "") end
 	end)
+end
+
+Extra.Trials = setmetatable({}, { __mode = "k" })
+function Extra.TrialSetup(ks, log)
+	if ks.Trial == nil or ks.Trial == false then return end
+	local o = type(ks.Trial) == "table" and ks.Trial or { Time = ks.Trial }
+	local time = math.floor(Extra.ReadTime(o.Time))
+	if time < 60 then
+		Report("KeySystem.Trial", "Time needs a length like \"30m\", \"2h\" or \"3d\"")
+		return
+	end
+	if o.Premium == false and ks.Required == false then
+		Report("KeySystem.Trial", "there's nothing to try with Required = false and Premium = false, because everything else is already open")
+		return
+	end
+	local count = string.lower(tostring(o.Count or "Always"))
+	if count ~= "always" and count ~= "playing" then
+		Report("KeySystem.Trial", "Count = \"" .. tostring(o.Count) .. "\" isn't one of Always or Playing. Using Always")
+	end
+	local server = o.Server
+	for _, one in ipairs(Extra.KeyEntries(ks)) do
+		if server == nil and one.Name == "Nyx" then server = one.Opt.Server end
+	end
+	if server == nil and log then server = log.Server end
+	local alerts = {}
+	for _, v in ipairs(o.Warn == nil and { "5m", "1m" } or type(o.Warn) == "table" and o.Warn or { o.Warn or nil }) do
+		local at = Extra.ReadTime(v)
+		if at > 0 and at < time then alerts[#alerts + 1] = at end
+	end
+	local own = type(o.Check) == "function" and o.Check or nil
+	Extra.Trials[ks] = {
+		Time = time, Check = own, Server = server and Extra.ServerAt(server) or nil, Path = keyPath(ks):gsub("%.key$", "") .. ".trial",
+		Slice = count == "playing" and not own and math.clamp(math.floor(time / 30), 60, 600) or nil,
+		Premium = o.Premium ~= false, Auto = o.Auto == true, Timer = o.Timer ~= false, Warn = alerts, OnEnd = o.OnEnd,
+		Button = o.Button and tostring(o.Button) or "Try it free for " .. Extra.TimeText(time),
+		Ended = o.Ended and tostring(o.Ended) or "Your free trial is over.",
+		State = nil, Say = nil, Ends = 0, Next = nil,
+	}
+end
+function Extra.TrialFile(t, start)
+	local function seal(text)
+		return text .. " " .. Extra.Hash("nyx-trial|" .. Extra.DeviceHash() .. "|" .. text):sub(1, 16)
+	end
+	local ok, raw = pcall(function() return isfile(t.Path) and readfile(t.Path) or nil end)
+	raw = ok and type(raw) == "string" and raw or nil
+	local now = os.time()
+	local began, used, paid, changed = now, 0, now, false
+	if raw then
+		local text = raw:match("^(%d+ %d+ %d+) %x+$")
+		if not text or seal(text) ~= raw then return { started = true, left = 0 } end
+		local a, b, c = text:match("^(%d+) (%d+) (%d+)$")
+		began, used, paid = tonumber(a), tonumber(b), tonumber(c)
+	elseif start then
+		changed = true
+	else
+		return { started = false }
+	end
+	if t.Slice and paid <= now and used < t.Time then
+		local take = math.min(t.Slice, t.Time - used)
+		used, paid, changed = used + take, now + take, true
+	end
+	if changed then
+		local text = seal(string.format("%.0f %.0f %.0f", began, used, paid))
+		local saved, same = pcall(function()
+			Extra.MakeFolder()
+			writefile(t.Path, text)
+			return isfile(t.Path) and readfile(t.Path) == text
+		end)
+		if not saved or not same then Extra.KeySay("Your executor can't save files, so the free trial doesn't work on it.") end
+	end
+	return { started = true, age = now - began, used = used, paid = math.max(paid - now, 0) }
+end
+function Extra.TrialAsk(ks, start)
+	local t = Extra.Trials[ks]
+	local ok, back = pcall(function()
+		if t.Check then
+			local left = Extra.Within(20, t.Check, start == true, Extra.DeviceHash())
+			return { started = left ~= nil, left = tonumber(left) or 0 }
+		elseif not t.Server then
+			return Extra.TrialFile(t, start)
+		end
+		local data, code = Extra.SeekTable(t.Server .. "/trial", {
+			user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(),
+			start = start or nil, slice = t.Slice, total = t.Slice and t.Time or nil,
+		})
+		if code == 404 then error("this server doesn't know free trials yet. Put the newest server.js on it", 0) end
+		if type(data.ok) ~= "boolean" then error("Server isn't the address of a Nyx server", 0) end
+		if Extra.Log and Extra.Log.Server == t.Server and (data.ok or data.blocked == true) then
+			data.look = true
+			Extra.LogAnswer(Extra.Log, data)
+		end
+		if data.blocked == true then
+			local why = data.reason or data.message
+			Extra.KeyBan(nil, why ~= "You can't use this script." and why or nil, data.left)
+		end
+		if not data.ok then error(tostring(data.message), 0) end
+		return data
+	end)
+	t.Say = nil
+	if ok and start and back.started ~= true then ok, back = false, "the trial wasn't started" end
+	if not ok then
+		t.State = "down"
+		if type(back) == "table" and back.Ban then
+			t.Say = Extra.KeyBanned(ks, nil, back.Ban)
+		elseif type(back) == "table" and back.Say then
+			t.Say = back.Say
+		else
+			Report("KeySystem.Trial", back)
+		end
+		return false
+	end
+	if back.started ~= true then
+		t.State = "new"
+		return false
+	end
+	local paid = tonumber(back.paid) or 0
+	local left = back.left or t.Slice and t.Time - (tonumber(back.used) or t.Time) + paid or t.Time - (tonumber(back.age) or t.Time)
+	if not t.Check then left = math.min(left, t.Time) end
+	t.State = left > 0 and "on" or "over"
+	t.Ends = os.clock() + math.max(left, 0)
+	t.Next = t.Slice and os.clock() + paid + 1 or nil
+	return left > 0
+end
+function Extra.TrialRun(win, ks, t)
+	local told, asking, last = false, false, t.Ends - os.clock()
+	while win._trial == t and not win.Destroyed do
+		local now = os.clock()
+		local left = t.Ends - now
+		if left <= 0 then break end
+		if win._trialPill then win._trialPill:Set(left) end
+		if not told and win.Visible and not win._gated then
+			told = true
+			Library:Notify({ Title = "Free trial", Content = "You have `" .. Extra.TimeText(left):lower() .. "` left.", Icon = "timer", Duration = 6 })
+		end
+		local due = nil
+		for _, at in ipairs(t.Warn) do
+			if last > at and left <= at and at < (due or math.huge) then due = at end
+		end
+		if due then
+			Library:Notify({
+				Title = "Free trial", Content = "`" .. Extra.TimeText(due) .. "` left. Enter a key to keep going.",
+				Type = "warning", Icon = "timer", Duration = 8,
+			})
+		end
+		last = left
+		if t.Next and now >= t.Next and not asking then
+			asking, t.Next = true, now + 60
+			Spawn(function()
+				Extra.TrialAsk(ks, true)
+				asking = false
+				win:_shut()
+			end)
+		end
+		task.wait(math.min(left, 0.25))
+	end
+	if win.Destroyed then return end
+	local over = win._trial == t
+	if over then
+		t.State = "over"
+		win:_lockAgain(t)
+	end
+	if win._trialPill then win._trialPill:Hide() end
+	if over and type(t.OnEnd) == "function" then Spawn(t.OnEnd) end
 end
 
 local function KeyButton(parent, text, primary, size, order)
@@ -5653,8 +5830,78 @@ local function GroupBox(card, order, padX, padY, gap)
 	return box
 end
 
+function Extra.TrialPill(win, parent, t, line)
+	local api = { Shown = false, Tone = "Accent" }
+	if line then
+		local before = nil
+		function api:Set(left)
+			if not self.Shown then self.Shown, before = true, line.Text end
+			line.Text = "Free trial: " .. Extra.ClockText(left)
+		end
+		function api:Hide()
+			if not self.Shown then return end
+			self.Shown = false
+			line.Text = before ~= "" and before or fetchPlaceName() or "Roblox"
+		end
+		return api
+	end
+	local pill = New("TextButton", {
+		Text = "", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), LayoutOrder = 4, Visible = false,
+		BackgroundTransparency = 0.84, BackgroundColor3 = WHITE, Parent = parent,
+	})
+	Corner(pill, "full")
+	Pad(pill, 6, 0, 8, 0)
+	local stroke = New("UIStroke", { Thickness = 1, Transparency = 0.45, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = pill })
+	List(pill, 4, true).VerticalAlignment = Enum.VerticalAlignment.Center
+	local icon = DrawIcon(pill, "timer", 11, WHITE)
+	icon.Holder.LayoutOrder = 1
+	local text = New("TextLabel", {
+		Text = "", FontFace = Fonts.Mono, TextSize = 11, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 2, Parent = pill,
+	})
+	local function paint()
+		local c = Theme[api.Tone]
+		pill.BackgroundColor3 = c
+		stroke.Color = c
+		icon:Paint(c:Lerp(WHITE, 0.3))
+		text.TextColor3 = c:Lerp(WHITE, 0.45)
+	end
+	react(pill, paint)
+	OnHover(pill, function()
+		Spring(pill, { BackgroundTransparency = 0.72 }, Presets.Smooth)
+		Spring(stroke, { Transparency = 0.1 }, Presets.Smooth)
+	end, function()
+		Spring(pill, { BackgroundTransparency = 0.84 }, Presets.Gentle)
+		Spring(stroke, { Transparency = 0.45 }, Presets.Gentle)
+	end)
+	pill.MouseButton1Click:Connect(Tap(Guard(function() win:OpenKey() end)))
+	local fade = GroupFade({ pill })
+	fade.A = 1
+	function api:Set(left)
+		text.Text = Extra.ClockText(left)
+		local tone = left <= math.min(60, t.Time * 0.1) and "Danger" or left <= math.min(300, t.Time * 0.25) and "Warning" or "Accent"
+		if tone ~= self.Tone then
+			self.Tone = tone
+			paint()
+		end
+		if not self.Shown and win.Visible then
+			self.Shown, pill.Visible = true, true
+			Spring(fade, { A = 0 }, Presets.Gentle)
+		end
+	end
+	function api:Hide()
+		if not self.Shown then return end
+		self.Shown = false
+		local function gone()
+			if not api.Shown then pill.Visible = false end
+		end
+		if win._gated then Delay(0.6, gone) else Spring(fade, { A = 1 }, Presets.Smooth, gone) end
+	end
+	return api
+end
+
 local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
-	local active = win.KeyValid
+	local active = win.KeyValid and not win._trial
+	local trial = not active and Extra.Trials[ks] or nil
 	local shell = PanelShell(parent, win, onClose, floating)
 	local card = shell.Card
 
@@ -5666,7 +5913,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	Corner(tile, 15)
 	local tileScale = New("UIScale", { Parent = tile })
 	local tileStroke = New("UIStroke", { Thickness = 1, Transparency = 0.35, Parent = tile })
-	local tileIcon = DrawIcon(tile, active and "shield-check" or "key", 22, WHITE)
+	local tileIcon = DrawIcon(tile, active and "shield-check" or win._trial and "timer" or "key", 22, WHITE)
 	tileIcon.Holder.AnchorPoint = Vector2.new(0.5, 0.5)
 	tileIcon.Holder.Position = UDim2.fromScale(0.5, 0.5)
 	local function paintTile()
@@ -5677,17 +5924,30 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	react(tile, paintTile)
 
 	New("TextLabel", {
-		Text = active and "Key active" or ks.Title or "Key required", FontFace = Fonts.Bold, TextSize = 18,
+		Text = active and "Key active" or win._trial and "Free trial" or ks.Title or "Key required", FontFace = Fonts.Bold, TextSize = 18,
 		Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 3, Parent = card,
 	})
-	New("TextLabel", {
-		Text = active and "Premium features are unlocked." or ks.Note
-			or onSkip and "Enter a key to unlock premium features, or skip and look around first."
-			or ks.Required == false and "Enter a key to unlock premium features."
-			or "Enter your key to use " .. tostring(win.Title or "this script") .. ".",
-		TextSize = 13, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+	local function noteText()
+		if active then return "Premium features are unlocked." end
+		local more = ks.Note or ks.Required == false and "Enter a key to unlock premium features."
+			or "Enter a key to keep using " .. tostring(win.Title or "this script") .. "."
+		if win._trial then return Extra.TimeText(win._trial.Ends - os.clock()) .. " left. " .. more end
+		if trial and trial.State == "over" then return trial.Ended .. " " .. more end
+		return ks.Note or onSkip and "Enter a key to unlock premium features, or skip and look around first."
+			or ks.Required == false and more or "Enter your key to use " .. tostring(win.Title or "this script") .. "."
+	end
+	local note = New("TextLabel", {
+		Text = noteText(), TextSize = 13, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
 		LineHeight = 1.15, Bind = { TextColor3 = "SubText" }, LayoutOrder = 4, Parent = card,
 	})
+	if win._trial then
+		Spawn(function()
+			while card.Parent and win._trial do
+				note.Text = noteText()
+				task.wait(1)
+			end
+		end)
+	end
 
 	local field = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 42), LayoutOrder = 5, ClipsDescendants = true, Bind = { BackgroundColor3 = "Element" }, Parent = card,
@@ -5719,9 +5979,14 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	local secBtn = secondText and KeyButton(row, secondText, false, half, 1)
 	local okBtn, okLbl = KeyButton(row, active and "Done" or "Unlock", true, secondText and half or whole, 2)
 
+	local tryBtn, tryLbl
+	if trial and not win._trial and trial.State ~= "over" then
+		tryBtn, tryLbl = KeyButton(card, trial.State == "on" and "Continue free trial" or trial.Button, false, UDim2.new(1, 0, 0, 38), 8)
+	end
+
 	if onSkip then
 		local skip = New("TextButton", {
-			Text = "Skip for now", FontFace = Fonts.Medium, TextSize = 12, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 8,
+			Text = "Skip for now", FontFace = Fonts.Medium, TextSize = 12, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 9,
 			BackgroundTransparency = 1, TextColor3 = Theme.SubText, Parent = card,
 		})
 		OnHover(skip, function() Spring(skip, { TextColor3 = Theme.Text }, Presets.Smooth) end,
@@ -5735,7 +6000,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		win._log.Told = true
 		New("TextLabel", {
 			Text = win._log.Notice, TextSize = 11, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-			Bind = { TextColor3 = "SubText" }, LayoutOrder = 9, Parent = card,
+			Bind = { TextColor3 = "SubText" }, LayoutOrder = 10, Parent = card,
 		})
 	end
 
@@ -5789,6 +6054,37 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 				Spring(fieldStroke, { Color = Theme.Stroke, Transparency = 0.3 }, Presets.Gentle)
 			end
 		end)
+	end
+
+	if tryBtn then
+		tryBtn.MouseButton1Click:Connect(Tap(Guard(function()
+			if busy or active then return end
+			busy = true
+			local was = tryLbl.Text
+			tryLbl.Text = "Starting..."
+			setStatus("")
+			Spawn(function()
+				local on = Extra.TrialAsk(ks, true)
+				if not card.Parent then return end
+				if on then
+					tryLbl.Text = "Started"
+					setStatus("Your free trial is on. Have fun!", "good")
+					win:_acceptKey(nil, false, trial)
+					return
+				end
+				busy = false
+				if win:_shut() then return end
+				tryLbl.Text = was
+				if trial.State == "over" then
+					tryBtn.Visible = false
+					note.Text = noteText()
+				else
+					setStatus(trial.Say or "Couldn't start the free trial right now. Try again.", "bad")
+				end
+				shell.RefitSoon()
+				shell.Shake()
+			end)
+		end)))
 	end
 
 	hold()
@@ -10823,11 +11119,12 @@ function Library:CreateWindow(o)
 	local ks = type(o.KeySystem) == "table" and o.KeySystem or nil
 	if ks then Extra.KeyEntries(ks) end
 	local log = Extra.LogSetup(o.PlayerLog, ks)
+	if ks then Extra.TrialSetup(ks, log) end
 	local gated = ks ~= nil and (ks.Required ~= false or ks.Prompt ~= false)
 	local pre
 	local function precheck()
 		if pre then return pre end
-		local p = { done = false, at = os.clock() }
+		local p = { done = false, at = os.clock(), trial = false }
 		pre = p
 		Spawn(function()
 			local ok, key, good = pcall(function()
@@ -10840,6 +11137,11 @@ function Library:CreateWindow(o)
 				end
 				local open = Extra.KeyKeyless(ks)
 				if open or Extra.KeyBans[ks] then Extra.KeyBanNote(ks, not open) end
+				if Extra.Trials[ks] and not open and not Extra.KeyBans[ks] then
+					p.trial = Extra.TrialAsk(ks)
+					if Extra.KeyBans[ks] or Extra.Trials[ks].State ~= "down" then Extra.KeyBanNote(ks, Extra.KeyBans[ks] ~= nil) end
+					if p.trial then return nil, true end
+				end
 				return not open and saved or nil, open
 			end)
 			p.key, p.good, p.done = ok and key or nil, ok and good or false, true
@@ -10886,6 +11188,7 @@ function Library:CreateWindow(o)
 	end
 	win._log = log
 	win.Banned, win._asking, win._previewing, win._cover = false, false, false, nil
+	win._trial, win._trialPill = nil, nil
 	win._skippable = ks ~= nil and ks.Required == false
 	win._gated = gated
 	local games = type(o.Games) == "table" and o.Games or nil
@@ -11020,10 +11323,11 @@ function Library:CreateWindow(o)
 	local showBadge = not compactHeader
 	local rightEdge = ks and 134 or 96
 	local rightReserve = rightEdge + (showBadge and (41 + math.ceil(#exName * 6.6) + 12) or 10)
+	local timed = ks and Extra.Trials[ks] and Extra.Trials[ks].Timer and Extra.Trials[ks] or nil
 	local showVer = not (compactHeader and po)
 	local longestPlan = 0
 	for _, p in ipairs(win._plans or {}) do longestPlan = math.max(longestPlan, #p.Name) end
-	local tagsW = (showVer and 52 or 0) + (po and (34 + longestPlan * 7) or 0)
+	local tagsW = (showVer and 52 or 0) + (po and (34 + longestPlan * 7) or 0) + (timed and not compactHeader and 90 or 0)
 	local titleMax = math.max(70, W - 62 - rightReserve - tagsW - 16)
 
 	local titleRow = New("Frame", {
@@ -11100,6 +11404,7 @@ function Library:CreateWindow(o)
 	end
 	local pillFade = GroupFade({ verPill, planPill })
 	pillFade.A = 1
+	if timed then win._trialPill = Extra.TrialPill(win, titleRow, timed, compactHeader and subLbl or nil) end
 
 	if not subtitle then
 		Spawn(function()
@@ -12285,30 +12590,42 @@ function Library:CreateWindow(o)
 		openModal("close", function(back, close) return CloseAskPanel(back, self, close, hint, onMinimize, onDestroy) end)
 	end
 
-	function win:_acceptKey(key, quiet)
-		if self.KeyValid or not ks or self.Destroyed then return end
-		self.KeyValid = true
+	function win:_planBack()
+		if self._keyPlan and self._planBeforeKey and findPlan(self._plans, self.Plan) == findPlan(self._plans, self._keyPlan) then
+			self:SetPlan(self._planBeforeKey)
+		end
+		self._planBeforeKey, self._keyPlan = nil, nil
+	end
+	function win:_acceptKey(key, quiet, trial)
+		if not ks or self.Destroyed or self.KeyValid and not self._trial or trial and self._trial then return end
+		if self._trial then self:_planBack() end
+		self._trial = trial
+		self.KeyValid = not trial or trial.Premium
 		self.Key = key
-		self.KeyFree = key == nil
-		self.KeyInfo = Extra.KeyFacts[ks] and Extra.KeyFacts[ks].Info or Extra.KeyFact()
+		self.KeyFree = key == nil and not trial
+		if trial then
+			self.KeyInfo = Extra.KeyFact(nil, { Expires = os.time() + math.ceil(trial.Ends - os.clock()) }, false, true)
+		else
+			self.KeyInfo = Extra.KeyFacts[ks] and Extra.KeyFacts[ks].Info or Extra.KeyFact()
+		end
 		if key and not quiet then saveKey(ks, key) end
 		for _, item in ipairs(self._premium) do
-			if item._lock and item._lock.premium then item:Unlock() end
+			if self.KeyValid and item._lock and item._lock.premium then item:Unlock() end
 		end
-		if keyDot then
+		if keyDot and not trial then
 			local pop = keyDot:FindFirstChildOfClass("UIScale") or New("UIScale", { Parent = keyDot })
 			Snap(pop, { Scale = 0 })
 			keyDot.Visible = true
 			Spring(pop, { Scale = 1 }, Presets.Pop)
 		end
-		local plan = po and Extra.KeyPlan(po.KeyPlan, self.KeyInfo) or nil
+		local plan = po and Extra.KeyPlan(po.KeyPlan, self.KeyInfo, not self.KeyValid) or nil
 		if plan then
 			self._planBeforeKey, self._keyPlan = self.Plan, plan
 			self:SetPlan(plan)
 		end
 		self:_logRun()
 		if type(ks.OnSuccess) == "function" then Spawn(ks.OnSuccess, key, self.KeyInfo) end
-		Extra.KeyRun(ks, key)
+		if trial then Spawn(Extra.TrialRun, self, ks, trial) else Extra.KeyRun(ks, key) end
 		if self._gated then
 			self._gated = false
 			local p = gatePanel
@@ -12319,6 +12636,7 @@ function Library:CreateWindow(o)
 			end)
 		elseif not quiet then
 			Delay(0.8, function() closeModal("key") end)
+			if trial then return end
 			Library:Notify({ Title = "Key accepted", Content = "Premium features are unlocked.", Type = "success", Icon = "key", Duration = 4 })
 		end
 	end
@@ -12387,11 +12705,24 @@ function Library:CreateWindow(o)
 		if pre == p then pre = nil end
 		if p.dead or win.Destroyed then return false end
 		if win:_shut() then return true end
+		local trial = Extra.Trials[ks]
 		if p.good then
-			win:_acceptKey(p.key, true)
+			win:_acceptKey(p.key, true, p.trial and trial or nil)
 			return true
 		end
+		if trial and trial.Auto and trial.State == "new" then
+			while win._blocked and not win.Destroyed do task.wait(0.1) end
+			if win.Destroyed or win.KeyValid then return true end
+			if Extra.TrialAsk(ks, true) then
+				win:_acceptKey(nil, true, trial)
+				return true
+			end
+			return win:_shut()
+		end
 		return false
+	end
+	function win:GetTrial()
+		return self._trial and math.max(self._trial.Ends - os.clock(), 0) or nil
 	end
 	if not win._gated then
 		Spawn(function()
@@ -12421,8 +12752,46 @@ function Library:CreateWindow(o)
 		if pre then pre.dead = true end
 		pre = nil
 		forgetKey(ks)
-		if not self.KeyValid then return end
-		self.KeyValid, self.Key, self.KeyFree, self.KeyInfo = false, nil, false, nil
+		if self.KeyValid or self._trial then self:_lockAgain(nil) end
+	end
+	function win:ResetTrial()
+		local t, why = ks and Extra.Trials[ks], nil
+		if not t then
+			why = "this script has no free trial"
+		elseif t.Check then
+			why = "your own Check keeps the time, so reset it there"
+		elseif t.Server then
+			why = "your server keeps the time. Open its page and press Give a new trial"
+		else
+			local ok, gone = pcall(function()
+				if isfile(t.Path) then delfile(t.Path) end
+				return not isfile(t.Path)
+			end)
+			if not ok or not gone then why = "this executor can't delete files" end
+		end
+		if why then
+			Report("Window:ResetTrial", why)
+			return false, why
+		end
+		t.State, t.Ends, t.Next = "new", 0, nil
+		if self._trial then
+			self:_lockAgain(nil)
+		elseif gatePanel then
+			local p = gatePanel
+			gatePanel = nil
+			p:Close()
+			Delay(0.35, function()
+				if win.Destroyed or not win._gated or gatePanel then return end
+				gatePanel = KeyPanel(gui, win, ks, closeGate, win._skippable and skipGate or nil, true)
+			end)
+		else
+			closeModal("key")
+		end
+		return true
+	end
+	function win:_lockAgain(over)
+		local tried = self._trial ~= nil
+		self.KeyValid, self.Key, self.KeyFree, self.KeyInfo, self._trial = false, nil, false, nil, nil
 		Extra.KeyStop(ks)
 
 		local seen, items = {}, {}
@@ -12445,8 +12814,14 @@ function Library:CreateWindow(o)
 				end
 			end
 		end
+		for _, tab in ipairs(over and ks.Required ~= false and self.Tabs or {}) do
+			for _, sec in ipairs(tab.Sections) do
+				for _, e in ipairs(sec._items) do take(e) end
+			end
+		end
 		if ks.ResetOnForget ~= false then
 			for _, e in ipairs(items) do
+				if e._off then e:_off() end
 				if RESETS[e.Type] and not e:IsLocked() and not sameValue(e:Get(), e._default) then e:Set(e._default) end
 			end
 		end
@@ -12476,11 +12851,8 @@ function Library:CreateWindow(o)
 				keyDot.Visible = false
 			end
 		end
-		if self._keyPlan and self._planBeforeKey and findPlan(self._plans, self.Plan) == findPlan(self._plans, self._keyPlan) then
-			self:SetPlan(self._planBeforeKey)
-		end
-		self._planBeforeKey, self._keyPlan = nil, nil
-		if type(ks.OnForget) == "function" then Spawn(ks.OnForget) end
+		self:_planBack()
+		if not over and type(ks.OnForget) == "function" then Spawn(ks.OnForget) end
 
 		closeModal()
 		if ks.Required ~= false then
@@ -12491,8 +12863,13 @@ function Library:CreateWindow(o)
 				if win.Destroyed or not win._gated or gatePanel then return end
 				gatePanel = KeyPanel(gui, win, ks, closeGate, nil, true)
 			end)
+		elseif over then
+			Library:Notify({ Title = "Free trial", Content = over.Ended .. " Premium features are locked again.", Icon = "timer", Duration = 8 })
 		else
-			Library:Notify({ Title = "Key removed", Content = "Premium features are locked again.", Icon = "key", Duration = 4 })
+			Library:Notify({
+				Title = tried and "Free trial stopped" or "Key removed", Content = "Premium features are locked again.",
+				Icon = tried and "timer" or "key", Duration = 4,
+			})
 		end
 	end
 
