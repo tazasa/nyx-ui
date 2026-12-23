@@ -1,4 +1,4 @@
---[[ Nyx UI v2.25.0
+--[[ Nyx UI v2.26.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.25.0",
+	Version = "2.26.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -5580,13 +5580,115 @@ function Extra.KeySetup()
 		end,
 	}
 
-	S.workink = { Name = "WorkInk", Needs = { "LinkId" }, Check = function(o, key)
-		local back = Extra.SeekTable("https://work.ink/_api/v2/token/isValid/" .. Extra.Escape(key) .. (o.OneUse and "?deleteToken=1" or ""))
-		local info = type(back.info) == "table" and back.info or {}
-		if back.valid ~= true or info.linkId == nil then return false end
-		if tonumber(info.linkId) ~= tonumber(o.LinkId) then return false end
-		return Extra.KeyGood(not o.OneUse and info.expiresAfter or nil, false, nil, info.createdAt, o.OneUse)
-	end }
+	local UUID = ("%x"):rep(8) .. "%-" .. (("%x"):rep(4) .. "%-"):rep(3) .. ("%x"):rep(12)
+	local function inkLink(want, have, tier)
+		if type(want) ~= "table" then
+			return tostring(want) == tostring(have) or tonumber(want) ~= nil and tonumber(want) == tonumber(have), tier
+		end
+		for name, one in pairs(want) do
+			local fits, found = inkLink(one, have, type(name) == "string" and name or tier)
+			if fits then return true, found end
+		end
+		return false, nil
+	end
+	local function inkTime(o, tier)
+		local v = o.Time
+		if type(v) == "table" then
+			local by = {}
+			for name, time in pairs(v) do by[tostring(name):lower()] = time end
+			v = by[tostring(tier):lower()] or by.default
+		end
+		if v == nil then return nil end
+		local word = tostring(v):lower():gsub("%s", "")
+		if word == "lifetime" or word == "permanent" or word == "perm" or word == "forever" then return 0 end
+		local time = math.floor(Extra.ReadTime(v))
+		return time >= 60 and time or nil
+	end
+	local function inkNote(key, note)
+		local path, id = "NyxUI/workink.txt", Extra.Hash("nyx-ink|" .. key):sub(1, 12)
+		local function seal(text)
+			return text .. " " .. Extra.Hash("nyx-ink|" .. Extra.DeviceHash() .. "|" .. key .. "|" .. text):sub(1, 16)
+		end
+		local ok, raw = pcall(function() return isfile(path) and readfile(path) or "" end)
+		raw = ok and tostring(raw) or ""
+		if not note then
+			for line in (raw .. "\n" .. tostring(Extra._ink or "")):gmatch("[^\r\n]+") do
+				local text = line:match("^(%x+ %S+ %d+ %d+) %x+$")
+				if text and text:sub(1, 13) == id .. " " and seal(text) == line then
+					local link, ends, began = text:match("^%x+ (%S+) (%d+) (%d+)$")
+					return { Link = link, Ends = tonumber(ends), Began = tonumber(began) }
+				end
+			end
+			return nil
+		end
+		local lines = { seal(string.format("%s %s %.0f %.0f", id, tostring(note.Link), note.Ends, note.Began)) }
+		for line in raw:gmatch("[^\r\n]+") do
+			local ends = tonumber(line:match("^%x+ %S+ (%d+) %d+ %x+$"))
+			if ends and #lines < 50 and not Extra.KeyOver(ends) and line:sub(1, 12) ~= id then lines[#lines + 1] = line end
+		end
+		Extra._ink = table.concat(lines, "\n")
+		pcall(function()
+			Extra.MakeFolder("NyxUI")
+			writefile(path, Extra._ink)
+		end)
+		return note
+	end
+	local function inkAsk(key, spend)
+		local data, code = Extra.Seek("https://work.ink/_api/v2/token/isValid/" .. Extra.Escape(key) .. (spend and "?deleteToken=1" or ""))
+		if code == 403 then
+			error("Work.ink doesn't let scripts check this key. Turn on Public validation endpoint in your Work.ink key system settings", 0)
+		end
+		if type(data) ~= "table" then error("the answer (" .. code .. ") wasn't what this service sends", 0) end
+		return data
+	end
+	S.workink = {
+		Name = "WorkInk", Needs = { "LinkId" },
+		Ready = function(o)
+			for _, v in pairs(type(o.Time) == "table" and o.Time or { o.Time }) do
+				if not inkTime({ Time = v }) then
+					Report("KeySystem", "WorkInk's Time needs a length like \"12h\", \"1d\" or \"lifetime\", got " .. tostring(v))
+				end
+			end
+		end,
+		Check = function(o, typed)
+			local key, keep = typed:match(UUID) or typed, o.OneDevice or o.Time ~= nil
+			local function good(link, ends, began)
+				local fits, tier = inkLink(o.LinkId, link)
+				if not fits then return false, ELSE end
+				local once = o.OneUse and not keep
+				return Extra.KeyGood(not once and ends or nil, tier ~= nil and tier:lower() == "premium", tier, began, once)
+			end
+			local mine = keep and inkNote(key) or nil
+			if mine then
+				if Extra.KeyOver(mine.Ends) then return false, GONE end
+				return good(mine.Link, mine.Ends, mine.Began)
+			end
+			local back = inkAsk(key)
+			local info, spent = type(back.info) == "table" and back.info or {}, false
+			if back.valid ~= true and o._spending and o._spending.Key == key then info, spent = o._spending.Info, true end
+			if not spent and back.valid ~= true or info.linkId == nil then return false end
+			local fits, tier = inkLink(o.LinkId, info.linkId)
+			if not fits then return false, ELSE end
+			local ends, began = Extra.When(info.expiresAfter) or 0, Extra.When(info.createdAt) or 0
+			if o.OneUse or keep then
+				if not spent then
+					o._spending = { Key = key, Info = info }
+					spent = inkAsk(key, true).valid == true
+				end
+				o._spending = nil
+				if not spent then return false, "This key was already used." end
+			end
+			if keep then
+				local time = inkTime(o, tier)
+				if time then
+					began = math.floor(Extra.Now())
+					ends = time > 0 and began + time or 0
+				end
+				inkNote(key, { Link = info.linkId, Ends = ends, Began = began })
+			end
+			return good(info.linkId, ends, began)
+		end,
+	}
 
 	S.keyauth = { Name = "KeyAuth", Needs = { "AppName", "OwnerId" }, Check = function(o, key)
 		local function call(t)
@@ -5793,10 +5895,14 @@ function Extra.KeySetup()
 				o.Name = one
 			end
 			o.Name = o.Name or o[1]
+			local own = o.Link and function()
+				if type(o.Link) == "function" then return Extra.Within(20, o.Link) end
+				return o.Link
+			end or nil
 			local id = tostring(o.Name or ""):lower():gsub("[^%w]", "")
 			local def = S[ALSO[id] or id]
 			if type(o.Check) == "function" then
-				out[#out + 1] = { Name = tostring(o.Name or "your own check"), Opt = o, Check = function(_, key) return o.Check(key) end, Link = nil, Words = false, Free = nil, Run = nil, Stop = nil }
+				out[#out + 1] = { Name = tostring(o.Name or "your own check"), Opt = o, Check = function(_, key) return o.Check(key) end, Link = own, Words = false, Free = nil, Run = nil, Stop = nil }
 			elseif not def then
 				Report("KeySystem", "'" .. tostring(o.Name) .. "' isn't a key service. There are: " .. table.concat(Library.KeyServices, ", "))
 			else
@@ -5807,8 +5913,9 @@ function Extra.KeySetup()
 				if missing then
 					Report("KeySystem", def.Name .. " needs " .. missing)
 				else
+					if def.Ready then def.Ready(o) end
 					out[#out + 1] = {
-						Name = def.Name, Opt = o, Check = def.Check, Link = def.Link, Words = def ~= S.web and def ~= S.nyx,
+						Name = def.Name, Opt = o, Check = def.Check, Link = own or def.Link, Words = def ~= S.web and def ~= S.nyx,
 						Free = o.Keyless and def.Free or nil, Run = o.ScriptId and def.Run or nil, Stop = def.Stop,
 					}
 				end
@@ -5865,7 +5972,7 @@ function Extra.KeyLinker(ks)
 	if type(ks.Link) == "function" then return function() return Extra.Within(20, ks.Link) end end
 	if ks.Link then return function() return ks.Link end end
 	for _, s in ipairs(Extra.KeyEntries(ks)) do
-		if s.Link and not (s.Name == "Junkie" and not s.Opt.Provider) then
+		if s.Link and (s.Name ~= "Junkie" or s.Opt.Provider or s.Opt.Link) then
 			return function() return s.Link(s.Opt) end
 		end
 	end
@@ -6052,10 +6159,10 @@ function Extra.KeyWrong(ks)
 	if #recent >= limit.Tries then t.At, t.Till = {}, now + limit.Wait end
 end
 
-function Extra.MakeFolder()
+function Extra.MakeFolder(folder)
 	if not makefolder then return end
 	local path = ""
-	for part in string.gmatch(Library.ConfigFolder, "[^/\\]+") do
+	for part in string.gmatch(folder or Library.ConfigFolder, "[^/\\]+") do
 		path = path == "" and part or path .. "/" .. part
 		local there = false
 		if isfolder then

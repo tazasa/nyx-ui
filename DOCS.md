@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.25.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.26.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -2839,7 +2839,7 @@ Put the service's name and its options in `Service`. Capitals, spaces and dots i
 | `"Junkie"` | **`ServiceId`** (its name or number), **`UserId`** (your Junkie user ID), `Provider` (for the button), `Premium`, `Tier`, `Keyless`, `ScriptId`: see [Junkie](#junkie) | yes, by device | made for you, with `Provider` |
 | `"Panda"` | **`ServiceId`**, `Premium`, `Accounts`, `Sdk`: see [Panda](#panda) | yes, by device | made for you |
 | `"Platoboost"` | **`ServiceId`** (a number), `Secret` | yes, by device | made for you |
-| `"WorkInk"` | **`LinkId`**: the number of your link, `OneUse` | no | your `Link` |
+| `"WorkInk"` | **`LinkId`**, `Link`, `Time`, `OneDevice`, `OneUse`: see [Work.ink](#workink) | yes, by device, with `Time` or `OneDevice` | your `Link` |
 | `"KeyAuth"` | **`AppName`**, **`OwnerId`**, `Version` (`"1.0"`), `Subscription`: see [KeyAuth](#keyauth) | yes, by device | your `Link` |
 | `"LemonSqueezy"` | **`ProductId`**, `VariantId` | no | your `Link` |
 | `"Gumroad"` | **`ProductId`** | no | your `Link` |
@@ -2856,7 +2856,7 @@ Service = { Name = "Luarmor", ScriptId = "f42f3746fb3eb60f837d3673581c14a6" }
 Service = { Name = "Junkie", ServiceId = "my-service", UserId = "1234", Provider = "my-provider" }
 Service = { Name = "Panda", ServiceId = "myhub" }
 Service = { Name = "Platoboost", ServiceId = 1234 }
-Service = { Name = "WorkInk", LinkId = 10345 }
+Service = { Name = "WorkInk", LinkId = 10345, Link = "https://work.ink/123/my-hub", Time = "1d" }
 Service = { Name = "KeyAuth", AppName = "My Hub", OwnerId = "abcdefghij" }
 Service = { Name = "Gumroad", ProductId = "SDGgCnivv6gTTHfVRfUBxQ==" }
 ```
@@ -2873,8 +2873,8 @@ Service = {
 - **Your key service always comes first.** It's asked before `"Nyx"`, wherever you put them in the list. Your own Nyx server is the fallback: it's only asked when the others didn't say yes, and never for someone they [banned](#banned-players).
 - `Backup = true` on one of them means it's only asked when another one couldn't be reached. Backups come last. Nyx's own server can make [a backup list of your keys](#a-backup-for-your-keys).
 - `Premium = true` (Junkie and Panda) only accepts premium keys.
+- `Link` can go inside any service, like `{ Name = "Luarmor", ScriptId = "...", Link = "https://..." }`. **Get key** copies the first one it finds. `Link` in `KeySystem` itself is used before all of them.
 - **Luarmor and Junkie:** Nyx loads their official library to check the key. If your script itself is protected by Luarmor, set `script_key = key` in `OnSuccess` before you load it. For Junkie, use [`ScriptId`](#junkie).
-- **Work.ink:** set your link's destination to `https://work.ink/token`. `LinkId` matters: without it, a key from anyone's Work.ink link would work, so Nyx doesn't check without one. `OneUse = true` deletes a key once it's used, so people need a new one every time.
 - **Platoboost:** with `Secret`, Nyx also checks that the answer is signed. The secret is inside your script, so obfuscate it.
 - **KeyAuth, Lemon Squeezy, Gumroad, Polar, Keygen, Keyforge, LicenseGate:** nothing secret goes in your script. Never paste a seller key or API token.
 - **Linkvertise, Lootlabs and other ad links** can't check a key by themselves. Use them through Luarmor, Junkie, Panda or Platoboost.
@@ -2931,6 +2931,65 @@ KeySystem = {
 - Inside a Kryptic Vault script the library is already there: `Sdk = PandaAuthV4`.
 - Panda's **Keyless Mode** doesn't work through Nyx, because Panda doesn't document how a script asks for it.
 
+### Work.ink
+
+Free keys with ads in front of them. People press **Get key**, open your Work.ink link, do the steps there and get a key to paste into your menu.
+
+```lua
+KeySystem = {
+	Service = {
+		Name = "WorkInk",
+		LinkId = 10345,
+		Link = "https://work.ink/123/my-hub",
+		Time = "1d",
+	},
+	ShowTime = true,
+},
+```
+
+**Setting it up**
+
+1. On Work.ink, make a link with `https://work.ink/token` as its destination. That's the page that shows people their key.
+2. Put that link's address in `Link`.
+3. Put that link's number in `LinkId`. To see it, open your link and get a key, then open `https://work.ink/_api/v2/token/isValid/YOUR-KEY` in your browser with your key at the end. It's the number after `linkId`.
+4. Pick how long a key works with `Time`.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| **`LinkId`** | number, list or table | - | Only keys from this link work. A list allows several links: `{ 10345, 10999 }`. With names, each link is its own kind of key: see below. |
+| `Link` | string or function | - | Adds a **Get key** button that copies this address. |
+| `Time` | string or table | Work.ink's own time | How long a key works, from when it's first used: a [time](#times) like `"12h"`, `"1d"` or `"lifetime"`. At least 1 minute. Turns on `OneDevice`. |
+| `OneDevice` | boolean | `false` | `true` ties a key to the first device that uses it. It works there until it runs out, and nowhere else. |
+| `OneUse` | boolean | `false` | `true` makes a key work a single time. People need a new one every time they start your script. Does nothing together with `Time` or `OneDevice`. |
+
+- **Work.ink ends keys after 5 minutes unless you change it.** Without `Time`, that's all people get. Either set `Time`, or change **Key Expiration Time** on Work.ink under **Integrations**, **Key System**, **Settings**. That setting counts for all your links. With `Time`, Work.ink's setting is only how long someone has to paste a new key.
+- **Without `Time` or `OneDevice`, people can share keys.** One person does the steps and posts the key, and it works for everyone until it ends.
+- **How one device works:** the first time a key is used, Nyx deletes it on Work.ink and remembers on that device when it ends, in `NyxUI/workink.txt`. After that it opens without asking Work.ink. All your scripts that allow the same link accept it on that device. Someone who deletes that file, or whose executor can't save files, needs a new key.
+- Changing `Time` later only counts for new keys.
+- `LinkId` is needed because a key from anyone's Work.ink link is a real key. A key from another link gets "This key is for something else." and isn't used up. If you see that with your own key, your `LinkId` is wrong.
+- **Leave "Public validation endpoint" on** in Work.ink's key system settings. It's what lets a script check keys. When it's off, people see "Couldn't check the key right now." and the console tells you why.
+- People can paste just the key, or a whole address with the key in it.
+- **Never put a Work.ink API key in your script.** It opens your whole Work.ink account. Nyx doesn't need one.
+- Work.ink's own "Key System SDK" is for Windows programs and can't be used from a script.
+
+**A different kind of key for each link.** For example an easy link for a day, and one with more steps for a week:
+
+```lua
+KeySystem = {
+	Service = {
+		Name = "WorkInk",
+		LinkId = { Day = 10345, Week = 10999 },
+		Time = { Day = "1d", Week = "7d" },
+		Link = "https://work.ink/123/my-hub",
+	},
+},
+Plan = {
+	KeyPlan = { Day = "Premium", Week = "Pro" },
+},
+```
+
+You pick the names. A name is the key's `Tier` in [`Window.KeyInfo`](#what-a-key-tells-you), so [`KeyPlan`](#plans) can give each kind its own plan. In `Time`, `Default` is for links that aren't listed. A link called `Premium` also makes `Premium` true. **Get key** copies one address, so put your other link in `Note` or in your Discord.
+
 ### KeyAuth
 
 ```lua
@@ -2950,7 +3009,7 @@ People log in with only a license key. `AppName` and `OwnerId` are in your KeyAu
 - KeyAuth makes a user for every key that's used, and your KeyAuth plan limits how many users you can have.
 - In your app's settings, leave the **hash check** and the **token system** off. They're made for programs on a computer, and a script can't pass them.
 - When you pause the app, block VPNs or turn it off, people see the message you wrote for that in KeyAuth. It doesn't count as a wrong key.
-- KeyAuth has no ad links. Sell your keys, or add a second service for free keys: `Service = { { Name = "KeyAuth", ... }, { Name = "WorkInk", LinkId = 12345 } }`.
+- KeyAuth has no ad links. Sell your keys, or add a second service for free keys: `Service = { { Name = "KeyAuth", ... }, { Name = "WorkInk", LinkId = 12345, Link = "https://work.ink/..." } }`. See [Work.ink](#workink).
 
 ### What a key tells you
 
@@ -2966,8 +3025,8 @@ end,
 | Field | Type | What it is |
 |---|---|---|
 | `Service` | string or nil | Which service said yes, like `"Junkie"`. `nil` for `Keys`, your own `Check` and `Allow`. |
-| `Premium` | boolean | The service said it's a premium key: Junkie, Panda, or a KeyAuth subscription called "premium". |
-| `Tier` | string or nil | Junkie's tier, like `"elite"`, or the name of the KeyAuth subscription. |
+| `Premium` | boolean | The service said it's a premium key: Junkie, Panda, or a KeyAuth subscription or Work.ink link called "premium". |
+| `Tier` | string or nil | Junkie's tier, like `"elite"`, the name of the KeyAuth subscription, or the name you gave a [Work.ink](#workink) link. |
 | `Expires` | number or nil | When the key or the trial ends, as a Unix time. `nil` when it never ends or the service doesn't say. |
 | `Lifetime` | boolean | The key never ends. When this is `false` and `Expires` is `nil`, the service doesn't say. |
 | `Started` | number or nil | When the key began, if the service says so. |
@@ -4710,7 +4769,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.25.0"`. |
+| `Nyx.Version` | string | `"2.26.0"`. |
 
 ### Window
 
