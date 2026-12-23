@@ -25,6 +25,8 @@ local Window = Nyx:CreateWindow({
 		Note = "This is a demo. The key is NYX-DEMO-KEY",
 		Trial = { Time = "2m", Warn = { "1m" } },
 		Button = { Plans = { Premium = "Medal", Pro = "Neon", Ultra = "Galaxy" } },
+		ShowTime = true,
+		Expires = function() return os.time() + 29 * 86400 + 18000, os.time() - 86400 end,
 		Link = "https://example.com/get-key",
 		Save = true,
 	},
@@ -52,14 +54,14 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.24",
+		Version = "2.25",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Icons over heads look a lot better: 17 looks, 10 shapes, your own gradients",
-			"Try them under On screen, Icon over your head",
-			"The key button glows until you have a key, and can look different per plan",
-			"Try its 26 looks under Features, Key button",
+			"14 new themes with their own backgrounds, glows and three-colour gradients",
+			"Try them under Visuals, Themes, or in the Settings tab",
+			"The menu can show how long a key lasts",
+			"Try it under Features, Key time",
 		},
 	},
 })
@@ -204,11 +206,22 @@ Colors:AddColorPicker({ Name = "Ally color", Default = Color3.fromRGB(80, 230, 1
 Colors:AddTextbox({ Name = "Label text", Default = "Nyx", Placeholder = "say something", Flag = "LabelText" })
 Colors:AddTextbox({ Name = "Size", Numeric = true, Default = "14", Flag = "LabelSize" })
 
-local Look = Visuals:AddSection({ Name = "Interface theme", Icon = "paintbrush", Side = "Right" })
-Look:AddParagraph({
-	Title = "Live theming",
-	Content = "Pick a theme or your own accent colour in the Settings tab, and watch every surface, gradient and glow re-tint with a spring.",
-})
+local Look = Visuals:AddSection({ Name = "Themes", Icon = "paintbrush", Side = "Right" })
+local ThemeNames = {
+	"Nebula", "Aurora", "Sunset", "Synthwave", "Midnight", "Royal", "Velvet", "Jade", "Abyss", "Candy", "Frost", "Graphite", "Mocha", "Voltage",
+	"Verdant", "Sakura", "Solar", "Ocean", "Mono", "Ember",
+}
+local ThemeNow
+local function showTheme(step)
+	local at = table.find(ThemeNames, Nyx.Settings.Theme) or #ThemeNames
+	at = (at - 1 + step) % #ThemeNames + 1
+	local name = ThemeNames[at]
+	if Nyx.Options.NyxTheme then Nyx.Options.NyxTheme:Set(name) else Nyx:SetTheme(name) end
+	ThemeNow:Set(name .. ", " .. at .. " of " .. #ThemeNames)
+end
+Look:AddButton({ Name = "Next theme", Callback = function() showTheme(1) end })
+Look:AddButton({ Name = "Previous theme", Callback = function() showTheme(-1) end })
+ThemeNow = Look:AddLabel("The first 14 are new. Press Next theme to go through them.")
 Look:AddLabel("Press RightShift to show or hide the window. On phones and tablets, the floating NYX button does the same.")
 
 --// On screen
@@ -443,6 +456,38 @@ KeyLook:AddDropdown({ Name = "Without a key", Options = Nyx.KeyButtonLooks, Defa
 KeyLook:AddDropdown({ Name = "With a key", Options = withKey, Default = "One per plan", Flag = "KeyLook", Callback = function(look) looks.Key = look paintKey() end })
 KeyLook:AddDropdown({ Name = "Pressing it with a key", Options = { "Key", "Plans", "None" }, Default = "Key", Flag = "KeyClick", Callback = function(what) looks.Click = what paintKey() end })
 KeyLook:AddLabel("The key is NYX-DEMO-KEY. Change your plan under Settings to see each plan's look.")
+
+local KeyTime = Features:AddSection({ Name = "Key time", Icon = "timer", Side = "Right" })
+KeyTime:AddKeyTime()
+local shows = { Where = "Both", Format = "Left" }
+KeyTime:AddDropdown({
+	Name = "Show it", Options = { "Both", "Title", "Card", "Nowhere" }, Default = "Both", Flag = "KeyTimeWhere",
+	Callback = function(where)
+		shows.Where = where
+		Window:SetKeyTime(where ~= "Nowhere" and shows)
+	end,
+})
+KeyTime:AddDropdown({
+	Name = "Title shows", Options = { "Left", "Date" }, Default = "Left", Flag = "KeyTimeFormat",
+	Callback = function(format)
+		shows.Format = format
+		Window:SetKeyTime(shows.Where ~= "Nowhere" and shows)
+	end,
+})
+KeyTime:AddDropdown({
+	Name = "Pretend it lasts", Options = { "29 days", "45 minutes", "5 minutes", "15 seconds", "Lifetime" }, Default = "29 days",
+	Callback = function(length)
+		local info = Window.KeyInfo
+		if not Window.KeyValid or not info or info.Trial then
+			Nyx:Notify({ Title = "No key yet", Content = "Enter NYX-DEMO-KEY first.", Icon = "key", Duration = 4 })
+			return
+		end
+		local seconds = { ["29 days"] = 29 * 86400 + 18000, ["45 minutes"] = 2700, ["5 minutes"] = 300, ["15 seconds"] = 15 }
+		info.Expires = seconds[length] and os.time() + seconds[length] or nil
+		info.Lifetime = info.Expires == nil
+		info.Started = os.time() - 86400
+	end,
+})
 
 local Menu = Features:AddSection({ Name = "Menu", Icon = "layout-grid", Side = "Right" })
 Menu:AddSearchToggle("Search bar")
