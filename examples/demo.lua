@@ -54,14 +54,13 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.25",
+		Version = "2.26",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"14 new themes with their own backgrounds, glows and three-colour gradients",
-			"Try them under Visuals, Themes, or in the Settings tab",
-			"The menu can show how long a key lasts",
-			"Try it under Features, Key time",
+			"Work.ink keys last as long as the script owner wants",
+			"They belong to one device, so people can't share them",
+			"Each Work.ink link can be its own kind of key",
 		},
 	},
 })
