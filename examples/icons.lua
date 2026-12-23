@@ -17,8 +17,9 @@ local Icons = Nyx:AddUserIcons({
 	Custom = true,
 	Icons = {
 		"crown", "star", "heart", "flame", "ghost", "skull", "swords", "rocket",
-		{ Name = "Gold", Icon = "gem", Color = Color3.fromRGB(255, 200, 60) },
-		{ Name = "Ice", Icon = "snowflake", Color = Color3.fromRGB(120, 210, 255) },
+		{ Name = "Gold", Icon = "gem", Look = "Gold", Shape = "Hexagon" },
+		{ Name = "Ice", Icon = "snowflake", Look = "Ice", Shape = "Diamond" },
+		{ Name = "Galaxy", Icon = "sparkles", Look = "Galaxy", Shape = "Star" },
 	},
 	OnChange = function() if Count then Count() end end,
 	OnStatus = function(status) Status:Set("Server: " .. status) end,
@@ -41,4 +42,5 @@ Mine:AddToggle({ Name = "Show my own", Default = true, Flag = "OwnIcon", Callbac
 People:AddToggle({ Name = "Show icons", Default = true, Flag = "ShowIcons", Callback = function(on) Icons:SetVisible(on) end })
 People:AddSlider({ Name = "Size", Min = 14, Max = 48, Default = 24, Increment = 1, Suffix = "px", Flag = "IconSize", Callback = function(size) Icons:Set({ Size = size }) end })
 People:AddDropdown({ Name = "Side", Options = { "Top", "Left", "Right" }, Default = "Top", Flag = "IconSide", Callback = function(side) Icons:Set({ Side = side }) end })
-People:AddToggle({ Name = "Round background", Default = true, Flag = "IconBack", Callback = function(on) Icons:Set({ Background = on and "Background" or false, Outline = on and "Accent" or false }) end })
+People:AddDropdown({ Name = "Look", Options = Nyx.IconLooks, Default = "Medal", Flag = "IconLook", Callback = function(look) Icons:Set({ Look = look }) end })
+People:AddDropdown({ Name = "Shape", Options = Nyx.IconShapes, Default = "Circle", Flag = "IconShape", Callback = function(shape) Icons:Set({ Shape = shape }) end })

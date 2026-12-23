@@ -24,6 +24,7 @@ local Window = Nyx:CreateWindow({
 		Required = false,
 		Note = "This is a demo. The key is NYX-DEMO-KEY",
 		Trial = { Time = "2m", Warn = { "1m" } },
+		Button = { Plans = { Premium = "Medal", Pro = "Neon", Ultra = "Galaxy" } },
 		Link = "https://example.com/get-key",
 		Save = true,
 	},
@@ -51,14 +52,14 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.23",
+		Version = "2.24",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Free trials: people can use your script for a while without a key",
-			"The time belongs to their device, and you pick how long it is",
-			"When it's over, everything locks until they enter a real key",
-			"Try it: press the key button at the top, then Try it free",
+			"Icons over heads look a lot better: 17 looks, 10 shapes, your own gradients",
+			"Try them under On screen, Icon over your head",
+			"The key button glows until you have a key, and can look different per plan",
+			"Try its 26 looks under Features, Key button",
 		},
 	},
 })
@@ -265,7 +266,26 @@ local UserIcons = Nyx:AddUserIcons({
 		{ Name = "Ice", Icon = "snowflake", Color = Color3.fromRGB(120, 210, 255) },
 	},
 })
-Wear:AddIconPicker({ Name = "Your icon", For = UserIcons, Flag = "UserIcon", Tooltip = "Pick one, or paste the ID of any Roblox image." })
+Wear:AddIconPicker({ Name = "Your icon", For = UserIcons, Default = "crown", Flag = "UserIcon", Tooltip = "Pick one, or paste the ID of any Roblox image." })
+Wear:AddDropdown({ Name = "Look", Options = Nyx.IconLooks, Default = "Medal", Flag = "IconLook", Callback = function(look) UserIcons:Set({ Look = look }) end })
+Wear:AddDropdown({ Name = "Shape", Options = Nyx.IconShapes, Default = "Circle", Flag = "IconShape", Callback = function(shape) UserIcons:Set({ Shape = shape }) end })
+Wear:AddSlider({ Name = "Icon size", Min = 14, Max = 60, Default = 24, Increment = 2, Suffix = "px", Flag = "IconSize", Callback = function(size) UserIcons:Set({ Size = size }) end })
+Wear:AddDropdown({
+	Name = "Outline", Options = { "From the look", "Sunset", "Ocean", "Mint", "None" }, Default = "From the look", Flag = "IconOutline",
+	Tooltip = "Any colors you like, as many as you like. These are examples.",
+	Callback = function(pick)
+		local rims = {
+			Sunset = { Color3.fromRGB(255, 214, 102), Color3.fromRGB(255, 94, 98), Color3.fromRGB(142, 68, 255) },
+			Ocean = { Color3.fromRGB(150, 255, 240), Color3.fromRGB(40, 130, 255) },
+			Mint = { Color3.fromRGB(220, 255, 200), Color3.fromRGB(40, 200, 140) },
+		}
+		if pick == "None" then UserIcons:Set({ Outline = false }) elseif rims[pick] then UserIcons:Set({ Outline = rims[pick] }) else UserIcons:Clear("Outline") end
+	end,
+})
+Wear:AddDropdown({
+	Name = "Animation", Options = { "From the look", "None", "Spin", "Pulse", "Float", "Shimmer" }, Default = "From the look", Flag = "IconMotion",
+	Callback = function(pick) if pick == "From the look" then UserIcons:Clear("Animate") else UserIcons:Set({ Animate = pick }) end end,
+})
 Wear:AddLabel("In this demo only you can see it. A script with its own icon server shows it to everyone who uses that script.")
 
 local Info = Screen:AddSection({ Name = "Panels and lists", Icon = "layout-list", Side = "Right" })
@@ -407,6 +427,22 @@ Mark:AddDropdown({
 	end,
 })
 Mark:AddToggle("24-hour clock", false, function(on) Window.Watermark:SetClock24(on) end)
+
+local KeyLook = Features:AddSection({ Name = "Key button", Icon = "key", Side = "Right" })
+local looks = { NoKey = "Alert", Key = "One per plan", Click = "Key" }
+local function paintKey()
+	local each = looks.Key == "One per plan"
+	Window:SetKeyButton({
+		NoKey = looks.NoKey, Look = each and "Dot" or looks.Key, Click = looks.Click,
+		Plans = each and { Premium = "Medal", Pro = "Neon", Ultra = "Galaxy" } or nil,
+	})
+end
+local withKey = { "One per plan" }
+for _, name in ipairs(Nyx.KeyButtonLooks) do withKey[#withKey + 1] = name end
+KeyLook:AddDropdown({ Name = "Without a key", Options = Nyx.KeyButtonLooks, Default = "Alert", Flag = "NoKeyLook", Callback = function(look) looks.NoKey = look paintKey() end })
+KeyLook:AddDropdown({ Name = "With a key", Options = withKey, Default = "One per plan", Flag = "KeyLook", Callback = function(look) looks.Key = look paintKey() end })
+KeyLook:AddDropdown({ Name = "Pressing it with a key", Options = { "Key", "Plans", "None" }, Default = "Key", Flag = "KeyClick", Callback = function(what) looks.Click = what paintKey() end })
+KeyLook:AddLabel("The key is NYX-DEMO-KEY. Change your plan under Settings to see each plan's look.")
 
 local Menu = Features:AddSection({ Name = "Menu", Icon = "layout-grid", Side = "Right" })
 Menu:AddSearchToggle("Search bar")
