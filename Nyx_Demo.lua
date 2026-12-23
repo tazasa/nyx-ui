@@ -1,4 +1,4 @@
--- Nyx UI v2.26.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.27.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.26.0
+--[[ Nyx UI v2.27.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.26.0",
+	Version = "2.27.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -1307,6 +1307,7 @@ local function OnHover(obj, enter, leave)
 	end
 end
 
+local Extra = {}
 local DRAW = { 13, 1 }
 
 local function Logo(parent, S)
@@ -2297,6 +2298,13 @@ local function DrawIcon(parent, name, size, color)
 	return icon
 end
 
+function Extra.EvenScale(obj, px, start)
+	local scale = New("UIScale", { Scale = math.max(start, 0.001), Parent = obj })
+	return Proxy({ Scale = start }, function(v)
+		scale.Scale = math.max(px % 2 + 2 * math.floor((v.Scale * px - px % 2) / 2 + 0.5), 0.001) / px
+	end)
+end
+
 function Library.Icon(parent, name, size, color)
 	local icon = DrawIcon(parent, name, size, color)
 	if not icon then error("unknown icon '" .. tostring(name) .. "' (see Nyx.Icons for the list)", 2) end
@@ -2323,9 +2331,11 @@ do
 		Shade(tile, 0.35)
 		local under = Glow(tile, 2 * math.floor(S * 0.55 + 0.5), "Accent", 0.16, 10)
 		under.Position = UDim2.fromScale(0.5, 0.62)
-		local holder = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = tile })
+		local holder = New("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = tile,
+		})
 		NonInteract(holder)
-		local pop = New("UIScale", { Parent = holder })
+		local pop = Extra.EvenScale(holder, S, 1)
 		local paint
 		if image then
 			local img = New("ImageLabel", {
@@ -2334,7 +2344,8 @@ do
 			Corner(img, round)
 			paint = function(a) img.ImageTransparency = a end
 		else
-			local ic = DrawIcon(holder, spec, math.floor(S * 0.56 + 0.5), WHITE)
+			local px = math.floor(S * 0.56 + 0.5)
+			local ic = DrawIcon(holder, spec, px + (S - px) % 2, WHITE)
 			ic.Holder.AnchorPoint = Vector2.new(0.5, 0.5)
 			ic.Holder.Position = UDim2.fromScale(0.5, 0.5)
 			react(ic.Holder, function() ic:Paint(Theme.Accent:Lerp(WHITE, 0.3)) end)
@@ -3562,8 +3573,6 @@ local function Veil(root, onClick, label)
 	end
 	return v
 end
-
-local Extra = {}
 
 Extra.Tips = setmetatable({}, { __mode = "k" })
 Extra.Hooked = setmetatable({}, { __mode = "k" })
@@ -6271,23 +6280,51 @@ function Extra.KeyLimit(ks)
 	local l = type(ks.Limit) == "table" and ks.Limit or {}
 	return {
 		Tries = math.max(math.floor(tonumber(l.Tries) or 3), 1), Within = math.max(tonumber(l.Within) or 30, 1), Wait = math.max(tonumber(l.Wait) or 30, 1),
+		Remember = l.Remember ~= false,
 	}
 end
-function Extra.KeyWait(ks)
+function Extra.KeyTried(ks)
 	local t = Extra.KeyTries[ks]
-	return t and math.max(t.Till - os.clock(), 0) or 0
+	if t then return t end
+	t = { At = {}, Till = 0 }
+	Extra.KeyTries[ks] = t
+	local limit = Extra.KeyLimit(ks)
+	if not limit or not limit.Remember then return t end
+	local ok, raw = pcall(function() return readfile(Library.ConfigFolder .. "/" .. tostring(ks.SaveAs or "key") .. ".wait") end)
+	local now, clock, first = os.time(), os.clock(), true
+	for word in string.gmatch(ok and tostring(raw) or "", "%d+") do
+		local at = tonumber(word) or 0
+		if first then
+			if at > now then t.Till = clock + math.min(at - now, limit.Wait) end
+			first = false
+		elseif at <= now and now - at <= limit.Within then
+			t.At[#t.At + 1] = clock - (now - at)
+		end
+	end
+	return t
+end
+function Extra.KeyWait(ks)
+	if not Extra.KeyLimit(ks) then return 0 end
+	return math.max(Extra.KeyTried(ks).Till - os.clock(), 0)
 end
 function Extra.KeyWrong(ks)
 	local limit = Extra.KeyLimit(ks)
 	if not limit then return end
-	local t, now = Extra.KeyTries[ks] or { At = {}, Till = 0 }, os.clock()
-	Extra.KeyTries[ks] = t
+	local t, now = Extra.KeyTried(ks), os.clock()
 	local recent = { now }
 	for _, at in ipairs(t.At) do
 		if now - at <= limit.Within then recent[#recent + 1] = at end
 	end
 	t.At = recent
 	if #recent >= limit.Tries then t.At, t.Till = {}, now + limit.Wait end
+	if not limit.Remember then return end
+	local function stamp(at) return string.format("%.0f", os.time() + math.ceil(at - now)) end
+	local words = { t.Till > now and stamp(t.Till) or "0" }
+	for _, at in ipairs(t.At) do words[#words + 1] = stamp(at) end
+	pcall(function()
+		Extra.MakeFolder()
+		writefile(Library.ConfigFolder .. "/" .. tostring(ks.SaveAs or "key") .. ".wait", table.concat(words, " "))
+	end)
 end
 
 function Extra.MakeFolder(folder)
@@ -6373,10 +6410,43 @@ function Extra.TrialSetup(ks, log)
 		Premium = o.Premium ~= false, Auto = o.Auto == true, Timer = o.Timer ~= false, Warn = alerts, OnEnd = o.OnEnd,
 		Button = o.Button and tostring(o.Button) or "Try it free for " .. Extra.TimeText(time),
 		Ended = o.Ended and tostring(o.Ended) or "Your free trial is over.",
-		State = nil, Say = nil, Ends = 0, Next = nil,
+		AfterKey = o.AfterKey == true, Mark = nil, Asking = false, State = nil, Say = nil, Ends = 0, Next = nil,
 	}
 end
-function Extra.TrialFile(t, start)
+function Extra.TrialMark(t, set)
+	local path = t.Path:gsub("%.trial$", "") .. ".keyed"
+	if set == nil then
+		if t.Mark == nil then
+			local ok, raw = pcall(function() return isfile(path) and readfile(path) or "" end)
+			raw = ok and tostring(raw) or ""
+			t.Mark = raw == "2" and "2" or raw ~= "" and "1" or false
+		end
+		return t.Mark or nil
+	end
+	t.Mark = set
+	pcall(function()
+		if set then
+			Extra.MakeFolder()
+			writefile(path, set)
+		elseif isfile(path) then
+			if delfile then delfile(path) else writefile(path, "") end
+		end
+	end)
+	return set or nil
+end
+function Extra.TrialKeyed(win, ks)
+	local t = Extra.Trials[ks]
+	if not t or t.AfterKey then return end
+	local mark = Extra.TrialMark(t) or Extra.TrialMark(t, "1")
+	t.State, t.Ends, t.Next = "used", 0, nil
+	if t.Server and not t.Check and mark == "1" then
+		Spawn(function()
+			Extra.TrialAsk(ks, false, true)
+			win:_shut()
+		end)
+	end
+end
+function Extra.TrialFile(t, start, look)
 	local function seal(text)
 		return text .. " " .. Extra.Hash("nyx-trial|" .. Extra.DeviceHash() .. "|" .. text):sub(1, 16)
 	end
@@ -6394,7 +6464,7 @@ function Extra.TrialFile(t, start)
 	else
 		return { started = false }
 	end
-	if t.Slice and paid <= now and used < t.Time then
+	if t.Slice and not look and paid <= now and used < t.Time then
 		local take = math.min(t.Slice, t.Time - used)
 		used, paid, changed = used + take, now + take, true
 	end
@@ -6409,18 +6479,26 @@ function Extra.TrialFile(t, start)
 	end
 	return { started = true, age = now - began, used = used, paid = math.max(paid - now, 0) }
 end
-function Extra.TrialAsk(ks, start)
+function Extra.TrialAsk(ks, start, look)
 	local t = Extra.Trials[ks]
+	local mark = not t.AfterKey and Extra.TrialMark(t) or nil
+	local far, slice = t.Server and not t.Check, not look and t.Slice or nil
+	if mark and not far then
+		t.State, t.Say = "used", nil
+		return false
+	end
+	start = start and not mark
 	local ok, back = pcall(function()
 		if t.Check then
 			local left = Extra.Within(20, t.Check, start == true, Extra.DeviceHash())
 			return { started = left ~= nil, left = tonumber(left) or 0 }
 		elseif not t.Server then
-			return Extra.TrialFile(t, start)
+			return Extra.TrialFile(t, start, look)
 		end
 		local data, code = Extra.SeekTable(t.Server .. "/trial", {
 			user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(),
-			start = start or nil, slice = t.Slice, total = t.Slice and t.Time or nil,
+			start = start or nil, slice = slice, total = slice and t.Time or nil,
+			keyed = mark == "1" or nil, after = t.AfterKey or nil,
 		})
 		if code == 404 then error("this server doesn't know free trials yet. Put the newest server.js on it", 0) end
 		if type(data.ok) ~= "boolean" then error("Server isn't the address of a Nyx server", 0) end
@@ -6436,6 +6514,17 @@ function Extra.TrialAsk(ks, start)
 		return data
 	end)
 	t.Say = nil
+	if ok and far and not t.AfterKey then
+		if back.keyed == true then
+			mark = mark == "2" and mark or Extra.TrialMark(t, "2")
+		elseif back.keyed == false and mark == "2" then
+			mark = Extra.TrialMark(t, false)
+		end
+	end
+	if mark and not (type(back) == "table" and back.Ban) then
+		t.State = "used"
+		return false
+	end
 	if ok and start and back.started ~= true then ok, back = false, "the trial wasn't started" end
 	if not ok then
 		t.State = "down"
@@ -7586,13 +7675,13 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	local row = New("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, LayoutOrder = 7, Parent = card })
 	List(row, 8, true)
 	local linker = not active and Extra.KeyLinker(ks) or nil
-	local secondText = active and not win.KeyFree and "Forget key" or linker and "Get key" or nil
+	local secondText = active and not win.KeyFree and ks.ForgetButton ~= false and "Forget key" or linker and "Get key" or nil
 	local half, whole = UDim2.new(0.5, -4, 1, 0), UDim2.fromScale(1, 1)
 	local secBtn = secondText and KeyButton(row, secondText, false, half, 1)
 	local okBtn, okLbl = KeyButton(row, active and "Done" or "Unlock", true, secondText and half or whole, 2)
 
 	local tryBtn, tryLbl
-	if trial and not win._trial and trial.State ~= "over" then
+	if trial and not win._trial and trial.State ~= "over" and trial.State ~= "used" then
 		tryBtn, tryLbl = KeyButton(card, trial.State == "on" and "Continue free trial" or trial.Button, false, UDim2.new(1, 0, 0, 38), 8)
 	end
 
@@ -7649,7 +7738,6 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 			if not card.Parent then return end
 			if ok then
 				active = true
-				Extra.KeyTries[ks] = nil
 				okLbl.Text = "Unlocked"
 				setStatus(type(msg) == "string" and msg or "Key accepted. Welcome in!", "good")
 				paintTile()
@@ -7687,7 +7775,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 				busy = false
 				if win:_shut() then return end
 				tryLbl.Text = was
-				if trial.State == "over" then
+				if trial.State == "over" or trial.State == "used" then
 					tryBtn.Visible = false
 					note.Text = noteText()
 				else
@@ -9953,6 +10041,130 @@ function Extra.ShowBlocked(gui, win, log, closed)
 	end)
 end
 
+Extra.Repo = "https://github.com/tazasa/nyx-ui"
+function Extra.Credit(gui, cx, y, place)
+	local layer = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 49, Parent = gui })
+	local out = { Layer = layer, Over = false, Till = 0, Leaving = false, Gone = false, Links = {}, Hits = {}, Badge = nil, Fade = nil, Tag = nil, Brand = nil, Word = nil, Icon = nil }
+
+	local function flip(on, move)
+		for _, link in ipairs(out.Links) do
+			for i, set in ipairs({ link.Rest, link.Said }) do
+				for _, o in ipairs(set) do
+					local hide = (i == 1) == on
+					move(o, { [o:IsA("ImageLabel") and "ImageTransparency" or "TextTransparency"] = hide and 1 or 0 }, hide and { 34, 1 } or Presets.Smooth)
+				end
+			end
+		end
+	end
+	function out.Icons(parent, px, at)
+		local holder = New("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5), Position = at or UDim2.new(), Size = UDim2.fromOffset(px, px), BackgroundTransparency = 1, Parent = parent,
+		})
+		local copy, check = DrawIcon(holder, "copy", px, Theme.SubText), DrawIcon(holder, "check", px, Theme.Success)
+		check.Holder.ImageTransparency = 1
+		react(holder, function()
+			copy:Paint(Theme.SubText)
+			check:Paint(Theme.Success)
+		end)
+		return copy.Holder, check.Holder, holder
+	end
+	function out.Hover(hit, icon, label, back)
+		OnHover(hit, function()
+			if back then out.Over = true end
+			Spring(icon, { ImageColor3 = Theme.Accent:Lerp(WHITE, 0.35) }, Presets.Smooth)
+			if label then Spring(label, { TextColor3 = Theme.Text }, Presets.Smooth) end
+			if back then Spring(back, { BackgroundColor3 = Theme.Background:Lerp(Theme.Accent, 0.2) }, Presets.Smooth) end
+		end, function()
+			if back then out.Over = false end
+			Spring(icon, { ImageColor3 = Theme.SubText }, Presets.Gentle)
+			if label then Spring(label, { TextColor3 = Theme.SubText }, Presets.Gentle) end
+			if back then Spring(back, { BackgroundColor3 = Theme.Background }, Presets.Gentle) end
+		end)
+	end
+	function out.Area(x, top, wide, high)
+		local hit = New("TextButton", {
+			Text = "", Position = UDim2.fromOffset(x, top), Size = UDim2.fromOffset(wide, high), BackgroundTransparency = 1, Visible = false, Parent = layer,
+		})
+		hit.MouseButton1Click:Connect(Guard(function() out.Copy() end, "Nyx credit"))
+		out.Hits[#out.Hits + 1] = hit
+		return hit
+	end
+	function out.Copy()
+		if out.Gone then return end
+		if not copyText(Extra.Repo) then
+			Library:Notify({ Title = "Nyx Library", Content = "It's at " .. Extra.Repo:gsub("^https://", ""), Icon = "link", Duration = 8 })
+			return
+		end
+		if out.Fade and out.Fade.A > 0 then Snap(out.Fade, { A = 0 }) end
+		local till = os.clock() + 1.6
+		out.Till = till
+		flip(true, Spring)
+		Delay(1.6, function()
+			if out.Till == till and not out.Gone and layer.Parent then flip(false, Spring) end
+		end)
+	end
+	function out.Settle()
+		for _, hit in ipairs(out.Hits) do hit.Visible = false end
+		if not out.Badge then flip(os.clock() < out.Till, Snap) end
+	end
+	function out.Leave()
+		if out.Leaving then return end
+		out.Leaving = true
+		if out.Fade and (out.Over or os.clock() < out.Till) then layer.ZIndex = 52 end
+		local from = os.clock()
+		Spawn(function()
+			while layer.Parent and os.clock() - from < 8 and (out.Over or os.clock() < out.Till) do task.wait() end
+			if not layer.Parent then return end
+			out.Gone = true
+			if not out.Fade then
+				layer:Destroy()
+				return
+			end
+			Spring(out.Fade, { A = 1 }, Presets.Snappy, function() layer:Destroy() end)
+		end)
+	end
+	function out.Stop()
+		out.Gone = true
+		layer:Destroy()
+	end
+	if place == "card" then return out end
+
+	local spot = New("Frame", { Position = UDim2.fromOffset(cx, y), Size = UDim2.new(), BackgroundTransparency = 1, Parent = layer })
+	local badge = New("TextButton", {
+		Text = "", AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 0.06, Bind = { BackgroundColor3 = "Background" }, Parent = spot,
+	})
+	Corner(badge, "full")
+	Pad(badge, 7, 0, 11, 0)
+	List(badge, 6, true).VerticalAlignment = Enum.VerticalAlignment.Center
+	local edge = New("UIStroke", { Thickness = 1, Color = WHITE, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = badge })
+	Palette.Paint(New("UIGradient", { Parent = edge }), 0.3)
+	local mark = New("Frame", { Size = UDim2.fromOffset(16, 16), BackgroundTransparency = 1, LayoutOrder = 1, Parent = badge })
+	Logo(mark, 16):Set(1)
+	local said = New("TextLabel", {
+		Text = "Link copied", FontFace = Fonts.Bold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 1,
+		Position = UDim2.fromOffset(22, 0), Size = UDim2.fromOffset(110, 16), Bind = { TextColor3 = "Text" }, Parent = mark,
+	})
+	local made = New("TextLabel", {
+		Text = "Made with", FontFace = Fonts.Medium, TextSize = 12, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 2, Bind = { TextColor3 = "SubText" }, Parent = badge,
+	})
+	local name = New("TextLabel", {
+		Text = "Nyx Library", FontFace = Fonts.Heavy, TextSize = 13, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 3, Bind = { TextColor3 = "Text" }, Parent = badge,
+	})
+	local copy, check, icons = out.Icons(badge, 12)
+	icons.LayoutOrder = 4
+	for _, o in ipairs({ mark, said, made, name, icons }) do NonInteract(o) end
+	out.Links[1] = { Rest = { made, name, copy }, Said = { said, check } }
+	out.Hover(badge, copy, made, badge)
+	badge.MouseButton1Click:Connect(Guard(out.Copy, "Nyx credit"))
+	out.Badge = spot
+	out.Fade = GroupFade({ badge })
+	out.Fade.A = 1
+	return out
+end
+
 local OPEN = { 14, 0.72 }
 local MORPH = { 11, 0.92 }
 
@@ -10047,7 +10259,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		Size = UDim2.fromOffset(MARK, MARK), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(S / 2, MARK_Y + MARK / 2),
 		BackgroundTransparency = 1, Parent = core,
 	})
-	local markScale = New("UIScale", { Scale = 0.001, Parent = markHolder })
+	local markScale = Extra.EvenScale(markHolder, MARK, 0.001)
 	local branded = place ~= "below" and string.upper(tostring(title)) ~= "NYX" and (not calm or place == "card")
 	local logo = Logo(markHolder, MARK, (calm or not branded) and icon() or nil)
 	logo:Set(0)
@@ -10087,10 +10299,27 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		ticks[#ticks + 1] = tick
 	end
 
-	New("TextLabel", {
-		Text = "v" .. Library.Version, FontFace = Fonts.Mono, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(25, 13), Size = UDim2.fromOffset(80, 12), Bind = { TextColor3 = "Muted" }, Parent = info,
-	})
+	local badgeY = math.min(cy + S / 2 + 12, scr.Y - 32)
+	local nyx = Extra.Credit(gui, cx, badgeY, place)
+	if place == "card" then
+		local row = New("Frame", { Position = UDim2.fromOffset(24, 12), Size = UDim2.fromOffset(110, 14), BackgroundTransparency = 1, Parent = info })
+		local copy, check = nyx.Icons(row, 10, UDim2.fromScale(0, 0.5))
+		local function line(text, clear, color)
+			return New("TextLabel", {
+				Text = text, FontFace = Fonts.Bold, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = clear,
+				Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -14, 1, 0), Bind = { TextColor3 = color }, Parent = row,
+			})
+		end
+		local name, said = line("Nyx Library", 0, "SubText"), line("Link copied", 1, "Text")
+		nyx.Links[1] = { Rest = { name, copy }, Said = { said, check } }
+		nyx.Tag = nyx.Area(cx - S / 2 + 14, cy - S / 2 + 4, 86, 23)
+		nyx.Hover(nyx.Tag, copy, name)
+	else
+		New("TextLabel", {
+			Text = "v" .. Library.Version, FontFace = Fonts.Mono, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.fromOffset(25, 13), Size = UDim2.fromOffset(80, 12), Bind = { TextColor3 = "Muted" }, Parent = info,
+		})
+	end
 	local dot = New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(S - 28, 19), Size = UDim2.fromOffset(6, 6),
 		Bind = { BackgroundColor3 = "Accent" }, Parent = info,
@@ -10144,6 +10373,12 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		for _, code in utf8.codes(wordText) do letter(utf8.char(code)) end
 	end
 	local brandTag
+	local function brandLine(clear, y, preset)
+		local move = preset and Spring or Snap
+		move(nyx.Word, { TextTransparency = clear }, preset)
+		move(nyx.Icon, { ImageTransparency = clear }, preset)
+		if y then move(brandTag, { Position = UDim2.fromOffset(0, y) }, preset) end
+	end
 	if branded then
 		local row = New("Frame", {
 			Position = UDim2.fromOffset(0, WORD_Y), Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, Parent = info,
@@ -10153,10 +10388,22 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		lay.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		lay.VerticalAlignment = Enum.VerticalAlignment.Center
 		for ch in ("NYX"):gmatch(".") do letter(ch, brand, row, 24) end
-		brandTag = New("TextLabel", {
-			Text = "UI LIBRARY", FontFace = Fonts.Bold, TextSize = 10, Position = UDim2.fromOffset(16, calm and 153 or 159), Size = UDim2.new(1, -32, 0, 16),
-			TextTransparency = 1, Bind = { TextColor3 = "SubText" }, Parent = info,
+		brandTag = New("Frame", {
+			Position = UDim2.fromOffset(0, calm and 153 or 159), Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Parent = info,
 		})
+		local line = List(brandTag, 5, true)
+		line.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		line.VerticalAlignment = Enum.VerticalAlignment.Center
+		nyx.Word = New("TextLabel", {
+			Text = "LIBRARY", FontFace = Fonts.Bold, TextSize = 11, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
+			TextTransparency = 1, LayoutOrder = 1, Bind = { TextColor3 = "SubText" }, Parent = brandTag,
+		})
+		local icons
+		nyx.Icon, _, icons = nyx.Icons(brandTag, 11)
+		icons.LayoutOrder = 2
+		nyx.Icon.ImageTransparency = 1
+		nyx.Brand = nyx.Area(cx - S / 2, cy - S / 2, S, S)
+		nyx.Hover(nyx.Brand, nyx.Icon, nyx.Word)
 	end
 	react(word, function()
 		for _, L in ipairs(letters) do
@@ -10244,30 +10491,6 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 	})
 	react(waitDot, function() waitDot.BackgroundColor3 = Theme.Accent end)
 
-	local badgeY = math.min(cy + S / 2 + 12, scr.Y - 32)
-	local badge = New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(cx, badgeY), Size = UDim2.fromOffset(0, 28),
-		AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 0.06, ZIndex = 1, Bind = { BackgroundColor3 = "Background" }, Parent = stage,
-	})
-	NonInteract(badge)
-	Corner(badge, "full")
-	Pad(badge, 7, 0, 13, 0)
-	List(badge, 6, true).VerticalAlignment = Enum.VerticalAlignment.Center
-	local badgeEdge = New("UIStroke", { Thickness = 1, Color = WHITE, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = badge })
-	local badgeG = New("UIGradient", { Parent = badgeEdge })
-	Palette.Paint(badgeG, 0.3)
-	local badgeMark = New("Frame", { Size = UDim2.fromOffset(16, 16), BackgroundTransparency = 1, LayoutOrder = 1, Parent = badge })
-	Logo(badgeMark, 16):Set(1)
-	New("TextLabel", {
-		Text = "Made with", FontFace = Fonts.Medium, TextSize = 12, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
-		LayoutOrder = 2, Bind = { TextColor3 = "SubText" }, Parent = badge,
-	})
-	New("TextLabel", {
-		Text = "NYX", FontFace = Fonts.Heavy, TextSize = 13, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
-		LayoutOrder = 3, Bind = { TextColor3 = "Text" }, Parent = badge,
-	})
-	local badgeFade = GroupFade({ badge })
-	badgeFade.A = 1
 	local progress = Proxy({ P = 0 }, function(v)
 		fill.Size = UDim2.new(math.clamp(v.P, 0, 1), 0, 1, 0)
 	end)
@@ -10358,10 +10581,10 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 	local function credit()
 		if place == "card" then return end
 		if not calm then
-			Snap(badge, { Position = UDim2.fromOffset(cx, badgeY - 34) })
-			Spring(badge, { Position = UDim2.fromOffset(cx, badgeY) }, Presets.Glide)
+			Snap(nyx.Badge, { Position = UDim2.fromOffset(cx, badgeY - 34) })
+			Spring(nyx.Badge, { Position = UDim2.fromOffset(cx, badgeY) }, Presets.Glide)
 		end
-		Spring(badgeFade, { A = 0 }, Presets.Smooth)
+		Spring(nyx.Fade, { A = 0 }, Presets.Smooth)
 	end
 	local function executorLine()
 		Snap(exRow, { Position = UDim2.fromOffset(0, 5) })
@@ -10386,8 +10609,9 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 			Snap(L.l, { TextTransparency = shown and 0 or 1 })
 		end
 		for _, L in ipairs(brand) do L.done = true; Snap(L.l, { TextTransparency = 1 }) end
-		if brandTag then Snap(brandTag, { TextTransparency = 1 }) end
-		Spring(badgeFade, { A = 1 }, Presets.Snappy)
+		if brandTag then brandLine(1) end
+		nyx.Settle()
+		nyx.Leave()
 		for _, t in ipairs({ exName, exVer, waitLbl, tag }) do
 			Snap(t, { TextTransparency = t.TextTransparency < 0.98 and 0 or 1 })
 		end
@@ -10553,6 +10777,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		end
 	end
 
+	if nyx.Tag then cue(calm and 0.4 or 1, function() nyx.Tag.Visible = true end) end
 	if calm then
 		cue(0, function()
 			Snap(size, { W = S, H = S })
@@ -10573,11 +10798,13 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 					L.done = true
 					Spring(L.l, { TextTransparency = 0, TextColor3 = Theme.Text }, Presets.Smooth)
 				end
-				Spring(brandTag, { TextTransparency = 0 }, Presets.Smooth)
+				brandLine(0, nil, Presets.Smooth)
+				nyx.Brand.Visible = true
 			end)
 			cue(0.88, function()
 				for _, L in ipairs(brand) do Spring(L.l, { TextTransparency = 1 }, Presets.Smooth) end
-				Spring(brandTag, { TextTransparency = 1 }, Presets.Smooth)
+				brandLine(1, nil, Presets.Smooth)
+				nyx.Brand.Visible = false
 			end)
 		end
 		cue(0.12 + late, function()
@@ -10637,13 +10864,17 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 					Spring(L.l, { Position = UDim2.new() }, Presets.Glide)
 				end)
 			end
-			cue(1.36, function() Spring(brandTag, { TextTransparency = 0, Position = UDim2.fromOffset(16, 153) }, Presets.Smooth) end)
+			cue(1.36, function()
+				brandLine(0, 153, Presets.Smooth)
+				nyx.Brand.Visible = true
+			end)
 			cue(1.88, function()
 				for _, L in ipairs(brand) do
 					L.done = true
 					Spring(L.l, { TextTransparency = 1, Position = UDim2.fromOffset(0, -9) }, Presets.Snappy)
 				end
-				Spring(brandTag, { TextTransparency = 1, Position = UDim2.fromOffset(16, 148) }, Presets.Snappy)
+				brandLine(1, 148, Presets.Snappy)
+				nyx.Brand.Visible = false
 				swapLogo()
 			end)
 		end
@@ -10691,6 +10922,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 	local function bail(err)
 		Report("startup splash", err)
 		pcall(function() stage:Destroy() end)
+		pcall(nyx.Stop)
 		finish()
 	end
 
@@ -10831,6 +11063,8 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		local veil = New("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 50, Parent = gui })
 		NonInteract(veil)
 		stage.Parent = veil
+		nyx.Gone = true
+		if nyx.Layer.Parent then nyx.Layer.Parent = veil end
 		Spring(veil, { GroupTransparency = 1 }, Presets.Fast, function() veil:Destroy() end)
 	end
 	return { Cancel = cancel }
@@ -12939,9 +13173,9 @@ function Library:CreateWindow(o)
 	local header = New("Frame", { Size = UDim2.new(1, 0, 0, 58), BackgroundTransparency = 1, Parent = body })
 
 	local logoHolder = New("Frame", {
-		Size = UDim2.fromOffset(32, 32), Position = UDim2.fromOffset(18, 13), BackgroundTransparency = 1, Parent = header,
+		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(32, 32), Position = UDim2.fromOffset(34, 29), BackgroundTransparency = 1, Parent = header,
 	})
-	local logoScale = New("UIScale", { Scale = 0.5, Parent = logoHolder })
+	local logoScale = Extra.EvenScale(logoHolder, 32, 0.5)
 	local headerLogo = Logo(logoHolder, 32, o.Icon)
 	headerLogo:Set(0)
 
@@ -14267,6 +14501,7 @@ function Library:CreateWindow(o)
 		if trial then
 			Spawn(Extra.TrialRun, self, ks, trial)
 		else
+			if key then Extra.TrialKeyed(self, ks) end
 			Spawn(Extra.KeyTimeRun, self, ks)
 			Extra.KeyRun(ks, key)
 		end
@@ -14428,10 +14663,12 @@ function Library:CreateWindow(o)
 		if not t then
 			why = "this script has no free trial"
 		elseif t.Check then
+			Extra.TrialMark(t, false)
 			why = "your own Check keeps the time, so reset it there"
 		elseif t.Server then
 			why = "your server keeps the time. Open its page and press Give a new trial"
 		else
+			Extra.TrialMark(t, false)
 			local ok, gone = pcall(function()
 				if isfile(t.Path) then delfile(t.Path) end
 				return not isfile(t.Path)
@@ -14459,7 +14696,15 @@ function Library:CreateWindow(o)
 		return true
 	end
 	function win:_lockAgain(over)
-		local tried = self._trial ~= nil
+		local tried, trial = self._trial ~= nil, Extra.Trials[ks]
+		if trial and not tried and trial.State ~= "used" then
+			trial.Asking = true
+			Spawn(function()
+				Extra.TrialAsk(ks, false, true)
+				trial.Asking = false
+				win:_shut()
+			end)
+		end
 		self.KeyValid, self.Key, self.KeyFree, self.KeyInfo, self._trial = false, nil, false, nil, nil
 		Extra.KeyStop(ks)
 
@@ -14520,7 +14765,9 @@ function Library:CreateWindow(o)
 			setFab(false)
 			self:SetVisible(false)
 			Delay(0.35, function()
-				if win.Destroyed or not win._gated or gatePanel then return end
+				local from = os.clock()
+				while trial and trial.Asking and os.clock() - from < 3 do task.wait() end
+				if win.Destroyed or win.Banned or not win._gated or gatePanel then return end
 				gatePanel = KeyPanel(gui, win, ks, closeGate, nil, true)
 			end)
 		elseif over then
@@ -19575,6 +19822,8 @@ Boot.status("building menu...")
 local __scriptOk, __scriptError = xpcall(function()
 
 
+local KeyEnds = os.time() + 29 * 86400 + 18000
+
 local Window = Nyx:CreateWindow({
 	Title = "NYX",
 	Credit = "Both",
@@ -19601,7 +19850,7 @@ local Window = Nyx:CreateWindow({
 		Trial = { Time = "2m", Warn = { "1m" } },
 		Button = { Plans = { Premium = "Medal", Pro = "Neon", Ultra = "Galaxy" } },
 		ShowTime = true,
-		Expires = function() return os.time() + 29 * 86400 + 18000, os.time() - 86400 end,
+		Expires = function() return KeyEnds, KeyEnds - 30 * 86400 end,
 		Link = "https://example.com/get-key",
 		Save = true,
 	},
@@ -19629,13 +19878,15 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.26",
+		Version = "2.27",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Work.ink keys last as long as the script owner wants",
-			"They belong to one device, so people can't share them",
-			"Each Work.ink link can be its own kind of key",
+			"Logging out of a key can't get you a new free trial",
+			"The wait after wrong keys stays when you start the script again",
+			"Script owners can hide the Forget key button",
+			"Your own icon stays in the middle while the menu loads",
+			"Click Nyx Library at the start to copy its link",
 		},
 	},
 })

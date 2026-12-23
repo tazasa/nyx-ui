@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.26.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.27.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -3164,6 +3164,7 @@ The key card gets a **Try it free for 1 hour** button. During the trial, the tim
 | `Button` | string | `"Try it free for 1 hour"` | The text on the button. |
 | `Ended` | string | `"Your free trial is over."` | What the key card says afterwards. |
 | `OnEnd` | function | - | `function()`, called when the time runs out while your script is running. |
+| `AfterKey` | boolean | `false` | What someone gets who already used a real key. `false`: no trial, also not what was left of it. `true`: only what they hadn't used yet. See [After a key](#after-a-key). |
 | `Check` | function | - | [Your own way](#where-the-time-is-kept) to remember trials. |
 
 **When the time is up:**
@@ -3181,8 +3182,23 @@ With `Required = false`, people can already use the normal part without a key. T
 - `Window.KeyValid` is `true` during a trial, or `false` with `Premium = false`.
 - Loops you started yourself don't stop by themselves. End them in `OnEnd`, or have them check `Window.KeyValid`.
 - To give trials their own [plan](#plans), add `Trial` to `KeyPlan`: `KeyPlan = { Trial = "Free", Default = "Premium" }`. With one name, like `KeyPlan = "Premium"`, a trial gets that plan too, except with `Premium = false`.
-- A key someone enters during the trial takes over right away. A saved key is tried before the trial.
+- A key someone enters during the trial takes over right away, and [the trial is gone](#after-a-key). A saved key is tried before the trial.
 - `ScriptId` from [Junkie](#junkie) waits for a real key.
+
+#### After a key
+
+**Logging out never gives anyone a new trial.** The time keeps counting from the first start, whatever they do: log out, log in again, close the script or change servers.
+
+| What they do | `AfterKey = false` (the default) | `AfterKey = true` |
+|---|---|---|
+| Log out during the trial | They can go on with what's left. The clock keeps running meanwhile. | The same |
+| Use a real key, then log out, or the key runs out | No trial, and no button for one | What was left of their trial. If it was over, nothing. |
+| Use a real key without ever starting the trial, then log out | No trial | Their one trial |
+
+- Nyx remembers this on [your server](#your-own-server), when that keeps the trials (version 2.27 or newer), and in `<ConfigFolder>/<SaveAs>.keyed`. On an older server, or without one, only the file knows, and people can delete that.
+- People who get in through [`Allow`](#letting-people-in-without-a-key) or keyless don't count as having had a key.
+- You can change `AfterKey` at any time. It counts from the next start.
+- [Giving someone a new trial](#giving-someone-a-new-trial) works for them too.
 
 #### What you need
 
@@ -3206,7 +3222,7 @@ You don't need the [player log](#player-log), [plans](#plans) or a saved key for
 
 It works with every [key service](#key-services): the server only keeps the trial, and your keys stay where they are. It has to be version 2.23 or newer. [Update yours](#making-your-server) if you already have one.
 
-Your server's page has a **Free trials** part with who started one and when. **Give a new trial** lets a device start again: see [Giving someone a new trial](#giving-someone-a-new-trial). With the [player log](#player-log) on, you also see names. People you blocked there don't get a trial.
+Your server's page has a **Free trials** part with who started one, when, and who had a real key. **Give a new trial** lets a device start again: see [Giving someone a new trial](#giving-someone-a-new-trial). With the [player log](#player-log) on, you also see names. People you blocked there don't get a trial.
 
 With `Check`, you keep the time yourself. `start` is `true` when someone presses the button, and `false` when Nyx only wants to know. `device` is a scrambled code that stays the same for that device. Return the seconds left, `0` when it's over, or `nil` when they haven't started:
 
@@ -3269,7 +3285,7 @@ What happens when it works:
 
 - **A trial is running:** it stops, the same way as [logging out](#logging-out). `Premium` things go back to their defaults and lock, and `OnForget` runs. `OnEnd` doesn't, because the time didn't run out.
 - **The key card is open because the trial was over:** the **Try it free** button comes back on it.
-- **They have a real key:** nothing changes for them, and their key stays.
+- **They have a real key:** nothing changes for them, and their key stays. If they log out before the next start, the trial button is there again.
 - They can start the new trial right away. They don't have to run the script again.
 
 > **Don't give this button to everyone.** Whoever can press it can use your script for free, forever. Use it while you're testing, or show it only to yourself:
@@ -3298,7 +3314,7 @@ This resets the trial on the device that runs it, not somebody else's. When the 
 - **Changing `Time` counts for everyone,** also for people who already started. Make it longer, and people whose trial was over can go on.
 - **`"Playing"` counts in small parts,** paid ahead. Someone who leaves loses at most what's left of that part: 2 minutes with a 1 hour trial, and never more than 10. It asks your server once per part. `"Always"` only asks at the start.
 - **If your server can't be reached,** nobody can start a trial, and people have to wait to go on with theirs. A trial that's already running isn't interrupted.
-- **It saves** a scrambled device ID and the start time, and keeps them, because otherwise people could start again later. **Give a new trial** deletes them.
+- **It saves** a scrambled device ID, the start time and whether the device used a real key, and keeps them, because otherwise people could start again later. **Give a new trial** deletes them.
 
 ### Keys inside your script
 
@@ -3342,6 +3358,7 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `OnSuccess` | function | - | `function(key, info)`, called when a key is accepted. `info` is [what the key is worth](#what-a-key-tells-you). |
 | `OnForget` | function | - | `function()`, called when the user logs out of their key. |
 | `ResetOnForget` | boolean | `true` | On logout, put `Premium` toggles, sliders, dropdowns and colour pickers back to their defaults. See below. |
+| `ForgetButton` | boolean | `true` | The **Forget key** button on the key card. `false` takes it away, so people can only log out with your own button that calls `Window:ForgetKey()`. |
 
 - Keys are trimmed of spaces at the ends before checking. An empty box says "Enter a key first."
 - **A saved key is checked again every run**, so turning it off on your server (or removing it from `Keys`) revokes it. Nyx checks it during the startup animation, so a valid key goes straight to the menu with no key card. If your server is still answering when the animation ends, the card shows **Checking your key** for up to four seconds, then opens the key card. A late "yes" is still accepted the moment it arrives.
@@ -3491,6 +3508,7 @@ KeySystem = {
 
 - `JD_EXPIRES_AT` is a variable Junkie fills in, but only inside a script that Junkie protects. The line above is for that. Somewhere else it's empty, and every key would say Lifetime.
 - `Expires` can be a Unix time, a date like `"2027-01-31"`, `"Lifetime"`, or a function: `function(key, info) return ends, started end`. `started` is optional and gives you the bar. Returning `nil` keeps what the service said.
+- **Use a fixed date.** `os.time() + 86400` is a new day at every login, so the time would start over each time.
 - It only changes what people see, and `Lock`. Whether a key works is still up to your service.
 - If you find out later, set it yourself: `Window.KeyInfo.Expires = time`. Everything on screen follows.
 
@@ -3547,14 +3565,15 @@ KeySystem = {
 | `Tries` | `3` | How many wrong keys start the wait. |
 | `Within` | `30` | The seconds they have to fall in. Slower tries don't add up. |
 | `Wait` | `30` | How many seconds the wait lasts. |
+| `Remember` | `true` | Keeps the count and the wait when someone starts your script again. `false` forgets them. |
 
 - An empty box, a saved key and a service that can't be reached don't count as wrong keys.
-- Closing the key card doesn't reset the wait. Starting the script again does.
+- Closing the key card, logging out or starting the script again doesn't reset the wait. It's kept in `<ConfigFolder>/<SaveAs>.wait`, so someone who deletes that file can.
 - Someone who edits your script can take it out. The limit they can't take out is the one on the server: [your own server](#server-settings) allows 20 tries a minute from one connection, and some [key services](#key-services) have their own.
 
 ### Logging out
 
-Once a key works, the key card has a **Forget key** button. `Window:ForgetKey()` does the same from code. The menu updates straight away, without reloading:
+Once a key works, the key card has a **Forget key** button. `ForgetButton = false` takes it away. `Window:ForgetKey()` does the same from code. The menu updates straight away, without reloading:
 
 1. The saved key file is deleted, and `Window.KeyValid` becomes `false`.
 2. With `ResetOnForget` on (the default), every toggle, slider, dropdown and colour picker that the key had unlocked (marked `Premium`, or inside a `Premium` section or tab) goes back to its `Default`. Their callbacks run, so a feature that was on gets switched off.
@@ -3563,6 +3582,15 @@ Once a key works, the key card has a **Forget key** button. `Window:ForgetKey()`
 5. If `KeyPlan` moved the user up a [plan](#plans), they go back to the plan they had before. A plan you set with `SetPlan` stays.
 6. `OnForget` runs.
 7. With `Required = true`, the menu hides and the key card comes back, as at the start. Otherwise the menu stays open with a short notice.
+
+**What logging out doesn't reset:**
+
+| | Change it with |
+|---|---|
+| The free trial. After a real key there's none, and a trial never starts over. | [`Trial.AfterKey`](#after-a-key) |
+| The count of wrong keys and the wait. | [`Limit.Remember`](#too-many-wrong-keys) |
+| How long the key lasts. The end date comes from your key service, and for [Work.ink](#workink) it's kept on the device. | - |
+| Bans and blocks. | - |
 
 ---
 
@@ -4356,16 +4384,18 @@ Nyx:CreateWindow({ Title = "My Hub", Credit = "Below" })
 
 | `Credit` | What people see |
 |---|---|
-| `"Below"` | A small **Made with NYX** badge slides out under the card and stays there. The card only shows your script. |
-| `"Card"` | The card says **NYX UI LIBRARY** for a moment, then changes to your icon and name. No badge. |
-| `"Both"` | First NYX in the card, then your script, with the badge under it. |
+| `"Below"` | A small **Made with Nyx Library** badge slides out under the card and stays there. The card only shows your script. |
+| `"Card"` | The card says **NYX LIBRARY** for a moment, then changes to your icon and name. **Nyx Library** stays small in its top left corner. No badge. |
+| `"Both"` | First NYX LIBRARY in the card, then your script, with the badge under it. |
+
+**People can click it.** The credit has a tiny copy icon and lights up under the mouse. One click or tap copies the link to Nyx, `https://github.com/tazasa/nyx-ui`, and it says **Link copied**. They don't have to hit the icon: the whole badge works, and so does the whole card during the NYX LIBRARY moment. **Your part never copies it.** Once the card shows your icon and name, only the badge does, or with `"Card"` the small **Nyx Library** in the corner. The badge stays while the mouse is on it, for up to 8 seconds, and your menu opens on time either way. Nothing is copied unless they click. On an executor that can't copy, a notification shows the address instead.
 
 Capital letters don't matter. **You have to pick one.** The menu doesn't open, and a notification and your executor's console say what to change, when:
 
 - `Credit` is missing, or isn't one of the three.
 - `Intro = false` is in your options. It used to skip the animation. Take it out.
 
-A script that is itself called Nyx has the name in its card already, so it skips the NYX moment. With `ReduceMotion`, `"Card"` fades the words in and out without the Nyx logo, and `"Both"` shows only the badge.
+A script that is itself called Nyx has the name in its card already, so it skips the NYX LIBRARY moment. With `ReduceMotion`, `"Card"` fades the words in and out without the Nyx logo, and `"Both"` shows only the badge.
 
 ### Closing
 
@@ -4769,7 +4799,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.26.0"`. |
+| `Nyx.Version` | string | `"2.27.0"`. |
 
 ### Window
 
