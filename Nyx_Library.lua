@@ -1,4 +1,4 @@
---[[ Nyx UI v2.23.0
+--[[ Nyx UI v2.24.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.23.0",
+	Version = "2.24.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -3766,12 +3766,381 @@ function Extra.Tint(c)
 	return typeof(c) == "Color3" and c or nil
 end
 
+Extra.Ink = Color3.fromRGB(9, 8, 13)
+Extra.IconShapes = { "Circle", "Rounded", "Square", "Diamond", "Hexagon", "Octagon", "Shield", "Star", "Seal", "Heart" }
+Extra.Shapes = {
+	circle = { R = 0.5, Y = 0.5, Parts = { { 0.5, 0.5, 1, 1, 0, 0.5 } } },
+	rounded = { R = 0.47, Y = 0.5, Parts = { { 0.5, 0.5, 0.94, 0.94, 0, 0.3 } } },
+	square = { R = 0.46, Y = 0.5, Parts = { { 0.5, 0.5, 0.92, 0.92, 0, 0.12 } } },
+	diamond = { R = 0.41, Y = 0.5, Parts = { { 0.5, 0.5, 0.76, 0.76, 45, 0.2 } } },
+	hexagon = { R = 0.433, Y = 0.5, Parts = { { 0.5, 0.5, 0.866, 0.5, 0, 0 }, { 0.5, 0.5, 0.866, 0.5, 60, 0 }, { 0.5, 0.5, 0.866, 0.5, 120, 0 } } },
+	octagon = {
+		R = 0.48, Y = 0.5,
+		Parts = { { 0.5, 0.5, 0.96, 0.398, 0, 0 }, { 0.5, 0.5, 0.96, 0.398, 45, 0 }, { 0.5, 0.5, 0.96, 0.398, 90, 0 }, { 0.5, 0.5, 0.96, 0.398, 135, 0 } },
+	},
+	shield = { R = 0.39, Y = 0.434, Parts = { { 0.5, 0.244, 0.78, 0.4, 0, 0.22 }, { 0.5, 0.373, 0.78, 0.386, 0, 0 }, { 0.5, 0.566, 0.5932, 0.5932, 45, 0.12 } } },
+	star = { R = 0.385, Y = 0.5, Parts = { { 0.5, 0.5, 0.74, 0.74, 0, 0.08 }, { 0.5, 0.5, 0.74, 0.74, 45, 0.08 } } },
+	seal = { R = 0.42, Y = 0.5, Parts = { { 0.5, 0.5, 0.82, 0.82, 0, 0.24 }, { 0.5, 0.5, 0.82, 0.82, 30, 0.24 }, { 0.5, 0.5, 0.82, 0.82, 60, 0.24 } } },
+	heart = {
+		R = 0.36, Y = 0.5, Inset = true,
+		Parts = { { 0.5, 0.54, 0.57, 0.57, 45, 0 }, { 0.2985, 0.3385, 0.57, 0.57, 0, 0.5 }, { 0.7015, 0.3385, 0.57, 0.57, 0, 0.5 } },
+	},
+}
+
+function Extra.ShapeOf(v, where)
+	if v == nil then return Extra.Shapes.circle end
+	local known = type(v) == "string" and Extra.Shapes[v:lower()] or nil
+	if known then return known end
+	local id = type(v) == "number" and string.format("%.0f", v) or tostring(v):match("^%d+$") or tostring(v):match("^rbxassetid://(%d+)$")
+	if id then return { R = 0.42, Y = 0.5, Image = "rbxassetid://" .. id, Parts = { { 0.5, 0.5, 1, 1, 0, 0 } } } end
+	Report(where or "Icon Shape", "Shape \"" .. tostring(v) .. "\" isn't one of " .. table.concat(Extra.IconShapes, ", ") .. ", or an image ID. Using Circle")
+	return Extra.Shapes.circle
+end
+
+function Extra.Stops(v, pick)
+	local out = {}
+	if typeof(v) == "ColorSequence" then
+		for _, k in ipairs(v.Keypoints) do out[#out + 1] = { k.Time, k.Value } end
+		return out
+	end
+	if type(v) == "table" and typeof(v) == "table" and #v > 0 then
+		for i, one in ipairs(v) do
+			local at = #v > 1 and (i - 1) / (#v - 1) or 0
+			if type(one) == "table" and typeof(one) == "table" and tonumber(one[1]) then at, one = math.clamp(one[1], 0, 1), one[2] end
+			out[#out + 1] = { at, pick(one) }
+		end
+		table.sort(out, function(a, b) return a[1] < b[1] end)
+		return out
+	end
+	return { { 0, pick(v) } }
+end
+
+function Extra.StopAt(stops, t)
+	if t <= stops[1][1] then return stops[1][2] end
+	for i = 2, #stops do
+		local a, b = stops[i - 1], stops[i]
+		if t <= b[1] then return a[2]:Lerp(b[2], (t - a[1]) / math.max(b[1] - a[1], 0.0001)) end
+	end
+	return stops[#stops][2]
+end
+
+function Extra.Blend(stops, from, to)
+	local wide = math.max(to - from, 0.0001)
+	local keys = { ColorSequenceKeypoint.new(0, Extra.StopAt(stops, from)) }
+	for _, k in ipairs(stops) do
+		local t = (k[1] - from) / wide
+		if t > 0.002 and t < 0.998 and #keys < 18 then keys[#keys + 1] = ColorSequenceKeypoint.new(t, k[2]) end
+	end
+	keys[#keys + 1] = ColorSequenceKeypoint.new(1, Extra.StopAt(stops, to))
+	return ColorSequence.new(keys)
+end
+
+function Extra.StopsKey(stops)
+	local out = {}
+	for i, k in ipairs(stops) do
+		out[i] = string.format("%.3f:%.0f,%.0f,%.0f", k[1], k[2].R * 255, k[2].G * 255, k[2].B * 255)
+	end
+	return table.concat(out, "|")
+end
+
+function Extra.ShapeLayer(parent, shape, order, round)
+	local layer = { Holder = nil, Parts = {}, Tones = {}, _stops = nil, _key = nil, _angle = nil }
+	local holder = New("Frame", {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, shape.Y), Position = UDim2.fromScale(0.5, shape.Y), ZIndex = order, Parent = parent,
+	})
+	NonInteract(holder)
+	layer.Holder = holder
+	for i, q in ipairs(shape.Parts) do
+		local f
+		if shape.Image then
+			f = New("ImageLabel", { Image = shape.Image, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Parent = holder })
+		else
+			f = New("Frame", { BackgroundColor3 = WHITE, Parent = holder })
+			if #shape.Parts > 1 then round = nil end
+			if round or q[6] > 0 then New("UICorner", { CornerRadius = round and UDim.new(0, round) or UDim.new(q[6], 0), Parent = f }) end
+		end
+		f.AnchorPoint, f.Position, f.Size, f.Rotation = Vector2.new(0.5, 0.5), UDim2.fromScale(q[1], q[2]), UDim2.fromScale(q[3], q[4]), q[5]
+		NonInteract(f)
+		layer.Parts[i], layer.Tones[i] = f, New("UIGradient", { Parent = f })
+	end
+	function layer.Size(size, cut)
+		cut = cut or 0
+		if shape.Inset then
+			holder.Size = UDim2.fromOffset(size, size)
+			for i, q in ipairs(shape.Parts) do layer.Parts[i].Size = UDim2.new(q[3], -cut * 2, q[4], -cut * 2) end
+		else
+			local left = math.max(size - cut / shape.R, 0)
+			holder.Size = UDim2.fromOffset(left, left)
+		end
+	end
+	function layer.Fade(t)
+		for _, f in ipairs(layer.Parts) do
+			if shape.Image then f.ImageTransparency = t else f.BackgroundTransparency = t end
+		end
+	end
+	function layer.Turn(angle, fresh)
+		local stops = layer._stops
+		if not stops or #stops < 2 or angle == layer._angle and not fresh then return end
+		layer._angle = angle
+		for i, q in ipairs(shape.Parts) do
+			local tone = layer.Tones[i]
+			local turn, own = math.rad(angle), math.rad(angle - q[5])
+			local x, y = math.cos(own) * q[3], math.sin(own) * q[4]
+			if fresh or #shape.Parts > 1 or q[5] ~= 0 then
+				local half = math.sqrt(x * x + y * y) / 2
+				local mid = 0.5 + (q[1] - 0.5) * math.cos(turn) + (q[2] - 0.5) * math.sin(turn)
+				tone.Color = Extra.Blend(stops, mid - half, mid + half)
+			end
+			tone.Rotation = math.deg(math.atan2(y, x))
+		end
+	end
+	function layer.Paint(stops, angle)
+		local key = Extra.StopsKey(stops)
+		local fresh = key ~= layer._key
+		if fresh then
+			layer._key, layer._stops = key, stops
+			local many = #stops > 1
+			for i, f in ipairs(layer.Parts) do
+				layer.Tones[i].Enabled = many
+				local c = many and WHITE or stops[1][2]
+				if shape.Image then f.ImageColor3 = c else f.BackgroundColor3 = c end
+			end
+		end
+		layer.Turn(angle, fresh)
+	end
+	return layer
+end
+
+function Extra.Halo(parent, from, to, strength, wide)
+	local n = Lite() and 6 or 11
+	local holder = New("Frame", {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = wide and UDim2.fromScale(1, 1) or UDim2.fromOffset(to, to), Parent = parent,
+	})
+	NonInteract(holder)
+	local halo = { Holder = holder, Rings = {}, Base = {} }
+	local outside = 1
+	for i = n, 1, -1 do
+		local through = 1 - strength * (1 - (i - 1) / n) ^ 2
+		local size, more = (from + (to - from) * i / n) / to, math.floor((to - from) * i / n / 2 + 0.5) * 2
+		local f = New("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = wide and UDim2.new(1, more, 1, more) or UDim2.fromScale(size, size),
+			BackgroundTransparency = math.min(through / outside, 1), Parent = holder,
+		})
+		NonInteract(f)
+		New("UICorner", { CornerRadius = UDim.new(1, 0), Parent = f })
+		halo.Rings[i], halo.Base[i] = f, f.BackgroundTransparency
+		outside = through
+	end
+	function halo.Paint(c)
+		for _, f in ipairs(halo.Rings) do f.BackgroundColor3 = c end
+	end
+	function halo.Dim(a)
+		for i, f in ipairs(halo.Rings) do f.BackgroundTransparency = halo.Base[i] + (1 - halo.Base[i]) * a end
+	end
+	return halo
+end
+
+Extra.IconLooks = {
+	"Medal", "Solid", "Sticker", "Glass", "Neon", "Gold", "Silver", "Bronze", "Ice", "Fire", "Toxic", "Galaxy", "Rainbow", "Dark", "Light", "Minimal", "Classic",
+}
+Library.IconLooks, Library.IconShapes = Extra.IconLooks, Extra.IconShapes
+function Extra.InkOn(c)
+	return c.R * 0.299 + c.G * 0.587 + c.B * 0.114 > 0.66 and c:Lerp(Extra.Ink, 0.8) or WHITE
+end
+function Extra.Metal(rim, back, icon, glow)
+	return {
+		Outline = rim, OutlineThickness = 2.5, OutlineRotation = 55, Ring = back[2], RingThickness = 1, Background = back, IconColor = icon,
+		Glow = glow, GlowStrength = 0.4, Shine = 0.1,
+	}
+end
+Extra.Looks = {
+	medal = function(c)
+		return {
+			Outline = { c:Lerp(WHITE, 0.62), c, c:Lerp(Extra.Ink, 0.42) }, Background = { c:Lerp(Extra.Ink, 0.58), c:Lerp(Extra.Ink, 0.86) }, Ring = c:Lerp(Extra.Ink, 0.9),
+			IconColor = { c:Lerp(WHITE, 0.9), c:Lerp(WHITE, 0.42) }, Glow = c, GlowStrength = 0.35, Shine = 0.1,
+		}
+	end,
+	solid = function(c)
+		return {
+			Outline = { c:Lerp(WHITE, 0.75), c:Lerp(WHITE, 0.2) }, OutlineThickness = 1.5, Background = { c:Lerp(WHITE, 0.12), c:Lerp(Extra.Ink, 0.24) }, Ring = false,
+			IconColor = Extra.InkOn(c), IconShadow = Extra.InkOn(c) == WHITE and 0.5 or 0, Glow = c, GlowStrength = 0.3, Shine = 0.14,
+		}
+	end,
+	sticker = function(c)
+		return {
+			Outline = { WHITE, Color3.fromRGB(226, 228, 236) }, OutlineThickness = 3, Background = { c:Lerp(WHITE, 0.16), c:Lerp(Extra.Ink, 0.2) }, Ring = false,
+			IconColor = WHITE, Glow = false, Shadow = 0.6, Shine = 0,
+		}
+	end,
+	glass = function(c)
+		return {
+			Outline = { WHITE, c:Lerp(WHITE, 0.35) }, OutlineThickness = 1.5, OutlineTransparency = 0.15, Background = { c:Lerp(WHITE, 0.4), c:Lerp(Extra.Ink, 0.2) }, Transparency = 0.45,
+			Ring = false, IconColor = WHITE, Glow = false, Shadow = 0, Shine = 0.25,
+		}
+	end,
+	neon = function(c)
+		return {
+			Outline = { c:Lerp(WHITE, 0.45), c }, Background = { c:Lerp(Extra.Ink, 0.86), Extra.Ink }, Ring = c:Lerp(Extra.Ink, 0.7), IconColor = { WHITE, c:Lerp(WHITE, 0.35) },
+			Glow = c, GlowStrength = 0.85, GlowSize = 1.25, Shine = 0, Animate = "Pulse",
+		}
+	end,
+	gold = function()
+		return Extra.Metal(
+			{ Color3.fromRGB(255, 246, 196), Color3.fromRGB(240, 186, 58), Color3.fromRGB(142, 90, 20), Color3.fromRGB(255, 224, 122), Color3.fromRGB(176, 118, 28) },
+			{ Color3.fromRGB(78, 52, 14), Color3.fromRGB(28, 18, 6) }, { Color3.fromRGB(255, 249, 214), Color3.fromRGB(244, 186, 56) }, Color3.fromRGB(255, 190, 60)
+		)
+	end,
+	silver = function()
+		return Extra.Metal(
+			{ WHITE, Color3.fromRGB(184, 194, 210), Color3.fromRGB(98, 106, 124), Color3.fromRGB(236, 241, 250), Color3.fromRGB(138, 148, 168) },
+			{ Color3.fromRGB(62, 68, 84), Color3.fromRGB(22, 24, 32) }, { WHITE, Color3.fromRGB(176, 188, 208) }, Color3.fromRGB(196, 210, 236)
+		)
+	end,
+	bronze = function()
+		return Extra.Metal(
+			{ Color3.fromRGB(255, 222, 190), Color3.fromRGB(214, 134, 76), Color3.fromRGB(112, 58, 28), Color3.fromRGB(240, 172, 118), Color3.fromRGB(142, 78, 40) },
+			{ Color3.fromRGB(74, 38, 20), Color3.fromRGB(28, 14, 8) }, { Color3.fromRGB(255, 232, 208), Color3.fromRGB(220, 142, 84) }, Color3.fromRGB(226, 140, 80)
+		)
+	end,
+	ice = function()
+		return Extra.Metal(
+			{ WHITE, Color3.fromRGB(134, 220, 255), Color3.fromRGB(48, 128, 226), Color3.fromRGB(196, 242, 255) },
+			{ Color3.fromRGB(24, 74, 122), Color3.fromRGB(8, 22, 48) }, { WHITE, Color3.fromRGB(150, 224, 255) }, Color3.fromRGB(96, 196, 255)
+		)
+	end,
+	fire = function()
+		return Extra.Metal(
+			{ Color3.fromRGB(255, 236, 140), Color3.fromRGB(255, 138, 46), Color3.fromRGB(222, 34, 56) },
+			{ Color3.fromRGB(104, 28, 18), Color3.fromRGB(30, 8, 12) }, { Color3.fromRGB(255, 244, 176), Color3.fromRGB(255, 142, 58) }, Color3.fromRGB(255, 92, 40)
+		)
+	end,
+	toxic = function()
+		return Extra.Metal(
+			{ Color3.fromRGB(240, 255, 158), Color3.fromRGB(116, 232, 66), Color3.fromRGB(20, 126, 72) },
+			{ Color3.fromRGB(26, 84, 38), Color3.fromRGB(6, 26, 18) }, { Color3.fromRGB(244, 255, 196), Color3.fromRGB(126, 236, 78) }, Color3.fromRGB(110, 236, 80)
+		)
+	end,
+	galaxy = function()
+		return Extra.Metal(
+			{ Color3.fromRGB(255, 190, 244), Color3.fromRGB(166, 96, 255), Color3.fromRGB(62, 100, 255), Color3.fromRGB(126, 226, 255) },
+			{ Color3.fromRGB(66, 32, 128), Color3.fromRGB(14, 10, 42) }, { WHITE, Color3.fromRGB(196, 164, 255) }, Color3.fromRGB(150, 92, 255)
+		)
+	end,
+	rainbow = function()
+		return {
+			Outline = {
+				Color3.fromRGB(255, 82, 96), Color3.fromRGB(255, 178, 62), Color3.fromRGB(132, 232, 92), Color3.fromRGB(72, 206, 246), Color3.fromRGB(140, 112, 255),
+				Color3.fromRGB(255, 104, 206),
+			},
+			OutlineThickness = 2.5, Background = { Color3.fromRGB(42, 40, 58), Color3.fromRGB(14, 13, 22) }, Ring = Color3.fromRGB(12, 11, 18), IconColor = WHITE,
+			Glow = Color3.fromRGB(150, 130, 255), GlowStrength = 0.35, Shine = 0.1, Animate = "Spin",
+		}
+	end,
+	dark = function()
+		return {
+			Outline = { Color3.fromRGB(112, 114, 130), Color3.fromRGB(38, 39, 48) }, OutlineThickness = 1.5, Background = { Color3.fromRGB(38, 38, 48), Color3.fromRGB(13, 13, 18) },
+			Ring = false, IconColor = { WHITE, Color3.fromRGB(196, 198, 214) }, Glow = false, Shine = 0.06,
+		}
+	end,
+	light = function(c)
+		return {
+			Outline = { WHITE, Color3.fromRGB(204, 208, 222) }, OutlineThickness = 1.5, Background = { WHITE, Color3.fromRGB(228, 231, 241) }, Ring = false,
+			IconColor = { c, c:Lerp(Extra.Ink, 0.28) }, Glow = false, Shine = 0, IconShadow = 0,
+		}
+	end,
+	minimal = function(c)
+		return { Outline = false, Background = Extra.Ink, Transparency = 0.4, Ring = false, IconColor = c:Lerp(WHITE, 0.2), Glow = false, Shadow = 0, Shine = 0 }
+	end,
+	classic = function(c)
+		return {
+			Outline = "Accent", OutlineThickness = 1, OutlineTransparency = 0.35, Background = { "Background", "Background" }, Ring = false, IconColor = c, Glow = false, Shadow = 0,
+			Shine = 0, Padding = 5, IconShadow = 0,
+		}
+	end,
+}
+Extra.LookKeys = {
+	"Shape", "Padding", "Corner", "Background", "Background2", "Transparency", "GradientRotation", "Outline", "Outline2", "OutlineThickness", "OutlineTransparency",
+	"OutlineRotation", "Ring", "RingThickness", "IconColor", "Glow", "GlowStrength", "GlowSize", "Shadow", "Shine", "Animate", "Speed", "Fill", "IconShadow", "Size",
+}
+
+function Extra.LookOf(name, base, more)
+	local key = tostring(name):lower()
+	local make = more and more.Looks[key] or Extra.Looks[key]
+	if not make then
+		local list = table.concat(more and more.Names or Extra.IconLooks, ", ")
+		Report(more and more.Where or "UserIcons Look", "Look \"" .. tostring(name) .. "\" isn't one of " .. list .. ". Using " .. (more and more.Names[1] or "Medal"))
+		make = more and more.Looks[more.Names[1]:lower()] or Extra.Looks.medal
+	end
+	return make(base)
+end
+
+function Extra.Style(layers, base, first, more)
+	local start = {
+		Shape = nil, Padding = 8, Corner = nil, Background = nil, Transparency = 0, GradientRotation = 90, Outline = nil, OutlineThickness = 2, OutlineTransparency = 0,
+		OutlineRotation = 60, Ring = false, RingThickness = 1, IconColor = nil, Glow = false, GlowStrength = 0.35, GlowSize = 1, Shadow = 0.45, Shine = 0, Animate = false,
+		Speed = 1, Fill = true, IconShadow = 0.5, Size = 24, Background2 = nil, Outline2 = nil,
+	}
+	local out, given = { Lined = false }, {}
+	for key, v in pairs(start) do out[key] = v end
+	local function look(name)
+		for _, key in ipairs(more and more.Keys or Extra.LookKeys) do
+			if not given[key] then out[key] = start[key] end
+		end
+		for key, v in pairs(Extra.LookOf(name, base, more)) do out[key], given[key] = v, nil end
+	end
+	look(first)
+	for _, t in ipairs(layers) do
+		if t.Look ~= nil then look(t.Look) end
+		if t.Background ~= nil then out.Background2 = nil end
+		if t.Outline ~= nil then out.Outline2, out.Lined = nil, t.Outline ~= false end
+		for _, key in ipairs(more and more.Keys or Extra.LookKeys) do
+			if t[key] ~= nil then out[key], given[key] = t[key], true end
+		end
+	end
+	if out.Background == false and not out.Lined then out.Outline = false end
+	return out
+end
+
+function Extra.Lit(stops, shine)
+	shine = math.clamp(tonumber(shine) or 0, 0, 1)
+	if shine == 0 then return stops end
+	local out = {}
+	local function add(t, c) out[#out + 1] = { t, c:Lerp(WHITE, shine * math.max(1 - t * 1.7, 0)) } end
+	for i = 0, 4 do add(i / 4, Extra.StopAt(stops, i / 4)) end
+	for _, q in ipairs(stops) do
+		if #stops > 2 and q[1] % 0.25 > 0.01 then add(q[1], q[2]) end
+	end
+	table.sort(out, function(x, y) return x[1] < y[1] end)
+	return out
+end
+
+function Extra.Loop(stops)
+	if #stops < 2 or Extra.StopsKey({ { 0, stops[1][2] } }) == Extra.StopsKey({ { 0, stops[#stops][2] } }) then return stops end
+	local out = {}
+	for _, q in ipairs(stops) do out[#out + 1] = { q[1] / 2, q[2] } end
+	for i = #stops - 1, 1, -1 do out[#out + 1] = { 1 - stops[i][1] / 2, stops[i][2] } end
+	return out
+end
+
+function Extra.Moves(v, where)
+	local out = { spin = false, pulse = false, float = false, shimmer = false }
+	for _, name in ipairs(type(v) == "table" and v or { v or nil }) do
+		local kind = tostring(name):lower()
+		if out[kind] ~= nil then
+			out[kind] = not Settings.ReduceMotion
+		elseif kind ~= "none" then
+			Report(where, "\"" .. tostring(name) .. "\" isn't Spin, Pulse, Float, Shimmer or None")
+		end
+	end
+	return out
+end
+
 function Extra.IconEntry(key, spec)
-	local e = { Key = "", Name = nil, Image = nil, Color = nil, Glyph = false }
+	local e = { Key = "", Name = nil, Image = nil, Color = nil, Glyph = false, Style = nil }
 	local src = spec
 	if type(spec) == "table" then
 		src = spec.Image or spec.Icon or spec[1]
-		e.Name, e.Color = spec.Name, spec.Color
+		e.Name, e.Color, e.Style = spec.Name, spec.Color, spec
 	end
 	if type(src) == "number" then src = string.format("%.0f", src) end
 	if type(src) == "string" then
@@ -3820,7 +4189,7 @@ function Extra.IconLook(v, list, custom)
 	end
 	if type(v) ~= "number" or not custom or v < 1 or v > 2 ^ 53 then return nil end
 	local id = string.format("%.0f", v)
-	return { Key = id, Name = "Custom", Image = "rbxthumb://type=Asset&id=" .. id .. "&w=150&h=150", Color = nil, Glyph = false }
+	return { Key = id, Name = "Custom", Image = "rbxthumb://type=Asset&id=" .. id .. "&w=150&h=150", Color = nil, Glyph = false, Style = nil }
 end
 
 function SectionAPI:AddIconPicker(o)
@@ -5899,6 +6268,487 @@ function Extra.TrialPill(win, parent, t, line)
 	return api
 end
 
+Extra.KeyLooks = {
+	Where = "KeySystem Button",
+	Names = { "Dot", "Check", "Ring", "Tint", "Plan", "Timer", "Alert", "Button", "Locked", "Quiet" },
+	Keys = { "Icon", "Text", "Mark", "MarkColor", "Click", "Tooltip", "Plain" },
+	Tones = { alert = "Warning", button = "Accent", locked = "Danger" },
+	Looks = {
+		dot = function() return { Plain = true, Mark = "Dot" } end,
+		check = function() return { Plain = true, Mark = "Check" } end,
+		quiet = function() return { Plain = true } end,
+		ring = function(c)
+			return { Outline = { c:Lerp(WHITE, 0.45), c, c:Lerp(Extra.Ink, 0.25) }, Background = { "Hover", "Element" }, IconColor = c:Lerp(WHITE, 0.35), Shadow = 0 }
+		end,
+		tint = function(c)
+			return { Outline = c, OutlineThickness = 1, OutlineTransparency = 0.45, Background = c, Transparency = 0.82, IconColor = c:Lerp(WHITE, 0.4), Shadow = 0, IconShadow = 0 }
+		end,
+		plan = function(c)
+			local t = Extra.Looks.solid(c)
+			t.Text = "{plan}"
+			return t
+		end,
+		timer = function(c)
+			local t = Extra.KeyLooks.Looks.tint(c)
+			t.Text, t.Icon = "{time}", "timer"
+			return t
+		end,
+		alert = function(c)
+			return {
+				Outline = { c:Lerp(WHITE, 0.4), c }, OutlineThickness = 1.5, Background = { c:Lerp(Extra.Ink, 0.6), c:Lerp(Extra.Ink, 0.8) }, IconColor = c:Lerp(WHITE, 0.45),
+				Glow = c, GlowStrength = 0.4, Shadow = 0, IconShadow = 0, Animate = "Pulse", Text = "No key",
+			}
+		end,
+		button = function(c)
+			return {
+				Outline = { c:Lerp(WHITE, 0.6), c:Lerp(WHITE, 0.1) }, OutlineThickness = 1, Background = { c:Lerp(WHITE, 0.1), c:Lerp(Extra.Ink, 0.22) }, IconColor = Extra.InkOn(c),
+				Glow = c, GlowStrength = 0.3, Shadow = 0, IconShadow = Extra.InkOn(c) == WHITE and 0.3 or 0, Animate = "Shimmer", Text = "Enter key",
+			}
+		end,
+		locked = function(c)
+			local t = Extra.KeyLooks.Looks.tint(c)
+			t.Text, t.Icon = "Locked", "lock"
+			return t
+		end,
+	},
+}
+function Extra.KeyLooks.Join()
+	for _, name in ipairs(Extra.IconLooks) do
+		if name ~= "Classic" then table.insert(Extra.KeyLooks.Names, name) end
+	end
+	for _, key in ipairs(Extra.LookKeys) do table.insert(Extra.KeyLooks.Keys, key) end
+end
+Extra.KeyLooks.Join()
+Library.KeyButtonLooks = Extra.KeyLooks.Names
+
+function Extra.KeyButton(win, header, ks, texts, onWidth)
+	local api = { Button = nil, Width = 30, State = "NoKey" }
+	local TALL = 30
+	local opt, looks = { Look = nil, NoKey = nil, Trial = nil, Plans = nil }, Extra.KeyLooks
+	local skin, stamp, version, clock, tick = nil, nil, 0, 0, 0
+
+	local b = New("TextButton", {
+		Name = "KeyButton", Text = "", Size = UDim2.fromOffset(TALL, TALL), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -92, 0, 14),
+		BackgroundTransparency = 1, Parent = header,
+	})
+	api.Button = b
+
+	local function norm(v)
+		if v == false then return { Look = "Quiet" } end
+		return type(v) == "table" and v or { Look = v }
+	end
+	local function planOf()
+		local list = win._plans
+		local i = list and Extra.FindPlan(list, win.Plan)
+		local info = win.KeyInfo
+		local p = i and (i > 1 or win._keyPlan ~= nil and Extra.FindPlan(list, win._keyPlan) == i) and list[i] or nil
+		return p, p and p.Name or info and info.Tier or nil
+	end
+	local function layersFor(state, name)
+		if state ~= "Key" then
+			local list = { norm(opt.NoKey) }
+			if state == "Trial" then
+				if type(opt.NoKey) ~= "table" or opt.NoKey.Animate == nil then list[2] = { Animate = "None" } end
+				list[#list + 1] = norm(opt.Trial)
+			end
+			return list, "Alert"
+		end
+		local list = { opt }
+		for key, v in pairs(type(opt.Plans) == "table" and opt.Plans or {}) do
+			if name and tostring(key):lower() == name:lower() then list[2] = norm(v) end
+		end
+		return list, "Dot"
+	end
+	local function styleFor(state, plan, name)
+		local layers, first = layersFor(state, name)
+		local tint, own, look = nil, nil, first
+		for _, t in ipairs(layers) do
+			if t.Look ~= nil then own, look = nil, t.Look end
+			if t.Color ~= nil then
+				tint = t.Color
+				if typeof(tint) == "ColorSequence" then
+					tint, own = tint.Keypoints[1].Value, tint
+				elseif type(tint) == "table" and typeof(tint) == "table" then
+					tint, own = tint[1], tint
+					if type(tint) == "table" and typeof(tint) == "table" then tint = tint[2] end
+				end
+			end
+			if t.IconColor ~= nil then own = t.IconColor end
+		end
+		if tint == nil then
+			if state == "Key" then tint = plan and plan.Color or "Accent" else tint = looks.Tones[tostring(look):lower()] or state == "Trial" and "Accent" or "Warning" end
+		end
+		local base = resolveColor(tint)
+		if typeof(base) ~= "Color3" then base = Theme.Accent end
+		local s = Extra.Style(layers, base, first, looks)
+		s.Base = base
+		if own ~= nil then s.IconColor = own end
+		return s
+	end
+
+	local function wordsOf(v, name)
+		if not v or not texts then return nil end
+		if type(v) == "function" then
+			local ok, out = pcall(v, win, api.State, name)
+			if not ok then Report("KeySystem Button Text", out) end
+			v = ok and out or nil
+		end
+		if v == nil or v == false or v == "" then return nil end
+		local info = win.KeyInfo
+		local left = info and info.Expires and Extra.ClockText(info.Expires - os.time()) or "Lifetime"
+		local out = tostring(v):gsub("{(%a+)}", function(key)
+			key = key:lower()
+			if key == "plan" then return name or "Premium" end
+			if key == "time" then return left end
+			return nil
+		end)
+		return out ~= "" and out or nil
+	end
+	local function wide(text) return text and math.min(math.ceil((utf8.len(text) or #text) * 7) + 42, 150) or TALL end
+	local function hug(label)
+		local x = label and label.TextBounds.X or 0
+		return x > 0 and math.min(math.ceil(x / 2) * 2 + 42, 150) or wide(label and label.Text)
+	end
+
+	local function tip(s, state, name)
+		if s.Tooltip == false then return "" end
+		if s.Tooltip ~= nil then return tostring(s.Tooltip) end
+		local open = s.Click == nil or tostring(s.Click):lower() == "key"
+		if state ~= "Key" then return (state == "Trial" and "You're on a free trial." or "You have no active key.") .. (open and " Click to enter one." or "") end
+		local info = win.KeyInfo
+		local left = info and info.Expires and Extra.ClockText(info.Expires - os.time()) .. " left" or nil
+		return "Key active" .. (name and ": " .. name or "") .. (left and (name and ", " or ": ") .. left or "")
+	end
+
+	local function dress(state, plan, name)
+		local s = styleFor(state, plan, name)
+		local words = wordsOf(s.Text, name)
+		local k = { Holder = nil, Fade = nil, Style = s, Name = name, State = state, Words = words, Label = nil, Turn = nil, Paint = nil, Hover = nil, Press = nil, Step = nil, Live = false }
+		local holder = New("Frame", {
+			BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), Parent = b,
+		})
+		NonInteract(holder)
+		k.Holder = holder
+		local grow = not words and New("UIScale", { Parent = holder }) or nil
+		local shape = not words and s.Shape and Extra.ShapeOf(s.Shape, "KeySystem Button Shape") or Extra.Shapes.circle
+		local round = shape == Extra.Shapes.circle
+		local many = #shape.Parts > 1 or shape.Image ~= nil
+		local moves = Extra.Moves(s.Animate, "KeySystem Button Animate")
+		local speed = math.clamp(tonumber(s.Speed) or 1, 0.05, 10)
+		local clear = many and 0 or math.clamp(tonumber(s.Transparency) or 0, 0, 1)
+		local seeing = clear >= 0.02 or s.Background == false
+		local thick = s.Outline ~= false and s.Outline ~= nil and math.clamp(tonumber(s.OutlineThickness) or 2, 0, 6) or 0
+		local gap = s.Ring and math.clamp(tonumber(s.RingThickness) or 1, 0, 6) or 0
+		local rimClear = math.clamp(tonumber(s.OutlineTransparency) or 0, 0, 1)
+		local face, rim, ring, halo, shade, line, lineTone, lit, band, plain, plainRim
+		local spin, glowTone = 0, nil
+
+		local function fit(layer, cut, extra)
+			if round then
+				layer.Holder.Size = UDim2.new(1, (extra or 0) - cut * 2, 1, (extra or 0) - cut * 2)
+			else
+				layer.Size(TALL + 2 + (extra or 0), cut)
+				layer.Holder.Position = UDim2.new(0, TALL / 2, shape.Y, 0)
+			end
+		end
+		if s.Plain then
+			plain = New("Frame", { Size = UDim2.fromScale(1, 1), ZIndex = 5, Bind = { BackgroundColor3 = "Element" }, Parent = holder })
+			NonInteract(plain)
+			Corner(plain, "full")
+			Shade(plain, 0.18)
+			plainRim = Rim(plain, 0.75, 0.94, RIM_IDLE)
+		else
+			if s.Glow then
+				local strength = math.clamp((tonumber(s.GlowStrength) or 0.35) * 1.2, 0, 0.95)
+				halo = Extra.Halo(holder, TALL - 2, TALL - 2 + 22 * math.clamp(tonumber(s.GlowSize) or 1, 0.1, 2.5), strength, true)
+				halo.Holder.ZIndex = 1
+			end
+			local dark = math.clamp(tonumber(s.Shadow) or 0, 0, 1)
+			if dark > 0 and not seeing then
+				shade = Extra.ShapeLayer(holder, shape, 2)
+				fit(shade, 0)
+				shade.Holder.Position = shade.Holder.Position + UDim2.fromOffset(0, 2)
+				if not many then
+					shade.Paint({ { 0, BLACK } }, 0)
+					shade.Fade(1 - dark)
+				end
+			end
+			if thick > 0 and not seeing then
+				rim = Extra.ShapeLayer(holder, shape, 3)
+				fit(rim, 0)
+				rim.Fade(many and 0 or rimClear)
+			end
+			if gap > 0 and not seeing then
+				ring = Extra.ShapeLayer(holder, shape, 4)
+				fit(ring, thick)
+			end
+			face = Extra.ShapeLayer(holder, shape, 5)
+			fit(face, thick + (seeing and 0 or gap))
+			face.Fade(s.Background == false and 1 or clear)
+			if thick > 0 and seeing and not many then
+				line = New("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = thick, Transparency = rimClear, Color = WHITE, Parent = face.Parts[1] })
+				lineTone = New("UIGradient", { Parent = line })
+			end
+			if moves.shimmer and round then
+				band = New("Frame", {
+					BackgroundColor3 = WHITE, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -thick * 2, 1, -thick * 2), ZIndex = 6, Parent = holder,
+				})
+				NonInteract(band)
+				Corner(band, "full")
+				k.Turn = New("UIGradient", {
+					Rotation = 20, Offset = Vector2.new(-1.2, 0), Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.36, 1), nkp(0.5, 0.6), nkp(0.64, 1), nkp(1, 1) }), Parent = band,
+				})
+			end
+			if round then
+				lit = New("Frame", { BackgroundColor3 = WHITE, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 6, Parent = holder })
+				NonInteract(lit)
+				Corner(lit, "full")
+			end
+		end
+
+		local look = Extra.IconEntry(nil, s.Icon or not s.Plain and plan and plan.Icon or "key")
+		if not look.Image then
+			Report("KeySystem Button Icon", "\"" .. tostring(s.Icon) .. "\" isn't an icon name or an image ID. Using key")
+			look = Extra.IconEntry(nil, "key")
+		end
+		local px = look.Glyph and math.clamp(math.floor((tonumber(s.Size) ~= 24 and tonumber(s.Size) or 14) / 2 + 0.5) * 2, 8, 24) or 22
+		local spot = UDim2.new(0, words and 17 or TALL / 2, shape.Y, 0)
+		local under
+		local soft = math.clamp(tonumber(s.IconShadow) or 0, 0, 1)
+		if look.Glyph and soft > 0 and not s.Plain then
+			under = New("ImageLabel", {
+				Image = look.Image, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ImageColor3 = BLACK, ImageTransparency = 1 - soft, AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = spot + UDim2.fromOffset(0, 1), Size = UDim2.fromOffset(px, px), ZIndex = 7, Parent = holder,
+			})
+			NonInteract(under)
+		end
+		local icon = New("ImageLabel", {
+			Name = "Icon", Image = look.Image, BackgroundTransparency = 1, ScaleType = look.Glyph and Enum.ScaleType.Fit or Enum.ScaleType.Crop, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = spot, Size = UDim2.fromOffset(px, px), ZIndex = 8, Parent = holder,
+		})
+		NonInteract(icon)
+		if not look.Glyph then Corner(icon, "full") end
+		local iconTone = New("UIGradient", { Enabled = false, Rotation = 90, Parent = icon })
+		if words then
+			local frame = New("Frame", {
+				BackgroundTransparency = 1, ClipsDescendants = true, Position = UDim2.fromOffset(29, 0), Size = UDim2.new(1, -38, 1, 0), ZIndex = 8, Parent = holder,
+			})
+			NonInteract(frame)
+			k.Label = New("TextLabel", {
+				Name = "Words", Text = words, FontFace = Fonts.Bold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+				Size = UDim2.fromOffset(112, TALL), Parent = frame,
+			})
+			NonInteract(k.Label)
+		end
+		if s.Mark then
+			local ticked = tostring(s.Mark):lower() == "check"
+			local size = ticked and 13 or 8
+			local dot = New("Frame", {
+				Name = "Mark", Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -5, 0, 5), ZIndex = 9, Parent = holder,
+			})
+			NonInteract(dot)
+			Corner(dot, "full")
+			New("UIStroke", { Thickness = 2, Bind = { Color = "Surface" }, Parent = dot })
+			if ticked then
+				local mark = DrawIcon(dot, "check", 9, Extra.Ink)
+				mark.Holder.AnchorPoint, mark.Holder.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+			end
+			local bounce = New("UIScale", { Scale = 0, Parent = dot })
+			Delay(0.12, function() Spring(bounce, { Scale = 1 }, Presets.Pop) end)
+			react(dot, function()
+				local c = resolveColor(s.MarkColor or "Success")
+				dot.BackgroundColor3 = typeof(c) == "Color3" and c or Theme.Success
+			end)
+		end
+
+		local plainTone = s.Plain and Proxy({ C = Theme.SubText }, function(v) icon.ImageColor3 = v.C end) or nil
+		local rimStops, turn = nil, tonumber(s.OutlineRotation) or 60
+		react(holder, function()
+			local now = styleFor(state, plan, name)
+			local base = now.Base
+			local function pick(v)
+				local c = v == "Icon" and base or resolveColor(v)
+				return typeof(c) == "Color3" and c or Theme.Accent
+			end
+			if s.Plain then
+				Snap(plainTone, { C = now.IconColor and Extra.Stops(now.IconColor, pick)[1][2] or Theme.SubText })
+			else
+				local tones = Extra.Stops(now.IconColor or WHITE, pick)
+				if look.Glyph then
+					icon.ImageColor3 = #tones > 1 and WHITE or tones[1][2]
+					iconTone.Enabled = #tones > 1
+					if #tones > 1 then iconTone.Color = Extra.Blend(tones, 0, 1) end
+				end
+				if k.Label then k.Label.TextColor3 = Extra.StopAt(tones, 0.35) end
+				if s.Background ~= false then face.Paint(Extra.Lit(Extra.Stops(now.Background, pick), s.Shine), tonumber(s.GradientRotation) or 90) end
+				if ring then ring.Paint(Extra.Stops(now.Ring, pick), 90) end
+				if thick > 0 then
+					rimStops = Extra.Stops(now.Outline, pick)
+					if moves.spin then rimStops = Extra.Loop(rimStops) end
+					if rim then rim.Paint(rimStops, turn + spin) end
+					if line then
+						line.Color = #rimStops > 1 and WHITE or rimStops[1][2]
+						lineTone.Enabled = #rimStops > 1
+						if #rimStops > 1 then lineTone.Color = Extra.Blend(rimStops, 0, 1) end
+						lineTone.Rotation = turn + spin
+					end
+				end
+				if shade and many then shade.Paint({ { 0, Extra.StopAt(rimStops or Extra.Stops(now.Background, pick), 1):Lerp(BLACK, 0.6) } }, 0) end
+				if halo then
+					glowTone = now.Glow == true and base or pick(now.Glow)
+					halo.Paint(glowTone)
+				end
+			end
+		end)
+
+		function k.Hover(on)
+			local feel = on and Presets.Smooth or Presets.Gentle
+			if plain then
+				Spring(plain, { BackgroundColor3 = on and Theme.Hover or Theme.Element }, feel)
+				Spring(plainTone, { C = on and WHITE or Theme.SubText }, feel)
+				Spring(plainRim, { Transparency = on and 0 or RIM_IDLE }, feel)
+			end
+			if lit then Spring(lit, { BackgroundTransparency = on and 0.86 or 1 }, feel) end
+			if grow then Spring(grow, { Scale = on and 1.1 or 1 }, Presets.Bouncy) end
+		end
+		function k.Press(on)
+			if grow then Spring(grow, { Scale = on and 0.9 or 1 }, on and Presets.Fast or Presets.Bouncy) end
+			if lit and words then Spring(lit, { BackgroundTransparency = on and 0.72 or 0.86 }, Presets.Fast) end
+		end
+		k.Live = moves.spin or moves.pulse or moves.shimmer or moves.float
+		function k.Step(dt)
+			if moves.spin and rimStops and #rimStops > 1 then
+				spin = (spin + dt * 60 * speed) % 360
+				if rim then rim.Turn(turn + spin) end
+				if lineTone then lineTone.Rotation = (turn + spin) % 360 end
+			end
+			if moves.pulse and halo and glowTone then
+				halo.Paint(glowTone:Lerp(Theme.Surface, (0.5 - 0.5 * math.cos(clock * 2.6 * speed)) * 0.75))
+			end
+			if k.Turn then k.Turn.Offset = Vector2.new(math.clamp((clock * speed % 3.4) / 0.9, 0, 1) * 2.4 - 1.2, 0) end
+			if moves.float then
+				local y = math.sin(clock * 2.2 * speed) * 1.5
+				icon.Position = spot + UDim2.fromOffset(0, y)
+				if under then under.Position = spot + UDim2.fromOffset(0, y + 1) end
+			end
+		end
+		k.Fade = GroupFade({ holder })
+		return k
+	end
+
+	local function resize(to, quick)
+		if api.Width == to then return end
+		api.Width = to
+		if quick then Snap(b, { Size = UDim2.fromOffset(to, TALL) }) else Spring(b, { Size = UDim2.fromOffset(to, TALL) }, Presets.Smooth) end
+		onWidth(to, quick)
+	end
+
+	function api.Refresh(quick)
+		if win.Destroyed then return end
+		local state = win._trial and "Trial" or win.KeyValid and "Key" or "NoKey"
+		local plan, name = nil, nil
+		if state == "Key" then plan, name = planOf() end
+		local now = version .. state .. tostring(name)
+		if now == stamp then return end
+		stamp, api.State = now, state
+		quick = quick or not win.Visible
+		local old, new = skin, dress(state, plan, name)
+		skin = new
+		resize(new.Label and hug(new.Label) or TALL, quick)
+		if new.Label then
+			new.Label:GetPropertyChangedSignal("TextBounds"):Connect(Guard(function()
+				if skin == new then resize(hug(new.Label)) end
+			end))
+		end
+		if old then
+			if quick then
+				old.Holder:Destroy()
+			else
+				Snap(new.Fade, { A = 1 })
+				Spring(new.Fade, { A = 0 }, Presets.Smooth)
+				Spring(old.Fade, { A = 1 }, Presets.Smooth, function() old.Holder:Destroy() end)
+			end
+		end
+		if Extra.Hooked[b] then Extra.Tip(win, b, tip(new.Style, state, name)) end
+	end
+
+	function api.Widest()
+		if not texts then return TALL end
+		local most = 0
+		local function take(state, plan, name)
+			local v = styleFor(state, plan, name).Text
+			if type(v) == "string" then v = v:gsub("{time}", "00d 00h") end
+			most = math.max(most, type(v) == "function" and 110 or wide(wordsOf(v, name)))
+		end
+		take("NoKey")
+		if Extra.Trials[ks] then take("Trial") end
+		take("Key")
+		for _, p in ipairs(win._plans or {}) do take("Key", p, p.Name) end
+		for key in pairs(type(opt.Plans) == "table" and opt.Plans or {}) do take("Key", nil, tostring(key)) end
+		return most
+	end
+
+	function api.Set(v)
+		if v ~= nil and type(v) ~= "string" and type(v) ~= "table" then
+			Report("KeySystem Button", "needs a look's name or a table, got " .. type(v))
+			return false
+		end
+		opt = type(v) == "table" and v or { Look = v }
+		version = version + 1
+		return true
+	end
+
+	OnHover(b, function()
+		if not skin then return end
+		Extra.Tip(win, b, tip(skin.Style, skin.State, skin.Name))
+		skin.Hover(true)
+	end, function() if skin then skin.Hover(false) end end)
+	b.MouseButton1Down:Connect(Guard(function() if skin then skin.Press(true) end end))
+	b.MouseButton1Up:Connect(Guard(function() if skin then skin.Press(false) end end))
+	b.MouseButton1Click:Connect(Tap(Guard(function()
+		local act = skin and skin.Style.Click
+		if type(act) == "function" then
+			Spawn(act, win, skin.State, skin.Name)
+			return
+		end
+		local kind = tostring(act or "Key"):lower()
+		if kind == "none" or act == false then return end
+		if kind:find("^https?://") then
+			local ok = copyText(act)
+			Library:Notify({ Title = ok and "Link copied" or "Link", Content = ok and "Paste it in your browser." or act, Icon = "link", Duration = 5 })
+		elseif kind == "plans" and win._plans then
+			win:OpenPlans()
+		else
+			if kind ~= "key" and kind ~= "plans" then Report("KeySystem Button Click", "\"" .. tostring(act) .. "\" isn't Key, Plans, None, a link or a function. Using Key") end
+			win:OpenKey()
+		end
+	end)))
+	table.insert(win._planHooks, function() api.Refresh() end)
+
+	local function step(dt)
+		if win.Destroyed or not b.Parent then
+			Tickers[step] = nil
+			return
+		end
+		if not skin or not win.Visible then return end
+		clock, tick = clock + dt, tick + dt
+		if skin.Live then skin.Step(dt) end
+		if tick >= 0.5 then
+			tick = 0
+			local v = skin.Style.Text
+			if skin.Label and v and (type(v) == "function" or tostring(v):lower():find("{time}")) then
+				local words = wordsOf(v, skin.Name)
+				if words ~= skin.Words and words then
+					skin.Words, skin.Label.Text = words, words
+					resize(hug(skin.Label))
+				end
+			end
+		end
+	end
+	Tickers[step] = true
+	return api
+end
+
 local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	local active = win.KeyValid and not win._trial
 	local trial = not active and Extra.Trials[ks] or nil
@@ -7326,6 +8176,7 @@ local function findPlan(plans, name)
 	end
 	return nil
 end
+Extra.FindPlan = findPlan
 
 local function PlanPanel(parent, win, onClose)
 	local po, plans = win._planOpts, win._plans
@@ -11321,7 +12172,10 @@ function Library:CreateWindow(o)
 
 	local exName = Library.Executor.Name
 	local showBadge = not compactHeader
-	local rightEdge = ks and 134 or 96
+	local slideBadge = function() end
+	local keyBtn = ks and ks.Button ~= false and Extra.KeyButton(win, header, ks, not compactHeader, function(wide, quick) slideBadge(wide, quick) end) or nil
+	if keyBtn then keyBtn.Set(ks.Button) end
+	local rightEdge = keyBtn and 104 + keyBtn.Widest() or 96
 	local rightReserve = rightEdge + (showBadge and (41 + math.ceil(#exName * 6.6) + 12) or 10)
 	local timed = ks and Extra.Trials[ks] and Extra.Trials[ks].Timer and Extra.Trials[ks] or nil
 	local showVer = not (compactHeader and po)
@@ -11444,16 +12298,6 @@ function Library:CreateWindow(o)
 	end
 	local closeBtn = headerButton(-16, "Danger", "x")
 	local minBtn = headerButton(-54, "Hover", "minus")
-	local keyBtn, keyDot
-	if ks then
-		keyBtn = headerButton(-92, "Hover", "key")
-		keyDot = New("Frame", {
-			Size = UDim2.fromOffset(8, 8), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -5, 0, 5),
-			Visible = false, Bind = { BackgroundColor3 = "Success" }, Parent = keyBtn,
-		})
-		Corner(keyDot, "full")
-		New("UIStroke", { Thickness = 2, Bind = { Color = "Surface" }, Parent = keyDot })
-	end
 
 	win.ExecutorChecks, win._needs = ExecutorChecks(o.Requires)
 	win.ExecutorSupport = ExecutorSupport(o.ExecutorSupport, win.ExecutorChecks, win._needs)
@@ -11461,11 +12305,16 @@ function Library:CreateWindow(o)
 	win.Blocked = win._barred ~= nil
 	win._blocked = win._blocked or win.Blocked
 	win._typing = o.SliderTyping == true
+	if keyBtn then keyBtn.Refresh(true) end
 	local badge = New("TextButton", {
 		Text = "", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 26), AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -rightEdge, 0, 16), BackgroundTransparency = 0.2, Visible = showBadge,
+		Position = UDim2.new(1, keyBtn and -104 - keyBtn.Width or -96, 0, 16), BackgroundTransparency = 0.2, Visible = showBadge,
 		Bind = { BackgroundColor3 = "Element" }, Parent = header,
 	})
+	slideBadge = function(wide, quick)
+		local to = { Position = UDim2.new(1, -104 - wide, 0, 16) }
+		if quick then Snap(badge, to) else Spring(badge, to, Presets.Smooth) end
+	end
 	Corner(badge, "full")
 	Rim(badge, 0.8, 0.95, 0)
 	Pad(badge, 10, 0, 12, 0)
@@ -12612,17 +13461,12 @@ function Library:CreateWindow(o)
 		for _, item in ipairs(self._premium) do
 			if self.KeyValid and item._lock and item._lock.premium then item:Unlock() end
 		end
-		if keyDot and not trial then
-			local pop = keyDot:FindFirstChildOfClass("UIScale") or New("UIScale", { Parent = keyDot })
-			Snap(pop, { Scale = 0 })
-			keyDot.Visible = true
-			Spring(pop, { Scale = 1 }, Presets.Pop)
-		end
 		local plan = po and Extra.KeyPlan(po.KeyPlan, self.KeyInfo, not self.KeyValid) or nil
 		if plan then
 			self._planBeforeKey, self._keyPlan = self.Plan, plan
 			self:SetPlan(plan)
 		end
+		if keyBtn then keyBtn.Refresh() end
 		self:_logRun()
 		if type(ks.OnSuccess) == "function" then Spawn(ks.OnSuccess, key, self.KeyInfo) end
 		if trial then Spawn(Extra.TrialRun, self, ks, trial) else Extra.KeyRun(ks, key) end
@@ -12697,7 +13541,15 @@ function Library:CreateWindow(o)
 		openModal("key", function(back, close) return KeyPanel(back, self, ks, close) end)
 	end
 	function win:CloseKey() closeModal("key") end
-	if keyBtn then keyBtn.MouseButton1Click:Connect(Tap(Guard(function() win:OpenKey() end))) end
+	function win:SetKeyButton(v)
+		if not keyBtn then
+			Report("SetKeyButton", ks and "the button is turned off with Button = false" or "this window has no KeySystem")
+			return false
+		end
+		if not keyBtn.Set(v) then return false end
+		keyBtn.Refresh()
+		return true
+	end
 
 	local function trySavedKey()
 		local p = precheck()
@@ -12841,17 +13693,8 @@ function Library:CreateWindow(o)
 				end
 			end
 		end
-		if keyDot then
-			local pop = keyDot:FindFirstChildOfClass("UIScale")
-			if pop then
-				Spring(pop, { Scale = 0 }, Presets.Snappy, function()
-					if not win.KeyValid then keyDot.Visible = false end
-				end)
-			else
-				keyDot.Visible = false
-			end
-		end
 		self:_planBack()
+		if keyBtn then keyBtn.Refresh() end
 		if not over and type(ks.OnForget) == "function" then Spawn(ks.OnForget) end
 
 		closeModal()
@@ -13976,6 +14819,252 @@ function Extra.Overlays()
 		return c
 	end
 
+	local function medal(o, parent, d)
+		local c = { W = 0, H = 0, K = 1, Card = nil, Fade = nil, Body = nil, Rows = { side = "Top", fill = nil, smallest = nil } }
+		local card = New("Frame", { Name = "Card", BackgroundTransparency = 1, Parent = parent })
+		local core = New("Frame", {
+			Name = "Badge", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), Parent = card,
+		})
+		local pop = New("UIScale", { Parent = core })
+		local fade = GroupFade({ card })
+		local shown, made, moves, pace, dim, spin, beat = false, "", Extra.Moves(nil), 1, 0, 0, 0
+		local halo, shade, rim, ring, face, line, lineTone, glyph, glyphTone, under, band, bandTone
+		local tones = { Rim = nil, Turn = 60, Glow = nil, Icon = nil }
+		c.Card, c.Fade, c.Body = card, fade, core
+
+		local function who()
+			local look = o.Badge.Look()
+			return look, look and look.Key .. "=" .. look.Image or ""
+		end
+		local function first(v)
+			if typeof(v) == "ColorSequence" then return v.Keypoints[1].Value end
+			if type(v) == "table" and typeof(v) == "table" then
+				v = v[1]
+				if type(v) == "table" and typeof(v) == "table" then v = v[2] end
+			end
+			return v
+		end
+		local function layersOf(look)
+			local all = { o.Badge.Style }
+			if look and look.Style then all[#all + 1] = look.Style end
+			if o.Badge.Own then all[#all + 1] = o.Badge.Own end
+			return all
+		end
+
+		function c.build()
+			local a = fade.A
+			fade.A = 0
+			local old = core:GetChildren()
+			for i = #old, 1, -1 do
+				if old[i] ~= pop then old[i]:Destroy() end
+			end
+			core.Position = UDim2.fromScale(0.5, 0.5)
+			halo, shade, rim, ring, face, line, lineTone, glyph, glyphTone, under, band, bandTone = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+			local look, key = who()
+			made = key
+			local k = math.clamp(tonumber(o.Scale) or (Handheld() and 0.88 or 1), 0.3, 5)
+			c.K = k
+			local s = Extra.Style(layersOf(look), WHITE, "Medal")
+			local round = tonumber(s.Corner)
+			local shape = Extra.ShapeOf(s.Shape or round and "Rounded" or "Circle", "UserIcons Shape")
+			local size = math.max(tonumber(s.Size) or 24, 6) * k
+			local bare = s.Background == false
+			local many = #shape.Parts > 1 or shape.Image ~= nil
+			local clear = many and 0 or math.clamp(tonumber(s.Transparency) or 0, 0, 1)
+			local thick = s.Outline ~= false and math.max(tonumber(s.OutlineThickness) or 2, 0) * k or 0
+			local gap = s.Ring and math.max(tonumber(s.RingThickness) or 1, 0) * k or 0
+			local pad = type(s.Padding) == "table" and s.Padding.X or typeof(s.Padding) == "Vector2" and s.Padding.X or tonumber(s.Padding) or 8
+			local full = math.floor((size / 2 + pad * k + thick + gap) / shape.R / 2 + 0.5) * 2
+			if bare and thick == 0 then full = math.floor(size / 2 + 0.5) * 2 end
+			round = round and math.floor(math.max(round, 0) * k + 0.5) or nil
+			c.W, c.H = full, full
+
+			if s.Glow and not bare then
+				local from = full * shape.R * 1.9
+				halo = Extra.Halo(core, from, from + full * 0.75 * math.clamp(tonumber(s.GlowSize) or 1, 0.1, 4), math.clamp((tonumber(s.GlowStrength) or 0.35) * 1.5, 0, 0.95))
+				halo.Holder.ZIndex = 1
+				halo.Holder.Position = UDim2.fromScale(0.5, shape.Y)
+			end
+			local dark = math.clamp(tonumber(s.Shadow) or 0, 0, 1)
+			if dark > 0 and not bare and clear < 0.02 then
+				shade = Extra.ShapeLayer(core, shape, 2, round)
+				shade.Size(full + 2)
+				shade.Holder.Position = UDim2.new(0.5, 0, shape.Y, math.max(math.floor(1.6 * k + 0.5), 1))
+				if #shape.Parts == 1 then
+					shade.Paint({ { 0, BLACK } }, 0)
+					shade.Fade(1 - dark)
+				end
+			end
+			local hollow = bare or clear >= 0.02
+			local lone = not many
+			if thick > 0 and not hollow then
+				rim = Extra.ShapeLayer(core, shape, 3, round)
+				rim.Size(full)
+				rim.Fade(many and 0 or math.clamp(tonumber(s.OutlineTransparency) or 0, 0, 1))
+			end
+			if gap > 0 and not hollow then
+				ring = Extra.ShapeLayer(core, shape, 4, round and math.max(round - thick, 0))
+				ring.Size(full, thick)
+			end
+			if not bare or thick > 0 and lone then
+				face = Extra.ShapeLayer(core, shape, 5, round and math.max(round - thick - gap, 0))
+				face.Size(full, thick + (hollow and 0 or gap))
+				face.Fade(bare and 1 or clear)
+				if thick > 0 and hollow and lone then
+					line = New("UIStroke", {
+						ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = thick, Transparency = math.clamp(tonumber(s.OutlineTransparency) or 0, 0, 1), Color = WHITE, Parent = face.Parts[1],
+					})
+					lineTone = New("UIGradient", { Parent = line })
+				end
+			end
+
+			local room = full - (thick + gap) / shape.R
+			local fill = look and not look.Glyph and s.Fill ~= false and not bare
+			local px = math.floor(size / 2 + 0.5) * 2
+			if fill then px = math.floor((shape == Extra.Shapes.circle and room or lone and shape.Parts[1][5] == 0 and room * shape.Parts[1][3] or room * shape.R * 1.5) / 2 + 0.5) * 2 end
+			local soft = math.clamp(tonumber(s.IconShadow) or 0, 0, 1)
+			if look and look.Glyph and soft > 0 then
+				under = New("ImageLabel", {
+					Image = look.Image, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, ImageColor3 = BLACK, ImageTransparency = 1 - soft,
+					AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, shape.Y, math.max(math.floor(1.2 * k + 0.5), 1)), Size = UDim2.fromOffset(px, px), ZIndex = 6, Parent = core,
+				})
+				NonInteract(under)
+			end
+			glyph = New("ImageLabel", {
+				Name = "Icon", Image = look and look.Image or "", BackgroundTransparency = 1, ScaleType = fill and Enum.ScaleType.Crop or Enum.ScaleType.Fit,
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, shape.Y), Size = UDim2.fromOffset(px, px), ZIndex = 7, Parent = core,
+			})
+			NonInteract(glyph)
+			if fill then
+				local bend = lone and shape.Parts[1][5] == 0 and shape.Parts[1][6] or 0.22
+				New("UICorner", { CornerRadius = round and UDim.new(0, math.max(round - thick - gap, 0)) or UDim.new(bend, 0), Parent = glyph })
+			end
+			glyphTone = New("UIGradient", { Enabled = false, Rotation = 90, Parent = glyph })
+
+			moves = Extra.Moves(s.Animate, "UserIcons Animate")
+			pace = math.clamp(tonumber(s.Speed) or 1, 0.05, 10)
+			if not moves.spin then spin = 0 end
+			if moves.shimmer and not bare then
+				local wide = lone and shape.Parts[1][5] == 0 and room * shape.Parts[1][3] or room * shape.R * 2
+				local bend = lone and shape.Parts[1][5] == 0 and shape.Parts[1][6] or 0.5
+				band = New("Frame", {
+					BackgroundColor3 = WHITE, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, shape.Y), Size = UDim2.fromOffset(wide, wide), ZIndex = 8, Parent = core,
+				})
+				NonInteract(band)
+				New("UICorner", { CornerRadius = round and UDim.new(0, math.max(round - thick - gap, 0)) or UDim.new(bend, 0), Parent = band })
+				bandTone = New("UIGradient", {
+					Rotation = 25, Offset = Vector2.new(-1.2, 0), Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.36, 1), nkp(0.5, 0.5), nkp(0.64, 1), nkp(1, 1) }), Parent = band,
+				})
+			end
+			tones.Rim, tones.Glow, tones.Icon = nil, nil, nil
+			fade.A = a
+		end
+
+		function c.paint(at)
+			local look = who()
+			if not look then return end
+			local layers = layersOf(look)
+			local tint, own = nil, nil
+			for _, t in ipairs(layers) do
+				if t.Look ~= nil then own = nil end
+				if t.Color ~= nil then
+					tint = first(t.Color)
+					own = tint ~= t.Color and t.Color or nil
+				end
+				if t.IconColor ~= nil then own = t.IconColor end
+			end
+			local base = colorOf(tint or "Accent", at, "Accent")
+			local s = Extra.Style(layers, base, "Medal")
+			local function pick(v)
+				if v == "Icon" then return base end
+				return colorOf(v, at, "Accent")
+			end
+			local function both(a, b) return b ~= nil and { first(a), b } or a end
+			if face and s.Background ~= false then
+				face.Paint(Extra.Lit(Extra.Stops(both(s.Background, s.Background2), pick), s.Shine), tonumber(s.GradientRotation) or 90)
+			end
+			if shade and #shade.Parts > 1 then
+				local stops = Extra.Stops(s.Outline or s.Background, pick)
+				local deep = stops[1][2]
+				for _, q in ipairs(stops) do
+					if q[2].R + q[2].G + q[2].B < deep.R + deep.G + deep.B then deep = q[2] end
+				end
+				shade.Paint({ { 0, deep:Lerp(BLACK, 0.35 + 0.6 * math.clamp(tonumber(s.Shadow) or 0, 0, 1)) } }, 0)
+			end
+			if ring then ring.Paint(Extra.Stops(s.Ring, pick), tonumber(s.GradientRotation) or 90) end
+			tones.Turn = tonumber(s.OutlineRotation) or 60
+			if s.Outline then
+				local stops = Extra.Stops(both(s.Outline, s.Outline2), pick)
+				if moves.spin then stops = Extra.Loop(stops) end
+				tones.Rim = stops
+				if rim then rim.Paint(stops, tones.Turn + spin) end
+				if line then
+					line.Color = #stops > 1 and WHITE or stops[1][2]
+					lineTone.Enabled = #stops > 1
+					if #stops > 1 then lineTone.Color = Extra.Blend(stops, 0, 1) end
+					lineTone.Rotation = tones.Turn + spin
+				end
+			end
+			if halo and s.Glow then
+				local g = s.Glow == true and base or pick(first(s.Glow))
+				if tones.Glow ~= g then
+					tones.Glow = g
+					halo.Paint(g)
+				end
+			end
+			if look.Glyph and glyph then
+				local plain = s.Background == false and { base:Lerp(WHITE, 0.3), base } or s.IconColor
+				local stops = Extra.Stops(own or plain, pick)
+				local key = Extra.StopsKey(stops)
+				if tones.Icon ~= key then
+					tones.Icon = key
+					glyph.ImageColor3 = #stops > 1 and WHITE or stops[1][2]
+					glyphTone.Enabled = #stops > 1
+					if #stops > 1 then glyphTone.Color = Extra.Blend(stops, 0, 1) end
+				end
+			end
+		end
+
+		function c.arrange() return false end
+		function c.Rows.fill()
+			local look, key = who()
+			if look and key ~= made then
+				c.build()
+				if shown and not Settings.ReduceMotion then
+					Snap(pop, { Scale = 0.7 })
+					Spring(pop, { Scale = 1 }, Presets.Bouncy)
+				end
+			end
+			return look ~= nil
+		end
+		function c.Rows.smallest() return nil end
+
+		function c.live(dt)
+			local on = d.live()
+			if on ~= shown then
+				shown = on
+				if on and not Settings.ReduceMotion then
+					Snap(pop, { Scale = 0.55 })
+					Spring(pop, { Scale = 1 }, Presets.Bouncy)
+				end
+			end
+			if not on or not dt then return end
+			beat = beat + dt * pace
+			if moves.spin and tones.Rim then
+				spin = (spin + dt * 60 * pace) % 360
+				if rim then rim.Turn(tones.Turn + spin) end
+				if lineTone then lineTone.Rotation = (tones.Turn + spin) % 360 end
+			end
+			if moves.pulse and halo and fade.A < 0.001 then
+				dim = dim + ((0.5 - 0.5 * math.cos(beat * 2.6)) * 0.55 - dim) * math.min(dt * 6, 1)
+				halo.Dim(dim)
+			end
+			if moves.float then core.Position = UDim2.new(0.5, 0, 0.5, math.sin(beat * 2.2) * 2.5 * c.K) end
+			if bandTone then bandTone.Offset = Vector2.new(math.clamp((beat % 3.4) / 0.9, 0, 1) * 2.4 - 1.2, 0) end
+		end
+		return c
+	end
+
 	local function waiting(o)
 		if Extra.Stopped or Extra.Looking then return true end
 		for _, w in ipairs(Library.Windows) do
@@ -14247,7 +15336,7 @@ function Extra.Overlays()
 			ClipsDescendants = false, Active = false, Enabled = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 			Size = UDim2.fromOffset(100, 40),
 		})
-		local c = sheet(o, gui, { live = function() return b.Shown end })
+		local c = (given.Badge and medal or sheet)(o, gui, { live = function() return b.Shown end })
 		local card = c.Card
 		local zoom = New("UIScale", { Parent = card })
 		local show = shower(b, o, c.Fade, function(on) gui.Enabled = on end)
@@ -14311,6 +15400,7 @@ function Extra.Overlays()
 			if math.abs(goal - size) < 0.004 then size = goal end
 			local v = math.max(math.floor(size * 50 + 0.5) / 50, 0.05)
 			if zoom.Scale ~= v then zoom.Scale = v end
+			if c.live then c.live(dt) end
 		end
 
 		local function settle()
@@ -14948,11 +16038,11 @@ function Extra.Overlays()
 
 	local HUB_ONLY = {
 		Id = true, Server = true, Send = true, Icon = true, Icons = true, Custom = true, Size = true, Color = true, Update = true, Each = true,
-		ShowSelf = true, Show = true, Sharing = true, Filter = true, OnChange = true, OnStatus = true, Target = true,
+		ShowSelf = true, Show = true, Sharing = true, Filter = true, OnChange = true, OnStatus = true, Target = true, Look = true, Shape = true,
 	}
 	local BADGE = {
 		Side = "Top", Offset = 1, Gap = 4, MinWidth = 0, Padding = 5, Corner = 99, Outline = "Accent", OutlineTransparency = 0.35,
-		Far = false, MinScale = 0.55, Priority = -1,
+		Far = false, MinScale = 0.45, Priority = -1,
 	}
 
 	function Library:AddUserIcons(o)
@@ -15005,21 +16095,16 @@ function Extra.Overlays()
 			for key, v in pairs(o) do
 				if not HUB_ONLY[key] then all[key] = v end
 			end
+			local mineOnly = nil
 			if type(o.Each) == "function" then
 				local ok, own = pcall(o.Each, player, hub.Users[player])
 				if not ok then Report("UserIcons Each", own) end
-				for key, v in pairs(ok and type(own) == "table" and own or {}) do all[key] = v end
+				mineOnly = ok and type(own) == "table" and own or nil
+				for key, v in pairs(mineOnly or {}) do all[key] = v end
 			end
 			if all.Rows == nil then
-				all.Rows = { { Center = {
-					Image = function() local look = hub._look(player) return look and look.Image or nil end,
-					IconColor = function()
-						local look = hub._look(player)
-						if not look or not look.Glyph then return WHITE end
-						return look.Color or o.Color or "Accent"
-					end,
-					IconSize = tonumber(all.Size) or tonumber(o.Size) or 24,
-				} } }
+				all.Rows, all.Update = {}, 0.2
+				all.Badge = { Style = o, Own = mineOnly, Look = function() return hub._look(player) end }
 			end
 			all.Target, all.Filter = player, allowed
 			return withDefaults(all)
@@ -15027,13 +16112,14 @@ function Extra.Overlays()
 		local function dress(player)
 			local card = hub.Cards[player]
 			local on = hub.Users[player] and o.Show ~= false and (player ~= LocalPlayer or o.ShowSelf ~= false)
-			if card and (card.Destroyed or not on) then
+			local all = on and dressing(player) or nil
+			if card and (card.Destroyed or not on or (card.Options.Badge ~= nil) ~= (all.Badge ~= nil)) then
 				card:Destroy()
 				hub.Cards[player] = nil
 				card = nil
 			end
 			if not on then return end
-			if card then card._set(dressing(player)) else hub.Cards[player] = make(dressing(player)) end
+			if card then card._set(all) else hub.Cards[player] = make(all) end
 		end
 		local function wear(player, v)
 			v = v or nil
@@ -15176,6 +16262,16 @@ function Extra.Overlays()
 			if changes.Id ~= nil or changes.Server ~= nil or changes.Send ~= nil then
 				room, marks, fails = nil, {}, 0
 				soon(0)
+			end
+			for player in pairs(copyOf(hub.Users)) do dress(player) end
+		end
+		function hub:Clear(...)
+			if hub.Destroyed then return end
+			for _, key in ipairs({ ... }) do
+				if not HUB_ONLY[key] or key == "Look" or key == "Shape" or key == "Color" or key == "Size" then
+					o[key] = nil
+					for _, card in pairs(hub.Cards) do card:Clear(key) end
+				end
 			end
 			for player in pairs(copyOf(hub.Users)) do dress(player) end
 		end

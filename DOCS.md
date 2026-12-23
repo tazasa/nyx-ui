@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.23.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.24.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -17,6 +17,7 @@ Version 2.23.0. This file lists every option, method and field the library has, 
 | Use my own logo | [Your own icon](#your-own-icon) |
 | Pop up a message or ask "Are you sure?" | [Notifications](#notifications), [Dialogs](#dialogs) |
 | Add a key system or paid plans | [Key system](#key-system), [Plans](#plans), [Locks](#locks) |
+| Change the key button at the top right | [The key button](#the-key-button) |
 | Only allow certain games | [Supported games](#supported-games) |
 | See who runs your script, or block someone | [Player log](#player-log) |
 | Stop people whose executor can't run it | [Blocking unsupported executors](#blocking-unsupported-executors) |
@@ -64,7 +65,7 @@ Version 2.23.0. This file lists every option, method and field the library has, 
   - [What it attaches to](#what-it-attaches-to), [where it sits](#where-it-sits), [players close together](#when-players-stand-close-together), [rows](#rows), [text shortcuts](#text-shortcuts), [bars](#bars)
   - [The card's look](#the-cards-look), [list style](#list-style), [size and distance](#size-and-distance), [colors](#colors-in-billboards), [showing and hiding](#showing-and-hiding-billboards), [your own rows](#rows-you-draw-yourself), [changing them later](#changing-billboards-later)
 - [User icons](#user-icons): icons over heads that everyone on your script can see
-  - [Options](#user-icon-options), [what gets sent](#what-gets-sent), [icons only some may wear](#icons-only-some-people-may-wear), [changing them later](#changing-user-icons-later)
+  - [Options](#user-icon-options), [how icons look](#how-icons-look), [what gets sent](#what-gets-sent), [icons only some may wear](#icons-only-some-people-may-wear), [changing them later](#changing-user-icons-later)
 - [Panels](#panels): [options](#panel-options), [buttons](#buttons-in-panels), [changing them later](#changing-panels-later)
 - [Target card](#target-card)
 - [Live lists](#live-lists)
@@ -73,7 +74,7 @@ Version 2.23.0. This file lists every option, method and field the library has, 
 
 **Who can use what**
 - [Locks](#locks)
-- [Key system](#key-system): [key services](#key-services), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [logging out](#logging-out)
+- [Key system](#key-system): [key services](#key-services), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [the key button](#the-key-button), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [logging out](#logging-out)
 - [Your own server](#your-own-server): one free server for icons, a player log and keys: [making it](#making-your-server), [times](#times), [player log](#player-log), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
 - [Plans](#plans)
 - [Supported games](#supported-games)
@@ -283,6 +284,7 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:CloseKey()` | - | Closes the key card. |
 | `Window:ForgetKey()` | - | Logs out of the key. See [Logging out](#logging-out). |
 | `Window:GetTrial()` | number or nil | The seconds left of the [free trial](#free-trial), or `nil` without a running one. |
+| `Window:SetKeyButton(options)` | boolean | Changes [the key button](#the-key-button). Returns `false` if there is none, or the options aren't text or a table. |
 | `Window:ResetTrial()` | `ok, reason` | Lets this device start its [free trial](#giving-someone-a-new-trial) again. Only for trials kept in a file, and only if you choose to call it. |
 | `Window:SetPlan(name)` | boolean | Changes the user's [plan](#plans). The name isn't case sensitive. Returns `false` (and prints a warning) if there's no plan with that name, or no plans at all. |
 | `Window:SetUpgradeLink(url)` | - | Changes the link the Upgrade button copies. |
@@ -1874,18 +1876,19 @@ Without `Server` everything still works, but people only see their own icon.
 | `Icons` | table | 12 starter icons | The icons people can choose from. See below. |
 | `Custom` | boolean | `false` | `true` lets people use any Roblox image by its ID, and shows images others picked that way. |
 | `Size` | number | `24` | Size of the icon in pixels. |
-| `Color` | `Color3` or theme color | `"Accent"` | Color of the library's own icons. Images keep their colors. |
+| `Color` | color or gradient | `"Accent"` | Color of the library's own icons. Images keep their colors. |
+| `Look`, `Shape`, `Outline`, `Glow` and more | | | [How the icons look](#how-icons-look). |
 | `ShowSelf` | boolean | `true` | `false` hides your own icon on your own screen. Others still see it. |
 | `Sharing` | boolean | `true` | `false` starts with your icon kept to yourself. |
 | `Show` | boolean | `true` | `false` draws nothing over heads, for when you only want the icons [in your own cards](#icons-inside-your-own-cards). |
 | `Filter` | function | - | `(player, icon)`. Return `false` to not show that player's icon. |
-| `Each` | function | - | `(player, icon)`. Return a table with `Size` or billboard options for only that player. |
+| `Each` | function | - | `(player, icon)`. Return a table with `Size`, `Look` or any other option for only that player. |
 | `Update` | number | `30` | Seconds between updates while others with an icon are around, from 10 to 120. When you're the only one it takes twice as long. The server can [slow it down](#when-your-script-gets-busy) when many people are on. |
 | `OnChange` | function | - | `(player, icon)`. Runs when someone's icon appears, changes or goes away. `icon` is `nil` when it's gone. |
 | `OnStatus` | function | - | `(status, error)`. Runs when the connection changes. |
 | `Send` | function | - | Use [something else than the server](#sharing-icons-another-way). |
 
-Every icon is a [billboard](#billboards), so all billboard options work too, like `Side`, `Offset`, `MaxDistance`, `ShowIf`, `Background`, `Outline` and `Rows`. The defaults make a small round badge above the head. For only the picture, use `Background = false`.
+Every icon is a [billboard](#billboards), so billboard options work too, like `Side`, `Offset`, `MaxDistance`, `ShowIf` and `Rows`. The defaults make a small round medal above the head, in the icon's own color.
 
 **The `Icons` list** can mix these:
 
@@ -1894,9 +1897,81 @@ Every icon is a [billboard](#billboards), so all billboard options work too, lik
 | A name from the [library's icons](#icons) | `"crown"` |
 | A Roblox image ID | `1234567890` |
 | Your own name for an image | `Fire = 1234567890` |
-| A table with a name and color | `{ Name = "Gold", Icon = "gem", Color = Color3.fromRGB(255, 200, 60) }` |
+| A table with a name, a color or a [whole look](#how-icons-look) | `{ Name = "Vip", Icon = "gem", Look = "Galaxy" }` |
 
 The names are what gets shared, so everyone needs the same list. If someone still runs an older version of your script without an icon, they don't see that one.
+
+### How icons look
+
+Pick a ready-made `Look` and a `Shape`, and change whatever you like on top:
+
+```lua
+Nyx:AddUserIcons({
+	Icon = "crown",
+	Look = "Gold",
+	Shape = "Hexagon",
+	Outline = { Color3.fromRGB(255, 80, 160), Color3.fromRGB(120, 90, 255) },   -- your own gradient
+	OutlineThickness = 3,
+	Animate = "Spin",
+})
+```
+
+**Looks.** `Medal`, `Solid`, `Sticker`, `Glass`, `Neon`, `Light`, `Minimal` and `Classic` use the icon's own `Color`. `Gold`, `Silver`, `Bronze`, `Ice`, `Fire`, `Toxic`, `Galaxy`, `Rainbow` and `Dark` bring their own colors. `Classic` is the plain dark circle from before version 2.24. `Nyx.IconLooks` lists them all.
+
+**Shapes.** `Circle`, `Rounded`, `Square`, `Diamond`, `Hexagon`, `Octagon`, `Shield`, `Star`, `Seal` and `Heart`, or the ID of an image to use as the shape (a white one with a clear background, so it can be colored). `Nyx.IconShapes` lists them.
+
+| Option | Type | With `Medal` | What it does |
+|---|---|---|---|
+| `Look` | string | `"Medal"` | The look to start from. Capitals don't matter. |
+| `Shape` | string or image ID | `"Circle"` | The badge's shape. |
+| `Color` | color or gradient | `"Accent"` | The icon's color. Most looks build the rest of the badge from it. |
+| `IconColor` | color or gradient | light to `Color` | Only the icon itself, when it should differ from the badge. |
+| `Background` | color, gradient or `false` | dark shade of `Color` | The inside. `false` leaves only the picture. |
+| `GradientRotation` | number | `90` | Direction of the inside's gradient, in degrees. `0` is left to right, `90` is top to bottom. |
+| `Transparency` | number | `0` | How see-through the inside is, from 0 to 1. |
+| `Outline` | color, gradient or `false` | light to dark `Color` | The edge around it. `false` for none. |
+| `OutlineThickness` | number | `2` | Its thickness in pixels. |
+| `OutlineRotation` | number | `60` | Direction of its gradient. |
+| `OutlineTransparency` | number | `0` | How see-through it is. |
+| `Ring` | color, gradient or `false` | nearly black | A thin second line inside the outline. |
+| `RingThickness` | number | `1` | Its thickness in pixels. |
+| `Glow` | color, `true` or `false` | `Color` | A soft light behind it. `true` uses the icon's color. |
+| `GlowStrength` | number | `0.35` | How bright, from 0 to 1. |
+| `GlowSize` | number | `1` | How far it reaches. `2` is twice as far. |
+| `Shadow` | number | `0.45` | The dark edge under the badge, from 0 (none) to 1. |
+| `Shine` | number | `0.1` | Light on the upper half, from 0 to 1. |
+| `IconShadow` | number | `0.5` | The small shadow under the icon, from 0 to 1. |
+| `Padding` | number | `8` | Space between the icon and the edge. |
+| `Corner` | number | - | Corner size in pixels for `Circle`, `Rounded`, `Square` and `Diamond`. On its own it gives a rounded square. |
+| `Fill` | boolean | `true` | Pictures that people picked by image ID fill the badge. `false` keeps them at `Size`. |
+| `Animate` | string or list | `"None"` | `"Spin"` turns the outline's gradient, `"Pulse"` breathes the glow, `"Float"` moves it up and down, `"Shimmer"` runs a shine over it. A list does several: `{ "Spin", "Float" }`. |
+| `Speed` | number | `1` | How fast it's animated. |
+
+- **Colors** can be a `Color3`, a [theme color](#themes) like `"Accent"`, or `"Icon"` for the icon's own color.
+- **Gradients** are a list of colors: `{ "Accent", "Accent2" }`, or `{ red, yellow, green }`. To say where each color sits, use `{ { 0, red }, { 0.2, yellow }, { 1, green } }`. A `ColorSequence` works too. The older `Outline2` and `Background2` still add a second color.
+- `Hexagon`, `Octagon`, `Shield`, `Star`, `Seal`, `Heart` and image shapes are always solid, so `Transparency` and `OutlineTransparency` do nothing there.
+- `Glow` stays round, whatever the shape is.
+- With [Reduce motion](#nyxconfigure) on, nothing is animated.
+
+**A look for one icon.** Every option in the table also works inside the `Icons` list. Everyone whose script has the same list sees it:
+
+```lua
+Icons = {
+	"star", "heart",
+	Vip = { Icon = "gem", Look = "Galaxy", Shape = "Star" },
+	Owner = { Icon = "crown", Look = "Gold", Shape = "Shield", Size = 30, Animate = "Shimmer" },
+}
+```
+
+**A look for one player.** Return the options from `Each`:
+
+```lua
+Each = function(player, icon)
+	if player:IsFriendsWith(game.Players.LocalPlayer.UserId) then return { Look = "Ice" } end
+end
+```
+
+An icon's own options win over the ones for all icons, and `Each` wins over both. With your own `Rows` the badge is replaced by a normal [billboard card](#the-cards-look), and these options do nothing.
 
 ### What gets sent
 
@@ -1941,7 +2016,8 @@ if OWNERS[game:GetService("Players").LocalPlayer.UserId] then Icons:SetIcon("Own
 | `Icons:GetUsers()` | A list of the players in this server who wear an icon, you included. |
 | `Icons:SetSharing(on)` | `false` stops others from seeing yours. You keep seeing theirs. |
 | `Icons:SetVisible(on)` | `false` hides every icon on your own screen. |
-| `Icons:Set(options)` | Changes any option, like `{ Size = 32, Side = "Right" }`. |
+| `Icons:Set(options)` | Changes any option, like `{ Look = "Neon", Size = 32 }`. The others stay as they are. |
+| `Icons:Clear(names...)` | Puts options about how icons look or where they sit back to their defaults, like `Icons:Clear("Outline", "Glow")`. |
 | `Icons:Sync()` | Asks the server again now, at most once every 3 seconds. |
 | `Icons:Destroy()` | Removes all icons and tells the server you're gone. |
 
@@ -3161,6 +3237,7 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `Note` | string | - | Text under the heading. |
 | `Placeholder` | string | `"Paste your key here"` | Grey text in the empty key box. |
 | `Link` | string or function | - | Adds a **Get key** button that copies this link. A function can make the link: `function() return url end`. Used instead of the [service's own link](#key-services). |
+| `Button` | string, table or `false` | glows without a key, green dot with one | [The key button](#the-key-button) at the top right. |
 | `Appeal` | table or string | - | Where [banned players](#banned-players) can appeal: `{ Discord = link }` or `{ Web = link }`. |
 | `BanReason` | string | a line that says to ask you | The reason [banned players](#banned-players) see when your service doesn't send one. |
 | `BanScreen` | boolean | `true` | `false` shows a ban as a line of text on the key card, like any other key that doesn't work. |
@@ -3175,8 +3252,84 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 - Keys are trimmed of spaces at the ends before checking. An empty box says "Enter a key first."
 - **A saved key is checked again every run**, so turning it off on your server (or removing it from `Keys`) revokes it. Nyx checks it during the startup animation, so a valid key goes straight to the menu with no key card. If your server is still answering when the animation ends, the card shows **Checking your key** for up to four seconds, then opens the key card. A late "yes" is still accepted the moment it arrives.
 - When a key is accepted, every `Premium` element, section and tab unlocks, and `Window.KeyValid` becomes `true`.
-- `Window:OpenKey()` opens the key card at any time. There's also a key button in the window header.
+- `Window:OpenKey()` opens the key card at any time. There's also a [key button](#the-key-button) in the window header.
 - While the key card blocks the menu, [keybinds](#keybind) do nothing.
+
+### The key button
+
+The key button sits at the top right of the window. Without a key it glows and says **No key**, so nobody can miss it. With a key it's a plain button with a green dot. `Button` changes both:
+
+```lua
+KeySystem = {
+	Keys = { "abc" },
+	Required = false,
+	Button = "Gold",                 -- the look once a key is active
+},
+```
+
+```lua
+Button = {
+	NoKey = "Button",                -- without a key: a bright "Enter key" button
+	Look = "Dot",                    -- with a key
+	Plans = {                        -- with a key, for each plan
+		Premium = "Medal",
+		Pro = { Look = "Neon", Text = "{plan}" },
+		Ultra = { Look = "Galaxy", Shape = "Hexagon", Click = "Plans" },
+	},
+},
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `NoKey` | string, table or `false` | `"Alert"` | How it looks without a key. `false` makes it a plain grey button. |
+| `Trial` | string or table | like `NoKey`, without moving | How it looks during a [free trial](#free-trial). |
+| `Plans` | table | - | How it looks for each [plan](#plans), by the plan's name. Without plans, use [the key's tier](#what-a-key-tells-you). |
+| everything below | | | For a working key. The same options work inside `NoKey`, `Trial` and each plan. |
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Look` | string | `"Dot"` | A look from the list below. |
+| `Text` | string, function or `false` | depends on the look | Words next to the icon. `{plan}` becomes the plan's name and `{time}` the time left on the key (`Lifetime` if it doesn't end). A function gets `(window, state, plan)` and is asked twice a second. |
+| `Icon` | string or image ID | the plan's icon, or `"key"` | The picture on it. |
+| `Color` | color or gradient | the plan's color, or `"Accent"` | The color most looks are built from. |
+| `Click` | string or function | `"Key"` | What it does when pressed. See below. |
+| `Tooltip` | string or `false` | tells if a key is active | The text when you hover over it. |
+| `Mark` | string or `false` | depends on the look | The small sign in the corner: `"Dot"` or `"Check"`. |
+| `MarkColor` | color | `"Success"` | Its color. |
+| `Shape`, `Outline`, `Background`, `Glow`, `Animate` and the rest | | | Everything from [How icons look](#how-icons-look), except `Padding`, `Corner` and `Fill`. `Shape` is for buttons without words. |
+
+**Looks made for the button:**
+
+| Look | What it looks like |
+|---|---|
+| `"Dot"` | The plain button with a green dot. |
+| `"Check"` | The plain button with a green check mark. |
+| `"Ring"` | A colored ring around a dark button. |
+| `"Tint"` | Softly colored and see-through. |
+| `"Plan"` | Filled with the plan's color, with its icon and name. |
+| `"Timer"` | A clock with the time left on the key. |
+| `"Alert"` | Glowing outline that says "No key". The default without a key. |
+| `"Button"` | A bright "Enter key" button with a shine running over it. |
+| `"Locked"` | A red lock that says "Locked". |
+| `"Quiet"` | The plain button with nothing on it. |
+
+All [icon looks](#how-icons-look) work too, except `Classic`: `Medal`, `Solid`, `Sticker`, `Glass`, `Neon`, `Gold`, `Silver`, `Bronze`, `Ice`, `Fire`, `Toxic`, `Galaxy`, `Rainbow`, `Dark`, `Light` and `Minimal`. With plans, every plan gets its own icon and color by itself, so `Button = "Medal"` is already different for each. `Nyx.KeyButtonLooks` lists every name.
+
+**What a click does:**
+
+| `Click` | What happens |
+|---|---|
+| `"Key"` | Opens the key card. |
+| `"Plans"` | Opens the [plans](#plans) pop-up. Without plans it opens the key card. |
+| `"None"` | Nothing. |
+| a link | Copies it, like `"https://discord.gg/yourserver"`. |
+| a function | Runs it with `(window, state, plan)`. `state` is `"Key"`, `"NoKey"` or `"Trial"`. |
+
+- `Button = false` takes the button away.
+- `Window:SetKeyButton(options)` changes it later. It takes the same things and starts from the defaults again.
+- When `Click` isn't `"Key"`, people can't reach **Forget key** from there. Add your own button that calls `Window:OpenKey()` if they should be able to log out.
+- Windows under 600 pixels wide, like on phones, show the button without words, so the title still fits.
+- With `Required = true` the key card covers the menu until a key works, so people only see the look for a key or a trial.
 
 ### Banned players
 
@@ -4387,6 +4540,8 @@ Every public function and value. Links go to the full description.
 | `Nyx.Presets` | table | Animation springs. [Animation](#animation) |
 | `Nyx.Fonts` | table | Fonts in use: `Regular`, `Medium`, `Bold`, `Heavy`, `Mono`. |
 | `Nyx.Icons` | list | Every icon name. |
+| `Nyx.IconLooks`, `Nyx.IconShapes` | list | Every look and shape for [user icons](#how-icons-look). |
+| `Nyx.KeyButtonLooks` | list | Every look for [the key button](#the-key-button). |
 | `Nyx.KeyServices` | list | Every [key service](#key-services) name. |
 | `Nyx.Features` | table | Every executor function Nyx knows, by group. |
 | `Nyx.Windows` | list | Every open window. |
@@ -4394,7 +4549,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.23.0"`. |
+| `Nyx.Version` | string | `"2.24.0"`. |
 
 ### Window
 
