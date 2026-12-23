@@ -221,8 +221,8 @@ ${show.keys}
 <div id="tests" hidden>
 <p id="tried"></p>
 <form id="hunt"><label>Find a device ID or name<input id="which" maxlength="80"></label><button>Find</button></form>
-<div class="wide"><table><thead><tr><th>Device</th><th>Name</th><th>Started</th><th>Time played</th><th></th></tr></thead><tbody id="trying"></tbody></table></div>
-<p>Everyone gets one trial per device. <b>Give a new trial</b> lets a device start again from zero. Names need the player log below, and the time played needs <b>Count = "Playing"</b>.</p>
+<div class="wide"><table><thead><tr><th>Device</th><th>Name</th><th>Started</th><th>Time played</th><th>Had a key</th><th></th></tr></thead><tbody id="trying"></tbody></table></div>
+<p>Everyone gets one trial per device, and none after using a real key. <b>Give a new trial</b> lets a device start again from zero. Names need the player log below, and the time played needs <b>Count = "Playing"</b>.</p>
 </div>
 <p>Let people use your script for a while before they need a key. Put this inside your <b>KeySystem</b>, next to any key service, and change the time to what you like:</p>
 ${show.trials}
@@ -317,7 +317,7 @@ async function tested() {
   if (!back) return;
   $("tried").textContent = back.total + (back.total === 1 ? " device" : " devices") + " started a trial, " + back.week + " in the last 7 days." + (back.trials.length === 200 ? " Showing the newest 200." : "");
   $("trying").replaceChildren(...back.trials.map((t) => line(
-    [t.id || "?", t.names || "", when(t.began), t.played],
+    [t.id || "?", t.names || "", t.began ? when(t.began) : "Never", t.played, t.keyed ? "Yes" : ""],
     [button("Give a new trial", { do: "again", id: t.device }, "Let " + (t.names || t.id || "this device") + " start a new trial?", tested)],
   )));
 }
@@ -420,10 +420,11 @@ async function prepare(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS players (user TEXT PRIMARY KEY, name TEXT NOT NULL, device TEXT NOT NULL, id TEXT NOT NULL, key TEXT, first INTEGER NOT NULL, last INTEGER NOT NULL, runs INTEGER NOT NULL, refused INTEGER NOT NULL) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS devices (hash TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS blocks (what TEXT PRIMARY KEY, name TEXT NOT NULL, reason TEXT NOT NULL, made INTEGER NOT NULL, until INTEGER) WITHOUT ROWID"),
-    db.prepare("CREATE TABLE IF NOT EXISTS trials (device TEXT PRIMARY KEY, began INTEGER NOT NULL, used INTEGER NOT NULL, paid INTEGER NOT NULL) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS trials (device TEXT PRIMARY KEY, began INTEGER NOT NULL, used INTEGER NOT NULL, paid INTEGER NOT NULL, keyed INTEGER) WITHOUT ROWID"),
   ]);
   await addColumn(db, "keys", "lasts");
   await addColumn(db, "blocks", "until");
+  await addColumn(db, "trials", "keyed");
   ready = true;
 }
 
@@ -510,21 +511,27 @@ async function trial(db, ask) {
   const stop = await blocked(db, who);
   if (stop) return answer(stop);
   const now = Math.floor(Date.now() / 1000);
-  const find = () => db.prepare("SELECT began, used, paid FROM trials WHERE device = ?").bind(who.device).first();
+  const find = () => db.prepare("SELECT began, used, paid, keyed FROM trials WHERE device = ?").bind(who.device).first();
   let row = await find();
-  if (!row && ask.start === true) {
-    await db.prepare("INSERT OR IGNORE INTO trials (device, began, used, paid) VALUES (?, ?, 0, ?)").bind(who.device, now, now).run();
-    await deviceId(db, who.device);
+  if (ask.keyed === true && !row?.keyed) {
+    await db.prepare("INSERT INTO trials (device, began, used, paid, keyed) VALUES (?, 0, 0, 0, 1) ON CONFLICT (device) DO UPDATE SET keyed = 1").bind(who.device).run();
+    if (!row) await deviceId(db, who.device);
     row = await find();
   }
-  if (!row) return answer({ ok: true, started: false });
+  if (!row?.began && ask.start === true && (!row?.keyed || ask.after === true)) {
+    await db.prepare("INSERT INTO trials (device, began, used, paid) VALUES (?, ?, 0, ?) ON CONFLICT (device) DO UPDATE SET began = excluded.began, paid = excluded.paid WHERE began = 0").bind(who.device, now, now).run();
+    if (!row) await deviceId(db, who.device);
+    row = await find();
+  }
+  const keyed = Boolean(row?.keyed);
+  if (!row?.began) return answer({ ok: true, started: false, keyed });
   const rest = Number.isInteger(ask.total) ? ask.total - row.used : 0;
   const slice = Number.isInteger(ask.slice) ? Math.min(ask.slice, rest, 3600) : 0;
   if (slice > 0 && row.paid <= now) {
     await db.prepare("UPDATE trials SET used = used + ?, paid = ? WHERE device = ? AND paid <= ?").bind(slice, now + slice, who.device, now).run();
     row = await find();
   }
-  return answer({ ok: true, started: true, age: Math.max(0, now - row.began), used: row.used, paid: Math.max(0, row.paid - now) });
+  return answer({ ok: true, started: true, keyed, age: Math.max(0, now - row.began), used: row.used, paid: Math.max(0, row.paid - now) });
 }
 
 async function check(db, ask) {
@@ -623,8 +630,8 @@ async function trials(db, ask) {
   const names = "(SELECT group_concat(name, ', ') FROM players WHERE players.device = trials.device AND name <> '')";
   const where = find === "" ? "" : ` WHERE devices.id = upper(?1) OR instr(lower(${names}), lower(?1)) > 0`;
   const [rows, sums] = await db.batch([
-    db.prepare(`SELECT trials.device, began, used, devices.id, ${names} AS names FROM trials LEFT JOIN devices ON devices.hash = trials.device${where} ORDER BY began DESC, trials.device LIMIT 200`).bind(...(find === "" ? [] : [find])),
-    db.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(began >= ?), 0) AS week FROM trials").bind(Math.floor(Date.now() / 1000) - 7 * DAY),
+    db.prepare(`SELECT trials.device, began, used, keyed, devices.id, ${names} AS names FROM trials LEFT JOIN devices ON devices.hash = trials.device${where} ORDER BY began DESC, trials.device LIMIT 200`).bind(...(find === "" ? [] : [find])),
+    db.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(began >= ?), 0) AS week FROM trials WHERE began > 0").bind(Math.floor(Date.now() / 1000) - 7 * DAY),
   ]);
   return answer({ ok: true, ...sums.results[0], trials: rows.results.map(({ used, ...t }) => ({ ...t, played: used > 0 ? sayTime(used) : "" })) });
 }

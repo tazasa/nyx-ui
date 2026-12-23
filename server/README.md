@@ -5,7 +5,7 @@ One small server for your script that does four things:
 - **Icons:** people who use your script see [each other's icons](../DOCS.md#user-icons) over their heads.
 - **Players:** you see [who runs your script](../DOCS.md#player-log), on which device and when, and you can block people.
 - **Keys:** it can check the keys for your [key system](../DOCS.md#key-system). You make them on a web page, and each key works for one Roblox account.
-- **Trials:** it remembers who had a [free trial](../DOCS.md#free-trial), so nobody gets a second one by deleting a file.
+- **Trials:** it remembers who had a [free trial](../DOCS.md#free-trial), so nobody gets a second one by deleting a file or logging out of a key.
 
 **Already use Luarmor, Junkie, KeyAuth or another [key service](../DOCS.md#key-services)?** Keep it for your keys and bans. It's always asked first, and this server is only the fallback.
 
@@ -94,7 +94,7 @@ The documentation explains [what it saves, what players are told and what it can
 
 **About free trials**
 
-- **What it stores:** a scrambled device ID, when the trial started and how long they played. It keeps them until you press **Give a new trial**, because otherwise people could start again later.
+- **What it stores:** a scrambled device ID, when the trial started, how long they played and whether they used a real key. It keeps them until you press **Give a new trial**, because otherwise people could start again later.
 - **It can be faked** by someone who edits your script.
 
 **About icons**
