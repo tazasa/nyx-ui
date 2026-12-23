@@ -50,13 +50,14 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.21",
+		Version = "2.22",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Bans from Luarmor, Junkie, KeyAuth and Keygen now show the full blocked screen",
-			"Try it: type NYX-BANNED-KEY as the key. It closes the demo, so run it again after",
-			"Your key service is always asked first. A Nyx server is only the fallback",
+			"Junkie: key tiers, keyless mode, and it can start your protected script by itself",
+			"KeyAuth: subscriptions, and clear messages when your app is paused",
+			"Panda: account limits, and your dashboard shows who uses a key",
+			"Scripts can see if a key is premium, its tier and when it ends",
 		},
 	},
 })
