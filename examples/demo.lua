@@ -1,5 +1,7 @@
 local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
+local KeyEnds = os.time() + 29 * 86400 + 18000
+
 local Window = Nyx:CreateWindow({
 	Title = "NYX",
 	Credit = "Both",
@@ -26,7 +28,7 @@ local Window = Nyx:CreateWindow({
 		Trial = { Time = "2m", Warn = { "1m" } },
 		Button = { Plans = { Premium = "Medal", Pro = "Neon", Ultra = "Galaxy" } },
 		ShowTime = true,
-		Expires = function() return os.time() + 29 * 86400 + 18000, os.time() - 86400 end,
+		Expires = function() return KeyEnds, KeyEnds - 30 * 86400 end,
 		Link = "https://example.com/get-key",
 		Save = true,
 	},
@@ -54,13 +56,15 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.26",
+		Version = "2.27",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Work.ink keys last as long as the script owner wants",
-			"They belong to one device, so people can't share them",
-			"Each Work.ink link can be its own kind of key",
+			"Logging out of a key can't get you a new free trial",
+			"The wait after wrong keys stays when you start the script again",
+			"Script owners can hide the Forget key button",
+			"Your own icon stays in the middle while the menu loads",
+			"Click Nyx Library at the start to copy its link",
 		},
 	},
 })
