@@ -2,9 +2,11 @@
 
 One small server for your script that does three things:
 
-- **Keys:** it checks the keys for your [key system](../DOCS.md#key-system). You make them on a web page, and each key works for one Roblox account.
 - **Icons:** people who use your script see [each other's icons](../DOCS.md#user-icons) over their heads.
 - **Players:** you see [who runs your script](../DOCS.md#player-log), on which device and when, and you can block people.
+- **Keys:** it can check the keys for your [key system](../DOCS.md#key-system). You make them on a web page, and each key works for one Roblox account.
+
+**Already use Luarmor, Junkie, KeyAuth or another [key service](../DOCS.md#key-services)?** Keep it for your keys and bans. It's always asked first, and this server is only the fallback.
 
 Use what you need. What you don't use does nothing. Every script maker runs their own server. It's free to start, and you don't have to write any code.
 

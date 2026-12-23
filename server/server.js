@@ -214,6 +214,7 @@ function home(request) {
 <h3>Use them in your script</h3>
 <p>Put this inside <b>Nyx:CreateWindow</b>. Change the note and the link to yours:</p>
 ${show.keys}
+<p>Already use Luarmor, Junkie or another key service? Keep it for your keys and bans. <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#key-services">List both</a>, and this server is only asked when the other one doesn't say yes.</p>
 <h2>Players</h2>
 <div id="crowd" hidden>
 <p id="sums"></p>
