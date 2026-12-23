@@ -1,4 +1,4 @@
---[[ Nyx UI v2.19.0
+--[[ Nyx UI v2.20.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -25,7 +25,7 @@ do
 end
 
 local Library = {
-	Version = "2.19.0",
+	Version = "2.20.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -204,7 +204,7 @@ local Settings = {
 	Roundness = 1,
 	TextScale = 1,
 	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
-	Notifications = { Position = "BottomRight", Duration = 4.5 },
+	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20 },
 }
 Library.Settings = Settings
 
@@ -5036,7 +5036,7 @@ end
 
 local function CheckKey(ks, key)
 	key = trimKey(key)
-	if key == "" then return false, "Enter a key first." end
+	if key == "" then return false, "Enter a key first.", false end
 	local why, down, asked, banned = nil, nil, nil, nil
 	local function ask(where, fn, ...)
 		local ok, good, msg = pcall(fn, ...)
@@ -5066,10 +5066,35 @@ local function CheckKey(ks, key)
 		if i == 1 or down or not s.Opt.Backup then
 			local good, msg = ask("KeySystem (" .. s.Name .. ")", s.Check, s.Opt, key)
 			if good then return true, msg end
-			if banned then return false, banned end
+			if banned then return false, banned, false end
 		end
 	end
-	return false, why or asked or down or "That key isn't valid."
+	return false, why or asked or down or "That key isn't valid.", asked == nil and down == nil
+end
+
+Extra.KeyTries = setmetatable({}, { __mode = "k" })
+function Extra.KeyLimit(ks)
+	if ks.Limit == false then return nil end
+	local l = type(ks.Limit) == "table" and ks.Limit or {}
+	return {
+		Tries = math.max(math.floor(tonumber(l.Tries) or 3), 1), Within = math.max(tonumber(l.Within) or 30, 1), Wait = math.max(tonumber(l.Wait) or 30, 1),
+	}
+end
+function Extra.KeyWait(ks)
+	local t = Extra.KeyTries[ks]
+	return t and math.max(t.Till - os.clock(), 0) or 0
+end
+function Extra.KeyWrong(ks)
+	local limit = Extra.KeyLimit(ks)
+	if not limit then return end
+	local t, now = Extra.KeyTries[ks] or { At = {}, Till = 0 }, os.clock()
+	Extra.KeyTries[ks] = t
+	local recent = { now }
+	for _, at in ipairs(t.At) do
+		if now - at <= limit.Within then recent[#recent + 1] = at end
+	end
+	t.At = recent
+	if #recent >= limit.Tries then t.At, t.Till = {}, now + limit.Wait end
 end
 
 function Extra.MakeFolder()
@@ -5496,21 +5521,40 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		})
 	end
 
-	local busy, linking = false, false
+	local busy, linking, held = false, false, false
+	local TOO_MANY = "Too many wrong keys. Wait a moment, then try again."
+	local function hold()
+		if held or active or Extra.KeyWait(ks) <= 0 then return end
+		held = true
+		setStatus(TOO_MANY, "bad")
+		Spawn(function()
+			while card.Parent and not active do
+				local rest = Extra.KeyWait(ks)
+				if rest <= 0 then break end
+				okLbl.Text = "Wait " .. string.format("%.0f", math.ceil(rest)) .. "s"
+				task.wait(0.2)
+			end
+			held = false
+			if not card.Parent or active then return end
+			okLbl.Text = "Unlock"
+			if status.Text == TOO_MANY then setStatus("You can try again now.") end
+		end)
+	end
 	local function submit()
-		if busy or active then return end
+		if busy or active or held then return end
 		busy = true
 		setStatus("Checking key...")
 		okLbl.Text = "Checking..."
 		local typed = box.Text
 		Spawn(function()
-			local ok, msg = CheckKey(ks, typed)
+			local ok, msg, wrong = CheckKey(ks, typed)
 			local free = not ok and trimKey(typed) == "" and Extra.KeyAllowed(ks)
 			if free then ok, msg = true, nil end
 			busy = false
 			if not card.Parent then return end
 			if ok then
 				active = true
+				Extra.KeyTries[ks] = nil
 				okLbl.Text = "Unlocked"
 				setStatus(type(msg) == "string" and msg or "Key accepted. Welcome in!", "good")
 				paintTile()
@@ -5520,6 +5564,8 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 			elseif not win:_shut() then
 				okLbl.Text = "Unlock"
 				setStatus(msg, "bad")
+				if wrong then Extra.KeyWrong(ks) end
+				hold()
 				shell.Shake()
 				Snap(fieldStroke, { Color = Theme.Danger, Transparency = 0 })
 				Spring(fieldStroke, { Color = Theme.Stroke, Transparency = 0.3 }, Presets.Gentle)
@@ -5527,6 +5573,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		end)
 	end
 
+	hold()
 	box.Focused:Connect(Guard(function()
 		Spring(fieldStroke, { Color = Theme.Accent, Transparency = 0 }, Presets.Smooth)
 	end))
@@ -6945,11 +6992,43 @@ local function ensureNotifHolder()
 	if notifK ~= 1 then New("UIScale", { Scale = notifK, Parent = notifHolder }) end
 	notifList = New("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = notifHolder })
 	placeNotifs()
+	Extra.Toasts.Live = {}
 end
 
+Extra.Toasts = { Live = {}, Queue = {} }
 function Extra.DropToasts()
 	if notifGui then notifGui:Destroy() end
 	notifGui = nil
+	Extra.Toasts.Live, Extra.Toasts.Queue = {}, {}
+end
+function Extra.ToastRoom()
+	local most = Settings.Notifications.Max
+	if most == false then return true end
+	local live = Extra.Toasts.Live
+	if #live == 0 then return true end
+	if #live >= math.max(math.floor(tonumber(most) or 5), 1) then return false end
+	local tall = notifHolder and notifHolder.Parent and notifHolder.AbsoluteSize.Y / notifK or 0
+	if tall < 60 then return true end
+	local used = 84
+	for _, sh in ipairs(live) do used = used + sh.Tall + 10 end
+	return used <= tall
+end
+function Extra.ToastGone(sh)
+	local live = Extra.Toasts.Live
+	for i, one in ipairs(live) do
+		if one == sh then
+			table.remove(live, i)
+			Delay(0.12, Extra.NextToast)
+			return
+		end
+	end
+end
+function Extra.NextToast()
+	local queue = Extra.Toasts.Queue
+	while #queue > 0 and Extra.ToastRoom() do
+		local item = table.remove(queue, 1)
+		item.Shell = Extra.ShowToast(item)
+	end
 end
 function Extra.HushToasts(on)
 	Extra.Hushed = on
@@ -6960,7 +7039,7 @@ local function toastShell(color)
 	ensureNotifHolder()
 	notifHolder.Visible = true
 	notifCount = notifCount + 1
-	local sh = {}
+	local sh = { Tall = 84 }
 	sh.wrap = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, LayoutOrder = notifCount, Parent = notifHolder,
 	})
@@ -7043,6 +7122,8 @@ end
 
 local function launchToast(sh, dur, onEnter, onTick)
 	local gone, hovered, remaining = false, false, dur
+	local live = Extra.Toasts.Live
+	live[#live + 1] = sh
 	local fade = GroupFade({ sh.toast })
 	fade.A = 1
 
@@ -7050,6 +7131,7 @@ local function launchToast(sh, dur, onEnter, onTick)
 		if gone then return end
 		local h = math.ceil(sh.inner.AbsoluteSize.Y / notifK)
 		if h < 10 then return end
+		sh.Tall = h
 		sh.toast.Size = UDim2.new(1, 0, 0, h)
 		Spring(sh.wrap, { Size = UDim2.new(1, 0, 0, h) }, Presets.Smooth)
 	end
@@ -7060,6 +7142,7 @@ local function launchToast(sh, dur, onEnter, onTick)
 		if gone then return end
 		gone = true
 		Tickers[ticker] = nil
+		Extra.ToastGone(sh)
 		Spring(sh.toast, { Position = UDim2.fromOffset(40 * notifSide(), 0) }, Presets.Smooth)
 		Spring(fade, { A = 1 }, Presets.Snappy, function()
 			Spring(sh.wrap, { Size = UDim2.new(1, 0, 0, 0) }, Presets.Smooth, function()
@@ -7069,7 +7152,11 @@ local function launchToast(sh, dur, onEnter, onTick)
 		end)
 	end
 	ticker = function(dt)
-		if not sh.toast.Parent then Tickers[ticker] = nil; return end
+		if not sh.toast.Parent then
+			Tickers[ticker] = nil
+			Extra.ToastGone(sh)
+			return
+		end
 		if not hovered then remaining = remaining - dt end
 		sh.prog.Size = UDim2.new(math.clamp(remaining / dur, 0, 1), 0, 1, 0)
 		if onTick then onTick(dt) end
@@ -7083,6 +7170,7 @@ local function launchToast(sh, dur, onEnter, onTick)
 			or NumberSequence.new({ nkp(0, 0.3), nkp(0.45, 0.88), nkp(1, 0.62) })
 		if sh.hover then sh.hover(on) end
 	end
+	function sh.renew(seconds) dur, remaining = seconds, seconds end
 	sh.click.MouseButton1Click:Connect(Tap(Guard(dismiss)))
 	OnHover(sh.click, function() hover(true) end, function() hover(false) end)
 
@@ -7103,6 +7191,47 @@ function Library:Notify(o)
 	if Extra.Stopped then return { Dismiss = function() end } end
 	if type(o) == "string" then o = { Content = o } end
 	if type(o) ~= "table" then o = {} end
+	local toasts, rules = Extra.Toasts, Settings.Notifications
+	local same = table.concat({ string.lower(tostring(o.Type or "info")), tostring(o.Title), tostring(o.Content), tostring(o.Icon), tostring(o.RichText) }, "\0")
+	if rules.Merge ~= false then
+		for _, list in ipairs({ toasts.Live, toasts.Queue }) do
+			for _, one in ipairs(list) do
+				local item = list == toasts.Live and one.Item or one
+				if item and item.Same == same then
+					item.Count, item.Options = item.Count + 1, o
+					if item.Shell then item.Shell.again(item.Count, Extra.ToastTime(o)) end
+					return item.Handle
+				end
+			end
+		end
+	end
+	local item = { Options = o, Same = same, Count = 1, Shell = nil, Handle = nil }
+	item.Handle = {
+		Dismiss = function()
+			if item.Shell then
+				item.Shell.dismiss()
+				return
+			end
+			for i, one in ipairs(Extra.Toasts.Queue) do
+				if one == item then table.remove(Extra.Toasts.Queue, i) break end
+			end
+		end,
+	}
+	if #toasts.Queue == 0 and Extra.ToastRoom() then
+		item.Shell = Extra.ShowToast(item)
+	else
+		while #toasts.Queue >= math.max(math.floor(tonumber(rules.Waiting) or 20), 1) do table.remove(toasts.Queue, 1) end
+		toasts.Queue[#toasts.Queue + 1] = item
+	end
+	return item.Handle
+end
+
+function Extra.ToastTime(o)
+	return math.max(tonumber(o.Duration) or tonumber(Settings.Notifications.Duration) or 4.5, 0.5)
+end
+
+function Extra.ShowToast(item)
+	local o = item.Options
 	local keys = { info = "Accent", success = "Success", warning = "Warning", error = "Danger" }
 	local kind = string.lower(tostring(o.Type or "info"))
 	if not keys[kind] then kind = "info" end
@@ -7149,6 +7278,17 @@ function Library:Notify(o)
 	close.Holder.AnchorPoint = Vector2.new(1, 0)
 	close.Holder.Position = UDim2.new(1, 0, 0, 3)
 	close.Holder.ImageTransparency = 0.25
+
+	local times = New("Frame", {
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 0), Size = UDim2.fromOffset(0, 18),
+		AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = color, BackgroundTransparency = 0.72, Visible = item.Count > 1, Parent = sh.inner,
+	})
+	Corner(times, "full")
+	Pad(times, 7, 0, 7, 0)
+	local timesText = New("TextLabel", {
+		Text = "x" .. item.Count, FontFace = Fonts.Bold, TextSize = 11, AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1), TextColor3 = WHITE, Parent = times,
+	})
 
 	local text = New("Frame", {
 		Position = UDim2.fromOffset(48 + 10 * notifSide(), 0), Size = UDim2.new(1, -48, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
@@ -7204,7 +7344,8 @@ function Library:Notify(o)
 		Spring(close.Holder, { ImageColor3 = on and Theme.Text or Theme.Muted }, Presets.Snappy)
 	end
 
-	local dismiss = launchToast(sh, math.max(tonumber(o.Duration) or tonumber(Settings.Notifications.Duration) or 4.5, 0.5), function()
+	sh.Item = item
+	sh.dismiss = launchToast(sh, Extra.ToastTime(o), function()
 		Spring(pop, { Scale = 1 }, Presets.Bouncy)
 		Spring(text, { Position = UDim2.fromOffset(48, 0) }, Presets.Glide)
 		Delay(0.1, function()
@@ -7215,7 +7356,14 @@ function Library:Notify(o)
 		end)
 		Delay(0.3, sh.shine)
 	end)
-	return { Dismiss = function() dismiss() end }
+	function sh.again(count, seconds)
+		times.Visible = true
+		timesText.Text = count > 999 and "x999+" or "x" .. count
+		sh.renew(seconds)
+		Snap(pop, { Scale = 0.82 })
+		Spring(pop, { Scale = 1 }, Presets.Bouncy)
+	end
+	return sh
 end
 
 local function WelcomeToast(title, keyName, buttonName, icon)
@@ -7347,6 +7495,7 @@ function Library:Configure(c)
 	if type(c.Notifications) == "table" then
 		for k, v in pairs(c.Notifications) do Settings.Notifications[k] = v end
 		placeNotifs()
+		Extra.NextToast()
 	end
 	if c.Font ~= nil or c.MonoFont ~= nil or c.Fonts ~= nil then setFonts(c.Font, c.MonoFont, c.Fonts) end
 	if type(c.Presets) == "table" then
@@ -16807,7 +16956,7 @@ function Library:Unload()
 		pcall(function() w:Destroy(true) end)
 	end
 	for f in pairs(Closing) do pcall(f) end
-	if notifGui then notifGui:Destroy(); notifGui = nil end
+	Extra.DropToasts()
 	for _, c in ipairs(pressConns) do pcall(function() c:Disconnect() end) end
 	Delay(0.7, function() heartbeat:Disconnect() end)
 	local env = (getgenv and getgenv()) or _G

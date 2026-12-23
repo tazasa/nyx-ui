@@ -70,7 +70,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Supported games | List your games and anywhere else shows an Unsupported game card, with Load anyway and Close, or locked to your games only. Long lists get a scrolling, searchable list. |
 | Settings section | One line adds theme, accent colour, menu key, search, watermark, keybind list, notification corner, reduced motion and effects, all saved with configs. |
 | Dialogs | Confirm pop-ups with your own buttons, plus a "What's new" notice that shows once after each update. |
-| Notifications | Toasts with a type tag, a glowing progress bar, and a pause when hovered. |
+| Notifications | Toasts with a type tag, a glowing progress bar, and a pause when hovered. At most 5 at once, and repeats show as one with a counter. |
 | Billboards | Cards or plain text lists that float above, below or beside players and objects, with your own text, bars, icons and colors. They stay readable from far away and move apart when players stand close together. |
 | User icons | Everyone on your script can wear an icon over their head that the others see, picked from your list or by image ID. Uses the same free server as the keys. |
 | Panels | Draggable boxes for session stats, cash per hour or a farm timer, with bars and buttons. |

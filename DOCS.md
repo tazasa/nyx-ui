@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.19.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.20.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -1165,6 +1165,24 @@ Nyx:Configure({ Notifications = { Position = "TopRight", Duration = 3 } })
 ```
 
 `Position` is `"BottomRight"` (the default), `"BottomLeft"`, `"TopRight"` or `"TopLeft"`.
+
+### Notification limits
+
+At most 5 show at once, so a busy script can't fill the screen. On a small screen it can be fewer: only as many as fit. The others wait and appear in order when there's room, and their time only starts then.
+
+**The same notification again** doesn't take a new spot. The one that's there gets a counter, like `x3`, and its time starts over. "The same" means the same title, content, type and icon.
+
+```lua
+Nyx:Configure({ Notifications = { Max = 3, Merge = false } })
+```
+
+| Setting | Type | Default | What it does |
+|---|---|---|---|
+| `Max` | number or `false` | `5` | How many show at once. `false` removes the limit. |
+| `Merge` | boolean | `true` | `false` shows repeats as separate notifications. |
+| `Waiting` | number | `20` | How many can wait. When there are more, the one that has waited longest is dropped. |
+
+`:Dismiss()` also works on one that's still waiting: it never shows. For repeats, it closes the whole group.
 
 ---
 
@@ -2867,6 +2885,7 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `Note` | string | - | Text under the heading. |
 | `Placeholder` | string | `"Paste your key here"` | Grey text in the empty key box. |
 | `Link` | string or function | - | Adds a **Get key** button that copies this link. A function can make the link: `function() return url end`. Used instead of the [service's own link](#key-services). |
+| `Limit` | table or `false` | `{ Tries = 3, Within = 30, Wait = 30 }` | [The wait after wrong keys](#too-many-wrong-keys). `false` turns it off. |
 | `Save` | boolean | `true` | Remembers a working key on this device, so people don't type it every time. Only this script can see it ([its own folder](#where-things-are-saved)). `false` asks every time. |
 | `SaveAs` | string | `"key"` | The saved key's file name: `<ConfigFolder>/<SaveAs>.key`. |
 | `OnSuccess` | function | - | `function(key)`, called when a key is accepted. |
@@ -2877,6 +2896,27 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 - **A saved key is checked again every run**, so turning it off on your server (or removing it from `Keys`) revokes it. Nyx checks it during the startup animation, so a valid key goes straight to the menu with no key card. If your server is still answering when the animation ends, the card shows **Checking your key** for up to four seconds, then opens the key card. A late "yes" is still accepted the moment it arrives.
 - When a key is accepted, every `Premium` element, section and tab unlocks, and `Window.KeyValid` becomes `true`.
 - `Window:OpenKey()` opens the key card at any time. There's also a key button in the window header.
+
+### Too many wrong keys
+
+After 3 wrong keys within 30 seconds, the key card waits 30 seconds before the next try. The button counts down, and nothing is sent in the meantime. It works with every way of checking keys. Change it with `Limit`:
+
+```lua
+KeySystem = {
+	Service = { Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
+	Limit = { Tries = 5, Within = 60, Wait = 120 },
+},
+```
+
+| Setting | Default | What it does |
+|---|---|---|
+| `Tries` | `3` | How many wrong keys start the wait. |
+| `Within` | `30` | The seconds they have to fall in. Slower tries don't add up. |
+| `Wait` | `30` | How many seconds the wait lasts. |
+
+- An empty box, a saved key and a service that can't be reached don't count as wrong keys.
+- Closing the key card doesn't reset the wait. Starting the script again does.
+- Someone who edits your script can take it out. The limit they can't take out is the one on the server: [your own server](#server-settings) allows 20 tries a minute from one connection, and some [key services](#key-services) have their own.
 
 ### Logging out
 
@@ -3438,7 +3478,7 @@ Nyx:Configure({
 	ReduceMotion = false,
 	Quality = "Auto",
 	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
-	Notifications = { Position = "BottomRight", Duration = 4.5 },
+	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20 },
 	Presets = { Smooth = { 11, 1 } },
 })
 ```
@@ -3455,7 +3495,7 @@ Nyx:Configure({
 | `ReduceMotion` | boolean | `false` | `true`: movement finishes almost at once and the background stops drifting. Fades still play. | at once |
 | `Quality` | string | `"Auto"` | `"Auto"`, `"High"` or `"Low"`. See [Phones and tablets](#phones-and-tablets). | on things made after |
 | `Effects` | table or `false` | all on | Turn decorations on and off. See [Effects](#effects). | at once |
-| `Notifications` | table | `{ Position = "BottomRight", Duration = 4.5 }` | See [Notifications](#notifications). | at once |
+| `Notifications` | table | bottom right, 4.5 seconds, 5 at once | Corner, time and [limits](#notification-limits). | at once |
 | `Presets` | table | - | Retune animation curves. See [Animation](#animation). | at once |
 
 "On things made after" means: put it in `CreateWindow`, or call `Configure` before `CreateWindow`.
@@ -4036,7 +4076,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.19.0"`. |
+| `Nyx.Version` | string | `"2.20.0"`. |
 
 ### Window
 
