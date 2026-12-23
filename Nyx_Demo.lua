@@ -1,4 +1,4 @@
--- Nyx UI v2.14.4 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.16.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.14.4
+--[[ Nyx UI v2.16.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.14.4",
+	Version = "2.16.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -4328,7 +4328,14 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 		end, nameLbl)
 		function obj:_applyLock(instant)
 			local l, own = current()
-			if l then veil:Show(l, own, instant) else veil:Hide(instant) end
+			if l then
+				veil:Show(l, own, instant)
+			else
+				veil:Hide(instant)
+				local held = self._held
+				self._held = nil
+				if held ~= nil then Spawn(function() self:Set(held.Value) end) end
+			end
 		end
 		function obj:Lock(reason)
 			self._lock = newLock(false, reason)
@@ -4477,24 +4484,538 @@ local function trimKey(k)
 	return (tostring(k or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+function Extra.KeySay(text) error({ Say = text }, 0) end
+
+function Extra.Within(seconds, fn, ...)
+	local done, ok, back = false, false, nil
+	local args = table.pack(...)
+	task.spawn(function()
+		ok, back = pcall(function() return fn(table.unpack(args, 1, args.n)) end)
+		done = true
+	end)
+	local from = os.clock()
+	while not done and os.clock() - from < seconds do task.wait() end
+	if not done then error("no answer after " .. seconds .. " seconds", 0) end
+	if not ok then error(back, 0) end
+	return back
+end
+
+function Extra.Escape(v)
+	return (tostring(v):gsub("[^%w%-_%.~]", function(c) return string.format("%%%02X", string.byte(c)) end))
+end
+
+function Extra.FormBody(t)
+	local out = {}
+	for k, v in pairs(t) do out[#out + 1] = Extra.Escape(k) .. "=" .. Extra.Escape(v) end
+	table.sort(out)
+	return table.concat(out, "&")
+end
+
+function Extra.Seek(url, send, headers, method)
+	local web = Extra.Web()
+	local req = { Url = url, Method = method or (send ~= nil and "POST" or "GET"), Headers = {} }
+	for k, v in pairs(headers or {}) do req.Headers[k] = v end
+	if type(send) == "table" then
+		req.Headers["Content-Type"] = req.Headers["Content-Type"] or "application/json"
+		req.Body = HttpService:JSONEncode(send)
+	elseif send ~= nil then
+		req.Headers["Content-Type"] = req.Headers["Content-Type"] or "application/x-www-form-urlencoded"
+		req.Body = send
+	end
+	local code, body
+	if web then
+		local res = Extra.Within(20, web, req)
+		if type(res) ~= "table" then error("the executor's request function gave no answer", 0) end
+		code, body = tonumber(res.StatusCode) or 0, tostring(res.Body or "")
+	elseif req.Method == "GET" and next(req.Headers) == nil then
+		code, body = 200, tostring(Extra.Within(20, function() return game:HttpGet(url) end))
+	else
+		Extra.KeySay("Your executor can't check keys.")
+	end
+	if code == 429 then Extra.KeySay("Too many tries. Wait a minute and try again.") end
+	if code >= 500 or code == 0 then error("the server answered " .. code, 0) end
+	local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
+	return ok and data or nil, code, body
+end
+
+function Extra.SeekTable(...)
+	local data, code = Extra.Seek(...)
+	if type(data) ~= "table" then error("the answer (" .. code .. ") wasn't what this service sends", 0) end
+	return data, code
+end
+
+function Extra.Remote(url)
+	Extra._remote = Extra._remote or {}
+	if Extra._remote[url] == nil then
+		Extra._remote[url] = Extra.Within(20, function()
+			local f, err = loadstring(game:HttpGet(url))
+			if not f then error(err, 0) end
+			return f()
+		end)
+	end
+	return Extra._remote[url]
+end
+
+function Extra.Device()
+	local tries = {
+		function() return gethwid() end,
+		function() return game:GetService("RbxAnalyticsService"):GetClientId() end,
+	}
+	for _, f in ipairs(tries) do
+		local ok, id = pcall(f)
+		if ok and type(id) == "string" and id ~= "" then return id end
+	end
+	return "user-" .. tostring(LocalPlayer.UserId)
+end
+
+function Extra.When(v)
+	if type(v) == "number" or tonumber(v) then
+		v = tonumber(v)
+		return v > 100000000000 and v / 1000 or v
+	end
+	local y, mo, d, h, mi, s = tostring(v or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)[T ]?(%d*):?(%d*):?(%d*)")
+	if not y then return nil end
+	return os.time({
+		year = tonumber(y), month = tonumber(mo), day = tonumber(d),
+		hour = tonumber(h) or 0, min = tonumber(mi) or 0, sec = tonumber(s) or 0,
+	})
+end
+
+function Extra.KeyLeft(v)
+	local at = Extra.When(v)
+	if not at or at <= 0 then return nil end
+	local left = at - os.time()
+	if left <= 0 then return nil end
+	local n, unit = math.ceil(left / 86400), "day"
+	if left < 86400 then n, unit = math.ceil(left / 3600), "hour" end
+	return "Key accepted. " .. n .. " " .. unit .. (n == 1 and "" or "s") .. " left."
+end
+
+function Extra.KeyOver(v)
+	local at = Extra.When(v)
+	return at ~= nil and at > 0 and at <= os.time()
+end
+
+function Extra.KeySame(entry, key)
+	entry = trimKey(entry)
+	local hash = entry:lower():match("^sha256:(%x+)$")
+	if hash then
+		if Extra._hashed == nil or Extra._hashed.Key ~= key then Extra._hashed = { Key = key, Hash = Extra.Hash(key) } end
+		return Extra._hashed.Hash == hash
+	end
+	return entry ~= "" and entry == key
+end
+
+function Library:HashKey(key) return "sha256:" .. Extra.Hash(trimKey(key)) end
+
+function Extra.KeySetup()
+	local GONE, OFF, OTHER = "This key has expired.", "This key was turned off.", "This key belongs to another device."
+	local S = {}
+	Extra.KeyServices = S
+
+	S.nyx = { Name = "Nyx", Needs = { "Server" }, Check = function(o, key)
+		local server = tostring(o.Server):gsub("%s", ""):gsub("/+$", "")
+		if not server:find("^https?://") then server = "https://" .. server end
+		local back = Extra.SeekTable(server .. "/check", { key = key, user = string.format("%.0f", LocalPlayer.UserId) })
+		if type(back.ok) ~= "boolean" then error("Server isn't the address of a Nyx key server", 0) end
+		return back.ok, back.message
+	end }
+
+	S.luarmor = { Name = "Luarmor", Needs = { "ScriptId" }, Check = function(o, key)
+		local api = Extra.Remote("https://sdkapi-public.luarmor.net/library.lua")
+		api.script_id = o.ScriptId
+		local back = Extra.Within(20, api.check_key, key)
+		local code = type(back) == "table" and back.code or nil
+		if code == "KEY_VALID" then return true, Extra.KeyLeft(type(back.data) == "table" and back.data.auth_expire or nil) end
+		if code == "KEY_EXPIRED" then return false, GONE end
+		if code == "KEY_BANNED" then return false, OFF end
+		if code == "KEY_HWID_LOCKED" then return false, OTHER end
+		if code == "KEY_INCORRECT" or code == "KEY_INVALID" then return false end
+		error(tostring(code or "no code") .. " " .. tostring(type(back) == "table" and back.message or ""), 0)
+	end }
+
+	local JUNKIE = {
+		KEY_EXPIRED = GONE, KEY_INVALIDATED = OFF, HWID_MISMATCH = OTHER,
+		HWID_BANNED = "This device is banned.", PREMIUM_REQUIRED = "This needs a premium key.",
+	}
+	local function junkie(o)
+		local api = Extra.Remote("https://jnkie.com/sdk/library.lua")
+		api.service, api.identifier, api.provider = o.ServiceId, tostring(o.UserId), o.Provider
+		return api
+	end
+	S.junkie = {
+		Name = "Junkie", Needs = { "ServiceId", "UserId" },
+		Check = function(o, key)
+			local back = Extra.Within(20, junkie(o).check_key, key)
+			if type(back) ~= "table" then error("no answer", 0) end
+			if back.valid == true then
+				if o.Premium and back.is_premium ~= true then return false, JUNKIE.PREMIUM_REQUIRED end
+				return true
+			end
+			local why = tostring(back.error)
+			if JUNKIE[why] then return false, JUNKIE[why] end
+			if why == "KEY_INVALID" then return false end
+			if why:find("429", 1, true) then Extra.KeySay("Too many tries. Wait a minute and try again.") end
+			error(why, 0)
+		end,
+		Link = function(o)
+			if not o.Provider then return nil end
+			return Extra.Within(20, function()
+				local link, err = junkie(o).get_key_link()
+				if not link then error(tostring(err), 0) end
+				return link
+			end)
+		end,
+	}
+
+	S.panda = {
+		Name = "Panda", Needs = { "ServiceId" },
+		Check = function(o, key)
+			local back = Extra.SeekTable("https://api.pandauth.com/api/v1/keys/validate", {
+				ServiceID = o.ServiceId, HWID = Extra.Device(), Key = key,
+			})
+			if back.Authenticated_Status == "Success" then
+				if o.Premium and back.Key_Premium ~= true then return false, JUNKIE.PREMIUM_REQUIRED end
+				return true, Extra.KeyLeft(back.Expire_Date)
+			end
+			local note = tostring(back.Note or "")
+			if back.Authenticated_Status ~= "Failed" or note:find("^Service") then error(note, 0) end
+			return false, note ~= "" and note or nil
+		end,
+		Link = function(o)
+			return "https://ads.pandauth.com/getkey/" .. Extra.Escape(o.ServiceId) .. "?hwid=" .. Extra.Escape(Extra.Device())
+		end,
+	}
+
+	local function plato(path, send)
+		local hosts, last = { "https://api.platoboost.net", "https://api.platoboost.app" }, nil
+		for _, host in ipairs(hosts) do
+			local ok, back = pcall(Extra.SeekTable, host .. path, send)
+			if ok then return back end
+			if type(back) == "table" then error(back, 0) end
+			last = back
+		end
+		error(last, 0)
+	end
+	S.platoboost = {
+		Name = "Platoboost", Needs = { "ServiceId" },
+		Check = function(o, key)
+			local service, me = Extra.Escape(o.ServiceId), Extra.Hash(Extra.Device())
+			local nonce = o.Secret and HttpService:GenerateGUID(false):gsub("%-", "") or nil
+			local function good(back)
+				if type(back.data) ~= "table" or back.data.valid ~= true then return false end
+				if nonce and back.data.hash ~= Extra.Hash("true-" .. nonce .. "-" .. tostring(o.Secret)) then
+					error("the answer wasn't signed with this Secret", 0)
+				end
+				return true
+			end
+			local back = plato("/public/whitelist/" .. service .. "?identifier=" .. me .. "&key=" .. Extra.Escape(key) .. (nonce and "&nonce=" .. nonce or ""))
+			if back.success ~= true then error(tostring(back.message), 0) end
+			if good(back) then return true end
+			if key:sub(1, 4) ~= "KEY_" then return false end
+			back = plato("/public/redeem/" .. service, { identifier = me, key = key, nonce = nonce })
+			if back.success == true then return good(back) end
+			local why = tostring(back.message or "")
+			if why:find("^unique constraint violation") then return false, "You already have a key that works. Use that one until it runs out." end
+			if why:lower():find("key is invalid", 1, true) then return false end
+			return false, why ~= "" and why or nil
+		end,
+		Link = function(o)
+			if o._link and os.clock() - o._at < 540 then return o._link end
+			local back = plato("/public/start", { service = tonumber(o.ServiceId) or o.ServiceId, identifier = Extra.Hash(Extra.Device()) })
+			if back.success ~= true or type(back.data) ~= "table" then error(tostring(back.message), 0) end
+			o._link, o._at = back.data.url, os.clock()
+			return o._link
+		end,
+	}
+
+	S.workink = { Name = "WorkInk", Needs = { "LinkId" }, Check = function(o, key)
+		local back = Extra.SeekTable("https://work.ink/_api/v2/token/isValid/" .. Extra.Escape(key) .. (o.OneUse and "?deleteToken=1" or ""))
+		local info = type(back.info) == "table" and back.info or {}
+		if back.valid ~= true or info.linkId == nil then return false end
+		if tonumber(info.linkId) ~= tonumber(o.LinkId) then return false end
+		return true, not o.OneUse and Extra.KeyLeft(info.expiresAfter) or nil
+	end }
+
+	S.keyauth = { Name = "KeyAuth", Needs = { "AppName", "OwnerId" }, Check = function(o, key)
+		local function call(t)
+			t.name, t.ownerid = o.AppName, o.OwnerId
+			local data, _, body = Extra.Seek("https://keyauth.win/api/1.3/", Extra.FormBody(t))
+			if body == "KeyAuth_Invalid" then error("KeyAuth doesn't know this AppName and OwnerId", 0) end
+			if type(data) ~= "table" then error("KeyAuth's answer couldn't be read", 0) end
+			return data
+		end
+		local start = call({ type = "init", ver = o.Version or "1.0" })
+		if start.message == "invalidver" then error("Version isn't the one set on KeyAuth", 0) end
+		if start.success ~= true then error(tostring(start.message), 0) end
+		local back = call({ type = "license", key = key, hwid = Extra.Device(), sessionid = start.sessionid })
+		if back.success ~= true then return false, back.message end
+		local subs = type(back.info) == "table" and back.info.subscriptions
+		return true, Extra.KeyLeft(type(subs) == "table" and type(subs[1]) == "table" and subs[1].expiry or nil)
+	end }
+
+	S.lemonsqueezy = { Name = "LemonSqueezy", Needs = { "ProductId" }, Check = function(o, key)
+		local back = Extra.SeekTable("https://api.lemonsqueezy.com/v1/licenses/validate", Extra.FormBody({ license_key = key }), { Accept = "application/json" })
+		local meta, info = type(back.meta) == "table" and back.meta or {}, type(back.license_key) == "table" and back.license_key or {}
+		if meta.product_id == nil or tonumber(meta.product_id) ~= tonumber(o.ProductId) then return false end
+		if o.VariantId and tonumber(meta.variant_id) ~= tonumber(o.VariantId) then return false end
+		if info.status == "expired" then return false, GONE end
+		if info.status == "disabled" then return false, OFF end
+		return back.valid == true, Extra.KeyLeft(info.expires_at)
+	end }
+
+	S.gumroad = { Name = "Gumroad", Needs = { "ProductId" }, Check = function(o, key)
+		local back = Extra.SeekTable("https://api.gumroad.com/v2/licenses/verify", Extra.FormBody({
+			product_id = o.ProductId, license_key = key, increment_uses_count = "false",
+		}))
+		if back.success ~= true then return false end
+		local p = type(back.purchase) == "table" and back.purchase or {}
+		if p.refunded == true or p.chargebacked == true or (p.disputed == true and p.dispute_won ~= true) then
+			return false, "This purchase was refunded."
+		end
+		for _, at in ipairs({ "subscription_ended_at", "subscription_cancelled_at", "subscription_failed_at" }) do
+			if Extra.KeyOver(p[at]) then return false, "This membership has ended." end
+		end
+		return true
+	end }
+
+	S.polar = { Name = "Polar", Needs = { "OrganizationId" }, Check = function(o, key)
+		local back, code = Extra.SeekTable("https://api.polar.sh/v1/customer-portal/license-keys/validate", {
+			key = key, organization_id = o.OrganizationId, benefit_id = o.BenefitId,
+		})
+		if code == 404 then return false end
+		if code ~= 200 then error("Polar answered " .. code .. ". Is OrganizationId right?", 0) end
+		if back.status ~= "granted" then return false end
+		if Extra.KeyOver(back.expires_at) then return false, GONE end
+		return true, Extra.KeyLeft(back.expires_at)
+	end }
+
+	S.keygen = { Name = "Keygen", Needs = { "Account" }, Check = function(o, key)
+		local ask = { meta = { key = key } }
+		if o.ProductId then ask.meta.scope = { product = o.ProductId } end
+		local back, code = Extra.SeekTable("https://api.keygen.sh/v1/accounts/" .. Extra.Escape(o.Account) .. "/licenses/actions/validate-key", ask, {
+			["Content-Type"] = "application/vnd.api+json", Accept = "application/vnd.api+json",
+		})
+		local meta = type(back.meta) == "table" and back.meta or {}
+		if type(meta.valid) ~= "boolean" then error("Keygen answered " .. code .. ". Is Account right?", 0) end
+		local info = type(back.data) == "table" and type(back.data.attributes) == "table" and back.data.attributes or {}
+		if meta.valid then return true, Extra.KeyLeft(info.expiry) end
+		if meta.code == "EXPIRED" then return false, GONE end
+		if meta.code == "SUSPENDED" or meta.code == "BANNED" then return false, OFF end
+		if tostring(meta.code):find("SCOPE_REQUIRED", 1, true) or tostring(meta.code):find("^NO_MACHINE") then error(tostring(meta.detail), 0) end
+		return false
+	end }
+
+	S.keyforge = { Name = "Keyforge", Needs = { "ProductId" }, Check = function(o, key)
+		local ask = { licenseKey = key, deviceIdentifier = Extra.Hash(Extra.Device()), productId = o.ProductId }
+		local root = "https://keyforge.dev/api/v1/public/licenses/"
+		local back = Extra.SeekTable(root .. "validate", ask)
+		if back.isValid ~= true then
+			ask.deviceName = "Roblox"
+			back = Extra.SeekTable(root .. "activate", ask)
+		end
+		if back.isValid == true then
+			return true, Extra.KeyLeft(type(back.license) == "table" and back.license.expiresAt or nil)
+		end
+		local err = type(back.error) == "table" and back.error or {}
+		if err.code == "invalid_license" then return false end
+		return false, err.message
+	end }
+
+	local GATE = {
+		EXPIRED = GONE, NOT_ACTIVE = OFF, LICENSE_SCOPE_FAILED = "This key is for something else.",
+		IP_LIMIT_EXCEEDED = "This key is used in too many places.", RATE_LIMIT_EXCEEDED = "Too many tries. Wait a minute and try again.",
+	}
+	S.licensegate = { Name = "LicenseGate", Needs = { "UserId" }, Check = function(o, key)
+		local root = tostring(o.Server or "https://api.licensegate.io"):gsub("/+$", "")
+		local back = Extra.SeekTable(root .. "/license/" .. Extra.Escape(o.UserId) .. "/" .. Extra.Escape(key) .. "/verify" .. (o.Scope and "?scope=" .. Extra.Escape(o.Scope) or ""))
+		return back.valid == true, GATE[back.result]
+	end }
+
+	S.list = { Name = "List", Needs = { "Url" }, Check = function(o, key)
+		local _, code, body = Extra.Seek(o.Url)
+		if code ~= 200 then error("the key list answered " .. code, 0) end
+		if body:find("^%s*<") then error("Url is a web page. Use the link to the raw text", 0) end
+		local why
+		for line in body:gmatch("[^\r\n]+") do
+			local name, rest = line:match("^([^|]*)|?(.*)$")
+			if not line:find("^%s*#") and Extra.KeySame(name, key) then
+				local user, last
+				for part in rest:gmatch("[^|]+") do
+					part = trimKey(part)
+					if part:find("^%d%d%d%d%-%d%d%-%d%d$") then last = part elseif part:find("^%d+$") then user = part end
+				end
+				if user and user ~= string.format("%.0f", LocalPlayer.UserId) then
+					why = "This key belongs to another Roblox account."
+				elseif last and Extra.When(last) + 86400 <= os.time() then
+					why = GONE
+				else
+					return true, last and Extra.KeyLeft(Extra.When(last) + 86400) or nil
+				end
+			end
+		end
+		return false, why
+	end }
+
+	S.web = { Name = "Web", Needs = { "Url" }, Check = function(o, key)
+		local values = {
+			key = key, user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name,
+			hwid = Extra.Device(), place = string.format("%.0f", game.PlaceId),
+		}
+		local function fill(v, plain)
+			if type(v) == "table" then
+				local out = {}
+				for k, x in pairs(v) do out[k] = fill(x, plain) end
+				return out
+			end
+			if type(v) ~= "string" then return v end
+			return (v:gsub("{(%l+)}", function(n)
+				if values[n] == nil then return nil end
+				return plain and values[n] or Extra.Escape(values[n])
+			end))
+		end
+		local data, code, body = Extra.Seek(fill(o.Url), fill(o.Body, type(o.Body) == "table"), fill(o.Headers, true), o.Method)
+		if type(o.Good) == "function" then return o.Good(data, code, key) end
+		if code < 200 or code > 299 then return false, type(data) == "table" and data.message or nil end
+		if o.Field then
+			local at = data
+			for part in tostring(o.Field):gmatch("[^%.]+") do at = type(at) == "table" and at[part] or nil end
+			return at == true, type(data) == "table" and data.message or nil
+		end
+		if type(data) == "table" then return data.ok == true or data.valid == true or data.success == true, data.message end
+		return trimKey(body):lower() == "true"
+	end }
+
+	local ALSO = {
+		pandaauth = "panda", pandauth = "panda", jnkie = "junkie", junkiedevelopment = "junkie", platorelay = "platoboost",
+		lemon = "lemonsqueezy", server = "nyx", url = "web", api = "web", pastebin = "list", github = "list",
+	}
+	Library.KeyServices = {}
+	for _, s in pairs(S) do Library.KeyServices[#Library.KeyServices + 1] = s.Name end
+	table.sort(Library.KeyServices)
+
+	function Extra.KeyEntries(ks)
+		if Extra.KeySeen == nil then Extra.KeySeen = setmetatable({}, { __mode = "k" }) end
+		if Extra.KeySeen[ks] then return Extra.KeySeen[ks] end
+		local raw, out = ks.Service or ks.Services, {}
+		if type(raw) == "string" or type(raw) == "table" and (raw.Name or raw.Check or type(raw[1]) == "string") then raw = { raw } end
+		if raw ~= nil and type(raw) ~= "table" then
+			Report("KeySystem", "Service needs a table, like { Name = \"Luarmor\", ScriptId = \"...\" }")
+			raw = nil
+		end
+		for _, one in ipairs(raw or {}) do
+			local o = {}
+			if type(one) == "table" then
+				for k, v in pairs(one) do o[k] = v end
+			else
+				o.Name = one
+			end
+			o.Name = o.Name or o[1]
+			local id = tostring(o.Name or ""):lower():gsub("[^%w]", "")
+			local def = S[ALSO[id] or id]
+			if type(o.Check) == "function" then
+				out[#out + 1] = { Name = tostring(o.Name or "your own check"), Opt = o, Check = function(_, key) return o.Check(key) end, Link = nil }
+			elseif not def then
+				Report("KeySystem", "'" .. tostring(o.Name) .. "' isn't a key service. There are: " .. table.concat(Library.KeyServices, ", "))
+			else
+				local missing
+				for _, need in ipairs(def.Needs) do
+					if o[need] == nil or o[need] == "" then missing = missing or need end
+				end
+				if missing then
+					Report("KeySystem", def.Name .. " needs " .. missing)
+				else
+					out[#out + 1] = { Name = def.Name, Opt = o, Check = def.Check, Link = def.Link }
+				end
+			end
+		end
+		Extra.KeySeen[ks] = out
+		return out
+	end
+end
+Extra.KeySetup()
+
+function Extra.KeyAllowed(ks)
+	local a = ks.Allow
+	if type(a) ~= "table" then return false end
+	local me = LocalPlayer
+	local function each(v, fn)
+		if v == nil then return false end
+		if type(v) ~= "table" or v.Id ~= nil then v = { v } end
+		for _, x in ipairs(v) do
+			local ok, yes = pcall(Extra.Within, 10, fn, x)
+			if ok and yes == true then return true end
+			if not ok then Report("KeySystem.Allow", yes) end
+		end
+		return false
+	end
+	if each(a.Users, function(u)
+		return tonumber(u) == me.UserId or type(u) == "string" and u:lower():gsub("^@", "") == me.Name:lower()
+	end) then return true end
+	if each(a.GamePass, function(id)
+		return game:GetService("MarketplaceService"):UserOwnsGamePassAsync(me.UserId, tonumber(id))
+	end) then return true end
+	if each(a.Group, function(g)
+		local id, rank = g, 1
+		if type(g) == "table" then id, rank = g.Id, tonumber(g.Rank) or 1 end
+		local ok, mine = pcall(function() return me:GetRankInGroupAsync(tonumber(id)) end)
+		if not ok then mine = me:GetRankInGroup(tonumber(id)) end
+		return mine >= rank
+	end) then return true end
+	if type(a.Check) == "function" then
+		return each({ me }, function(p) return a.Check(p) == true end)
+	end
+	return false
+end
+
+function Extra.KeyLinker(ks)
+	if type(ks.Link) == "function" then return function() return Extra.Within(20, ks.Link) end end
+	if ks.Link then return function() return ks.Link end end
+	for _, s in ipairs(Extra.KeyEntries(ks)) do
+		if s.Link and not (s.Name == "Junkie" and not s.Opt.Provider) then
+			return function() return s.Link(s.Opt) end
+		end
+	end
+	local pass = type(ks.Allow) == "table" and ks.Allow.GamePass or nil
+	if type(pass) == "table" then pass = pass[1] end
+	if tonumber(pass) then
+		return function() return "https://www.roblox.com/game-pass/" .. string.format("%.0f", tonumber(pass)) end
+	end
+	return nil
+end
+
 local function CheckKey(ks, key)
 	key = trimKey(key)
 	if key == "" then return false, "Enter a key first." end
-	if type(ks.Check) == "function" then
-		local ok, good, msg = pcall(ks.Check, key)
-		if not ok then
-			Report("KeySystem.Check", good)
-			return false, "Couldn't check the key right now. Try again."
+	local why, down, asked = nil, nil, nil
+	local function ask(where, fn, ...)
+		local ok, good, msg = pcall(fn, ...)
+		if ok then
+			if good then return true, type(msg) == "string" and msg or nil end
+			if type(msg) == "string" and msg ~= "" then why = why or msg end
+		elseif type(good) == "table" and good.Say then
+			asked = asked or good.Say
+		else
+			Report(where, good)
+			down = "Couldn't check the key right now. Try again."
 		end
+		return false
+	end
+	if type(ks.Check) == "function" then
+		local good, msg = ask("KeySystem.Check", ks.Check, key)
 		if good then return true, msg end
-		return false, type(msg) == "string" and msg or "That key isn't valid."
+	else
+		local keys = ks.Keys or ks.Key
+		if type(keys) == "string" then keys = { keys } end
+		for _, k in ipairs(type(keys) == "table" and keys or {}) do
+			if Extra.KeySame(k, key) then return true end
+		end
 	end
-	local keys = ks.Keys or ks.Key
-	if type(keys) == "string" then keys = { keys } end
-	for _, k in ipairs(type(keys) == "table" and keys or {}) do
-		if trimKey(k) == key then return true end
+	for _, s in ipairs(Extra.KeyEntries(ks)) do
+		local good, msg = ask("KeySystem (" .. s.Name .. ")", s.Check, s.Opt, key)
+		if good then return true, msg end
 	end
-	return false, "That key isn't valid."
+	return false, why or asked or down or "That key isn't valid."
 end
 
 function Extra.MakeFolder()
@@ -4872,7 +5393,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	Corner(field, 10)
 	local fieldStroke = New("UIStroke", { Thickness = 1, Transparency = 0.3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Theme.Stroke, Parent = field })
 	local box = New("TextBox", {
-		Text = active and maskKey(win.Key) or "", PlaceholderText = ks.Placeholder or "Paste your key here",
+		Text = active and (win.KeyFree and "No key needed" or maskKey(win.Key)) or "", PlaceholderText = ks.Placeholder or "Paste your key here",
 		FontFace = Fonts.Mono, TextSize = 13, ClearTextOnFocus = false, TextEditable = not active,
 		Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(14, 0), TextXAlignment = Enum.TextXAlignment.Left,
 		Bind = { PlaceholderColor3 = "SubText" }, Parent = field,
@@ -4890,7 +5411,8 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 
 	local row = New("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, LayoutOrder = 7, Parent = card })
 	List(row, 8, true)
-	local secondText = active and "Forget key" or ks.Link and "Get key"
+	local linker = not active and Extra.KeyLinker(ks) or nil
+	local secondText = active and not win.KeyFree and "Forget key" or linker and "Get key" or nil
 	local half, whole = UDim2.new(0.5, -4, 1, 0), UDim2.fromScale(1, 1)
 	local secBtn = secondText and KeyButton(row, secondText, false, half, 1)
 	local okBtn, okLbl = KeyButton(row, active and "Done" or "Unlock", true, secondText and half or whole, 2)
@@ -4907,7 +5429,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		end)))
 	end
 
-	local busy = false
+	local busy, linking = false, false
 	local function submit()
 		if busy or active then return end
 		busy = true
@@ -4916,6 +5438,8 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		local typed = box.Text
 		Spawn(function()
 			local ok, msg = CheckKey(ks, typed)
+			local free = not ok and trimKey(typed) == "" and Extra.KeyAllowed(ks)
+			if free then ok, msg = true, nil end
 			busy = false
 			if not card.Parent then return end
 			if ok then
@@ -4925,7 +5449,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 				paintTile()
 				Snap(tileScale, { Scale = 1.14 })
 				Spring(tileScale, { Scale = 1 }, Presets.Pop)
-				win:_acceptKey(trimKey(typed))
+				win:_acceptKey(not free and trimKey(typed) or nil)
 			else
 				okLbl.Text = "Unlock"
 				setStatus(msg, "bad")
@@ -4950,11 +5474,23 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		secBtn.MouseButton1Click:Connect(Tap(Guard(function()
 			if active then
 				win:ForgetKey()
-			else
-				if copyText(ks.Link) then
+			elseif linker and not linking then
+				linking = true
+				if type(ks.Link) ~= "string" then setStatus("Getting your link...") end
+				local ok, link = pcall(linker)
+				linking = false
+				if not card.Parent or active then return end
+				if not ok or type(link) ~= "string" then
+					if type(link) == "table" and link.Say then
+						setStatus(link.Say, "bad")
+					else
+						Report("KeySystem.Link", link)
+						setStatus("Couldn't get the link right now. Try again.", "bad")
+					end
+				elseif copyText(link) then
 					setStatus("Key link copied to your clipboard.", "good")
 				else
-					setStatus(tostring(ks.Link))
+					setStatus(link)
 				end
 			end
 		end)))
@@ -6012,6 +6548,18 @@ local PLAN_STYLE = {
 }
 local PLAN_FALLBACK = { PLAN_STYLE.free, PLAN_STYLE.premium, PLAN_STYLE.pro, PLAN_STYLE.ultra }
 
+function Extra.Robux(v)
+	if v == nil or v == false or v == "" then return nil end
+	local n = tonumber(v)
+	if not n then return tostring(v) end
+	local text = string.format("%.0f", n)
+	repeat
+		local more
+		text, more = text:gsub("^(%-?%d+)(%d%d%d)", "%1,%2")
+	until more == 0
+	return "\238\128\130 " .. text
+end
+
 local function PlanList(po)
 	local src = type(po.Plans) == "table" and #po.Plans > 0 and po.Plans or { "Free", "Premium", "Pro", "Ultra" }
 	local out = {}
@@ -6031,6 +6579,7 @@ local function PlanList(po)
 			Icon = type(e.Icon) == "string" and IconData[e.Icon] and e.Icon or style.Icon,
 			Color = col,
 			Price = e.Price or (type(po.Prices) == "table" and po.Prices[name]) or nil,
+			Robux = Extra.Robux(e.Robux or (type(po.Robux) == "table" and po.Robux[name]) or nil),
 			Perks = perks, Link = e.Link,
 		}
 	end
@@ -6119,17 +6668,26 @@ local function PlanPanel(parent, win, onClose)
 			Size = UDim2.new(0, 80, 1, 0), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 0),
 			BackgroundTransparency = 1, Parent = row,
 		})
-		local rl = List(right, 0, true)
+		local rl = List(right, 0)
 		rl.HorizontalAlignment = Enum.HorizontalAlignment.Right
 		rl.VerticalAlignment = Enum.VerticalAlignment.Center
 		if i == cur then
 			StatusPill(right, p.Color, "Current", 1)
 		else
-			New("TextLabel", {
-				Text = i < cur and "Included" or tostring(p.Price or ""), FontFace = Fonts.Medium, TextSize = 12,
-				AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 1,
-				Bind = { TextColor3 = i < cur and "Muted" or "SubText" }, Parent = right,
-			})
+			local costs = {}
+			if i < cur then
+				costs[1] = "Included"
+			else
+				if p.Price then costs[1] = tostring(p.Price) end
+				if p.Robux then costs[#costs + 1] = p.Robux end
+			end
+			for n, text in ipairs(costs) do
+				New("TextLabel", {
+					Text = text, FontFace = Fonts.Medium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right,
+					AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, #costs > 1 and 16 or 40), LayoutOrder = n,
+					Bind = { TextColor3 = i < cur and "Muted" or "SubText" }, Parent = right,
+				})
+			end
 		end
 		rows[i] = { row = row, stroke = stroke, icon = ic, plan = p }
 		if canUpgrade and i > cur then
@@ -8502,6 +9060,7 @@ function Extra.Configs(tab, co)
 		local auto = Library:GetAutoload()
 		if auto and find(auto) then
 			Delay(0.2, function()
+				while (win._gated or win._blocked or win._barred) and not win.Destroyed do task.wait(0.1) end
 				if win.Destroyed then return end
 				local ok = Library:LoadConfig(auto)
 				if not ok then return end
@@ -9409,7 +9968,13 @@ function Library:CreateWindow(o)
 	}, WindowAPI)
 	local ks = type(o.KeySystem) == "table" and o.KeySystem or nil
 	win.KeySystem = ks
-	win.KeyValid = false
+	win.KeyValid, win.KeyFree = false, false
+	if ks then
+		Extra.KeyEntries(ks)
+		if not (ks.Check or ks.Keys or ks.Key or ks.Service or ks.Services or ks.Allow) then
+			Report("KeySystem", "there's nothing to check keys with. Add Service, Check or Keys")
+		end
+	end
 	win._skippable = ks ~= nil and ks.Required == false
 	win._gated = ks ~= nil and (ks.Required ~= false or ks.Prompt ~= false)
 	local games = type(o.Games) == "table" and o.Games or nil
@@ -10809,7 +11374,8 @@ function Library:CreateWindow(o)
 		if self.KeyValid or not ks or self.Destroyed then return end
 		self.KeyValid = true
 		self.Key = key
-		if not quiet then saveKey(ks, key) end
+		self.KeyFree = key == nil
+		if key and not quiet then saveKey(ks, key) end
 		for _, item in ipairs(self._premium) do
 			if item._lock and item._lock.premium then item:Unlock() end
 		end
@@ -10852,6 +11418,7 @@ function Library:CreateWindow(o)
 		pre = p
 		Spawn(function()
 			local ok, key, good = pcall(function()
+				if Extra.KeyAllowed(ks) then return nil, true end
 				local saved = readSavedKey(ks)
 				return saved, saved ~= nil and CheckKey(ks, saved) == true
 			end)
@@ -10864,7 +11431,7 @@ function Library:CreateWindow(o)
 		while not p.done do task.wait() end
 		if pre == p then pre = nil end
 		if p.dead or win.Destroyed then return false end
-		if p.good and p.key then
+		if p.good then
 			win:_acceptKey(p.key, true)
 			return true
 		end
@@ -10894,7 +11461,7 @@ function Library:CreateWindow(o)
 		pre = nil
 		forgetKey(ks)
 		if not self.KeyValid then return end
-		self.KeyValid, self.Key = false, nil
+		self.KeyValid, self.Key, self.KeyFree = false, nil, false
 
 		local seen, items = {}, {}
 		local function take(e)
@@ -11101,6 +11668,7 @@ function Library:GetConfig()
 	for flag, value in pairs(self.Flags) do out[flag] = serialize(value) end
 	for flag, opt in pairs(self.Options) do
 		if out[flag] == nil and (opt.Type == "Keybind" or opt.Type == "Dropdown") then out[flag] = { __n = true } end
+		if opt._held ~= nil then out[flag] = opt._held.Raw end
 	end
 	return HttpService:JSONEncode(out)
 end
@@ -11121,13 +11689,17 @@ function Library:LoadConfig(name)
 	local path = self.ConfigFolder .. "/" .. name .. ".json"
 	if not isfile(path) then return false, "no such config" end
 	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
-	if not ok then return false, "corrupt config" end
+	if not ok or type(data) ~= "table" then return false, "corrupt config" end
 	for _, late in ipairs({ false, true }) do
 		for flag, value in pairs(data) do
 			local opt = self.Options[flag]
 			if opt and opt.Set and (opt._late == true) == late then
 				local v = deserialize(value)
-				if v ~= nil or opt:Get() ~= nil then opt:Set(v) end
+				if type(opt.IsLocked) == "function" and opt._applyLock and opt:IsLocked() then
+					opt._held = { Raw = value, Value = v }
+				elseif v ~= nil or opt:Get() ~= nil then
+					opt:Set(v)
+				end
 			end
 		end
 	end
@@ -15752,9 +16324,9 @@ local Window = Nyx:CreateWindow({
 		Current = "Free",
 		Plans = {
 			{ Name = "Free", Perks = { "Main and Visuals" } },
-			{ Name = "Premium", Price = "$4.99", Perks = { "Premium tab", "Teleports" } },
-			{ Name = "Pro", Price = "$9.99", Perks = { "All of Premium", "Early updates" } },
-			{ Name = "Ultra", Price = "$19.99", Perks = { "Everything", "Priority support" } },
+			{ Name = "Premium", Price = "$4.99", Robux = 499, Perks = { "Premium tab", "Teleports" } },
+			{ Name = "Pro", Price = "$9.99", Robux = 999, Perks = { "All of Premium", "Early updates" } },
+			{ Name = "Ultra", Price = "$19.99", Robux = 1999, Perks = { "Everything", "Priority support" } },
 		},
 		KeyPlan = "Premium",
 		UpgradeLink = "https://example.com/upgrade",
@@ -15771,10 +16343,12 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.14",
+		Version = "2.16",
 		FirstRun = true,
 		Note = "A few new things to play with:",
 		Changes = {
+			"The key system works with 15 key services, game passes and groups",
+			"Plans can show prices in Robux (click the plan next to the title)",
 			"On screen tab: pick an icon to wear over your head",
 			"Player cards move apart when people stand close together",
 			"Click the number on a slider to type it",

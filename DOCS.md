@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.14.4. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.16.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -72,7 +72,7 @@ Version 2.14.4. This file lists every option, method and field the library has, 
 
 **Who can use what**
 - [Locks](#locks)
-- [Key system](#key-system)
+- [Key system](#key-system): [key services](#key-services), [making your key server](#making-your-key-server), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [logging out](#logging-out)
 - [Plans](#plans)
 - [Supported games](#supported-games)
 - [Executor support](#executor-support): [what your script needs](#script-requirements), [vital features](#vital-features), [blocking unsupported executors](#blocking-unsupported-executors)
@@ -140,6 +140,8 @@ The files:
 | `examples/billboards.lua` | Eight ready-made [billboard](#billboards) styles to try and copy. |
 | `examples/icons.lua` | A full menu for [icons over heads](#user-icons). |
 | `server/` | The small server that shares those icons, with a button to set up your own. |
+| `examples/keys.lua` | A menu whose keys are checked by [your own server](#making-your-key-server). |
+| `key-server/` | The small server that checks those keys, with a button to set up your own. |
 | `examples/overlays.lua` | Ready-made [panels](#panels), a [target card](#target-card), [lists](#live-lists) and an [action bar](#action-bar) to try and copy. |
 | `icons.html` | Search every icon name in your browser. |
 
@@ -299,6 +301,7 @@ Read these. Don't set them: use the methods above to change things.
 | `Window.Gui` | ScreenGui | The ScreenGui everything lives in. |
 | `Window.Destroyed` | boolean or nil | `true` once the window is closed for good. |
 | `Window.KeyValid` | boolean | `true` once a key was accepted. |
+| `Window.KeyFree` | boolean | `true` when [`Allow`](#letting-people-in-without-a-key) let this person in, so there's no key. |
 | `Window.Key` | string or nil | The accepted key, or `nil`. |
 | `Window.Plan` | string or nil | The current plan's name, or `nil` without plans. |
 | `Window.GameSupported` | boolean | `false` when `Games` is set and this game isn't in it. |
@@ -989,7 +992,7 @@ Nyx:LoadConfig("Legit")       -- set every flagged element back, running callbac
 | Function | Returns | What it does |
 |---|---|---|
 | `Nyx:SaveConfig(name)` | `true`, or `false, reason` | Saves every flag to `<name>.json` in [this script's folder](#where-things-are-saved). Saving to a name that exists overwrites it. |
-| `Nyx:LoadConfig(name)` | `true`, or `false, reason` | Sets every flagged element to the saved value, running its callback. Flags not in the file are left as they are. |
+| `Nyx:LoadConfig(name)` | `true`, or `false, reason` | Sets every flagged element to the saved value, running its callback. Flags not in the file are left as they are. A locked element gets its value when it's unlocked. |
 | `Nyx:GetConfig()` | string | Every flag as a JSON string, without saving it. |
 | `Nyx:ListConfigs()` | list of strings | Every saved config name, sorted A to Z. An empty list if there are none or the executor has no `listfiles`. |
 | `Nyx:DeleteConfig(name)` | `true`, or `false, reason` | Deletes a config. If it was the autoload config, autoload is turned off. |
@@ -1074,6 +1077,7 @@ How it behaves:
 - Clicking a config's row puts its name in the box, ready to update.
 - **Delete** needs a second tap to confirm, so nobody deletes a config by accident.
 - The star marks the autoload config. Only one config can be starred. When it loads at startup, a notification says so once the menu is open.
+- With a [key system](#key-system) that has to be passed first, the starred config waits until the key is accepted, so nothing it turns on runs before that.
 - On executors without file functions, the section says saving isn't available instead of breaking.
 
 Returns `{ Section = <the section>, Refresh = <function> }`. Call `:Refresh()` on it after you save or delete configs from your own code, so the list updates. You can add your own elements to `.Section`.
@@ -2696,30 +2700,229 @@ Tab:Lock("Coming soon")
 
 ## Key system
 
-Leave `KeySystem` out and there are no keys at all. Add it to `CreateWindow` to turn it on:
+Leave `KeySystem` out and there are no keys at all. Add it to `CreateWindow` to turn it on. Then pick how keys are checked:
+
+| You want | Use |
+|---|---|
+| Your own free server, with a web page to make keys | [`Service = { Name = "Nyx" }`](#making-your-key-server) |
+| A key service you already use, like Luarmor, Junkie, Panda, Platoboost, Work.ink or KeyAuth | [`Service`](#key-services) |
+| To sell keys through a shop, like Lemon Squeezy, Gumroad or Polar | [`Service`](#key-services) |
+| A list of keys in a text file online | [`Service = { Name = "List" }`](#a-list-of-keys-online) |
+| Any other server or database | [`Service = { Name = "Web" }`](#any-other-server) or [`Check`](#checking-keys-yourself) |
+| To let people in for owning a game pass, being in a group, or by name | [`Allow`](#letting-people-in-without-a-key) |
+| A quick test | [`Keys`](#keys-inside-your-script) |
+
+You can use several at once: a key works if any of them says yes.
 
 ```lua
 local Window = Nyx:CreateWindow({
 	Title = "My Hub",
 	KeySystem = {
-		Keys = { "KEY-ONE", "KEY-TWO" },
+		Service = { Name = "Luarmor", ScriptId = "your script id" },
 		Note = "Get a key in our Discord.",
-		Link = "https://your.site/key",
-		Save = true,
+		Link = "https://discord.gg/yourserver",
 	},
 })
 ```
 
+**What a key system can't do.** Your script runs on other people's computers, so someone who edits it can take the check out. Checking keys on a server stops shared, expired and guessed keys, not that. Keep your script obfuscated, and keep passwords and secret API keys out of it.
+
+### Key services
+
+Put the service's name and its options in `Service`. Capitals, spaces and dots in the name don't matter.
+
+| `Name` | Options (**bold** ones are needed) | One key per person | Get key button |
+|---|---|---|---|
+| `"Nyx"` | **`Server`**: your [key server's](#making-your-key-server) address | yes, by Roblox account | your `Link` |
+| `"Luarmor"` | **`ScriptId`** | yes, by device | your `Link` |
+| `"Junkie"` | **`ServiceId`** (its name or number), **`UserId`** (your Junkie user ID), `Provider` (for the button), `Premium` | yes, by device | made for you, with `Provider` |
+| `"Panda"` | **`ServiceId`**, `Premium` | yes, by device | made for you |
+| `"Platoboost"` | **`ServiceId`** (a number), `Secret` | yes, by device | made for you |
+| `"WorkInk"` | **`LinkId`**: the number of your link, `OneUse` | no | your `Link` |
+| `"KeyAuth"` | **`AppName`**, **`OwnerId`**, `Version` (`"1.0"`) | yes, by device | your `Link` |
+| `"LemonSqueezy"` | **`ProductId`**, `VariantId` | no | your `Link` |
+| `"Gumroad"` | **`ProductId`** | no | your `Link` |
+| `"Polar"` | **`OrganizationId`**, `BenefitId` | no | your `Link` |
+| `"Keygen"` | **`Account`**, `ProductId` | no | your `Link` |
+| `"Keyforge"` | **`ProductId`** | yes, by device | your `Link` |
+| `"LicenseGate"` | **`UserId`**, `Scope`, `Server` (if you host it yourself) | no, but it can limit IPs | your `Link` |
+| `"List"` | **`Url`**: see [below](#a-list-of-keys-online) | if you want | your `Link` |
+| `"Web"` | **`Url`**: see [below](#any-other-server) | up to your server | your `Link` |
+
+```lua
+Service = { Name = "Luarmor", ScriptId = "f42f3746fb3eb60f837d3673581c14a6" }
+Service = { Name = "Junkie", ServiceId = "my-service", UserId = "1234", Provider = "my-provider" }
+Service = { Name = "Panda", ServiceId = "myhub" }
+Service = { Name = "Platoboost", ServiceId = 1234 }
+Service = { Name = "WorkInk", LinkId = 10345 }
+Service = { Name = "KeyAuth", AppName = "My Hub", OwnerId = "abcdefghij" }
+Service = { Name = "Gumroad", ProductId = "SDGgCnivv6gTTHfVRfUBxQ==" }
+```
+
+More than one, in a list. They're asked in order until one says yes:
+
+```lua
+Service = {
+	{ Name = "Nyx", Server = "https://keys.your-name.workers.dev" },
+	{ Name = "Gumroad", ProductId = "your product id" },
+},
+```
+
+- `Premium = true` (Junkie and Panda) only accepts premium keys.
+- **Luarmor and Junkie:** Nyx loads their official library to check the key. If your script itself is protected by them, set the key in `OnSuccess` before you load it: `script_key = key` for Luarmor, `getgenv().SCRIPT_KEY = key` for Junkie. Don't use this with Junkie's one-time keys, because checking one uses it up.
+- **Work.ink:** set your link's destination to `https://work.ink/token`. `LinkId` matters: without it, a key from anyone's Work.ink link would work, so Nyx doesn't check without one. `OneUse = true` deletes a key once it's used, so people need a new one every time.
+- **Platoboost:** with `Secret`, Nyx also checks that the answer is signed. The secret is inside your script, so obfuscate it.
+- **KeyAuth, Lemon Squeezy, Gumroad, Polar, Keygen, Keyforge, LicenseGate:** nothing secret goes in your script. Never paste a seller key or API token.
+- **Linkvertise, Lootlabs and other ad links** can't check a key by themselves. Use them through Luarmor, Junkie, Panda or Platoboost.
+- **What is sent:** the key, plus this device's ID for services that lock keys to a device, or the Roblox user ID for `"Nyx"`.
+- A wrong name or a missing option is explained in the console, and no key works until it's fixed. If a service doesn't answer within 20 seconds, people see "Couldn't check the key right now."
+- `Nyx.KeyServices` lists every name.
+
+### Making your key server
+
+A free server of your own on Cloudflare. You need a free Cloudflare account and a GitHub or GitLab account. You don't write any code.
+
+1. Press this button, sign in and follow the page. You can keep every name it fills in. For `ADMIN_PASSWORD`, make up a password of at least 12 characters that you don't use anywhere else.
+
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tazasa/nyx-ui/tree/main/key-server)
+
+2. Open your server's address in a browser. It ends in `.workers.dev`. Type your password, and make your first keys.
+3. The same page shows the lines for your script, with your address already in them:
+
+```lua
+KeySystem = {
+	Service = { Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
+	Note = "Get a key in our Discord.",
+	Link = "https://discord.gg/yourserver",
+},
+```
+
+Each key works for one Roblox account: the first one that uses it. You can give keys an end date, turn them off, or free them for another account. The server only keeps a scrambled version of each key, so copy new keys right away. [`key-server/README.md`](key-server/README.md) explains the page, the free plan's limits and what to do when something is wrong. [`examples/keys.lua`](examples/keys.lua) is a full script.
+
+#### Setting up the key server by hand
+
+Only needed if the button doesn't work for you, or if you don't want a copy on your GitHub.
+
+1. Sign in at [dash.cloudflare.com](https://dash.cloudflare.com) and open **Workers & Pages**.
+2. Choose **Create application**, then **Start with Hello World!**. Give it a name and choose **Deploy**.
+3. Choose **Edit code**, delete what's there, and paste in all of [`key-server/keys.js`](key-server/keys.js). Save and deploy it.
+4. Open your Worker's address in a browser. It tells you how to add the database, and then the password.
+
+### A list of keys online
+
+Put your keys in a text file, one per line, and give Nyx the link to the **raw** text (GitHub, Gist, Pastebin or your own site):
+
+```lua
+Service = { Name = "List", Url = "https://raw.githubusercontent.com/you/keys/main/keys.txt" },
+```
+
+```
+# lines that start with # are notes
+# a key for anyone
+sha256:9f2c...
+# only for this Roblox user ID
+sha256:51ab... | 1234567
+# works until the end of that day (UTC)
+sha256:c07d... | 2027-01-31
+# both
+sha256:e88f... | 1234567 | 2027-01-31
+```
+
+People can open the link, so don't write keys in plain text there. Write the scrambled version that `print(Nyx:HashKey("YOUR-KEY"))` gives you. Make keys long and random: a short one can be guessed from its scrambled version. Change the file and the change counts from the next start, though GitHub can take a few minutes to show it.
+
+### Any other server
+
+`"Web"` asks any address you like, such as your own API, Firebase, Supabase or a Google Sheets script:
+
+```lua
+Service = { Name = "Web", Url = "https://your.site/check?key={key}&user={user}" },
+```
+
+```lua
+Service = {
+	Name = "Web",
+	Url = "https://your.site/check",
+	Method = "POST",
+	Body = { key = "{key}", device = "{hwid}" },
+	Field = "data.valid",
+},
+```
+
 | Option | Type | Default | What it does |
 |---|---|---|---|
-| `Keys` | list of strings | - | The keys that work. `Key = "..."` works for a single key. |
-| `Check` | function | - | `function(key) return ok, message end`. Checks a key yourself, for example by asking your server with `game:HttpGet`. Used instead of `Keys`. `message` is shown when `ok` is `false`. If it errors, people see "Couldn't check the key right now" and the error goes to the console. |
+| `Url` | string | **needed** | The address. |
+| `Method` | string | `"GET"`, or `"POST"` with a `Body` | How to ask. |
+| `Headers` | table | - | Extra headers. |
+| `Body` | table or string | - | A table is sent as JSON, a string as a form. |
+| `Field` | string | - | Where the answer's `true` is, like `"data.valid"`. |
+| `Good` | function | - | `function(answer, code, key) return ok, message end`. Decide yourself. `answer` is the JSON as a table, or `nil`. |
+
+- `{key}`, `{user}` (Roblox user ID), `{name}` (Roblox name), `{hwid}` (this device) and `{place}` (place ID) are filled in, in the address, headers and body.
+- Without `Field` or `Good`, a key works when the answer is just `true`, or JSON with `ok`, `valid` or `success` set to `true`. A `message` in the JSON is shown on the card.
+- For Firebase, make a `keys` list with `true` next to each key, and use `https://your-project-default-rtdb.firebaseio.com/keys/{key}.json`. Set its rules so people can read one key but not the whole list.
+
+### Checking keys yourself
+
+`Check` is a function that gets the typed key. Return `true`, or `false` and a message:
+
+```lua
+Check = function(key)
+	local ok = key == "something you worked out yourself"
+	return ok, "That key isn't right."
+end,
+```
+
+An entry in the `Service` list can have its own `Check` too, to use it together with the others: `{ Name = "Mine", Check = function(key) ... end }`.
+
+### Letting people in without a key
+
+`Allow` opens the menu for some people without asking for a key:
+
+```lua
+KeySystem = {
+	Service = { Name = "Nyx", Server = "https://keys.your-name.workers.dev" },
+	Allow = {
+		Users = { 1234567, "SomeName" },       -- Roblox user IDs or usernames
+		GamePass = 987654,                     -- owns this game pass, or any in a list
+		Group = { Id = 4321, Rank = 10 },      -- in this group, at this rank or higher
+		Check = function(player) return false end,
+	},
+},
+```
+
+- One match is enough. `Group = 4321` accepts every member, and a list accepts any of the groups.
+- `Allow` works with a service, or alone: with only a `GamePass`, **Get key** copies the link to the pass. After buying it, people press **Unlock** with the box empty.
+- User IDs are safer than names, because names can change.
+- `OnSuccess` gets `nil` as the key, and `Window.KeyFree` is `true`.
+
+### Keys inside your script
+
+> **Anyone who has your script can read these keys**, and one shared key works for everybody. Use this for testing, or when it doesn't matter who gets in. Otherwise use a [key service](#key-services).
+
+```lua
+KeySystem = {
+	Keys = { "KEY-ONE", "sha256:9f2c..." },
+	Note = "Get a key in our Discord.",
+	Link = "https://your.site/key",
+},
+```
+
+A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the script. It can still be shared.
+
+### Key system options
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Service` | table, or a list of them | - | [The key service to ask](#key-services). |
+| `Allow` | table | - | [Who gets in without a key](#letting-people-in-without-a-key). |
+| `Check` | function | - | `function(key) return ok, message end`. [Checks a key yourself](#checking-keys-yourself). Used instead of `Keys`. `message` is shown on the card. If it errors, people see "Couldn't check the key right now" and the error goes to the console. |
+| `Keys` | list of strings | - | The keys that work, [written in your script](#keys-inside-your-script). `Key = "..."` works for a single key. |
 | `Required` | boolean | `true` | `true`: the key card blocks the menu until a key works. `false`: the card has a **Skip for now** button, and skipping leaves `Premium` things locked. |
 | `Prompt` | boolean | `true` | Only with `Required = false`. `false` shows no key card at the start; it only opens when someone taps a `Premium` thing or the key button. |
 | `Title` | string | `"Key required"` | The card's heading. |
 | `Note` | string | - | Text under the heading. |
 | `Placeholder` | string | `"Paste your key here"` | Grey text in the empty key box. |
-| `Link` | string | - | Adds a **Get key** button that copies this link. |
+| `Link` | string or function | - | Adds a **Get key** button that copies this link. A function can make the link: `function() return url end`. Used instead of the [service's own link](#key-services). |
 | `Save` | boolean | `true` | Remembers a working key on this device, so people don't type it every time. Only this script can see it ([its own folder](#where-things-are-saved)). `false` asks every time. |
 | `SaveAs` | string | `"key"` | The saved key's file name: `<ConfigFolder>/<SaveAs>.key`. |
 | `OnSuccess` | function | - | `function(key)`, called when a key is accepted. |
@@ -2727,7 +2930,7 @@ local Window = Nyx:CreateWindow({
 | `ResetOnForget` | boolean | `true` | On logout, put `Premium` toggles, sliders, dropdowns and colour pickers back to their defaults. See below. |
 
 - Keys are trimmed of spaces at the ends before checking. An empty box says "Enter a key first."
-- **A saved key is checked again every run**, so removing it from `Keys` (or your server) revokes it. Nyx checks it during the startup animation, so a valid key goes straight to the menu with no key card. If your server is still answering when the animation ends, the card shows **Checking your key** for up to four seconds, then opens the key card. A late "yes" is still accepted the moment it arrives.
+- **A saved key is checked again every run**, so turning it off on your server (or removing it from `Keys`) revokes it. Nyx checks it during the startup animation, so a valid key goes straight to the menu with no key card. If your server is still answering when the animation ends, the card shows **Checking your key** for up to four seconds, then opens the key card. A late "yes" is still accepted the moment it arrives.
 - When a key is accepted, every `Premium` element, section and tab unlocks, and `Window.KeyValid` becomes `true`.
 - `Window:OpenKey()` opens the key card at any time. There's also a key button in the window header.
 
@@ -2742,8 +2945,6 @@ Once a key works, the key card has a **Forget key** button. `Window:ForgetKey()`
 5. If `KeyPlan` moved the user up a [plan](#plans), they go back to the plan they had before. A plan you set with `SetPlan` stays.
 6. `OnForget` runs.
 7. With `Required = true`, the menu hides and the key card comes back, as at the start. Otherwise the menu stays open with a short notice.
-
-> **Keys written in your script can be read by anyone who has the script.** For real protection, use `Check` and ask your own server.
 
 ---
 
@@ -2760,9 +2961,9 @@ Plan = {
 	Current = "Free",
 	Plans = {
 		{ Name = "Free" },
-		{ Name = "Premium", Price = "$4.99", Perks = { "Premium tab", "Teleports" } },
-		{ Name = "Pro", Price = "$9.99", Perks = { "Everything in Premium", "Early updates" }, Link = "https://your.site/pro" },
-		{ Name = "Ultra", Price = "$19.99", Icon = "gem", Color = Color3.fromRGB(255, 200, 92) },
+		{ Name = "Premium", Price = "$4.99", Robux = 499, Perks = { "Premium tab", "Teleports" } },
+		{ Name = "Pro", Price = "$9.99", Robux = 999, Perks = { "Everything in Premium", "Early updates" }, Link = "https://your.site/pro" },
+		{ Name = "Ultra", Robux = 1999, Icon = "gem", Color = Color3.fromRGB(255, 200, 92) },
 	},
 	UpgradeLink = "https://your.site/upgrade",
 	OnUpgrade = function(from, to) end,
@@ -2774,14 +2975,17 @@ Plan = {
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `Current` | string | the first plan | The plan the user is on. |
-| `Plans` | list | Free, Premium, Pro, Ultra | Every plan, **lowest first**. Each is a name, or a table with `Name`, `Price`, `Perks` (list of strings), `Link`, `Icon` and `Color`. |
+| `Plans` | list | Free, Premium, Pro, Ultra | Every plan, **lowest first**. Each is a name, or a table with `Name`, `Price`, `Robux`, `Perks` (list of strings), `Link`, `Icon` and `Color`. |
 | `Prices` | table | - | Prices by name instead of in each plan: `Prices = { Pro = "$9.99" }`. |
+| `Robux` | table | - | Robux prices by name instead of in each plan: `Robux = { Pro = 999 }`. |
 | `Perks` | table | - | Perks by name instead of in each plan: `Perks = { Pro = { "Early updates" } }`. |
 | `UpgradeLink` | string | - | The link Upgrade copies. A plan's own `Link` is used instead when it has one. |
 | `OnUpgrade` | function | - | `function(from, to)`, called when Upgrade is pressed, with the plan names. |
 | `KeyPlan` | string | - | A working key moves the user up to this plan. |
 | `Note` | string | - | Text under the pop-up's heading. |
 
+- **Money, Robux or both.** `Price` is shown as you write it, like `"$4.99"`. `Robux` is a number, shown with the Robux symbol and commas. Give a plan one of them, or both to show them under each other. Text in `Robux` that isn't a number, like `"R$ 499"`, is shown as you write it.
+- Prices are only text. Nyx doesn't sell anything itself: use `Link` or `OnUpgrade` to send people to your shop or game pass.
 - Free, Premium, Pro and Ultra have their own icon and colour. Other names get one by their place in the list. `Icon` and `Color` override them.
 - Without `UpgradeLink`, a plan `Link` or `OnUpgrade`, the pop-up only lists the plans, with no Upgrade button.
 - `Window:SetPlan("Pro")` changes the plan at any time (say, after your server confirms a purchase). `Window.Plan` holds the current one.
@@ -3542,7 +3746,7 @@ Yes, with [user icons](#user-icons). You make a small free server with one butto
 Yes, but they share flags, configs, the theme and notifications, and each has its own toggle key. Most scripts need only one.
 
 **Is the key system secure?**
-Keys written in your script can be read by anyone with the script. Use `Check` and ask your own server.
+Keys written in your script can be read by anyone with the script. Use a [key service](#key-services) instead. Nyx has [a free server of its own](#making-your-key-server), set up with one button. Someone who edits your script can still take the check out.
 
 **Will it run on a phone?**
 Yes. See [Phones and tablets](#phones-and-tablets).
@@ -3576,6 +3780,7 @@ Every public function and value. Links go to the full description.
 | `Nyx:ListConfigs()` | list | [Configs](#configs) |
 | `Nyx:DeleteConfig(name)` | `ok, reason` | [Configs](#configs) |
 | `Nyx:SetAutoload(name)` | `ok, reason` | [Configs](#configs) |
+| `Nyx:HashKey(key)` | string | [A scrambled key](#a-list-of-keys-online) |
 | `Nyx:GetAutoload()` | string or nil | [Configs](#configs) |
 | `Nyx:CheckFeatures(list)` | `ok, missing, rows` | [Script requirements](#script-requirements) |
 | `Nyx:Unload()` | - | Removes every window, billboard, panel, list, action bar, notification and connection. |
@@ -3593,13 +3798,14 @@ Every public function and value. Links go to the full description.
 | `Nyx.Presets` | table | Animation springs. [Animation](#animation) |
 | `Nyx.Fonts` | table | Fonts in use: `Regular`, `Medium`, `Bold`, `Heavy`, `Mono`. |
 | `Nyx.Icons` | list | Every icon name. |
+| `Nyx.KeyServices` | list | Every [key service](#key-services) name. |
 | `Nyx.Features` | table | Every executor function Nyx knows, by group. |
 | `Nyx.Windows` | list | Every open window. |
 | `Nyx.Executor` | table | `{ Name, Version }` of the executor. |
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.14.4"`. |
+| `Nyx.Version` | string | `"2.16.0"`. |
 
 ### Window
 
