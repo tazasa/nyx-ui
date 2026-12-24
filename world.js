@@ -135,6 +135,7 @@ export class World {
     this.samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
     this.quality = 2;
     this.scale = 1;
+    this.laps = []; this.span = 0; this.tried = null; this.fixed = false;
     this.time = 0;
     this.prog = {};
     this.make();
@@ -449,14 +450,23 @@ export class World {
     stage.camera.p.CFrame = new CFrame(E[0], E[1], E[2], [R[0], U[0], -F[0], R[1], U[1], -F[1], R[2], U[2], -F[2]]);
   }
 
-  // keeps it smooth: fewer pixels and no reflections on slow machines
-  tune(dt) {
-    if (dt > 0.25) return;
-    this.slow = (this.slow === undefined ? 0.016 : this.slow * 0.94) + (this.slow === undefined ? 0 : dt * 0.06);
-    this.seen = (this.seen || 0) + 1;
-    if (this.seen < 70 || this.slow < 0.024) return;
-    this.seen = 0; this.slow = 0.016;
-    if (this.quality > 1) this.quality = 1; else if (this.scale > 0.55) this.scale *= 0.78; else this.quality = 0;
+  // keeps it smooth: fewer pixels and no reflections on slow machines. If that changes nothing, the better picture comes back:
+  // a phone that saves its battery draws 30 times a second whatever you do
+  tune() {
+    const now = performance.now(), dt = now - (this.lap || now);
+    this.lap = now;
+    if (this.fixed || dt <= 0) return;
+    // the browser lets a page nobody sees rest, that isn't a slow machine
+    if (dt > 900) { this.laps.length = this.span = 0; return; }
+    this.span += dt;
+    if (this.laps.push(dt) < 70 && (this.span < 2500 || this.laps.length < 14)) return;
+    const mid = this.laps.sort((a, b) => a - b)[this.laps.length >> 1], t = this.tried;
+    this.laps.length = this.span = 0;
+    if (t && mid < t.mid * 0.92) this.tried = null;
+    else if (t && ++t.n > 1) { this.quality = t.quality; this.scale = t.scale; this.fixed = true; return; }
+    if (mid < 24) return;
+    if (!this.tried) this.tried = { mid, n: 0, quality: this.quality, scale: this.scale };
+    if (this.quality > 1) this.quality = 1; else if (this.scale > 0.55) this.scale *= 0.78; else if (this.quality > 0) this.quality = 0; else this.tried = null;
   }
 
   // ---- drawing

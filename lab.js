@@ -50,7 +50,7 @@ export class Lab {
     if (!this.greeted) this.quiet(s);
     const { world } = this;
     if (!world) return;
-    world.tune(dt); this.look();
+    world.tune(); this.look();
     const c = world.clock, day = c > 5.6 && c < 18.4;
     if (day !== this.bright) { this.bright = day; if (this.o.day) this.o.day(day); }
   }

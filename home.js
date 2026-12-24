@@ -87,7 +87,7 @@ const heroMenu = (menus.hero = new Live(hero, {
     if (world) { people(world, stage, [['Selene', { x: -5.4, z: 7.6, yaw: 0.35 }, 1240, 100], ['Eris', { x: 5.6, z: 8.2, yaw: -0.45 }, 860, 82], ['Hypnos', { x: -19.4, z: 9.4, yaw: -1.9, sit: 1, asleep: true }, 90, 100]]); heroScene.stage = stage; if (on === heroScene) { world.attach(stage, hero); } }
   },
   onRun() { setTimeout(() => $('.keysy').classList.add('on'), 8200); },
-  frame(dt, st) { if (this.went) glide(this, st, dt); if (small.matches && (this.fit = (this.fit || 0) + dt) > 0.4) { this.fit = 0; st.resize(); if (world && on === heroScene) world.tall = world.canvas.clientHeight; } if (!world || on !== heroScene) return; world.tune(dt); const c = world.clock; const day = c > 5.6 && c < 18.4; if (day !== this.day) { this.day = day; $('.bar').classList.toggle('day', day); } },
+  frame(dt, st) { if (this.went) glide(this, st, dt); if (small.matches && (this.fit = (this.fit || 0) + dt) > 0.4) { this.fit = 0; st.resize(); if (world && on === heroScene) world.tall = world.canvas.clientHeight; } if (!world || on !== heroScene) return; world.tune(); const c = world.clock; const day = c > 5.6 && c < 18.4; if (day !== this.day) { this.day = day; $('.bar').classList.toggle('day', day); } },
   onSee(yes) { if (!yes) { this.day = undefined; $('.bar').classList.remove('day'); } },
 }));
 if (small.matches) { const half = spot.appendChild(el('i')); heroMenu.ready.then((s) => near(half, () => { heroMenu.o.went = true; s.run('getgenv().go = true', 'go'); }, '0px')); }
@@ -200,7 +200,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && hero.classList.co
     },
     onGround(kind, x, y, e) { if (kind === 'move' && world && e.pointerType === 'mouse') world.mouse = [(e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1]; },
     frame(dt, stage) {
-      if (world && on === s) world.tune(dt);
+      if (world && on === s) world.tune();
       this.t = (this.t || 0) + dt;
       if (this.t < 1.4) return;
       this.t = 0;
@@ -339,7 +339,7 @@ if (world) {
     st.resize();
     const r = host.getBoundingClientRect(), p = Math.max(0, Math.min(1, 1 - r.top / innerHeight));
     st.lighting.p.ClockTime = 4.7 + p * 1.75;
-    world.update(dt, st); world.draw(); world.tune(dt);
+    world.update(dt, st); world.draw(); world.tune();
   };
   new IntersectionObserver(() => { if (s.seen !== false && !going) { last = performance.now(); setTimeout(() => { if (s.seen && !going) requestAnimationFrame(loop); }, 0); } }, {}).observe(host);
 }
