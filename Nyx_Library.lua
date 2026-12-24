@@ -1,4 +1,4 @@
---[[ Nyx UI v2.30.0
+--[[ Nyx UI v2.31.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -19,13 +19,19 @@ end
 
 do
 	local env = (getgenv and getgenv()) or _G
-	if env.__NYX_UI and env.__NYX_UI.Unload then
-		pcall(env.__NYX_UI.Unload, env.__NYX_UI)
-	end
+	pcall(function()
+		for _ = 1, 3 do
+			local old = env.__NYX_UI
+			if not (old and old.Unload) then break end
+			pcall(old.Unload, old)
+			local from = os.clock()
+			while type(old._busy) == "function" and old:_busy() and os.clock() - from < 3 do task.wait() end
+		end
+	end)
 end
 
 local Library = {
-	Version = "2.30.0",
+	Version = "2.31.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -2477,16 +2483,36 @@ function Extra.Retire(flag, obj, saved)
 	if Library.Flags[flag] == true then Library.Flags[flag] = false end
 end
 
+Extra.Ending, Extra.Ended = 0, nil
+
+function Extra.TurnOff(o, ...)
+	Extra.Ended = os.clock()
+	if type(o.Callback) ~= "function" then return end
+	Extra.Ending = Extra.Ending + 1
+	local run = Guard(o.Callback, "callback of '" .. tostring(o.Name or o.Text or o.Flag or "element") .. "'")
+	task.spawn(function(...)
+		run(...)
+		Extra.Ending = Extra.Ending - 1
+		Extra.Ended = os.clock()
+	end, ...)
+end
+
+function Library:_busy()
+	return Extra.Ending > 0 or Extra.Ended ~= nil and os.clock() - Extra.Ended < 0.3
+end
+
 function Extra.LetGo(win, gui)
-	local saved = Library:_snapshot()
+	local saved, on = Library:_snapshot(), {}
 	for _, tab in ipairs(win.Tabs) do
 		for _, sec in ipairs(tab.Sections) do
 			for _, e in ipairs(sec._items) do
 				if e._off then e:_off() end
+				if e._shut then on[#on + 1] = e end
 				Extra.Retire(e._flag, e, saved)
 			end
 		end
 	end
+	for i = #on, 1, -1 do on[i]:_shut(win._offOnClose) end
 	local watch = Extra.Watch
 	for i = #watch, 1, -1 do
 		if watch[i].root:IsDescendantOf(gui) then table.remove(watch, i) end
@@ -2655,13 +2681,26 @@ function SectionAPI:AddToggle(o)
 		if IsPointer(input) then pressed = false; render() end
 	end))
 
-	local obj = { Type = "Toggle", Value = state }
+	local obj = { Type = "Toggle", Value = state, _told = nil, _gone = false }
+	local function locked()
+		local blocked = rawget(o, "_nyxBlocked")
+		return blocked ~= nil and blocked()
+	end
 	function obj:Set(v, silent)
 		state = v and true or false
 		self.Value = state
 		setFlag(o, state)
 		render()
-		if not silent then fire(o, state) end
+		if silent then return end
+		if not locked() and not o._nyxOwn then obj._told = state end
+		fire(o, state)
+	end
+	function obj:_shut(all)
+		local want = o.OffOnClose
+		if want == nil then want = all end
+		if want == false or o._nyxOwn or not state or obj._gone or obj._told ~= true and locked() then return end
+		state, obj.Value, obj._told = false, false, false
+		Extra.TurnOff(o, false)
 	end
 	function obj:Get() return state end
 	function obj:Destroy() row:Destroy() end
@@ -5211,6 +5250,42 @@ function Extra.Recheck()
 end
 Library._flagged = Extra.Recheck
 
+Extra.Starts = { Toggle = true, Slider = true, RangeSlider = true, Dropdown = true, ColorPicker = true, Textbox = true }
+
+function Extra.Start(win, o, obj)
+	if o._nyxOwn or not Extra.Starts[obj.Type] then return end
+	local set = obj.Set
+	obj._ran = false
+	function obj:Set(...)
+		local n = select("#", ...)
+		if n < 2 or select(n, ...) ~= true then obj._ran = true end
+		return set(self, ...)
+	end
+	local function run()
+		if obj.Type == "Toggle" then obj:Set(obj:Get()) else fire(o, obj:Get()) end
+	end
+	local list = win._starts
+	list[#list + 1] = { obj = obj, run = run }
+	if #list > 1 then return end
+	Delay(0.2, function()
+		while (win._gated or win._blocked or win._barred or win._choosing or win._loading) and not win.Destroyed do task.wait(0.1) end
+		if win.Destroyed then return end
+		win._starts = {}
+		for _, item in ipairs(list) do
+			local e = item.obj
+			local v = e.Value
+			local empty = v == nil or v == false or v == "" or type(v) == "table" and next(v) == nil
+			if not e._ran and not e._gone and not empty then
+				if e:IsLocked() then
+					e._held = e._held or { Raw = Library:_raw(v), Value = v, Run = item.run }
+				else
+					item.run()
+				end
+			end
+		end
+	end)
+end
+
 function Extra.Plain(list)
 	for _, method in ipairs(list) do
 		local build = SectionAPI[method]
@@ -5274,7 +5349,7 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 				veil:Hide(instant)
 				local held = self._held
 				self._held = nil
-				if held ~= nil then Spawn(function() self:Set(held.Value) end) end
+				if held ~= nil then Spawn(held.Run or function() self:Set(held.Value) end) end
 			end
 		end
 		function obj:Lock(reason)
@@ -5294,6 +5369,7 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 			if l then LockClicked(win, l) end
 		end
 
+		if o.RunDefault == true or o.RunDefault == nil and win._runDefaults then Extra.Start(win, o, obj) end
 		obj._lock = lockFrom(o, win)
 		obj._default = type(obj.Value) == "table" and { table.unpack(obj.Value) } or obj.Value
 		if o.Premium then
@@ -5331,7 +5407,7 @@ function SectionAPI:AddSearchToggle(o)
 	local win = self.Window
 	local S = win._search
 	local t = self:AddToggle({
-		Name = o.Name or "Search bar", Default = S.enabled, Flag = o.Flag, Search = o.Search,
+		Name = o.Name or "Search bar", Default = S.enabled, Flag = o.Flag, Search = o.Search, _nyxOwn = true,
 		Callback = function(on)
 			win:SetSearch(on)
 			if o.Callback then o.Callback(on) end
@@ -5346,7 +5422,7 @@ function SectionAPI:AddWatermarkToggle(o)
 	local wm = self.Window:_watermark()
 	local t
 	t = self:AddToggle({
-		Name = o.Name or "Watermark", Default = wm.Visible, Flag = o.Flag, Search = o.Search,
+		Name = o.Name or "Watermark", Default = wm.Visible, Flag = o.Flag, Search = o.Search, _nyxOwn = true,
 		Callback = function(on)
 			if not wm:SetVisible(on) and t then t:Set(true, true) end
 			if o.Callback then o.Callback(wm.Visible) end
@@ -5415,7 +5491,7 @@ function SectionAPI:AddPerformance(o)
 	local win = self.Window
 	local rows = win._perf.Rows
 	local row = self:AddDropdown({
-		Name = o.Name or "Performance", Options = { "High", "Low" }, Default = Settings.Performance, Search = o.Search,
+		Name = o.Name or "Performance", Options = { "High", "Low" }, Default = Settings.Performance, Search = o.Search, _nyxOwn = true,
 		Callback = function(choice)
 			win:SetPerformance(choice)
 			if o.Callback then o.Callback(choice) end
@@ -5430,7 +5506,7 @@ function SectionAPI:AddKeybindListToggle(o)
 	if type(o) ~= "table" then o = { Name = o } end
 	local kl = self.Window:_keybinds()
 	local t = self:AddToggle({
-		Name = o.Name or "Keybind list", Default = kl.Visible, Flag = o.Flag, Search = o.Search,
+		Name = o.Name or "Keybind list", Default = kl.Visible, Flag = o.Flag, Search = o.Search, _nyxOwn = true,
 		Callback = function(on)
 			kl:SetVisible(on)
 			if o.Callback then o.Callback(on) end
@@ -10461,6 +10537,8 @@ end
 local OPEN = { 14, 0.72 }
 local MORPH = { 11, 0.92 }
 
+Extra.Linger = 0.5
+
 local function SplashScene(stage, gui, title, tagline, onDone, handoff, support, icon, place)
 	local S, MARK, MARK_Y, WORD_Y, FUSE_Y = 232, 70, 28, 122, 184
 	local TRACK = S - 56
@@ -11038,7 +11116,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		leave(0)
 	end
 
-	local holding, holdUntil, deadline = false, nil, 5
+	local holding, holdUntil, deadline = false, nil, 5.5
 	local function handOff()
 		local ok, target = pcall(handoff or function() end)
 		if not ok then Report("startup splash", target) end
@@ -11084,7 +11162,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 			Snap(markScale, { Scale = 1 })
 			logo:Set(1)
 		end)
-		local late = branded and 1 or 0
+		local late = Extra.Linger + (branded and 1 or 0)
 		if branded then
 			cue(0.12, function()
 				for _, L in ipairs(brand) do
@@ -11094,13 +11172,13 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 				brandLine(0, nil, Presets.Smooth)
 				nyx.Brand.Visible = true
 			end)
-			cue(0.88, function()
+			cue(0.88 + Extra.Linger, function()
 				for _, L in ipairs(brand) do Spring(L.l, { TextTransparency = 1 }, Presets.Smooth) end
 				brandLine(1, nil, Presets.Smooth)
 				nyx.Brand.Visible = false
 			end)
 		end
-		cue(0.12 + late, function()
+		cue(branded and 0.12 + late or 0.12, function()
 			for _, L in ipairs(letters) do
 				L.done = true
 				Spring(L.l, { TextTransparency = 0, TextColor3 = Theme.Text }, Presets.Smooth)
@@ -11112,7 +11190,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 			credit()
 			Spring(progress, { P = 0.5 }, Presets.Smooth)
 		end)
-		cue(0.6 + late, executorLine)
+		cue(branded and 0.6 + late or 0.6, executorLine)
 		cue(1.2 + late, handOff)
 	else
 		cue(0, function()
@@ -11148,9 +11226,9 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		for i, t in ipairs(logo.Beats) do cue(0.66 + t, function() logo:Stroke(i) end) end
 		cue(1.2, ignite)
 		cue(1.3, credit)
-		local start, late = 1.26, 0
+		local start, late = 1.26, Extra.Linger
 		if branded then
-			start, late = 2.03, 0.42
+			start, late = 2.03 + Extra.Linger, 0.42 + Extra.Linger
 			for i, L in ipairs(brand) do
 				cue(1.22 + math.abs(i - 2) * 0.05, function()
 					L.t0 = T
@@ -11161,7 +11239,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 				brandLine(0, 153, Presets.Smooth)
 				nyx.Brand.Visible = true
 			end)
-			cue(1.88, function()
+			cue(1.88 + Extra.Linger, function()
 				for _, L in ipairs(brand) do
 					L.done = true
 					Spring(L.l, { TextTransparency = 1, Position = UDim2.fromOffset(0, -9) }, Presets.Snappy)
@@ -11194,8 +11272,11 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 			Spring(headCore, { BackgroundTransparency = 0 }, Presets.Smooth)
 			Spring(progress, { P = 0.35 }, Presets.Smooth)
 		end)
+		cue(1.98 + late / 2, function()
+			Spring(progress, { P = 0.55 }, Presets.Smooth)
+		end)
 		cue(2.14 + late, function()
-			Spring(progress, { P = 0.72 }, Presets.Smooth)
+			Spring(progress, { P = 0.76 }, Presets.Smooth)
 		end)
 		cue(2.52 + late, executorLine)
 		cue(2.82 + late, function()
@@ -12338,8 +12419,10 @@ function Extra.Configs(tab, co)
 		win._autoloaded = true
 		local auto = Library:GetAutoload()
 		if auto and find(auto) then
+			win._loading = true
 			Delay(0.2, function()
 				while (win._gated or win._blocked or win._barred or win._choosing) and not win.Destroyed do task.wait(0.1) end
+				win._loading = false
 				if win.Destroyed then return end
 				local ok = Library:LoadConfig(auto)
 				if not ok then return end
@@ -13196,7 +13279,7 @@ function Extra.Settings(tab, so)
 			if not named or named[k] and named[k]:ToHex() ~= Theme[k]:ToHex() then now = "Custom" end
 		end
 		out.Theme = sec:AddDropdown({
-			Name = "Theme", Options = names, Default = now, Flag = flag("Theme"), KeepOpen = so.KeepOpen ~= false, _swatch = function(name) return Library.Themes[name] end,
+			Name = "Theme", Options = names, Default = now, Flag = flag("Theme"), _nyxOwn = true, KeepOpen = so.KeepOpen ~= false, _swatch = function(name) return Library.Themes[name] end,
 			Callback = function(name)
 				if name == "Custom" or not Library.Themes[name] then return end
 				pending = nil
@@ -13216,7 +13299,7 @@ function Extra.Settings(tab, so)
 		if so.Accent ~= false then
 			local queued = false
 			picker = sec:AddColorPicker({
-				Name = "Accent colour", Default = Theme.Accent, Flag = flag("Accent"),
+				Name = "Accent colour", Default = Theme.Accent, Flag = flag("Accent"), _nyxOwn = true,
 				Callback = function(c)
 					local was = Theme.Accent
 					local off = math.max(math.abs(c.R - was.R), math.abs(c.G - was.G), math.abs(c.B - was.B))
@@ -13270,7 +13353,7 @@ function Extra.Settings(tab, so)
 		local function nice(p) return (tostring(p):gsub("(%l)(%u)", function(a, b) return a .. " " .. string.lower(b) end)) end
 		out.Notifications = sec:AddDropdown({
 			Name = "Notifications", Options = { "Bottom right", "Bottom left", "Top right", "Top left" },
-			Default = nice(Settings.Notifications.Position or "BottomRight"), Flag = flag("Notifications"),
+			Default = nice(Settings.Notifications.Position or "BottomRight"), Flag = flag("Notifications"), _nyxOwn = true,
 			Callback = function(v)
 				local spot = (tostring(v):gsub(" (%l)", string.upper))
 				if spot == Settings.Notifications.Position then return end
@@ -13284,7 +13367,7 @@ function Extra.Settings(tab, so)
 
 	if so.Motion ~= false then
 		out.Motion = sec:AddToggle({
-			Name = "Reduce motion", Default = (Extra.Wish or Settings).ReduceMotion, Flag = flag("ReduceMotion"),
+			Name = "Reduce motion", Default = (Extra.Wish or Settings).ReduceMotion, Flag = flag("ReduceMotion"), _nyxOwn = true,
 			Callback = function(on) Library:Configure({ ReduceMotion = on }) end,
 		})
 	end
@@ -13296,7 +13379,7 @@ function Extra.Settings(tab, so)
 			if v then any = true end
 		end
 		out.Effects = sec:AddToggle({
-			Name = "Visual effects", Default = any, Flag = flag("Effects"),
+			Name = "Visual effects", Default = any, Flag = flag("Effects"), _nyxOwn = true,
 			Callback = function(on)
 				if not on then
 					Library:Configure({ Effects = false })
@@ -13662,7 +13745,7 @@ function Library:CreateWindow(o)
 
 	local win = setmetatable({
 		Tabs = {}, Visible = false, Current = nil, _maid = {}, _spots = {}, _premium = {}, Title = title, ToggleKey = toggleKey,
-		_index = {}, _binds = {}, _overlays = {}, _planHooks = {},
+		_index = {}, _binds = {}, _overlays = {}, _planHooks = {}, _starts = {}, _loading = false,
 	}, WindowAPI)
 	win.KeySystem = ks
 	win.KeyValid, win.KeyFree, win.KeyInfo = false, false, nil
@@ -13958,6 +14041,8 @@ function Library:CreateWindow(o)
 	win.Blocked = win._barred ~= nil
 	win._blocked = win._blocked or win.Blocked
 	win._typing = o.SliderTyping == true
+	win._offOnClose = o.OffOnClose ~= false
+	win._runDefaults = o.RunDefaults == true
 	win._keepOpen = o.DropdownKeepOpen == true
 	win._dropSearch = o.DropdownSearch
 	if keyBtn then keyBtn.Refresh(true) end
@@ -15623,6 +15708,8 @@ end
 
 Library.ConfigFolder = "NyxUI"
 
+function Library:_raw(v) return serialize(v) end
+
 function Library:_snapshot()
 	local out = {}
 	for flag, value in pairs(self.Flags) do out[flag] = serialize(value) end
@@ -15662,7 +15749,9 @@ function Library:LoadConfig(name)
 			if opt and opt.Set and (opt._late == true) == late then
 				local v = deserialize(value)
 				if type(opt.IsLocked) == "function" and opt._applyLock and opt:IsLocked() then
-					opt._held = { Raw = value, Value = v }
+					opt._held = { Raw = value, Value = v, Run = nil }
+				elseif opt.Type == "Toggle" and opt._told == v and opt:Get() == v then
+					opt._held = nil
 				elseif v ~= nil or opt:Get() ~= nil then
 					opt:Set(v)
 				end
@@ -20412,7 +20501,15 @@ function Extra.Overlays()
 				end,
 				destroy = function()
 					letGo()
-					for _, item in ipairs(items) do forget(item) end
+					for i = #items, 1, -1 do
+						local item = items[i]
+						if Extra.Clearing and item.on and item.spec.Toggle == true then
+							Extra.Retire(item.flag, item.option, Extra.Clearing)
+							item.on = false
+							if item.spec.OffOnClose ~= false then Extra.TurnOff(item.spec, false, item.handle) end
+						end
+						forget(item)
+					end
 					for _, conn in pairs(conns) do conn:Disconnect() end
 					seat.leave()
 					card:Destroy()
@@ -20471,8 +20568,10 @@ function Extra.Overlays()
 	end
 
 	function Extra.ClearOverlays()
+		Extra.Clearing = Library:_snapshot()
 		for g in pairs(copyOf(groups)) do g:Destroy() end
 		for b in pairs(copyOf(boards)) do b:Destroy() end
+		Extra.Clearing = nil
 		if hudGui then hudGui:Destroy() end
 		hudGui = nil
 	end
@@ -20480,12 +20579,12 @@ end
 Extra.Overlays()
 
 function Library:Unload()
-	Extra.ClearOverlays()
-	if Extra.StopGui then Extra.StopGui:Destroy() end
 	for i = #self.Windows, 1, -1 do
 		local w = self.Windows[i]
 		pcall(function() w:Destroy(true) end)
 	end
+	Extra.ClearOverlays()
+	if Extra.StopGui then Extra.StopGui:Destroy() end
 	for f in pairs(Closing) do pcall(f) end
 	Extra.DropToasts()
 	for _, c in ipairs(pressConns) do pcall(function() c:Disconnect() end) end

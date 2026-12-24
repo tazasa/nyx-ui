@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.30.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.31.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -175,7 +175,7 @@ end)
 
 Run it, and press **Right Shift** to show and hide the menu. On a phone, tap the floating button instead.
 
-Running the script again closes the old menu first, so you can edit and re-run as often as you like. `Nyx:Unload()` removes everything Nyx made.
+Running the script again closes the old menu first and [switches off what was on](#after-closing), so you can edit and re-run as often as you like. `Nyx:Unload()` removes everything Nyx made.
 
 ---
 
@@ -247,6 +247,8 @@ local Window = Nyx:CreateWindow({
 | `Hint` | boolean | `true` | `false` skips the welcome notification that names the toggle key. |
 | `ConfirmClose` | boolean | `true` | When `true`, the X button asks "Minimize or Close?". When `false`, X closes straight away. |
 | `OnClose` | function | - | Called once when the window is closed for good: by the X button, `Window:Destroy()`, `Nyx:Unload()`, or running the script again. Not called when it's only minimized. |
+| `OffOnClose` | boolean | `true` | When the window closes for good, every toggle that's on is switched off and its callback gets `false`. `false` leaves them. See [After closing](#after-closing). |
+| `RunDefaults` | boolean | `false` | `true` runs the callbacks of elements that start with a value, so the game matches the menu from the start. See [Running defaults at the start](#running-defaults-at-the-start). |
 
 **Features** (each has its own section below)
 
@@ -447,6 +449,7 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `Search` | boolean | `true` | `false` keeps it out of [search](#search) results. |
 | `Tooltip` | string | - | A short explanation shown when the element is hovered, or held on a phone. See [Tooltips](#tooltips). |
 | `ShowIf` | string, table or function | always shown | Shows the element only while a flag or another element is on. See [Show and hide elements](#show-and-hide-elements). |
+| `RunDefault` | boolean | the window's `RunDefaults` | `true` runs its callback once at the start with its `Default`. See [Running defaults at the start](#running-defaults-at-the-start). |
 
 **Methods every element has:**
 
@@ -484,7 +487,22 @@ For every element:
 - **A locked element never runs its callback.** Not from clicks, not from its key, not from `:Set()`. `:Set()` still changes the value you see.
 - **Callbacks run in their own thread**, so you can use `task.wait()` inside one without freezing the menu.
 - **An error inside a callback is caught.** It's printed to the console with the element's name, and the menu keeps working. See [Errors and debugging](#errors-and-debugging).
-- [Loading a config](#configs) calls `:Set()` on each element, so callbacks run then too.
+- [Loading a config](#configs) calls `:Set()` on each element, so callbacks run then too. A toggle whose callback already got that same value is skipped.
+- **When the menu closes for good**, every toggle that's on gets a last `false`. See [After closing](#after-closing).
+
+### Running defaults at the start
+
+A `Default` only sets what the menu shows. So a toggle with `Default = true` says it's on, but its callback hasn't run and the feature is still off. `RunDefaults` fixes that for the whole window, `RunDefault` for one element:
+
+```lua
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", RunDefaults = true })
+
+Section:AddToggle({ Name = "Full bright", Default = true, RunDefault = true, Callback = function(on) end })
+```
+
+- It works on toggles, sliders, range sliders, dropdowns, textboxes and colour pickers. Toggles that are off, empty textboxes and dropdowns with nothing chosen are left out.
+- It happens once, a moment after the menu is made and after any key card. If the [config manager](#config-manager) loads a starred config, that goes first, and what it already ran doesn't run again.
+- A [locked](#locks) element waits until it's unlocked.
 
 ### Stopping callback spam
 
@@ -639,7 +657,8 @@ Short form: `AddToggle(name, default, callback)`.
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
-| `Default` | boolean | `false` | The starting state. Only `true` turns it on. |
+| `Default` | boolean | `false` | The starting state. Only `true` turns it on. It doesn't run the callback, unless [`RunDefault`](#running-defaults-at-the-start) is on. |
+| `OffOnClose` | boolean | the window's `OffOnClose` | `false` leaves it alone when the menu closes for good. See [After closing](#after-closing). |
 
 The callback gets `true` or `false`. `:Set(v)` takes any value: anything other than `false` or `nil` counts as on. `:Set()` runs the callback even when the state doesn't change.
 
@@ -1090,19 +1109,44 @@ Nyx.Options.Fly:Set(true)     -- change it from anywhere
 When a window is closed for good (the X button, `Window:Destroy()` or `Nyx:Unload()`):
 
 - `OnClose` runs first, while every flag still has its value.
+- Every toggle that's on is switched off: its callback gets `false`, the newest toggle first. Switches on the [action bar](#action-bar) too.
 - Its keybinds stop. One that's held or switched on gets a last `false`, so nothing stays on by accident.
 - Its elements leave `Nyx.Options`, so loading a config doesn't run their callbacks anymore.
 - Its flags that were `true` turn `false` in `Nyx.Flags`, so a loop like `while Nyx.Flags.Farm do` ends. Numbers, texts and colours keep their last value.
 - `Nyx:SaveConfig()` still saves the values from just before closing, so a script that saves on its own doesn't lose anything.
 
-The callbacks of toggles don't run. If your script changed something in the game, change it back in `OnClose`:
+**Running the script again** does all of this to the old copy first. The new copy waits until the old callbacks are done, for up to 3 seconds, so an old "off" can't come in after a new "on". Then the starred [config](#configs) switches everything back on.
+
+So a feature survives a re-run if its callback cleans up after itself. Remember how things were when it goes on, and put them back when it goes off:
+
+```lua
+local Lighting = game:GetService("Lighting")
+local before
+
+Section:AddToggle({
+	Name = "Full bright", Flag = "FullBright",
+	Callback = function(on)
+		if on and not before then
+			before = { Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime }
+			Lighting.Brightness, Lighting.ClockTime = 2, 14
+		elseif not on and before then
+			Lighting.Brightness, Lighting.ClockTime = before.Brightness, before.ClockTime
+			before = nil
+		end
+	end,
+})
+```
+
+- To keep a toggle's feature running after closing, set `OffOnClose = false` on it, or on the window for all of them.
+- If your callback saves the state somewhere itself, that last `false` would be saved too. `Window.Destroyed` is already `true` then, so check it first. Nyx's own configs don't have this problem.
+- Sliders, dropdowns and the rest have no "off", so they aren't touched. Put things like walk speed back in `OnClose`:
 
 ```lua
 Nyx:CreateWindow({
 	Title = "My Hub",
 	Credit = "Both",
 	OnClose = function()
-		Fly:Set(false)
+		game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 16
 	end,
 })
 ```
@@ -1121,7 +1165,7 @@ Nyx:LoadConfig("Legit")       -- set every flagged element back, running callbac
 | Function | Returns | What it does |
 |---|---|---|
 | `Nyx:SaveConfig(name)` | `true`, or `false, reason` | Saves every flag to `<name>.json` in [this script's folder](#where-things-are-saved). Saving to a name that exists overwrites it. |
-| `Nyx:LoadConfig(name)` | `true`, or `false, reason` | Sets every flagged element to the saved value, running its callback. Flags not in the file are left as they are. A locked element gets its value when it's unlocked. |
+| `Nyx:LoadConfig(name)` | `true`, or `false, reason` | Sets every flagged element to the saved value, running its callback. A toggle whose callback already got that value isn't run twice. Flags not in the file are left as they are. A locked element gets its value when it's unlocked. |
 | `Nyx:GetConfig()` | string | Every flag as a JSON string, without saving it. |
 | `Nyx:ListConfigs()` | list of strings | Every saved config name, sorted A to Z. An empty list if there are none or the executor has no `listfiles`. |
 | `Nyx:DeleteConfig(name)` | `true`, or `false, reason` | Deletes a config. If it was the autoload config, autoload is turned off. |
@@ -2698,6 +2742,7 @@ You can make bars before or after your window, and as many as you like. People c
 | `Toggle` | string or `true` | - | A string links the button to the menu toggle with that [flag](#flags). `true` makes a switch that lives only on the bar. |
 | `Default` | boolean | `false` | Starting state for `Toggle = true`. |
 | `Flag` | string | - | Saves a `Toggle = true` switch with your [configs](#configs). |
+| `OffOnClose` | boolean | `true` | A `Toggle = true` switch that's on gets `Callback(false)` when the menu closes for good. `false` leaves it. |
 | `Hold` | boolean | `false` | Runs `Callback(true)` when pressed and `Callback(false)` when let go. With a `Toggle`, it's on only while held. |
 | `Key` | `Enum.KeyCode` or string | - | A key or [mouse button](#mouse-buttons) that does the same as clicking, like `"Q"` or `"RightClick"`. Shown in the corner of the button on PC. |
 | `KeyLabel` | boolean | `true` | `false` hides that letter. |
@@ -4455,7 +4500,7 @@ An effect name that doesn't exist is reported in the console. Nyx has no sounds.
 
 ### Startup
 
-When a window is made, a small card plays in the middle of the screen for about three and a half seconds:
+When a window is made, a small card plays in the middle of the screen for about four seconds:
 
 1. A spark lights up and stretches into a thin line, which opens into the card.
 2. Embers spiral in from around the card and feed the logo while it draws itself.
@@ -4463,7 +4508,7 @@ When a window is made, a small card plays in the middle of the screen for about 
 4. Your script takes over: the logo becomes [your own icon](#your-own-icon) if you set one, and your title decodes letter by letter from the middle out, while a fuse burns across with sparks. Under it, your executor rises in with a dot in its [support colour](#executor-support).
 5. The card hands over. With [`Performance`](#high-and-low-performance) set, the High or Low question comes here the first time. If the menu opens next, the card grows into the window and the menu appears inside it. If a key card or unsupported-game card comes next, the card folds into the logo and bursts open into that card.
 
-- It follows `AnimationSpeed`, up to twice as fast. With `ReduceMotion = true` a short, calm version plays instead (no particles, about a second).
+- It follows `AnimationSpeed`, up to twice as fast. With `ReduceMotion = true` a short, calm version plays instead (no particles, about two seconds).
 - **To change the big logo,** set `Icon` on the window. Without it, the Nyx mark stays.
 - It can't be skipped. `Tagline` sets the line under the title.
 - The toggle key does nothing until the animation has handed over, so the menu can't open half-built.
@@ -4547,7 +4592,7 @@ print(#Nyx.Icons)                        -- how many icon names there are
 | Remove everything Nyx made | | | `Nyx:Unload()` |
 
 - **Minimize** hides the menu and keeps the script running. The pop-up after X says how to bring it back.
-- **Close** removes the window and calls `OnClose`. The script's own loops keep running unless you stop them in `OnClose`.
+- **Close** removes the window, calls `OnClose` and [switches off every toggle that's on](#after-closing). Loops that don't belong to a toggle keep running unless you stop them in `OnClose`.
 - `ConfirmClose = false` makes X close without asking.
 - On a touch screen with `ToggleButton = "Never"`, nothing could bring a minimized menu back, so the X pop-up only offers Close.
 - When the floating button is showing, minimizing shrinks the menu into the button, and opening it grows it back out. The button gives a little when pressed and pops with a ring around it. `ButtonAnimation` picks another animation or turns it off.
@@ -4809,7 +4854,7 @@ end)
 
 ### Clean up when the menu closes
 
-Nyx removes its own things when the menu closes or your script runs again, but it can't know about yours. A leftover loop, action or background from the last run can keep blocking the camera. Undo them in `OnClose`:
+When the menu closes or your script runs again, Nyx removes its own things and [switches off your toggles](#after-closing), but it can't know about the rest. A leftover loop, action or background from the last run can keep blocking the camera. Undo them in `OnClose`:
 
 ```lua
 local Window = Nyx:CreateWindow({
@@ -4861,7 +4906,13 @@ Give the toggle a `Flag` and the setting `ShowIf = "ThatFlag"`. See [Show and hi
 `Section:AddPlayerDropdown({ Name = "Target", Callback = function(player) end })`. Its callback gets the `Player` object. See [Player dropdown](#player-dropdown).
 
 **Do callbacks run when the menu first loads?**
-No. A `Default` sets the starting value without running the callback. Callbacks run when the value changes after that, and when a [config](#configs) loads.
+No, unless you turn on [`RunDefaults`](#running-defaults-at-the-start). A `Default` sets the starting value without running the callback. Callbacks run when the value changes after that, and when a [config](#configs) loads.
+
+**After running the script again, a toggle says it's on but nothing happens.**
+Two things cause this:
+
+- It's on because of `Default = true`. That doesn't run the callback. Set `RunDefaults = true` on the window, or `RunDefault = true` on the toggle.
+- Its callback flips the feature instead of setting it, like `bright = not bright`, or the old copy never switched it off. Since 2.31.0 Nyx switches the old copy off first, so this works. Still, use the `on` your callback gets instead of flipping. There's a full bright example under [After closing](#after-closing).
 
 **How do I set a value without running the callback?**
 `element:Set(value, true)`.
@@ -4974,7 +5025,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.30.0"`. |
+| `Nyx.Version` | string | `"2.31.0"`. |
 
 ### Window
 
