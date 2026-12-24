@@ -212,7 +212,9 @@ section{position:relative}
 .deed:hover{background:var(--hover);transform:translateX(5px)}
 .deed[aria-pressed=true]{background:var(--element);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--a) 55%,transparent)}
 .known{margin-top:clamp(40px,7vh,80px);color:var(--sub);font-size:1.04rem;max-width:none}
-.known b{color:var(--text);font-weight:600}
+.known b{color:var(--text);font-weight:600;white-space:nowrap}
+.known img{display:inline-block;width:1.35em;height:1.35em;margin:0 .38em 0 .1em;border-radius:24%;vertical-align:-.32em;box-shadow:0 0 0 1px var(--line)}
+.known{line-height:2}
 .own{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
 
 /* phones */
