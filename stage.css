@@ -1,0 +1,16 @@
+.nyx-stage{position:relative;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;isolation:isolate}
+.nyx-layer{position:absolute;inset:0;overflow:clip;pointer-events:none;contain:layout style paint;text-align:left}
+.nyx-layer.open{overflow:visible;contain:layout style}
+.nyx-layer div{box-sizing:border-box}
+.nyx-gui{position:absolute;left:0;top:0;width:100%;height:100%;isolation:isolate}
+.nyx-bill{width:0;height:0}
+.nyx-layer .g{position:absolute;left:0;top:0;isolation:isolate;transform-origin:50% 50%}
+.nyx-layer .c{position:absolute;inset:0;overflow:clip;isolation:isolate}
+.nyx-layer .d{position:absolute;left:0;top:0;width:100%;height:100%;isolation:isolate}
+.nyx-layer .t{position:absolute;white-space:pre;padding:4px;box-sizing:content-box;z-index:0;paint-order:stroke fill;font-kerning:normal;font-optical-sizing:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.nyx-layer .t.k{color:transparent;-webkit-text-fill-color:transparent;-webkit-background-clip:text;background-clip:text;background-repeat:no-repeat}
+.nyx-layer .i{position:absolute;inset:0;z-index:0;-webkit-mask-position:center;mask-position:center;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.nyx-layer .s{position:absolute;pointer-events:none;z-index:0;-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.nyx-layer .b{position:absolute;left:0;top:0;z-index:1000000;pointer-events:none}
+.nyx-layer .e{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;outline:0;background:none;box-sizing:border-box;resize:none;pointer-events:auto;z-index:5;-webkit-user-select:text;user-select:text;border-radius:inherit}
+.nyx-layer .e::placeholder{color:#b2b2b2;opacity:.6}

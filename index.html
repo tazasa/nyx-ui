@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Nyx UI: a free UI library for Roblox scripts</title>
+<meta name="description" content="A free, open source UI library for Roblox scripts. The menu on the page is the real library, running live in your browser. Try it, pick a theme, copy one line.">
+<meta name="theme-color" content="#100b0e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Nyx UI">
+<meta property="og:description" content="A free UI library for Roblox scripts. The menu on the page is the real one. Go on, click it.">
+<meta property="og:image" content="https://tazasa.github.io/nyx-ui/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A small island at night with a lighthouse, next to a menu made with Nyx UI">
+<meta property="og:url" content="https://tazasa.github.io/nyx-ui/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://tazasa.github.io/nyx-ui/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,400..900&family=Figtree:wght@400..800&family=Roboto+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="stage.css">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js');try{var s=localStorage.getItem('nyx-look');if(s)document.documentElement.style.cssText=s}catch(e){}</script>
+<link rel="modulepreload" href="common.js">
+<link rel="modulepreload" href="lua.js">
+<link rel="modulepreload" href="themes.js">
+<link rel="modulepreload" href="tones.js">
+<link rel="modulepreload" href="live.js">
+<link rel="modulepreload" href="world.js">
+<link rel="modulepreload" href="island.js">
+<link rel="modulepreload" href="types.js">
+<link rel="modulepreload" href="luau.js">
+<link rel="modulepreload" href="isle.js">
+<link rel="modulepreload" href="images.js">
+<link rel="modulepreload" href="icons.js">
+<link rel="modulepreload" href="faces.js">
+<link rel="modulepreload" href="scripts.js">
+<link rel="modulepreload" href="stage.js">
+<link rel="modulepreload" href="classes.js">
+<link rel="modulepreload" href="text.js">
+<link rel="modulepreload" href="nyx.js">
+<script type="module" src="home.js"></script>
+</head>
+<body>
+<a class="skip" href="#build">Skip to the content</a>
+<header class="bar">
+  <a class="home" href="./" data-logo aria-label="Nyx UI, start page"><span>Nyx</span></a>
+  <a href="docs.html" data-page="docs">Docs</a>
+  <a href="play.html" data-page="play">Playground</a>
+  <a href="icons.html" data-page="icons">Icons</a>
+  <button class="tone" aria-haspopup="true" aria-expanded="false" aria-label="Change the theme"><span>Ember</span></button>
+  <a class="hub" href="https://github.com/tazasa/nyx-ui" data-i="github" aria-label="Nyx on GitHub"><span>GitHub</span></a>
+</header>
+
+<main>
+<section class="hero" id="top">
+  <div class="fade"></div>
+  <div class="isle"></div>
+  <div class="hero-copy">
+    <h1><span class="line">Make your script</span> <span class="line">look like this.</span></h1>
+    <script>requestAnimationFrame(function(){document.querySelector('h1').classList.add('in')})</script>
+    <p class="lead">Nyx is a free UI library for Roblox scripts. The menu on this page is the real one, running live. Drag a slider and see what happens to the island.</p>
+    <div class="load"><code translate="no">loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()</code><button class="cp" data-copy="load" aria-label="Copy the line that loads Nyx"><span class="no" data-i="copy"></span><span class="yes" data-i="check"></span>Copy</button></div>
+    <div class="acts"><a class="go main" href="play.html" data-i="arrow" data-at="end">Write a script here</a><a class="go quiet" href="docs.html">Read the docs</a></div>
+  </div>
+  <div class="menu-spot"></div>
+  <p class="keysy"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span><span><kbd>Space</kbd> jump</span><span>Drag the sea to look around</span></p>
+  <noscript><p class="nojs-note">This page needs JavaScript for the live menu. The <a href="https://github.com/tazasa/nyx-ui">library and its docs are on GitHub</a>.</p></noscript>
+</section>
+
+<section class="build" id="build" aria-label="How a script becomes a menu">
+  <div class="pin">
+    <div class="say">
+      <h2 class="wide">This script makes this menu.</h2>
+      <div class="step"></div>
+      <div class="paper"><div class="top"><b>my-script.lua</b><span class="count"></span><div class="ticks"></div></div><pre class="code" tabindex="0" aria-label="The script"></pre></div>
+    </div>
+    <div class="set" aria-label="The menu that script makes, live"></div>
+  </div>
+</section>
+
+<section class="wrap" id="themes">
+  <div class="head">
+    <h2 class="wide">Twenty nights. Pick yours.</h2>
+    <p class="lead rise">A theme changes the menu, the island and this whole page together. Click one and keep scrolling.</p>
+  </div>
+  <div class="nights"></div>
+  <div class="mix rise">
+    <div><label><input type="color" class="ca" value="#ff7a52" aria-label="First color"> Your color</label><label><input type="color" class="cb" value="#ff468c" aria-label="Second color"> and a second</label></div>
+    <div class="row"><pre class="code mixed" aria-label="The code for this look"></pre><button class="cp" aria-label="Copy the theme code"><span class="no" data-i="copy"></span><span class="yes" data-i="check"></span>Copy</button></div>
+  </div>
+</section>
+
+<section class="crowd" id="players">
+  <div class="veil"></div>
+  <div class="head">
+    <h2 class="wide">It doesn't stop at the window.</h2>
+    <p class="lead rise">Cards, icons and health bars follow players around and move apart when they would overlap. Point at someone to put them on the big card.</p>
+    <div class="chips rise" role="group" aria-label="What to show"></div>
+  </div>
+  <div class="yard"></div>
+</section>
+
+<section class="wrap" id="keys">
+  <div class="keys">
+    <div class="head">
+      <h2 class="wide">You decide who gets in.</h2>
+      <p class="lead rise">Sell keys, hand out free trials, or ban someone for three days. Or leave it out, and there are no keys at all.</p>
+      <div class="deeds rise"></div>
+    </div>
+    <div class="set" aria-label="A menu with a key system, live"></div>
+  </div>
+  <p class="known rise">Works with <b>Luarmor</b>, <b>Junkie</b>, <b>Panda</b>, <b>Platoboost</b>, <b>Work.ink</b>, <b>KeyAuth</b>, <b>Lemon Squeezy</b>, <b>Gumroad</b>, <b>Polar</b>, <b>Keygen</b>, <b>Keyforge</b>, <b>LicenseGate</b>, a list in a text file, any web address of your own, or <a href="docs.html#your-own-server">a free server you set up yourself</a>.</p>
+</section>
+
+<section class="wrap" id="phones">
+  <div class="thumbs">
+    <div class="phone"><span class="hole"></span><div class="glass" aria-label="Nyx on a phone, live"></div><span class="finger"></span></div>
+    <div class="head">
+      <h2 class="wide">Made for thumbs, too.</h2>
+      <p class="lead rise">On a phone the menu gets a button you can drag anywhere, keybinds turn into things you tap, and quick actions sit on their own bar. A low-performance mode keeps old phones smooth.</p>
+      <p class="rise"><a class="go quiet" href="docs.html#phones-and-tablets" data-i="arrow" data-at="end">How it works on phones</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap icons" id="icons">
+  <div class="head">
+    <h2 class="wide">812 icons, already inside.</h2>
+    <p class="lead rise">Write the name and you get the picture. Click one to copy its name.</p>
+    <div class="seek rise"><label class="find" data-i="search"><input type="search" placeholder="moon, money, fight" aria-label="Search the icons" autocomplete="off" spellcheck="false"><output></output></label><a class="go quiet" href="icons.html" data-i="arrow" data-at="end">Try them on</a></div>
+  </div>
+  <div class="sea"></div>
+</section>
+
+<section class="wrap" id="more">
+  <div class="head"><h2 class="wide">And the rest of the box.</h2></div>
+  <ul class="also">
+    <li><a href="docs.html#configs"><b>Saved settings</b><span>People save, load and autoload their setup. One line adds the whole manager.</span></a></li>
+    <li><a href="docs.html#plans"><b>Plans</b><span>Free, Premium, Pro and Ultra with an upgrade card. Prices in money, Robux or both.</span></a></li>
+    <li><a href="docs.html#player-log"><b>Player log</b><span>See who runs your script and block someone, with a reason and a way to appeal. Off until you turn it on.</span></a></li>
+    <li><a href="docs.html#executor-support"><b>Executor support</b><span>Says up front when an executor can't run something, and why.</span></a></li>
+    <li><a href="docs.html#supported-games"><b>Supported games</b><span>List your games. Anywhere else, people get a card instead of errors.</span></a></li>
+    <li><a href="docs.html#text-colors"><b>Text colors</b><span>Any text in one color or a gradient, still or moving.</span></a></li>
+    <li><a href="docs.html#notifications"><b>Notifications</b><span>With a limit, so a busy script can't fill the screen.</span></a></li>
+    <li><a href="docs.html#live-lists"><b>Live lists</b><span>Leaderboards, nearby players and timers that sort themselves.</span></a></li>
+    <li><a href="docs.html#panels"><b>Panels</b><span>Draggable boxes for stats, progress and buttons.</span></a></li>
+    <li><a href="docs.html#update-notice"><b>Update notice</b><span>A "What's new" card that shows once after each update.</span></a></li>
+    <li><a href="docs.html#locks"><b>Locks</b><span>Lock a button, a section or a whole tab, and say why.</span></a></li>
+    <li><a href="docs.html#animation"><b>Your own feel</b><span>Fonts, corners, text size, speed and every effect can be changed.</span></a></li>
+  </ul>
+</section>
+
+<section class="dawn" id="start">
+  <div class="veil"></div>
+  <div class="over">
+    <h2 class="wide">Your turn.</h2>
+    <p class="lead">Put this line at the top of your script, or start from the ready-made template. It's free and open source.</p>
+    <div class="load"><code translate="no">loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()</code><button class="cp" data-copy="load" aria-label="Copy the line that loads Nyx"><span class="no" data-i="copy"></span><span class="yes" data-i="check"></span>Copy</button></div>
+    <div class="acts"><a class="go main" href="docs.html#your-first-menu" data-i="arrow" data-at="end">Make your first menu</a><a class="go quiet" href="https://github.com/tazasa/nyx-ui/blob/main/starter.lua">Get the template</a></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>Nyx UI is free and open source under the MIT licence. Icons by Lucide (ISC). It isn't made by, or connected to, Roblox Corporation.</p>
+  <nav aria-label="More"><a href="docs.html">Docs</a><a href="play.html">Playground</a><a href="icons.html">Icons</a><a href="https://github.com/tazasa/nyx-ui">GitHub</a></nav>
+</footer>
+</body>
+</html>

@@ -1,0 +1,31 @@
+// The pieces of a menu: what the playground's buttons put into a script, and what the editor suggests.
+// `|` marks what's selected afterwards: the text between two of them.
+const fn = (args, body) => `function(${args})\n\t\t${body}\n\tend`;
+export const parts = {
+  AddToggle: { name: 'Toggle', icon: 'toggle-right', body: `{\n\tName = "|New toggle|",\n\tCallback = ${fn('on', 'print("Toggle", on)')},\n}` },
+  AddSlider: { name: 'Slider', icon: 'sliders-horizontal', body: `{\n\tName = "|New slider|",\n\tMin = 0,\n\tMax = 100,\n\tDefault = 50,\n\tCallback = ${fn('value', 'print("Slider", value)')},\n}` },
+  AddButton: { name: 'Button', icon: 'mouse-pointer-click', body: `{\n\tName = "|New button|",\n\tCallback = ${fn('', 'print("Clicked")')},\n}` },
+  AddDropdown: { name: 'Dropdown', icon: 'list', body: `{\n\tName = "|New dropdown|",\n\tOptions = { "One", "Two", "Three" },\n\tDefault = "One",\n\tCallback = ${fn('choice', 'print("Picked", choice)')},\n}` },
+  AddColorPicker: { name: 'Color', icon: 'palette', body: `{\n\tName = "|New color|",\n\tDefault = Color3.fromRGB(255, 122, 82),\n\tCallback = ${fn('color', 'print("Color", color)')},\n}` },
+  AddKeybind: { name: 'Keybind', icon: 'keyboard', body: `{\n\tName = "|New keybind|",\n\tDefault = "F",\n\tCallback = ${fn('', 'print("Pressed")')},\n}` },
+  AddTextbox: { name: 'Text box', icon: 'text-cursor-input', body: `{\n\tName = "|New text box|",\n\tPlaceholder = "Type here...",\n\tCallback = ${fn('text', 'print("Typed", text)')},\n}` },
+  AddRangeSlider: { name: 'Range', icon: 'move-horizontal', body: `{\n\tName = "|New range|",\n\tMin = 0,\n\tMax = 100,\n\tDefault = { 20, 80 },\n\tCallback = ${fn('low, high', 'print("Range", low, high)')},\n}` },
+  AddProgress: { name: 'Progress', icon: 'loader', body: `{\n\tName = "|New progress bar|",\n\tValue = 64,\n}` },
+  AddParagraph: { name: 'Text', icon: 'align-left', body: `{\n\tTitle = "|New text|",\n\tContent = "Say something about it here.",\n}` },
+  AddLabel: { name: 'Label', icon: 'type', body: `"|New label|"`, quiet: true },
+  AddPlayerDropdown: { name: 'Players', icon: 'users', body: `{\n\tName = "|Player|",\n\tCallback = ${fn('player', 'print("Picked", player and player.Name)')},\n}`, quiet: true },
+  AddIconPicker: { name: 'Icon picker', icon: 'image', body: `{\n\tName = "|New icon|",\n\tDefault = "star",\n\tCallback = ${fn('icon', 'print("Icon", icon)')},\n}`, quiet: true },
+  AddDivider: { name: 'Line', icon: 'minus', body: '', quiet: true },
+  AddSection: { name: 'Section', icon: 'square', on: 'Tab', body: `{ Name = "|New section|", Icon = "star" }` },
+  AddTab: { name: 'Tab', icon: 'folder', on: 'Window', body: `{ Name = "|New tab|", Icon = "star" }` },
+  AddSettings: { name: 'Settings', icon: 'settings', on: 'Tab', body: '', quiet: true },
+  AddConfigManager: { name: 'Saved settings', icon: 'save', on: 'Tab', body: '', quiet: true },
+  Notify: { name: 'Message', icon: 'bell', on: 'Nyx', body: `{\n\tTitle = "|Hello|",\n\tContent = "This is a message.",\n\tType = "success",\n}` },
+  Dialog: { name: 'Question', icon: 'help-circle', on: 'Window', body: `{\n\tTitle = "|Are you sure?|",\n\tContent = "This can't be undone.",\n\tButtons = {\n\t\t{ Name = "Cancel" },\n\t\t{ Name = "Yes", Primary = true, Callback = function() print("Yes") end },\n\t},\n}` },
+  AddPanel: { name: 'Panel', icon: 'layout-dashboard', on: 'Nyx', body: `{\n\tTitle = "|Session|",\n\tIcon = "timer",\n\tRows = {\n\t\t{ "Playing for", "{session}" },\n\t\t{ "Players", "{players}" },\n\t},\n}` },
+  AddActionBar: { name: 'Action bar', icon: 'gamepad-2', on: 'Nyx', body: `{\n\tButtons = {\n\t\t{ Text = "|Jump|", Icon = "chevrons-up", Callback = function() print("Jump") end },\n\t\t{ Text = "Glow", Icon = "star", Toggle = true, Callback = function(on) print("Glow", on) end },\n\t},\n}` },
+  AddPlayerBillboards: { name: 'Player cards', icon: 'contact', on: 'Nyx', body: `{\n\tRows = {\n\t\t{ "{name}", "{distance}m" },\n\t\t{ Bar = "Health" },\n\t},\n}` },
+  AddTargetCard: { name: 'Target card', icon: 'crosshair', on: 'Nyx', body: `{ Pick = "Nearest" }`, quiet: true },
+  AddList: { name: 'Leaderboard', icon: 'trophy', on: 'Nyx', body: `{\n\tTitle = "|Richest|",\n\tIcon = "trophy",\n\tSort = "stat:Coins",\n\tMax = 5,\n}`, quiet: true },
+  CreateWindow: { name: 'Window', icon: 'layout', on: 'Nyx', body: `{\n\tTitle = "|My Hub|",\n\tIcon = "rocket",\n\tCredit = "Below",\n}`, quiet: true },
+};
