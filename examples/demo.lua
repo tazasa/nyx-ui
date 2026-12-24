@@ -58,13 +58,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.33",
+		Version = "2.34",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Nyx has a website now: tazasa.github.io/nyx-ui",
-			"Write a script there and see it run in your browser",
-			"Clicking the Nyx credit at the start copies its link",
+			"Linkvertise and LootLabs links can give out keys",
+			"Both run on your own free Nyx server",
+			"Get key opens your ad link by itself",
 		},
 	},
 })

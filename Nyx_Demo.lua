@@ -1,4 +1,4 @@
--- Nyx UI v2.33.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.34.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.33.0
+--[[ Nyx UI v2.34.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.33.0",
+	Version = "2.34.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -6402,7 +6402,7 @@ function Extra.LogSetup(rule, ks)
 	local o = type(rule) == "table" and rule or {}
 	local server = type(rule) == "string" and rule or o.Server
 	for _, one in ipairs(ks and Extra.KeyEntries(ks) or {}) do
-		if server == nil and one.Name == "Nyx" then server = one.Opt.Server end
+		if server == nil and one.Mine then server = one.Opt.Server end
 	end
 	if type(server) ~= "string" or server == "" then
 		Report("PlayerLog", "needs Server, the address of your Nyx server")
@@ -6577,8 +6577,17 @@ function Extra.KeySetup()
 			Extra.KeyBan(nil, why ~= "You can't use this script." and why or nil, back.left)
 		end
 		local ends, lasts = tonumber(back["until"]), tonumber(back.lasts)
-		return back.ok, back.message, { Expires = ends, Started = ends and lasts and lasts > 0 and ends - lasts or nil, Lifetime = back.ok and not ends }
+		return back.ok, back.message, {
+			Expires = ends, Started = ends and lasts and lasts > 0 and ends - lasts or nil, Lifetime = back.ok and not ends,
+			Tier = type(back.from) == "string" and back.from or nil,
+		}
 	end }
+	local function adLink(name)
+		return { Name = name, Needs = { "Server" }, Check = S.nyx.Check, Ad = true, Link = function(o)
+			return Extra.ServerAt(o.Server) .. "/get" .. (o._both and "" or "/" .. name:lower())
+		end }
+	end
+	S.linkvertise, S.lootlabs = adLink("Linkvertise"), adLink("LootLabs")
 
 	S.luarmor = { Name = "Luarmor", Needs = { "ScriptId" }, Check = function(o, key)
 		local api = Extra.Remote("https://sdkapi-public.luarmor.net/library.lua")
@@ -7026,7 +7035,7 @@ function Extra.KeySetup()
 
 	local ALSO = {
 		pandaauth = "panda", pandauth = "panda", jnkie = "junkie", junkiedevelopment = "junkie", platorelay = "platoboost",
-		lemon = "lemonsqueezy", server = "nyx", url = "web", api = "web", pastebin = "list", github = "list",
+		lootlab = "lootlabs", lootlink = "lootlabs", lemon = "lemonsqueezy", server = "nyx", url = "web", api = "web", pastebin = "list", github = "list",
 	}
 	Library.KeyServices = {}
 	for _, s in pairs(S) do Library.KeyServices[#Library.KeyServices + 1] = s.Name end
@@ -7056,7 +7065,7 @@ function Extra.KeySetup()
 			local id = tostring(o.Name or ""):lower():gsub("[^%w]", "")
 			local def = S[ALSO[id] or id]
 			if type(o.Check) == "function" then
-				out[#out + 1] = { Name = tostring(o.Name or "your own check"), Opt = o, Check = function(_, key) return o.Check(key) end, Link = own, Words = false, Free = nil, Run = nil, Stop = nil }
+				out[#out + 1] = { Name = tostring(o.Name or "your own check"), Opt = o, Check = function(_, key) return o.Check(key) end, Link = own, Words = false, Free = nil, Run = nil, Stop = nil, Mine = false, Ad = false }
 			elseif not def then
 				Report("KeySystem", "'" .. tostring(o.Name) .. "' isn't a key service. There are: " .. table.concat(Library.KeyServices, ", "))
 			else
@@ -7069,16 +7078,27 @@ function Extra.KeySetup()
 				else
 					if def.Ready then def.Ready(o) end
 					out[#out + 1] = {
-						Name = def.Name, Opt = o, Check = def.Check, Link = own or def.Link, Words = def ~= S.web and def ~= S.nyx,
+						Name = def.Name, Opt = o, Check = def.Check, Link = own or def.Link, Words = def ~= S.web and def.Check ~= S.nyx.Check,
 						Free = o.Keyless and def.Free or nil, Run = o.ScriptId and def.Run or nil, Stop = def.Stop,
+						Mine = def.Check == S.nyx.Check, Ad = def.Ad == true and own == nil,
 					}
 				end
 			end
 		end
-		local theirs, mine, spare = {}, {}, {}
+		local theirs, mine, spare, same = {}, {}, {}, {}
 		for _, one in ipairs(out) do
-			local to = one.Opt.Backup and spare or one.Check == S.nyx.Check and mine or theirs
-			to[#to + 1] = one
+			local at = one.Mine and tostring(one.Opt.Backup) .. Extra.ServerAt(one.Opt.Server) or nil
+			local first = at and same[at]
+			if not first then
+				local to = one.Opt.Backup and spare or one.Mine and mine or theirs
+				to[#to + 1] = one
+				if at then same[at] = one end
+			elseif first.Ad and one.Ad then
+				first.Opt._both = first.Opt._both or first.Name ~= one.Name
+			elseif not first.Link or first.Ad and one.Link then
+				first.Link, first.Opt._both, first.Ad = one.Link, one.Opt._both, one.Ad
+				if one.Ad then first.Name = one.Name end
+			end
 		end
 		for _, list in ipairs({ mine, spare }) do
 			for _, one in ipairs(list) do theirs[#theirs + 1] = one end
@@ -7409,7 +7429,7 @@ function Extra.TrialSetup(ks, log)
 	end
 	local server = o.Server
 	for _, one in ipairs(Extra.KeyEntries(ks)) do
-		if server == nil and one.Name == "Nyx" then server = one.Opt.Server end
+		if server == nil and one.Mine then server = one.Opt.Server end
 	end
 	if server == nil and log then server = log.Server end
 	local alerts = {}
@@ -21441,13 +21461,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.33",
+		Version = "2.34",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Nyx has a website now: tazasa.github.io/nyx-ui",
-			"Write a script there and see it run in your browser",
-			"Clicking the Nyx credit at the start copies its link",
+			"Linkvertise and LootLabs links can give out keys",
+			"Both run on your own free Nyx server",
+			"Get key opens your ad link by itself",
 		},
 	},
 })

@@ -21,6 +21,9 @@ const UNITS = [
 const FOREVER = ["lifetime", "life", "permanent", "perm", "forever"];
 const TIME_HELP = "Type a time like 20m, 3h, 10d, 2w, 20mo or 1y, or lifetime. The longest is 10 years.";
 const LENGTH = "COALESCE(lasts, days * 86400)";
+const ADS = { linkvertise: { name: "Linkvertise", id: 1 }, lootlabs: { name: "LootLabs", id: 2 } };
+const AD_DAYS = 7;
+const AD_HOURS = 6;
 
 const code = /^[0-9a-f]{32}$/;
 const bytes = new TextEncoder();
@@ -91,6 +94,7 @@ function page(title, body, status = 200) {
   th { color: #8d8698; font-weight: 500; overflow-wrap: normal; }
   td:first-child, #folk td:nth-child(3), #folk td:nth-child(4) { white-space: nowrap; }
   a { color: #ff8f6b; }
+  .go { display: inline-block; margin: 0 8px 8px 0; padding: 11px 22px; border-radius: 8px; background: #ff6b4a; color: #1a0d09; font-weight: 600; text-decoration: none; }
   #note:not(:empty) { position: sticky; top: 0; padding: 10px 0; background: #0d0b10; color: #ffb48a; }
   [hidden] { display: none; }
 </style>
@@ -118,6 +122,9 @@ function snippets(request) {
 	Link = "https://discord.gg/yourserver",
 },</pre>
 <button data-copy="keys">Copy</button>`,
+    ads: `<pre id="ads">Service = { Name = "Linkvertise", Server = "${address}" },</pre>
+<button data-copy="ads">Copy</button>`,
+    address,
     trials: `<pre id="trials">Trial = { Time = "1h", Server = "${address}" },</pre>
 <button data-copy="trials">Copy</button>`,
     players: `<pre id="players">PlayerLog = {
@@ -179,7 +186,7 @@ function home(request) {
   const show = snippets(request);
   return page("Nyx server", `
 <h1>Your server works</h1>
-<p>It checks keys, times free trials, logs who runs your script and shares icons. Use what you need.</p>
+<p>It checks keys, gives out keys for ad links, times free trials, logs who runs your script and shares icons. Use what you need.</p>
 <div id="door">
 <p>Type your admin password to manage keys and players.</p>
 <form id="enter"><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button>Open</button></form>
@@ -202,7 +209,9 @@ function home(request) {
 <button id="copy" data-copy="new">Copy</button>
 </div>
 <h3>Your keys</h3>
-<form id="search"><label>Find a key, note or Roblox user ID<input id="find" maxlength="80"></label><label>Sort by<select id="order">
+<form id="search"><label>Find a key, note or Roblox user ID<input id="find" maxlength="80"></label><label>Show<select id="kind">
+<option value="mine">Keys you made</option><option value="ads">Keys from ad links</option><option value="all">All keys</option>
+</select></label><label>Sort by<select id="order">
 <option value="new">Newest first</option><option value="old">Oldest first</option><option value="least">Least time left</option><option value="most">Most time left</option><option value="short">Shortest length</option><option value="long">Longest length</option>
 </select></label><button>Find</button></form>
 <p id="total"></p>
@@ -217,6 +226,24 @@ function home(request) {
 <p>Put this inside <b>Nyx:CreateWindow</b>. Change the note and the link to yours:</p>
 ${show.keys}
 <p>Already use Luarmor, Junkie or another key service? Keep it for your keys and bans. <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#key-services">List both</a>, and this server is only asked when the other one doesn't say yes.</p>
+<h2>Ad links</h2>
+<p>People finish your Linkvertise or LootLabs link and get a key by themselves. <b>Junkie, Panda, Platoboost, Luarmor and Work.ink do this too, with less to set up.</b> Use this if you want it without them. <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#linkvertise-and-lootlabs">Every step, explained</a></p>
+<div id="money" hidden>
+<p id="given"></p>
+<form id="ad">
+<label>Service<select id="which-ad"><option value="linkvertise">Linkvertise</option><option value="lootlabs">LootLabs</option></select></label>
+<label>Your link<input id="ad-link" type="url" maxlength="300" placeholder="https://" required></label>
+<label>Token<input id="ad-token" type="password" maxlength="200" autocomplete="off"></label>
+<label>How long a key lasts<input id="ad-lasts" list="times" maxlength="40" value="1d" required></label>
+<button>Save</button>
+</form>
+<p><b>Linkvertise:</b> make a link with <b>${show.address}/done/linkvertise</b> as its target. Then turn on <b>Anti-Bypassing</b> in your Linkvertise settings and copy the token from there. It counts for all your Linkvertise links.</p>
+<p><b>LootLabs:</b> make a link with <b>${show.address}/get</b> as its destination, and copy your API key from the panel.</p>
+<p>The token stays on this server. This page never shows it again, and it doesn't belong in your script.</p>
+<div class="wide"><table><thead><tr><th>Service</th><th>Your link</th><th>A key lasts</th><th></th></tr></thead><tbody id="ad-rows"></tbody></table></div>
+</div>
+<p>Then put this inside your <b>KeySystem</b>, with <b>Linkvertise</b> or <b>LootLabs</b> as the name. The <b>Get key</b> button is made for you:</p>
+${show.ads}
 <h2>Free trials</h2>
 <div id="tests" hidden>
 <p id="tried"></p>
@@ -321,8 +348,16 @@ async function tested() {
     [button("Give a new trial", { do: "again", id: t.device }, "Let " + (t.names || t.id || "this device") + " start a new trial?", tested)],
   )));
 }
+async function earn() {
+  const back = await ask({ do: "ads" });
+  if (!back) return;
+  $("given").textContent = "Keys given out: " + back.today + " in the last 24 hours, " + back.week + " in the last 7 days.";
+  $("ad-rows").replaceChildren(...back.ads.map((a) => line([a.name, a.link, a.lasts], [
+    button("Remove", { do: "noad", id: a.id }, "Stop giving out keys for " + a.name + "? Keys people already have keep working.", earn),
+  ])));
+}
 async function show() {
-  const back = await ask({ do: "list", find: $("find").value, sort: $("order").value });
+  const back = await ask({ do: "list", find: $("find").value, kind: $("kind").value, sort: $("order").value });
   if (!back) return false;
   $("total").textContent = back.keys.length < back.total ? "Showing " + back.keys.length + " of " + back.total : back.total + (back.total === 1 ? " key" : " keys");
   $("rows").replaceChildren(...back.keys.map((k) => {
@@ -337,7 +372,7 @@ async function show() {
 $("enter").onsubmit = async (e) => {
   e.preventDefault();
   password = $("password").value;
-  if (await show()) { $("door").hidden = true; $("room").hidden = false; $("spare").hidden = false; $("crowd").hidden = false; $("tests").hidden = false; meet(); tested(); }
+  if (await show()) { $("door").hidden = true; $("room").hidden = false; $("spare").hidden = false; $("crowd").hidden = false; $("tests").hidden = false; $("money").hidden = false; meet(); tested(); earn(); }
 };
 $("make").onsubmit = async (e) => {
   e.preventDefault();
@@ -347,6 +382,14 @@ $("make").onsubmit = async (e) => {
   $("fresh").hidden = false;
   $("copy").textContent = "Copy";
   show();
+};
+$("ad").onsubmit = async (e) => {
+  e.preventDefault();
+  const back = await ask({ do: "ad", id: $("which-ad").value, link: $("ad-link").value, token: $("ad-token").value, lasts: $("ad-lasts").value });
+  if (!back) return;
+  $("ad-link").value = $("ad-token").value = "";
+  await earn();
+  $("note").textContent = "Saved.";
 };
 $("backup").onclick = async () => {
   const back = await ask({ do: "backup" });
@@ -362,7 +405,7 @@ $("stop").onsubmit = async (e) => {
   $("target").value = "";
   meet();
 };
-$("order").onchange = show;
+$("order").onchange = $("kind").onchange = show;
 $("rank").onchange = meet;
 $("search").onsubmit = (e) => { e.preventDefault(); show(); };
 ${copying}
@@ -421,8 +464,11 @@ async function prepare(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS devices (hash TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS blocks (what TEXT PRIMARY KEY, name TEXT NOT NULL, reason TEXT NOT NULL, made INTEGER NOT NULL, until INTEGER) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS trials (device TEXT PRIMARY KEY, began INTEGER NOT NULL, used INTEGER NOT NULL, paid INTEGER NOT NULL, keyed INTEGER) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS ads (id TEXT PRIMARY KEY, link TEXT NOT NULL, token TEXT NOT NULL, lasts INTEGER NOT NULL) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS passes (hash TEXT PRIMARY KEY, made INTEGER NOT NULL) WITHOUT ROWID"),
   ]);
   await addColumn(db, "keys", "lasts");
+  await addColumn(db, "keys", "ad");
   await addColumn(db, "blocks", "until");
   await addColumn(db, "trials", "keyed");
   ready = true;
@@ -549,7 +595,7 @@ async function judge(db, key, user) {
 
   const id = await hash(key);
   const now = Math.floor(Date.now() / 1000);
-  const find = () => db.prepare(`SELECT account, until, off, ${LENGTH} AS lasts FROM keys WHERE hash = ?`).bind(id).first();
+  const find = () => db.prepare(`SELECT account, until, off, ad, ${LENGTH} AS lasts FROM keys WHERE hash = ?`).bind(id).first();
   let row = await find();
   if (row && !row.off && row.account === null) {
     await db.prepare(
@@ -562,8 +608,148 @@ async function judge(db, key, user) {
   if (row.off) return { ok: false, message: "This key was turned off." };
   if (row.until !== null && row.until <= now) return { ok: false, message: "This key has expired." };
   if (row.account !== user) return { ok: false, message: "This key belongs to another Roblox account." };
-  if (row.until === null) return { ok: true, message: "Key accepted. Welcome in!" };
-  return { ok: true, message: `Key accepted. ${sayTime(row.until - now)} left.`, until: row.until, lasts: row.lasts };
+  const from = Object.values(ADS).find((a) => a.id === row.ad)?.name;
+  if (row.until === null) return { ok: true, message: "Key accepted. Welcome in!", from };
+  return { ok: true, message: `Key accepted. ${sayTime(row.until - now)} left.`, until: row.until, lasts: row.lasts, from };
+}
+
+async function askLinkvertise(token, proof) {
+  const back = await fetch(`https://publisher.linkvertise.com/api/v1/anti_bypassing?token=${encodeURIComponent(token)}&hash=${encodeURIComponent(proof)}`, { method: "POST", signal: AbortSignal.timeout(8000) });
+  let said = (await back.text()).trim();
+  try {
+    const read = JSON.parse(said);
+    said = read !== null && typeof read === "object" ? read.status : read;
+  } catch {}
+  said = String(said).toLowerCase();
+  if (said.startsWith("invalid token")) return "token";
+  if (said === "true") return "yes";
+  if (said === "false") return "no";
+  throw new Error("Linkvertise answered " + back.status);
+}
+
+async function askLootLabs(token, address) {
+  const back = await fetch("https://creators.lootlabs.gg/api/public/url_encryptor", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    body: JSON.stringify({ destination_url: address, api_token: token }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (back.status === 401 || back.status === 403) return null;
+  const read = await back.json();
+  if (read.type === "error" || typeof read.message !== "string" || read.message === "") throw new Error("LootLabs answered " + back.status + " " + read.message);
+  return /%[0-9a-f]{2}/i.test(read.message) ? read.message : encodeURIComponent(read.message);
+}
+
+function move(address) {
+  return new Response(null, { status: 303, headers: { Location: address, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+}
+
+function again(title, words, id, status) {
+  return page(title, `<h1>${title}</h1><p>${words}</p>${id ? `<p><a class="go" href="/get/${id}">Start again</a></p>` : ""}`, status);
+}
+
+function keyPage(key, lasts) {
+  const time = lasts === undefined ? "" : lasts > 0 ? `<p>It works for <b>${sayTime(lasts)}</b>, starting when you first use it. Use it within ${AD_DAYS} days.</p>` : `<p>Use it within ${AD_DAYS} days.</p>`;
+  return page("Your key", `
+<h1>Your key</h1>
+<pre id="key">${key}</pre>
+<button data-copy="key">Copy</button>
+<p>Go back to the game, paste it in and press <b>Unlock</b>. It only works for the first Roblox account that uses it.</p>
+${time}
+<script>${copying}
+history.replaceState(null, "", "/key");</script>`);
+}
+
+async function give(db, id, lasts) {
+  const key = newKey(), now = Math.floor(Date.now() / 1000);
+  const { name, id: ad } = ADS[id];
+  const work = [db.prepare("INSERT INTO keys (hash, hint, note, days, made, lasts, ad) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(await hash(key), key.slice(0, KEY_START.length + 6), name, Math.ceil(lasts / DAY), now, lasts, ad)];
+  if (Math.random() < 0.02) {
+    const old = now - AD_DAYS * DAY;
+    work.push(db.prepare("DELETE FROM keys WHERE ad IS NOT NULL AND off = 0 AND (until < ?1 OR account IS NULL AND made < ?1)").bind(old));
+    work.push(db.prepare("DELETE FROM passes WHERE made < ?").bind(now - AD_HOURS * 3600));
+  }
+  await db.batch(work);
+  const back = keyPage(key, lasts);
+  back.headers.set("Set-Cookie", `nyx_key=${key}; Path=/key; Max-Age=${DAY}; HttpOnly; Secure; SameSite=Lax`);
+  return back;
+}
+
+async function earn(request, db, url) {
+  if (url.pathname === "/key") {
+    const key = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)nyx_key=([A-Z0-9-]{8,64})(?:;|$)/);
+    return key ? keyPage(key[1]) : again("No key here", "This page only shows a key you just got, in the same browser.", "", 404);
+  }
+  const [, step, id] = url.pathname.split("/");
+  const { results } = await db.prepare("SELECT id, link, token, lasts FROM ads ORDER BY id").all();
+  if (step === "get" && !id) {
+    if (results.length === 0) return again("No keys here yet", "The owner of this script hasn't set up a link. Ask them where to get a key.", "", 404);
+    if (results.length === 1) return move("/get/" + results[0].id);
+    return page("Get a key", `<h1>Get a key</h1><p>Pick one. Finish its steps and you get your key.</p><p>${results.map((a) => `<a class="go" href="/get/${a.id}">${ADS[a.id].name}</a>`).join("")}</p>`);
+  }
+  const ad = results.find((a) => a.id === id);
+  if (!ad) return again("Nothing here", "The owner of this script doesn't use this link. Ask them where to get a key.", "", 404);
+  const now = Math.floor(Date.now() / 1000);
+  const wrong = "The owner of this script has to put in their " + ADS[id].name + " token again. Please tell them.";
+
+  if (step === "get") {
+    if (id === "linkvertise") return move(ad.link);
+    const pass = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const data = await askLootLabs(ad.token, url.origin + "/done/lootlabs?pass=" + pass);
+    if (data === null) return again("This link doesn't work right now", wrong, "", 502);
+    await db.prepare("INSERT INTO passes (hash, made) VALUES (?, ?)").bind(await hash(pass), now).run();
+    return move(ad.link + (ad.link.includes("?") ? "&" : "?") + "data=" + data);
+  }
+
+  if (id === "linkvertise") {
+    const proof = url.searchParams.get("hash") || "";
+    if (!/^[\w-]{16,128}$/.test(proof)) return again("Something is missing", "Finish the steps on Linkvertise to get a key. Did you do that? Then the owner of this script still has to turn on Anti-Bypassing on Linkvertise.", id, 400);
+    const said = await askLinkvertise(ad.token, proof);
+    if (said === "token") return again("This link doesn't work right now", wrong, "", 502);
+    if (said === "no") return again("That took too long", "Linkvertise only confirms a visit for 10 seconds, and only once. Please start again.", id, 403);
+    return give(db, id, ad.lasts);
+  }
+  const pass = url.searchParams.get("pass") || "";
+  const used = /^[0-9a-f]{48}$/.test(pass) ? await db.prepare("DELETE FROM passes WHERE hash = ? AND made >= ?").bind(await hash(pass), now - AD_HOURS * 3600).run() : null;
+  if (!used || used.meta.changes < 1) return again("This page was already used", "Every visit gives one key. Please start again to get another one.", id, 403);
+  return give(db, id, ad.lasts);
+}
+
+async function ads(request, db, ask) {
+  if (ask.do === "ads") {
+    const now = Math.floor(Date.now() / 1000);
+    const [rows, sums] = await db.batch([
+      db.prepare("SELECT id, link, lasts FROM ads ORDER BY id"),
+      db.prepare("SELECT COALESCE(SUM(made >= ?1), 0) AS today, COUNT(*) AS week FROM keys WHERE ad IS NOT NULL AND made >= ?2").bind(now - DAY, now - 7 * DAY),
+    ]);
+    return answer({ ok: true, ...sums.results[0], ads: rows.results.map((a) => ({ id: a.id, name: ADS[a.id].name, link: a.link, lasts: a.lasts > 0 ? sayTime(a.lasts) : "Lifetime" })) });
+  }
+  if (typeof ask.id !== "string" || !Object.hasOwn(ADS, ask.id)) return answer({ ok: false, message: "Unknown request." }, 400);
+  if (ask.do === "noad") {
+    await db.prepare("DELETE FROM ads WHERE id = ?").bind(ask.id).run();
+    return answer({ ok: true });
+  }
+
+  const { name } = ADS[ask.id];
+  const link = typeof ask.link === "string" ? ask.link.trim() : "";
+  const lasts = readTime(ask.lasts);
+  const typed = typeof ask.token === "string" ? ask.token.trim() : "";
+  if (!/^https:\/\/[\w-]+(\.[\w-]+)+\/[^\s"'<>#]+$/.test(link) || link.length > 300) return answer({ ok: false, message: `Your link has to be the whole ${name} link, starting with https://` }, 400);
+  if (new URL(link).host === new URL(request.url).host) return answer({ ok: false, message: `That's this server's address. Put in the link you made on ${name}.` }, 400);
+  if (lasts === null) return answer({ ok: false, message: TIME_HELP }, 400);
+  const row = await db.prepare("SELECT token FROM ads WHERE id = ?").bind(ask.id).first();
+  const token = typed || (row ? row.token : "");
+  if (!/^[\w.-]{16,200}$/.test(token)) return answer({ ok: false, message: `Put in your ${name} token too.` }, 400);
+  let good;
+  try {
+    good = ask.id === "linkvertise" ? (await askLinkvertise(token, "0".repeat(64))) !== "token" : (await askLootLabs(token, new URL(request.url).origin + "/get")) !== null;
+  } catch (problem) {
+    console.error(problem);
+    return answer({ ok: false, message: `${name} didn't answer the way it should. Wait a moment and try again.` }, 502);
+  }
+  if (!good) return answer({ ok: false, message: `${name} says this token isn't right. Copy it again.` }, 400);
+  await db.prepare("INSERT OR REPLACE INTO ads (id, link, token, lasts) VALUES (?, ?, ?, ?)").bind(ask.id, link, token, lasts).run();
+  return answer({ ok: true });
 }
 
 function sorted(sort, left, length) {
@@ -636,7 +822,8 @@ async function trials(db, ask) {
   return answer({ ok: true, ...sums.results[0], trials: rows.results.map(({ used, ...t }) => ({ ...t, played: used > 0 ? sayTime(used) : "" })) });
 }
 
-async function manage(db, ask) {
+async function manage(request, db, ask) {
+  if (["ads", "ad", "noad"].includes(ask.do)) return ads(request, db, ask);
   if (ask.do === "trials" || ask.do === "again") return trials(db, ask);
   if (["players", "block", "unblock", "forget"].includes(ask.do)) return people(db, ask);
   if (ask.do === "make") {
@@ -656,7 +843,8 @@ async function manage(db, ask) {
     const now = Math.floor(Date.now() / 1000);
     const left = `CASE WHEN until IS NOT NULL THEN until - ${now} WHEN ${LENGTH} > 0 THEN ${LENGTH} END`;
     const find = typeof ask.find === "string" ? ask.find.trim().slice(0, 80) : "";
-    const where = find === "" ? "" : " WHERE hash = ?1 OR account = ?2 OR instr(lower(note), lower(?2)) > 0 OR hint = upper(?2)";
+    const kinds = { mine: " WHERE ad IS NULL", ads: " WHERE ad IS NOT NULL" };
+    const where = find === "" ? (Object.hasOwn(kinds, ask.kind) ? kinds[ask.kind] : "") : " WHERE hash = ?1 OR account = ?2 OR instr(lower(note), lower(?2)) > 0 OR hint = upper(?2)";
     const args = find === "" ? [] : [await hash(tidy(find)), find];
     const [rows, all] = await db.batch([
       db.prepare(`SELECT hash, hint, note, ${LENGTH} AS lasts, account, until, off FROM keys${where} ORDER BY ${sorted(ask.sort, `(${left})`, LENGTH)}, hash LIMIT 200`).bind(...args),
@@ -672,7 +860,7 @@ async function manage(db, ask) {
 
   if (ask.do === "backup") {
     const now = Math.floor(Date.now() / 1000);
-    const { results } = await db.prepare(`SELECT hash, account, until FROM keys WHERE account IS NOT NULL AND off = 0 AND (${LENGTH} = 0 OR ${LENGTH} >= ${DAY}) AND (until IS NULL OR until > ?) ORDER BY hash`).bind(now).all();
+    const { results } = await db.prepare(`SELECT hash, account, until FROM keys WHERE account IS NOT NULL AND off = 0 AND ad IS NULL AND (${LENGTH} = 0 OR ${LENGTH} >= ${DAY}) AND (until IS NULL OR until > ?) ORDER BY hash`).bind(now).all();
     const lines = results.map((k) => "sha256:" + k.hash + " | " + k.account + (k.until === null ? "" : " | " + new Date(k.until * 1000).toISOString().slice(0, 10)));
     return answer({ ok: true, lines });
   }
@@ -722,8 +910,20 @@ async function share(db, ask) {
 
 export default {
   async fetch(request, env) {
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url);
+    const path = url.pathname;
     const secret = typeof env.ADMIN_PASSWORD === "string" ? env.ADMIN_PASSWORD : "";
+    if (request.method === "GET" && /^\/(key|get(\/[a-z]+)?|done\/[a-z]+)$/.test(path)) {
+      try {
+        if (await tooFast(request, env.ICON_LIMIT, ICONS_PER_MINUTE, "/get")) return again("Too many tries", "Wait a minute and try again.", "", 429);
+        if (!env.DB) return noDatabase();
+        await prepare(env.DB);
+        return await earn(request, env.DB, url);
+      } catch (problem) {
+        console.error(problem);
+        return again("That didn't work", "Something went wrong on the way to your key. Please try again in a moment.", Object.hasOwn(ADS, path.split("/")[2] || "") ? path.split("/")[2] : "", 503);
+      }
+    }
     if (request.method !== "POST") {
       if (path !== "/") return page("Nyx server", "<h1>Nothing here</h1>", 404);
       if (!env.DB) return noDatabase();
@@ -755,7 +955,7 @@ export default {
       if (icons) return await share(env.DB, ask);
       if (path === "/player") return await visit(env.DB, ask);
       if (path === "/trial") return await trial(env.DB, ask);
-      return path === "/check" ? await check(env.DB, ask) : await manage(env.DB, ask);
+      return path === "/check" ? await check(env.DB, ask) : await manage(request, env.DB, ask);
     } catch (problem) {
       console.error(problem);
       return no("The server has a problem. Try again later.", 503);

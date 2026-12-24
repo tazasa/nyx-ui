@@ -1,10 +1,11 @@
 # Nyx server
 
-One small server for your script that does four things:
+One small server for your script that does five things:
 
 - **Icons:** people who use your script see [each other's icons](../DOCS.md#user-icons) over their heads.
 - **Players:** you see [who runs your script](../DOCS.md#player-log), on which device and when, and you can block people.
 - **Keys:** it can check the keys for your [key system](../DOCS.md#key-system). You make them on a web page, and each key works for one Roblox account.
+- **Ad links:** people finish your [Linkvertise or LootLabs link](../DOCS.md#linkvertise-and-lootlabs) and get a key by themselves.
 - **Trials:** it remembers who had a [free trial](../DOCS.md#free-trial), so nobody gets a second one by deleting a file or logging out of a key.
 
 **Already use Luarmor, Junkie, KeyAuth or another [key service](../DOCS.md#key-services)?** Keep it for your keys and bans. It's always asked first, and this server is only the fallback.
@@ -37,11 +38,22 @@ Open your server's address and type your password.
 |---|---|
 | **Make** | Makes 1 to 100 keys. **How long they last** takes [times](../DOCS.md#times) like `20m`, `3h`, `10d`, `20mo` or `lifetime`, and starts counting when a key is first used. Copy the keys right away: the page can't show them again. |
 | **Find** | Looks for a whole key, a note or a Roblox user ID. |
+| **Show** | The keys you made, the ones from ad links, or all. **Find** always looks through all of them. |
 | **Sort by** | Newest, oldest, least or most time left, shortest or longest. |
 | **Turn off** | The key stops working the next time someone starts your script. **Turn on** brings it back. |
 | **Free from account** | Lets another Roblox account use the key. The time that's left stays the same. |
 | **Delete** | Removes the key for good. |
 | **Copy backup list** | Copies every key that's in use, scrambled, for your [backup](../DOCS.md#a-backup-for-your-keys). |
+
+## Ad links
+
+People finish your Linkvertise or LootLabs link and get a key, without you doing anything. Junkie, Panda, Platoboost, Luarmor and Work.ink do this too, with less to set up, so look at those first.
+
+Under **Ad links**, pick the service, paste your link and its token, choose how long a key lasts and press **Save**. The page asks the service if the token is right. [The documentation](../DOCS.md#linkvertise-and-lootlabs) has every step, also for what to set on Linkvertise and LootLabs.
+
+- **What it stores:** your link, your token and the scrambled keys. The page never shows the token again.
+- Keys from ad links are deleted about a week after they end, or a week after they were made if nobody used them.
+- **Remove** stops giving out new keys. Keys people already have keep working.
 
 ## Free trials
 
@@ -112,6 +124,9 @@ The documentation explains [what it saves, what players are told and what it can
 | You forgot your password | Give `ADMIN_PASSWORD` a new value: in Cloudflare, open the Worker, then **Settings**, then **Variables and Secrets**. Your keys stay. |
 | People see "Couldn't check the key right now" | Check the address in your script, and open it in a browser to see if it works. |
 | The free trial says "Couldn't start the free trial right now" | Check the address. If it's right, your server is older than 2.23: [update it](../DOCS.md#making-your-server). |
+| "Something is missing" after a Linkvertise link | Turn on **Anti-Bypassing** in your Linkvertise settings, and check that your link's target ends in `/done/linkvertise`. |
+| "This link doesn't work right now" | Linkvertise or LootLabs doesn't accept your token anymore. Copy it again and save it under **Ad links**. |
+| **Get key** opens a page that says "Nothing here" | Your server is older than 2.34, so [update it](../DOCS.md#making-your-server). If it says the owner doesn't use this link, save it under **Ad links** first. |
 | Nobody sees each other's icons | Print `Icons.Status` and `Icons.Error` in your script. Both people need the same `Server` and `Id`, and have to be in the same game server. |
 | `Icons.Error` says `429` or `1027` | Too many requests. With "Too many tries" it's one connection, and it works again within a minute or so. Otherwise the free plan's requests for today are used up: see [when your script gets busy](../DOCS.md#when-your-script-gets-busy). |
 

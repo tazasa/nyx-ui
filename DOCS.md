@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.33.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.34.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -80,7 +80,7 @@ Version 2.33.0. This file lists every option, method and field the library has, 
 
 **Who can use what**
 - [Locks](#locks)
-- [Key system](#key-system): [key services](#key-services), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [the key button](#the-key-button), [showing how long a key lasts](#showing-how-long-a-key-lasts), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [logging out](#logging-out)
+- [Key system](#key-system): [key services](#key-services), [Linkvertise and LootLabs](#linkvertise-and-lootlabs), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [the key button](#the-key-button), [showing how long a key lasts](#showing-how-long-a-key-lasts), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [logging out](#logging-out)
 - [Your own server](#your-own-server): one free server for icons, a player log and keys: [making it](#making-your-server), [times](#times), [player log](#player-log), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
 - [Plans](#plans)
 - [Supported games](#supported-games)
@@ -3041,6 +3041,7 @@ Leave `KeySystem` out and there are no keys at all. Add it to `CreateWindow` to 
 | To sell keys through a shop, like Lemon Squeezy, Gumroad or Polar | [`Service`](#key-services) |
 | A list of keys in a text file online | [`Service = { Name = "List" }`](#a-list-of-keys-online) |
 | Any other server or database | [`Service = { Name = "Web" }`](#any-other-server) or [`Check`](#checking-keys-yourself) |
+| Keys behind your own Linkvertise or LootLabs link | [`Service = { Name = "Linkvertise" }`](#linkvertise-and-lootlabs), after looking at the key services above |
 | Something free because you have none of these, or as a second place to check | [`Service = { Name = "Nyx" }`, your own server](#your-own-server) |
 | To let people in for owning a game pass, being in a group, or by name | [`Allow`](#letting-people-in-without-a-key) |
 | To let people try it for a while first | [`Trial`](#free-trial) |
@@ -3073,6 +3074,8 @@ Put the service's name and its options in `Service`. Capitals, spaces and dots i
 | `"Panda"` | **`ServiceId`**, `Premium`, `Accounts`, `Sdk`: see [Panda](#panda) | yes, by device | made for you |
 | `"Platoboost"` | **`ServiceId`** (a number), `Secret` | yes, by device | made for you |
 | `"WorkInk"` | **`LinkId`**, `Link`, `Time`, `OneDevice`, `OneUse`: see [Work.ink](#workink) | yes, by device, with `Time` or `OneDevice` | your `Link` |
+| `"Linkvertise"` | **`Server`**: [your server's](#linkvertise-and-lootlabs) address | yes, by Roblox account | made for you |
+| `"LootLabs"` | **`Server`**: [your server's](#linkvertise-and-lootlabs) address | yes, by Roblox account | made for you |
 | `"KeyAuth"` | **`AppName`**, **`OwnerId`**, `Version` (`"1.0"`), `Subscription`: see [KeyAuth](#keyauth) | yes, by device | your `Link` |
 | `"LemonSqueezy"` | **`ProductId`**, `VariantId` | no | your `Link` |
 | `"Gumroad"` | **`ProductId`** | no | your `Link` |
@@ -3103,15 +3106,15 @@ Service = {
 },
 ```
 
-- **Your key service always comes first.** It's asked before `"Nyx"`, wherever you put them in the list. Your own Nyx server is the fallback: it's only asked when the others didn't say yes, and never for someone they [banned](#banned-players).
+- **Your key service always comes first.** It's asked before `"Nyx"`, `"Linkvertise"` and `"LootLabs"`, wherever you put them in the list. Your own Nyx server is the fallback: it's only asked when the others didn't say yes, and never for someone they [banned](#banned-players).
 - `Backup = true` on one of them means it's only asked when another one couldn't be reached. Backups come last. Nyx's own server can make [a backup list of your keys](#a-backup-for-your-keys).
 - `Premium = true` (Junkie and Panda) only accepts premium keys.
 - `Link` can go inside any service, like `{ Name = "Luarmor", ScriptId = "...", Link = "https://..." }`. **Get key** copies the first one it finds. `Link` in `KeySystem` itself is used before all of them.
 - **Luarmor and Junkie:** Nyx loads their official library to check the key. If your script itself is protected by Luarmor, set `script_key = key` in `OnSuccess` before you load it. For Junkie, use [`ScriptId`](#junkie).
 - **Platoboost:** with `Secret`, Nyx also checks that the answer is signed. The secret is inside your script, so obfuscate it.
 - **KeyAuth, Lemon Squeezy, Gumroad, Polar, Keygen, Keyforge, LicenseGate:** nothing secret goes in your script. Never paste a seller key or API token.
-- **Linkvertise, Lootlabs and other ad links** can't check a key by themselves. Use them through Luarmor, Junkie, Panda or Platoboost.
-- **What is sent:** the key, plus this device's ID for services that lock keys to a device, and the Roblox user ID for `"Nyx"` and `"Panda"`.
+- **Ad links** like Linkvertise and LootLabs can't check a key by themselves. The easiest way is through Luarmor, Junkie, Panda or Platoboost. Without those, [your own server](#linkvertise-and-lootlabs) can do it for Linkvertise and LootLabs.
+- **What is sent:** the key, plus this device's ID for services that lock keys to a device, and the Roblox user ID for `"Nyx"`, `"Linkvertise"`, `"LootLabs"` and `"Panda"`.
 - A wrong name or a missing option is explained in the console, and no key works until it's fixed. If a service doesn't answer within 20 seconds, people see "Couldn't check the key right now."
 - `Nyx.KeyServices` lists every name.
 
@@ -3223,6 +3226,55 @@ Plan = {
 
 You pick the names. A name is the key's `Tier` in [`Window.KeyInfo`](#what-a-key-tells-you), so [`KeyPlan`](#plans) can give each kind its own plan. In `Time`, `Default` is for links that aren't listed. A link called `Premium` also makes `Premium` true. **Get key** copies one address, so put your other link in `Note` or in your Discord.
 
+### Linkvertise and LootLabs
+
+Free keys with ads in front of them, from [your own server](#your-own-server). People press **Get key**, open your ad link, do its steps and get a key to paste into your menu.
+
+> **Try another key service first.** Junkie, Panda, Platoboost and Luarmor can put Linkvertise or LootLabs in front of your keys, and [Work.ink](#workink) has its own ads. They host everything and are quicker to set up. Use this if you don't want any of them.
+
+```lua
+KeySystem = {
+	Service = { Name = "Linkvertise", Server = "https://your-worker.your-name.workers.dev" },
+},
+```
+
+```lua
+KeySystem = {
+	Service = { Name = "LootLabs", Server = "https://your-worker.your-name.workers.dev" },
+},
+```
+
+First [make your server](#making-your-server), or [update the one you have](#making-your-server). It has to be version 2.34 or newer. Then open its page, type your password and go to **Ad links**.
+
+**Linkvertise:**
+
+1. On Linkvertise, make a link with `https://your-worker.your-name.workers.dev/done/linkvertise` as its target. Your server's page shows this address with your own name in it. It has to be a normal target link, not a paste.
+2. In your Linkvertise settings, turn on **Anti-Bypassing** and copy the token it gives you.
+3. On your server's page, pick **Linkvertise**, paste your link and the token, choose how long a key lasts and press **Save**.
+
+**LootLabs:**
+
+1. On LootLabs, make a link with `https://your-worker.your-name.workers.dev/get` as its destination.
+2. Fill in your creator details there, or their API refuses to work. Then copy your API key from the panel.
+3. On your server's page, pick **LootLabs**, paste your link and the API key, choose how long a key lasts and press **Save**.
+
+Saving asks Linkvertise or LootLabs if the token is right, so you see a mistake straight away. Then try it yourself once: press **Get key** in your menu and go through your own link.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Server` | string | **needed** | The address of your server. |
+| `Link` | string or function | made for you | Your own link for **Get key**, instead of the ad link. |
+
+- **Leave `Link` out of `KeySystem`** too. If it's there, **Get key** uses that one.
+- **Use both:** `Service = { { Name = "Linkvertise", Server = "..." }, { Name = "LootLabs", Server = "..." } }` with the same server. **Get key** then opens a page where people pick one.
+- **Next to another service:** put both in the list. The other service is asked first, and **Get key** uses its link if it has one.
+- **Why people can't just skip to the end:** Linkvertise sends a code along that works once and for 10 seconds, and your server asks Linkvertise if it's real. For LootLabs, your server makes a secret address for every visit, and LootLabs only opens it after the steps. Nobody can promise that bypass tools never find a way around the ad link itself.
+- **Anti-Bypassing counts for all your Linkvertise links.** It adds `?hash=...` to the end of every target. Most pages ignore that, but check your other links once.
+- **A key works for one Roblox account,** and its [time](#times) starts when it's first used. A key nobody used stops working after about a week.
+- The keys you make yourself on that server work here too. [`KeyInfo.Tier`](#what-a-key-tells-you) is `"Linkvertise"` or `"LootLabs"` for a key from an ad link and `nil` for one you made, so `KeyPlan = { Linkvertise = "Free", LootLabs = "Free", Default = "Pro" }` can tell them apart.
+- **Never put a Linkvertise or LootLabs token in your script.** It belongs on your server's page, which never shows it again.
+- Keys from ad links aren't in the [backup list](#a-backup-for-your-keys). To see them, choose **Keys from ad links** next to **Show** on the page.
+
 ### KeyAuth
 
 ```lua
@@ -3259,7 +3311,7 @@ end,
 |---|---|---|
 | `Service` | string or nil | Which service said yes, like `"Junkie"`. `nil` for `Keys`, your own `Check` and `Allow`. |
 | `Premium` | boolean | The service said it's a premium key: Junkie, Panda, or a KeyAuth subscription or Work.ink link called "premium". |
-| `Tier` | string or nil | Junkie's tier, like `"elite"`, the name of the KeyAuth subscription, or the name you gave a [Work.ink](#workink) link. |
+| `Tier` | string or nil | Junkie's tier, like `"elite"`, the name of the KeyAuth subscription, the name you gave a [Work.ink](#workink) link, or `"Linkvertise"` or `"LootLabs"` for a key from [your own ad link](#linkvertise-and-lootlabs). |
 | `Expires` | number or nil | When the key or the trial ends, as a Unix time. `nil` when it never ends or the service doesn't say. |
 | `Lifetime` | boolean | The key never ends. When this is `false` and `Expires` is `nil`, the service doesn't say. |
 | `Started` | number or nil | When the key began, if the service says so. |
@@ -3723,7 +3775,7 @@ ShowTime = {
 | Work.ink | yes, except with `OneUse` | yes |
 | Keyforge | yes | if it sends the start |
 | `"List"` | yes, with a date behind the key | no |
-| Your own Nyx server | yes | yes, with the newest `server.js` |
+| Your own Nyx server, Linkvertise, LootLabs | yes | yes, with the newest `server.js` |
 | `"Web"` | if your server sends `expires` | if it sends `started` |
 | Your own `Check` | if you return `Expires` | if you return `Started` |
 | `Keys` in your script | they never end | no |
@@ -3830,7 +3882,7 @@ Once a key works, the key card has a **Forget key** button. `ForgetButton = fals
 
 ## Your own server
 
-One small, free server on Cloudflare that does four things for your script. Use what you need.
+One small, free server on Cloudflare that does five things for your script. Use what you need.
 
 **Already have a key service?** Keep using it for keys and bans. This server is for what it doesn't do: icons, the player log, free trials, and a second place to check keys. If you have none, it can do your keys too.
 
@@ -3839,6 +3891,7 @@ One small, free server on Cloudflare that does four things for your script. Use 
 | **Icons** | People who use your script see each other's icons. | [`Nyx:AddUserIcons`](#user-icons) |
 | **Players** | You see who runs your script and when, and you can block people. | [`PlayerLog`](#player-log) |
 | **Keys** | You make keys on a web page, and it checks them. Each key works for one Roblox account. | [`KeySystem`](#key-system) with `Service = { Name = "Nyx" }` |
+| **Ad links** | People finish your Linkvertise or LootLabs link and get a key by themselves. | [`KeySystem`](#key-system) with [`Service = { Name = "Linkvertise" }`](#linkvertise-and-lootlabs) |
 | **Trials** | It remembers which devices had a [free trial](#free-trial), and when it ends. | `Trial` in [`KeySystem`](#key-system) |
 
 ### Making your server
@@ -5235,7 +5288,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.33.0"`. |
+| `Nyx.Version` | string | `"2.34.0"`. |
 
 ### Window
 
