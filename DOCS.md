@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.31.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.32.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -11,9 +11,12 @@ Version 2.31.0. This file lists every option, method and field the library has, 
 | Make my first menu | Copy [`starter.lua`](starter.lua), then read [Your first menu](#your-first-menu) |
 | Add buttons, toggles, sliders and more | [Elements](#elements) |
 | Let people type a slider's number | [Slider](#slider) |
+| Show words like "Perfect" on a slider instead of a number | [Named steps](#named-steps) |
+| Put a line of explanation under a slider | [Descriptions](#descriptions-on-sliders) |
 | Show a setting only when a toggle is on | [Show and hide elements](#show-and-hide-elements) |
 | Save people's settings | [Flags](#flags), then [Config manager](#config-manager) |
 | Change the colors, font or animations | [Themes](#themes), [Nyx:Configure](#nyxconfigure) |
+| Color any text, or put a gradient over it | [Text colors](#text-colors) |
 | Use my own logo | [Your own icon](#your-own-icon) |
 | Pop up a message or ask "Are you sure?" | [Notifications](#notifications), [Dialogs](#dialogs) |
 | Let people pick a lighter look for weak phones and PCs | [High and Low performance](#high-and-low-performance) |
@@ -84,6 +87,7 @@ Version 2.31.0. This file lists every option, method and field the library has, 
 **Look and feel**
 - [Nyx:Configure](#nyxconfigure)
 - [Themes](#themes)
+- [Text colors](#text-colors): [what a color can be](#what-a-color-can-be), [one thing](#coloring-one-thing), [everything at once](#coloring-everything-at-once), [your own labels](#coloring-your-own-labels)
 - [Fonts](#fonts)
 - [Animation](#animation)
 - [Effects](#effects)
@@ -271,7 +275,7 @@ local Window = Nyx:CreateWindow({
 
 **Look**
 
-Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` too: `Theme`, `Font`, `MonoFont`, `Fonts`, `Roundness`, `TextScale`, `AnimationSpeed`, `ReduceMotion`, `Quality`, `Effects`, `Notifications`, `Presets`. They change the whole library, not only this window.
+Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` too: `Theme`, `TextColors`, `Font`, `MonoFont`, `Fonts`, `Roundness`, `TextScale`, `AnimationSpeed`, `ReduceMotion`, `Quality`, `Effects`, `Notifications`, `Presets`. They change the whole library, not only this window.
 
 ### Window methods
 
@@ -352,6 +356,8 @@ Short form: `Window:AddTab(name)`. The first tab you add opens first.
 | `Locked` | boolean or string | `false` | Locks the whole tab. A string is the reason. See [Locks](#locks). |
 | `Premium` | boolean | `false` | Locked until a key is accepted. See [Locks](#locks). |
 | `LockReason` | string | - | The reason shown for `Locked = true` or `Premium = true`. |
+| `TextColor` | [a text color](#text-colors) | the theme's | The color of the tab's name, in the list and as the page heading. |
+| `DescriptionColor` | [a text color](#text-colors) | the theme's | The color of its `Description`. |
 | `Preview` | boolean | `true` | Only matters while the tab is locked. `true`: people can open it and look around. `false`: it can't be opened at all. |
 
 | Method | Returns | What it does |
@@ -359,6 +365,7 @@ Short form: `Window:AddTab(name)`. The first tab you add opens first.
 | `Tab:AddSection(options)` | section | Adds a section. See [Sections](#sections). |
 | `Tab:AddConfigManager(options)` | table | Adds a ready-made configs section. See [Config manager](#config-manager). |
 | `Tab:AddSettings(options)` | table | Adds a ready-made settings section: theme, accent colour, menu key and more. See [Settings section](#settings-section). |
+| `Tab:SetTextColor(color, part)` | the tab | Changes its [text color](#text-colors). `part` is `"Text"` (the default) or `"Description"`. |
 | `Tab:Lock(reason)` | the tab | Locks the tab and everything in it. |
 | `Tab:Unlock()` | the tab | Removes the tab's lock. |
 | `Tab:IsLocked()` | boolean | Whether the tab is locked. |
@@ -380,6 +387,7 @@ Short form: `Tab:AddSection(name)`.
 |---|---|---|---|
 | `Name` | string | `"Section"` | The heading on the card, shown in capitals. |
 | `Icon` | string | - | An icon next to the heading. |
+| `TextColor` | [a text color](#text-colors) | the theme's | The color of the heading. |
 | `Side` | string | alternates | `"Left"` or `"Right"`. Leave it out and sections alternate: left, right, left, right. When the window is too narrow for two columns, every section goes in one column and `Side` is ignored. |
 | `Locked`, `Premium`, `LockReason` | | | Lock the whole section, the same way as on a [tab](#tabs). |
 | `ShowIf` | string, table or function | always shown | Shows the section only while a rule is true. See [Show and hide elements](#show-and-hide-elements). |
@@ -392,6 +400,7 @@ Short form: `Tab:AddSection(name)`.
 | `Section:AddWatermarkToggle(name)` | toggle | A toggle for the [watermark](#watermark). |
 | `Section:AddKeybindListToggle(name)` | toggle | A toggle for the [keybind list](#keybind-list). |
 | `Section:AddPerformance(name)` | dropdown | A High and Low choice for the [performance](#high-and-low-performance). |
+| `Section:SetTextColor(color)` | section | Changes the heading's [text color](#text-colors). |
 | `Section:Lock(reason)` | section | Locks the section. |
 | `Section:Unlock()` | section | Removes the section's lock. |
 | `Section:IsLocked()` | boolean | `true` if the section *or its tab* is locked. |
@@ -424,7 +433,7 @@ Short form: `Tab:AddSection(name)`.
 
 ### Rules every element follows
 
-These apply to Button, Toggle, Slider, Range slider, Dropdown, Textbox, Keybind and Color picker. Label, Paragraph, Progress bar and Divider are only for show: of this list they take just `Tooltip` and `ShowIf`, and have `SetTooltip`, `SetVisible`, `SetShowIf` and `Visible`.
+These apply to Button, Toggle, Slider, Range slider, Dropdown, Textbox, Keybind and Color picker. Label, Paragraph, Progress bar and Divider are only for show: of this list they take just `Tooltip`, `ShowIf` and the text colors, and have `SetTooltip`, `SetVisible`, `SetShowIf`, `SetTextColor` and `Visible`.
 
 **Two ways to make one.** The short form takes values in a fixed order; the table form takes named options.
 
@@ -448,6 +457,8 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `LockReason` | string | - | The reason shown for `Locked = true` or `Premium = true`. |
 | `Search` | boolean | `true` | `false` keeps it out of [search](#search) results. |
 | `Tooltip` | string | - | A short explanation shown when the element is hovered, or held on a phone. See [Tooltips](#tooltips). |
+| `TextColor` | [a text color](#text-colors) | the theme's | The color of its name. Can be a gradient. |
+| `ValueColor` | [a text color](#text-colors) | the theme's | The color of the value on the right: a slider's number, a dropdown's choice, a keybind's key and so on. |
 | `ShowIf` | string, table or function | always shown | Shows the element only while a flag or another element is on. See [Show and hide elements](#show-and-hide-elements). |
 | `RunDefault` | boolean | the window's `RunDefaults` | `true` runs its callback once at the start with its `Default`. See [Running defaults at the start](#running-defaults-at-the-start). |
 
@@ -461,6 +472,7 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `:Unlock()` | the element | Removes its own lock. |
 | `:IsLocked()` | boolean | `true` if it, its section or its tab is locked. |
 | `:SetTooltip(text)` | - | Sets or changes its [tooltip](#tooltips). `nil` removes it. |
+| `:SetTextColor(color, part)` | the element | Changes its [text color](#text-colors). `part` is `"Text"` (the default) or `"Value"`, on some elements also `"Description"` or `"Title"`. `nil` as the color goes back to normal. |
 | `:SetVisible(on)` | the element | Shows or hides it. See [Show and hide elements](#show-and-hide-elements). |
 | `:SetShowIf(rule)` | the element | Changes its `ShowIf` rule. `nil` removes the rule. |
 | `:Destroy()` | - | Removes it for good. Its `Flag` goes from `Nyx.Flags` and `Nyx.Options` and isn't saved in configs anymore. A keybind stops listening, and one that's held or on first gets a last `false`. After that, `:Set()` does nothing. |
@@ -682,10 +694,77 @@ Short form: `AddSlider(name, min, max, default, callback)`.
 | `Default` | number | the lowest value | The starting value. |
 | `Increment` | number | `1` | The step size. `0` or less counts as `1`. Values are always rounded to a step from `Min`. The number of decimals shown comes from it: `1` shows none, `0.1` one, `0.05` two. |
 | `Suffix` | string | `""` | Text right after the number, like `"%"` or `" studs"`. Add your own space. |
-
 | `Typing` | boolean | the window's `SliderTyping` | `true` lets people type the number. `false` turns it off for this slider. |
+| `Steps` | list | - | Names to show instead of the number. See [Named steps](#named-steps). |
+| `Description` | string | - | A line of text under the bar, in the same card. See [Descriptions on sliders](#descriptions-on-sliders). |
+| `DescriptionColor` | [a text color](#text-colors) | the theme's | The color of the descriptions. |
 
 The callback gets the number. Any value given to `Default` or `:Set()` is rounded to the nearest step and kept between `Min` and `Max`. The callback only runs when the rounded value actually changes.
+
+#### Named steps
+
+`Steps` shows a word at the top right instead of a number, with its own description under the bar if you want one.
+
+```lua
+local Timing = Section:AddSlider({
+	Name = "Green timing",
+	Default = "Perfect",
+	Flag = "Timing",
+	Steps = {
+		{ Name = "Early", Description = "Lets go a little before the line." },
+		{ Name = "Perfect", Description = "Releases dead on the line.", Color = "Theme" },
+		{ Name = "Late", Description = "Holds on a little longer." },
+	},
+	Callback = function(number, name)
+		print(number, name)     -- 2  Perfect
+	end,
+})
+
+Timing:Set("Late")              -- or Timing:Set(3)
+print(Timing:Get(), Timing.Step)     -- 3  Late
+```
+
+A step is a name (`"Early"`) or a table:
+
+| Key | Type | What it does |
+|---|---|---|
+| `Name` | string | The word at the top right. |
+| `Description` | string | A line under the bar while this step is chosen. It fades over when the step changes. |
+| `Color` | [a text color](#text-colors) | The color of the word. `"Theme"` puts the theme's gradient on it. |
+| `At` | number | From which number on this step counts. See below. |
+
+- **You don't need `Min` and `Max`.** The first step is `1`, the second `2` and so on, and the slider stops on every one.
+- **The value stays a number.** `:Get()`, the [flag](#flags) and configs hold the number, so renaming a step doesn't break anyone's config. The callback gets the number and the name, and `.Step` always has the name.
+- `Default` and `:Set()` take the number or the name. Big and small letters don't matter.
+- The card is as tall as its longest description needs, so nothing below it moves while someone drags.
+- A slider with steps never shows the [typing box](#typing-a-number).
+
+**Names for parts of a bigger slider.** Give the steps an `At` and the slider keeps every number, but shows the name of the part it's in:
+
+```lua
+Section:AddSlider({
+	Name = "Power", Min = 0, Max = 100, Default = 60,
+	Steps = {
+		{ At = 0, Name = "Soft" },
+		{ At = 50, Name = "Normal" },
+		{ At = 80, Name = "Strong", Color = "Solar" },
+	},
+	Callback = function(number, name) end,     -- 60, "Normal"
+})
+```
+
+#### Descriptions on sliders
+
+`Description` puts a line under the bar of any slider or [range slider](#range-slider), attached to it in the same card. Long text wraps.
+
+```lua
+local Speed = Section:AddSlider({ Name = "Walk speed", Min = 16, Max = 100, Description = "How fast you run." })
+
+Speed:SetDescription("Faster than a car.")     -- change it later
+Speed:SetDescription(nil)                          -- take it away, the card shrinks back
+```
+
+With [named steps](#named-steps), a step without its own description shows this one.
 
 #### Typing a number
 
@@ -731,6 +810,7 @@ A slider with two handles, for a low and a high value on one bar. Dragging anywh
 | `Suffix` | string | `""` | Text after each number. |
 | `MinGap` | number | `0` | The smallest allowed gap between low and high. Use a multiple of `Increment`. |
 | `Typing` | boolean | the window's `SliderTyping` | `true` lets people [type both numbers](#typing-a-number). |
+| `Description` | string | - | A line of text [under the bar](#descriptions-on-sliders). Change it with `:SetDescription(text)`. |
 
 - **The callback gets two numbers**, `low` and `high`, not a table.
 - `:Get()` returns two numbers too: `local low, high = Range:Get()`.
@@ -767,6 +847,7 @@ Short form: `AddDropdown(name, options, default, callback)`.
 | `KeepOpen` | boolean | `true` with `Multi`, else the window's `DropdownKeepOpen` | `true` leaves the list open after a pick, `false` closes it. See [Keeping a dropdown open](#keeping-a-dropdown-open). |
 | `Searchable` | boolean or number | the window's `DropdownSearch` | `true` gives it a search box, `false` doesn't, a number does from that many choices on. See [Searching a dropdown](#searching-a-dropdown). |
 | `SearchText` | string | `"Search"` | The grey text in the empty search box. |
+| `OptionColors` | table or function | - | [Text colors](#text-colors) for single choices: `{ Rare = "Ocean", Legendary = "Solar" }`. The chosen one keeps its color on the closed dropdown. A function gets the choice and returns a color or `nil`. |
 
 **One choice (the default).** The callback gets the chosen string. Clicking an option chooses it and closes the list, unless `KeepOpen` is on. `:Get()` returns the string, or `nil` if nothing is chosen.
 
@@ -959,7 +1040,7 @@ local Status = Section:AddLabel("Waiting...")
 Status:Set("Ready")
 ```
 
-`AddLabel(text)` or `AddLabel({ Text = "..." })`. Plain grey text that wraps onto more lines when it's long. `:Set(text)` changes it, and `:Destroy()` removes it.
+`AddLabel(text)` or `AddLabel({ Text = "..." })`. Plain grey text that wraps onto more lines when it's long. `:Set(text)` changes it, and `:Destroy()` removes it. `TextColor` gives it a [color or gradient](#text-colors): `AddLabel({ Text = "New!", TextColor = "Theme" })`.
 
 ### Paragraph
 
@@ -970,7 +1051,7 @@ Info:Set("New title", "New text")
 Info:Set(nil, "Only the text changes")
 ```
 
-A small card with a bold title and wrapping text. `:Set(title, content)` changes either one (pass `nil` to keep one). `:Destroy()` removes it.
+A small card with a bold title and wrapping text. `:Set(title, content)` changes either one (pass `nil` to keep one). `:Destroy()` removes it. `TitleColor` and `TextColor` set the [colors](#text-colors) of the title and the text.
 
 ### Progress bar
 
@@ -1325,6 +1406,7 @@ note:Dismiss()                        -- close it early
 | `Icon` | string | the type's icon | Any [icon name](#icons). |
 | `Duration` | number | `4.5` | Seconds before it closes. At least `0.5`. |
 | `RichText` | boolean | `false` | Lets `Content` use Roblox rich text, like `<b>bold</b>` or `<font color="#ff8855">colour</font>`. |
+| `TitleColor`, `TextColor` | [a text color](#text-colors) | the theme's | The colors of `Title` and `Content`. |
 
 Returns an object with `:Dismiss()`.
 
@@ -1382,6 +1464,7 @@ Window:Dialog("Saved!")                 -- short form: just the text, with an OK
 | `Subtitle` | string | - | A small grey line under the heading. |
 | `Content` | string | - | The text. It wraps onto as many lines as it needs. |
 | `RichText` | boolean | `false` | Lets `Content` use Roblox rich text. |
+| `TitleColor`, `TextColor` | [a text color](#text-colors) | the theme's | The colors of the heading, and of the text and the list. |
 | `List` | list of strings | - | Bullet points in a box under the text. |
 | `Type` | string | `"info"` | `"info"`, `"success"`, `"warning"` or `"error"`. Sets the icon's colour and the default icon. |
 | `Icon` | string | the type's icon | Any [icon name](#icons). An unknown name prints a warning and uses the type's icon. |
@@ -1398,6 +1481,7 @@ Window:Dialog("Saved!")                 -- short form: just the text, with an OK
 | `Callback` | function | Runs after the dialog closes. Errors in it are caught and printed. |
 | `Primary` | boolean | `true` makes this the main button. |
 | `Danger` | boolean | Red text, for things like Delete. Not used on the main button. |
+| `TextColor` | [a text color](#text-colors) | The color of the button's text. |
 
 - **The main button** is drawn in the accent gradient and pressed by **Enter**. It's the button with `Primary = true`, or the last button if none has it.
 - Two buttons sit side by side. Three or more are stacked, full width.
@@ -1507,6 +1591,7 @@ Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", KeybindList = { Title = "B
 | `Width` | number | `196` | Width in pixels. |
 | `Menu` | boolean | `true` | `false` leaves the menu's own toggle key out of the list. On touch screens it's always left out. |
 | `Tap` | boolean | `true` on touch screens | Whether tapping or clicking a row presses its key. `true` turns it on for PC too, `false` makes it a plain list everywhere. |
+| `TitleColor`, `TextColor`, `ValueColor` | [a text color](#text-colors) | the theme's | The colors of the heading, the names and the keys. |
 | `RowHeight` | number | `24`, `28` with `Tap`, `42` on phones | How tall each row is. On phones the rows get smaller by themselves when the list is too long for the screen. |
 
 - Only keybinds with a key are listed. The list updates when people change keys or keybinds are destroyed.
@@ -1543,6 +1628,7 @@ Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Watermark = {
 | `Show` | list | `{ "FPS", "Ping", "Time" }` | What to show, in order. See the table below. |
 | `Text` | string | the window title | The name on the bar. |
 | `Title` | boolean | `true` | `false` shows only the logo and the info, no name. |
+| `TitleColor`, `TextColor` | [a text color](#text-colors) | the theme's | The colors of the name, and of the FPS, ping and the rest. |
 | `Position` | string or `UDim2` | `"TopLeft"` | `"TopLeft"`, `"TopRight"`, `"BottomLeft"`, `"BottomRight"`, `"Top"`, `"Bottom"`, or a `UDim2`. |
 | `Draggable` | boolean | `true` | `false` pins it in place. |
 | `Clock24` | boolean | `false` | `true` shows `21:04` instead of `9:04 pm`. |
@@ -1919,6 +2005,7 @@ Every color option takes any of these:
 |---|---|
 | `Color3.fromRGB(...)` | That color. |
 | `"Accent"`, `"Accent2"`, `"Success"`, `"Warning"`, `"Danger"`, `"Text"`, `"SubText"`, `"Muted"`, `"Stroke"`, `"Background"` | A [theme](#themes) color. Changes with the theme. |
+| `"Theme"`, a theme's name like `"Nebula"`, `"Rainbow"`, `"#ff8855"`, a list of colors | A [text color](#text-colors). Gradients only show on text. On anything else, like a bar, you get the color in the middle. |
 | `"Team"` | The player's team color. The normal color if they have no team. |
 | `"Health"` | Green when full, yellow at half, red when empty. |
 | A function | Gets the target and its character, and returns any of the above. |
@@ -3503,6 +3590,7 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `OnForget` | function | - | `function()`, called when the user logs out of their key. |
 | `ResetOnForget` | boolean | `true` | On logout, put `Premium` toggles, sliders, dropdowns and colour pickers back to their defaults. See below. |
 | `ForgetButton` | boolean | `true` | The **Forget key** button on the key card. `false` takes it away, so people can only log out with your own button that calls `Window:ForgetKey()`. |
+| `TitleColor`, `TextColor` | [a text color](#text-colors) | the theme's | The colors of the card's title and its text. |
 
 - Keys are trimmed of spaces at the ends before checking. An empty box says "Enter a key first."
 - **A saved key is checked again every run**, so turning it off on your server (or removing it from `Keys`) revokes it. Nyx checks it during the startup animation, so a valid key goes straight to the menu with no key card. If your server is still answering when the animation ends, the card shows **Checking your key** for up to four seconds, then opens the key card. A late "yes" is still accepted the moment it arrives.
@@ -4281,6 +4369,7 @@ One call sets how the whole library looks and moves. Every key is optional; anyt
 ```lua
 Nyx:Configure({
 	Theme = "Ocean",
+	TextColors = { Title = "Theme" },
 	Font = "Montserrat",
 	MonoFont = "RobotoMono",
 	Roundness = 1,
@@ -4297,6 +4386,7 @@ Nyx:Configure({
 | Key | Type | Default | What it does | Takes effect |
 |---|---|---|---|---|
 | `Theme` | string or table | `"Ember"` | The colours. See [Themes](#themes). `Nyx.Settings.Theme` holds the name of the last named theme set. | at once |
+| `TextColors` | table, [a text color](#text-colors) or `false` | none | Colors or gradients for all titles, names, values and so on. See [Coloring everything at once](#coloring-everything-at-once). | at once |
 | `Font` | see [Fonts](#fonts) | Builder Sans (Gotham if the game can't load it) | The main font. | on things made after |
 | `MonoFont` | see [Fonts](#fonts) | Roboto Mono | The font for numbers and keys. | on things made after |
 | `Fonts` | table | - | Exact font for each weight. See [Fonts](#fonts). | on things made after |
@@ -4404,6 +4494,117 @@ If players should be able to switch between your look and others, name it like t
 To leave built-in themes out of the list, remove them before `AddSettings`: `Nyx.Themes.Candy = nil`.
 
 `Nyx.Theme` holds the colours in use right now, if you want to colour your own UI to match.
+
+---
+
+## Text colors
+
+Any text in Nyx can have its own color, or a gradient running over it. The easiest one is `"Theme"`: it puts your theme's gradient on the text and changes along when the theme changes.
+
+```lua
+Section:AddToggle({ Name = "Auto farm", TextColor = "Theme" })
+Section:AddButton({ Name = "Secret", TextColor = "Rainbow" })
+Section:AddSlider({ Name = "Speed", ValueColor = Color3.fromRGB(120, 255, 160) })
+
+Nyx:Configure({ TextColors = { Title = "Theme", Sections = "Theme" } })     -- the whole menu
+```
+
+### What a color can be
+
+| Value | What you get |
+|---|---|
+| `"Theme"` | The gradient of the theme that's on. Follows the theme. |
+| A theme's name, like `"Nebula"` or `"Sunset"` | That theme's gradient, whatever theme is on. Works with all [20 themes](#themes) and [your own](#your-own-named-theme). |
+| `"Rainbow"` | All colors. |
+| `Color3.fromRGB(...)` or `"#ff8855"` | One color. |
+| `"Accent"`, `"Accent2"`, `"Success"`, `"Warning"`, `"Danger"`, `"Text"`, `"SubText"`, `"Muted"` | One color from the theme. Follows the theme. |
+| A list of colors, like `{ Color3.fromRGB(255, 90, 90), "#ffd060" }` | Your own gradient, left to right. A `ColorSequence` works too. |
+| `{ Color = "Theme", Moving = true }` | Any of the above, with more settings. See below. |
+
+| Key | Type | Default | What it does |
+|---|---|---|---|
+| `Color` | any color above | - | The color or gradient. |
+| `Moving` | boolean | `false` | `true` lets the gradient drift through the text. |
+| `Speed` | number | `1` | How fast it drifts, from `0.05` to `10`. |
+| `Vertical` | boolean | `false` | `true` runs it top to bottom. |
+
+- The gradient always fits the words, not the box around them, so short text shows all of it too.
+- A toggle that's off and a tab that isn't open still look dimmer, with any color.
+- `Moving` stops while the text can't be seen, with `ReduceMotion`, and in [Low performance](#high-and-low-performance).
+- A name Nyx doesn't know is reported in the console, and the text stays as it was.
+
+### Coloring one thing
+
+| On | Options |
+|---|---|
+| Every [element](#rules-every-element-follows) | `TextColor` (the name), `ValueColor` (the value on the right) |
+| [Slider](#slider), [range slider](#range-slider), [key time](#key-time) | also `DescriptionColor`. A slider's [steps](#named-steps) have `Color`. |
+| [Dropdown](#dropdown) | also `OptionColors`, for single choices |
+| [Paragraph](#paragraph) | `TitleColor`, `TextColor` |
+| [Tab](#tabs) | `TextColor`, `DescriptionColor` |
+| [Section](#sections) | `TextColor` |
+| [Notification](#notifications), [dialog](#dialogs) | `TitleColor`, `TextColor`. A dialog's buttons have `TextColor`. |
+| [Watermark](#watermark) | `TitleColor`, `TextColor` |
+| [Keybind list](#keybind-list) | `TitleColor`, `TextColor`, `ValueColor` |
+| [Key card](#key-system) | `TitleColor`, `TextColor` in `KeySystem` |
+| [Billboards](#colors-in-billboards), [panels](#panels), [target card](#target-card), [live lists](#live-lists), [action bar](#action-bar) | the color options they already have |
+
+Change it later with `SetTextColor`. `nil` puts the normal color back:
+
+```lua
+local Farm = Section:AddToggle({ Name = "Auto farm" })
+Farm:SetTextColor("Sunset")
+Farm:SetTextColor(nil)
+
+Slider:SetTextColor("Theme", "Value")            -- the number
+Slider:SetTextColor("#ff8855", "Description")    -- the line under it
+Paragraph:SetTextColor("Theme", "Title")
+Section:SetTextColor("Theme")
+Tab:SetTextColor("Nebula")
+```
+
+### Coloring everything at once
+
+`TextColors` colors every text of one kind, in `CreateWindow` or with [`Nyx:Configure`](#nyxconfigure). It works on what's already open and on everything made later.
+
+```lua
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", TextColors = { Title = "Theme", Pages = "Theme", Sections = "Accent" } })
+
+Nyx:Configure({ TextColors = { Names = "Theme" } })      -- add one
+Nyx:Configure({ TextColors = { Names = false } })        -- take one away
+Nyx:Configure({ TextColors = "Theme" })                  -- all text
+Nyx:Configure({ TextColors = false })                    -- all back to normal
+```
+
+| Key | Colors |
+|---|---|
+| `Title` | Your script's name: in the window, on the watermark, on the floating button and in the startup animation. |
+| `Subtitle` | The small line under it. |
+| `Tabs` | The names in the tab list. |
+| `Pages` | The heading of the open tab. |
+| `Sections` | Section headings. |
+| `Names` | The names of elements. |
+| `Values` | Numbers, chosen options, keys and typed text. |
+| `Descriptions` | Descriptions of tabs and sliders. |
+| `Headings` | Titles of notifications, dialogs, paragraphs, the keybind list and the key card. |
+| `Content` | The text of notifications, dialogs, labels, paragraphs and the key card. |
+| `Buttons` | Buttons in dialogs and cards. The main button and red ones keep their colors, so they stay readable. |
+| `Tooltips` | Tooltips. |
+| `Navigation` | The word NAVIGATION above the tabs. |
+| `Profile` | The player's name at the bottom left. |
+| `Badges` | The version and the executor's name at the top. |
+| `All` | Everything that isn't set on its own. |
+
+A color set on one thing always wins over `TextColors`.
+
+### Coloring your own labels
+
+`Nyx:ColorText(label, color)` does the same to a `TextLabel`, `TextButton` or `TextBox` you made yourself. `nil` as the color puts the old one back.
+
+```lua
+Nyx:ColorText(myLabel, "Theme")
+Nyx:ColorText(myLabel, { Color = "Rainbow", Moving = true })
+```
 
 ---
 
@@ -4941,6 +5142,12 @@ If you set `BlockUnsupported`, that's what it does on an executor it blocks. Oth
 **Can people type a slider's value instead of dragging it?**
 Yes, with `SliderTyping = true` on the window or `Typing = true` on one slider. See [Typing a number](#typing-a-number).
 
+**Can a slider show words like "Perfect" instead of numbers?**
+Yes, with `Steps`. Each one can have its own line of text under the bar and its own color. See [Named steps](#named-steps).
+
+**Can I change the color of one text, or put a gradient on it?**
+Yes: `TextColor = "Theme"` on almost anything, or `Nyx:Configure({ TextColors = { ... } })` for the whole menu. See [Text colors](#text-colors).
+
 **Why is my Premium element always locked?**
 `Premium` unlocks only when a key is accepted, so it needs a [key system](#key-system). Use `Locked` for things you'll unlock from code.
 
@@ -4991,6 +5198,7 @@ Every public function and value. Links go to the full description.
 | `Nyx:Notify(options or text)` | `{ Dismiss }` | Shows a notification. [Notifications](#notifications) |
 | `Nyx:Configure(settings)` | `Nyx` | Changes library settings. [Configure](#nyxconfigure) |
 | `Nyx:SetTheme(name or colours)` | - | Changes colours. [Themes](#themes) |
+| `Nyx:ColorText(label, color)` | the label | A color or gradient on your own label. [Text colors](#coloring-your-own-labels) |
 | `Nyx:SaveConfig(name)` | `ok, reason` | [Configs](#configs) |
 | `Nyx:LoadConfig(name)` | `ok, reason` | [Configs](#configs) |
 | `Nyx:GetConfig()` | string | [Configs](#configs) |
@@ -5025,7 +5233,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.31.0"`. |
+| `Nyx.Version` | string | `"2.32.0"`. |
 
 ### Window
 
@@ -5033,7 +5241,7 @@ Every public function and value. Links go to the full description.
 
 ### Tab
 
-`AddSection`, `AddConfigManager`, `AddSettings`, `Lock`, `Unlock`, `IsLocked`. See [Tabs](#tabs).
+`AddSection`, `AddConfigManager`, `AddSettings`, `SetTextColor`, `Lock`, `Unlock`, `IsLocked`. See [Tabs](#tabs).
 
 ### Section
 
@@ -5054,7 +5262,7 @@ Every public function and value. Links go to the full description.
 | `AddProgress` | `(name)` |
 | `AddDivider` | `()` |
 | `AddSearchToggle`, `AddWatermarkToggle`, `AddKeybindListToggle`, `AddPerformance` | `(name)` |
-| `Lock`, `Unlock`, `IsLocked`, `SetVisible`, `SetShowIf` | |
+| `Lock`, `Unlock`, `IsLocked`, `SetVisible`, `SetShowIf`, `SetTextColor` | |
 
 Field: `Visible`.
 
@@ -5062,10 +5270,11 @@ Field: `Visible`.
 
 | Element | Methods | Fields |
 |---|---|---|
-| every element | `SetVisible(on)`, `SetShowIf(rule)`, `SetTooltip(text)`, `Destroy()` | `Type`, `Visible` |
+| every element | `SetVisible(on)`, `SetShowIf(rule)`, `SetTooltip(text)`, `SetTextColor(color, part)`, `Destroy()` | `Type`, `Visible` |
 | all but Button, Label, Paragraph, Progress bar, Divider | also `Set(value, silent)`, `Get()`, `Lock(reason)`, `Unlock()`, `IsLocked()` | also `Value` |
 | Button | also `Lock`, `Unlock`, `IsLocked` | |
-| Range slider | `Set(low, high, silent)` or `Set({ low, high }, silent)`; `Get()` returns `low, high` | `Value` is `{ low, high }` |
+| Slider | also `SetDescription(text)` | also `Step` with [named steps](#named-steps) |
+| Range slider | `Set(low, high, silent)` or `Set({ low, high }, silent)`; `Get()` returns `low, high`; `SetDescription(text)` | `Value` is `{ low, high }` |
 | Progress bar | `Set(value, max)`, `Get()`, `Increment(n)`, `SetMax(max)`, `SetText(text)` | also `Value`, `Max` |
 | Dropdown | also `Refresh(options, keep)`, `Toggle(open)` | |
 | Player dropdown | also `GetPlayer()`, `Update()` | |

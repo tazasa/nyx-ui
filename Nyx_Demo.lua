@@ -1,4 +1,4 @@
--- Nyx UI v2.31.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.32.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.31.0
+--[[ Nyx UI v2.32.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.31.0",
+	Version = "2.32.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -236,7 +236,7 @@ local function Shield(tbl, name)
 					return Null
 				end
 				local first = res[2]
-				if type(first) == "table" then
+				if typeof(first) == "table" then
 					local label = (type(first.Type) == "string" and first.Type)
 						or (first.Card and "Section") or (first.Sections and "Tab") or (first.Tabs and "Window") or name
 					Shield(first, label)
@@ -316,7 +316,23 @@ local Theme = {
 }
 Library.Theme = Theme
 
-local Palette = { User = {}, Named = {}, Watching = {}, Show = nil, Dirty = false }
+local Palette = {
+	User = {}, Named = {}, Watching = {}, Show = nil, Dirty = false,
+	Inks = {}, Dyed = setmetatable({}, { __mode = "k" }), Keys = setmetatable({}, { __mode = "k" }),
+}
+function Palette.Tone(rec, c)
+	rec.Asked = c
+	if rec.Flat then return rec.Base end
+	local rest = type(rec.Rest) == "string" and Theme[rec.Rest] or rec.Rest
+	local k = math.clamp(math.max(c.R, c.G, c.B) / math.max(rest.R, rest.G, rest.B, 0.01), 0.3, 1)
+	return Color3.new(rec.Base.R * k, rec.Base.G * k, rec.Base.B * k)
+end
+function Palette.Toned(rec, props)
+	local out = {}
+	for k, v in pairs(props) do out[k] = v end
+	out.TextColor3 = Palette.Tone(rec, props.TextColor3)
+	return out
+end
 function Palette.Get(key)
 	if Palette.User[key] ~= nil then return Palette.User[key] end
 	return Palette.Named[key]
@@ -439,6 +455,7 @@ local Settings = {
 	Performance = "High",
 	Roundness = 1,
 	TextScale = 1,
+	TextColors = {},
 	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
 	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20 },
 }
@@ -617,6 +634,7 @@ local MOTION = { Position = true, Size = true, Rotation = true, Scale = true }
 local function Spring(obj, props, preset, done)
 	if type(preset) == "string" then preset = Presets[preset] end
 	preset = preset or Presets.Snappy
+	if props.TextColor3 ~= nil and Palette.Dyed[obj] then props = Palette.Toned(Palette.Dyed[obj], props) end
 
 	if next(Sealed) and typeof(obj) == "Instance" then
 		for r in pairs(Sealed) do
@@ -687,6 +705,7 @@ end
 
 local function Snap(obj, props)
 	local m = Index[obj]
+	if props.TextColor3 ~= nil and Palette.Dyed[obj] then props = Palette.Toned(Palette.Dyed[obj], props) end
 	for prop, val in pairs(props) do
 		if m and m[prop] then
 			m[prop].dead = true
@@ -830,6 +849,7 @@ Library.Snap = Snap
 local Bindings, Reactors = {}, {}
 
 local function bind(inst, prop, key)
+	if prop == "TextColor3" then Palette.Keys[inst] = key end
 	inst[prop] = Theme[key]
 	Bindings[#Bindings + 1] = { inst, prop, key }
 end
@@ -887,6 +907,7 @@ do
 		prune(Bindings)
 		prune(Reactors)
 		prune(Palette.Watching)
+		prune(Palette.Inks)
 	end] = true
 end
 
@@ -2702,7 +2723,9 @@ function SectionAPI:AddButton(o)
 	if type(o) == "string" then o = { Name = o } end
 	local btn, rim = Row(self, 38, true)
 	btn.ClipsDescendants = true
-	Title(btn, o.Name or "Button", 14, 1).Size = UDim2.new(1, -50, 1, 0)
+	local label = Title(btn, o.Name or "Button", 14, 1)
+	label.Size = UDim2.new(1, -50, 1, 0)
+	Extra.Words(label, "Names", "Text", o.TextColor)
 
 	local arrowIc = DrawIcon(btn, "chevron-right", 16, Theme.Accent)
 	local arrow = arrowIc.Holder
@@ -2751,6 +2774,7 @@ function SectionAPI:AddToggle(o)
 	local row, rim = Row(self, 38, true)
 	local label = Title(row, o.Name or "Toggle", 14, 1)
 	label.Size = UDim2.new(1, -74, 1, 0)
+	Extra.Words(label, "Names", "Text", o.TextColor)
 
 	local bloomHolder = New("Frame", {
 		Size = UDim2.fromOffset(TW, TH), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
@@ -2900,7 +2924,7 @@ function SectionAPI:_typeBox(parent, min, max, fmt, commit, tight)
 		if v and text ~= first and not (input and input.KeyCode == Enum.KeyCode.Escape) then commit(v) end
 	end))
 
-	local box = { Frame = pill, Width = w }
+	local box = { Frame = pill, Width = w, Text = tb }
 	function box.Show(text)
 		shown = text
 		if not typing then tb.Text = text end
@@ -2909,44 +2933,67 @@ function SectionAPI:_typeBox(parent, min, max, fmt, commit, tight)
 end
 
 function SectionAPI:AddSlider(o)
-	local min, max = tonumber(o.Min) or 0, tonumber(o.Max) or 100
-	if max < min then min, max = max, min end
+	local steps, placed = Extra.Steps(o)
+	local listed = steps ~= nil and not placed
 	local inc = tonumber(o.Increment) or 1
 	if inc <= 0 then inc = 1 end
+	local min = tonumber(o.Min) or listed and 1 or 0
+	local max = tonumber(o.Max) or listed and min + (#steps - 1) * inc or 100
+	if max < min then min, max = max, min end
+	for i, s in ipairs(steps or {}) do s.At = s.At or min + (i - 1) * inc end
+	if steps then table.sort(steps, function(a, b) return a.At < b.At end) end
+	local function stepAt(v)
+		local found = steps and steps[1]
+		for _, s in ipairs(steps or {}) do
+			if v >= s.At - 0.000001 then found = s end
+		end
+		return found
+	end
 	local suffix = o.Suffix or ""
 	local decimals = 0
 	do
 		local frac = string.format("%.10g", inc):match("%.(%d+)")
 		decimals = frac and #frac or 0
 	end
-	local function fmt(v) return string.format("%." .. decimals .. "f", v) .. suffix end
+	local function fmt(v) return steps and stepAt(v).Name or string.format("%." .. decimals .. "f", v) .. suffix end
 	local function snapValue(v)
 		v = math.floor((v - min) / inc + 0.5) * inc + min
 		v = math.clamp(v, min, max)
 		return tonumber(string.format("%." .. decimals .. "f", v))
 	end
+	local function read(v)
+		for _, s in ipairs(type(v) == "string" and steps or {}) do
+			if string.lower(s.Name) == string.lower(v) then return s.At end
+		end
+		return tonumber(v)
+	end
 
-	local value = snapValue(tonumber(o.Default) or min)
+	local value = snapValue(read(o.Default) or min)
 
 	local row, rim = Row(self, 56)
+	local notes = Extra.Notes(self, row, o, 53)
 	local nameLbl = New("TextLabel", {
 		Text = o.Name or "Slider", Size = UDim2.new(0.6, -14, 0, 18), Position = UDim2.fromOffset(14, 9),
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
 	})
-	local typed, show
-	if self:_types(o) then
+	Extra.Words(nameLbl, "Names", "Text", o.TextColor)
+	local typed, show, stepLbl, stepInk
+	if not steps and self:_types(o) then
 		local box = self:_typeBox(row, min, max, fmt, function(v) typed(v) end)
+		Extra.Words(box.Text, "Values", "Value", o.ValueColor)
 		box.Frame.AnchorPoint = Vector2.new(1, 0)
 		box.Frame.Position = UDim2.new(1, -14, 0, 7)
 		nameLbl.Size = UDim2.new(1, -box.Width - 36, 0, 18)
 		show = box.Show
 	else
 		local valLbl = New("TextLabel", {
-			Text = fmt(value), FontFace = Fonts.Mono, TextSize = 13, Size = UDim2.new(0.4, -14, 0, 18),
+			Text = steps and "" or fmt(value), FontFace = steps and Fonts.Bold or Fonts.Mono, TextSize = 13, Size = UDim2.new(0.4, -14, 0, 18),
 			Position = UDim2.new(0.6, 0, 0, 9), TextXAlignment = Enum.TextXAlignment.Right,
-			Bind = { TextColor3 = "Accent" }, Parent = row,
+			TextTruncate = steps and Enum.TextTruncate.AtEnd or Enum.TextTruncate.None, Bind = { TextColor3 = "Accent" }, Parent = row,
 		})
+		local rec = Extra.Words(valLbl, "Values", "Value", o.ValueColor)
 		show = function(text) valLbl.Text = text end
+		if steps then stepLbl, stepInk, show = valLbl, rec, function() end end
 	end
 	local counter = Proxy({ V = value }, function(v) show(fmt(v.V)) end)
 
@@ -2990,8 +3037,38 @@ function SectionAPI:AddSlider(o)
 	local bubbleFade = GroupFade({ bubble })
 	bubbleFade.A = 1
 
+	local obj = { Type = "Slider", Value = value, Step = nil, _reink = nil, _again = nil }
+	local shown
+	local function ink(instant)
+		local own = shown.Color
+		if own == nil then own = o.ValueColor end
+		Extra.Recolor(stepInk, own, instant)
+	end
+	local function name(instant)
+		local s = stepAt(value)
+		if s == shown then return end
+		shown, obj.Step = s, s.Name
+		stepLbl.Text = s.Name
+		ink(true)
+		if not instant then
+			Snap(stepLbl, { TextTransparency = 1, Position = UDim2.new(0.6, 8, 0, 9) })
+			Spring(stepLbl, { TextTransparency = 0, Position = UDim2.new(0.6, 0, 0, 9) }, Presets.Smooth)
+		end
+		notes.Show(s.Note, instant)
+	end
+	if steps then
+		for _, s in ipairs(steps) do
+			if s.Description ~= nil and tostring(s.Description) ~= "" then s.Note = notes.Add(tostring(s.Description)) end
+		end
+		obj._reink = function() ink() end
+	else
+		notes.Show(nil, true)
+	end
+	notes.Fit(true)
+
 	local dragging, hovering = false, false
 	local function visual(instant)
+		if steps then name(instant) end
 		local a = (max == min) and 0 or (value - min) / (max - min)
 		local fp, kp, bp = UDim2.new(a, 0, 1, 0), UDim2.new(a, 0, 0.5, 0), UDim2.new(a, 0, 0, dragging and -12 or -6)
 		if instant then
@@ -3018,15 +3095,22 @@ function SectionAPI:AddSlider(o)
 		Spring(track, { Size = UDim2.new(1, 0, 0, (dragging or hovering) and 6 or 4) }, Presets.Fluid)
 	end
 
-	local obj = { Type = "Slider", Value = value }
+	local function tell()
+		if steps then fire(o, value, obj.Step) else fire(o, value) end
+	end
+	obj._again = tell
+	function obj:SetDescription(text)
+		notes.Set(text)
+		return self
+	end
 	function obj:Set(v, silent)
-		local nv = snapValue(v)
+		local nv = snapValue(read(v) or value)
 		local changed = nv ~= value
 		value = nv
 		self.Value = value
 		setFlag(o, value)
 		visual()
-		if changed and not silent then fire(o, value) end
+		if changed and not silent then tell() end
 	end
 	function obj:Get() return value end
 	function obj:Destroy() row:Destroy() end
@@ -3139,12 +3223,22 @@ function SectionAPI:AddDropdown(o)
 	Shade(head, 0.16)
 	local rim = Rim(head, 0.78, 0.94, RIM_IDLE)
 
-	Title(head, o.Name or "Dropdown", 14, 0.5)
+	Extra.Words(Title(head, o.Name or "Dropdown", 14, 0.5), "Names", "Text", o.TextColor)
 	local valLbl = New("TextLabel", {
 		Text = "", Size = UDim2.new(0.5, -40, 1, 0), Position = UDim2.new(0.5, 0, 0, 0),
 		TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, TextSize = 13,
 		Bind = { TextColor3 = "SubText" }, Parent = head,
 	})
+	local valInk = Extra.Words(valLbl, "Values", "Value", o.ValueColor)
+	local function hue(opt)
+		local c = o.OptionColors
+		if type(c) == "function" then
+			local ok, got = pcall(c, opt)
+			if not ok then Report("OptionColors", got) end
+			return ok and got or nil
+		end
+		return opt ~= nil and type(c) == "table" and c[opt] or nil
+	end
 	local chevIc = DrawIcon(head, "chevron-right", 16, Theme.Accent)
 	local chevron = chevIc.Holder
 	chevron.AnchorPoint = Vector2.new(1, 0.5)
@@ -3167,7 +3261,7 @@ function SectionAPI:AddDropdown(o)
 	})
 
 	local items, hits, finder = {}, 0, nil
-	local obj = { Type = "Dropdown", Value = nil }
+	local obj = { Type = "Dropdown", Value = nil, _reink = nil }
 
 	local function summary()
 		if multi then
@@ -3198,8 +3292,15 @@ function SectionAPI:AddDropdown(o)
 		return single
 	end
 
+	local function reink()
+		local own = not multi and hue(single) or nil
+		if own == nil then own = o.ValueColor end
+		Extra.Recolor(valInk, own, true)
+	end
+
 	local function paint(instant)
 		local text = summary()
+		reink()
 		if valLbl.Text ~= text then
 			valLbl.Text = text
 			if not instant then
@@ -3221,6 +3322,7 @@ function SectionAPI:AddDropdown(o)
 		end
 	end
 
+	obj._reink = reink
 	local function listTop()
 		return HEAD + 6 + (finder and finder.On and finder.Tall + 6 or 0)
 	end
@@ -3318,6 +3420,8 @@ function SectionAPI:AddDropdown(o)
 				Text = tostring(opt), Size = UDim2.new(1, -22, 1, 0), Position = UDim2.fromOffset(16, 0),
 				TextXAlignment = Enum.TextXAlignment.Left, TextSize = 13, TextColor3 = Theme.SubText, Parent = btn,
 			})
+			local own = hue(opt)
+			if own ~= nil then Extra.Words(label, nil, "Option", own) end
 			local colors = rawget(o, "_swatch") and o._swatch(opt)
 			if colors then Palette.Swatch(btn, colors) end
 			OnHover(btn, function() Spring(btn, { BackgroundTransparency = 0 }, Presets.Smooth) end,
@@ -3407,6 +3511,7 @@ function SectionAPI:AddTextbox(o)
 	local value = tostring(o.Default or "")
 	local row, rim = Row(self, 40)
 	local label = Title(row, o.Name or "Textbox", 14, 0.42)
+	Extra.Words(label, "Names", "Text", o.TextColor)
 
 	local box = New("Frame", {
 		Size = UDim2.new(0.58, -18, 0, 28), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0),
@@ -3420,6 +3525,7 @@ function SectionAPI:AddTextbox(o)
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 		Bind = { PlaceholderColor3 = "Muted" }, Parent = box,
 	})
+	Extra.Words(tb, "Values", "Value", o.ValueColor)
 	local line = New("Frame", {
 		Size = UDim2.new(0, 0, 0, 2), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0),
 		BackgroundColor3 = WHITE, Parent = box,
@@ -3503,7 +3609,9 @@ function SectionAPI:AddKeybind(o)
 	local function free() return not (win.Destroyed or win._gated or win._blocked or win._choosing) end
 
 	local row, rim = Row(self, 38)
-	Title(row, o.Name or "Keybind", 14, 1).Size = UDim2.new(1, -110, 1, 0)
+	local label = Title(row, o.Name or "Keybind", 14, 1)
+	label.Size = UDim2.new(1, -110, 1, 0)
+	Extra.Words(label, "Names", "Text", o.TextColor)
 
 	local chip = New("TextButton", {
 		Text = "", Size = UDim2.fromOffset(60, 24), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -9, 0.5, 0),
@@ -3515,6 +3623,7 @@ function SectionAPI:AddKeybind(o)
 		Text = "", FontFace = Fonts.Mono, TextSize = 12, Size = UDim2.fromScale(1, 1), Bind = { TextColor3 = "SubText" }, Parent = chip,
 	})
 
+	Extra.Words(chipText, "Values", "Value", o.ValueColor)
 	local pulse
 	local function paint()
 		local txt = listening and "..." or (key and Extra.KeyName(key) or "None")
@@ -3663,13 +3772,16 @@ function SectionAPI:AddColorPicker(o)
 	Corner(head, 9)
 	Shade(head, 0.16)
 	local rim = Rim(head, 0.78, 0.94, RIM_IDLE)
-	Title(head, o.Name or "Color", 14, 1).Size = UDim2.new(1, -130, 1, 0)
+	local label = Title(head, o.Name or "Color", 14, 1)
+	label.Size = UDim2.new(1, -130, 1, 0)
+	Extra.Words(label, "Names", "Text", o.TextColor)
 
 	local hex = New("TextLabel", {
 		Text = "", FontFace = Fonts.Mono, TextSize = 12, Size = UDim2.fromOffset(70, HEAD),
 		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -48, 0, 0), TextXAlignment = Enum.TextXAlignment.Right,
 		Bind = { TextColor3 = "SubText" }, Parent = head,
 	})
+	Extra.Words(hex, "Values", "Value", o.ValueColor)
 	local swatch = New("Frame", {
 		Size = UDim2.fromOffset(26, 18), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
 		BackgroundColor3 = Color3.fromHSV(h, s, v), Parent = head,
@@ -3776,6 +3888,7 @@ function SectionAPI:AddColorPicker(o)
 end
 
 function SectionAPI:AddLabel(text)
+	local o = type(text) == "table" and text or {}
 	if type(text) == "table" then text = text.Text or text.Name end
 	local lbl = New("TextLabel", {
 		Text = tostring(text or ""), TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
@@ -3783,6 +3896,7 @@ function SectionAPI:AddLabel(text)
 		Bind = { TextColor3 = "SubText" }, Parent = self.Card,
 	})
 	Pad(lbl, 4, 2, 4, 2)
+	Extra.Words(lbl, "Content", "Text", o.TextColor)
 	local obj = { Type = "Label" }
 	function obj:Set(t) lbl.Text = tostring(t) end
 	function obj:Destroy() lbl:Destroy() end
@@ -3808,6 +3922,8 @@ function SectionAPI:AddParagraph(o)
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, LineHeight = 1.1,
 		Bind = { TextColor3 = "SubText" }, Parent = box,
 	})
+	Extra.Words(title, "Headings", "Title", o.TitleColor)
+	Extra.Words(body, "Content", "Text", o.TextColor)
 	local obj = { Type = "Paragraph" }
 	function obj:Set(t, c)
 		if t then title.Text = t end
@@ -4035,6 +4151,7 @@ function Extra.TipView(win)
 		Text = "", TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
 		LineHeight = 1.05, Position = UDim2.fromOffset(11, 6), Size = UDim2.new(1, -20, 1, -12), Bind = { TextColor3 = "Text" }, Parent = box,
 	})
+	Extra.Words(label, "Tooltips", "Text")
 	local fade = GroupFade({ box })
 	fade.A = 1
 	local view = { box = box, label = label, fade = fade }
@@ -4164,10 +4281,16 @@ function SectionAPI:AddRangeSlider(o)
 		Text = o.Name or "Range", Size = UDim2.new(0.5, -14, 0, 18), Position = UDim2.fromOffset(14, 9),
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
 	})
+	Extra.Words(nameLbl, "Names", "Text", o.TextColor)
+	local notes = Extra.Notes(self, row, o, 53)
+	notes.Show(nil, true)
+	notes.Fit(true)
 	local typed, show
 	if self:_types(o) then
 		local low = self:_typeBox(row, min, max, fmt, function(v) typed(v, hi) end, true)
 		local high = self:_typeBox(row, min, max, fmt, function(v) typed(lo, v) end, true)
+		Extra.Words(low.Text, "Values", "Value", o.ValueColor)
+		Extra.Words(high.Text, "Values", "Value", o.ValueColor)
 		low.Frame.AnchorPoint, high.Frame.AnchorPoint = Vector2.new(1, 0), Vector2.new(1, 0)
 		high.Frame.Position = UDim2.new(1, -14, 0, 7)
 		low.Frame.Position = UDim2.new(1, -24 - high.Width, 0, 7)
@@ -4186,6 +4309,7 @@ function SectionAPI:AddRangeSlider(o)
 			Position = UDim2.new(0.5, 0, 0, 9), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd,
 			Bind = { TextColor3 = "Accent" }, Parent = row,
 		})
+		Extra.Words(valLbl, "Values", "Value", o.ValueColor)
 		show = function(a, b) valLbl.Text = a .. " - " .. b end
 	end
 	local counter = Proxy({ L = lo, H = hi }, function(v) show(fmt(v.L), fmt(v.H)) end)
@@ -4278,6 +4402,10 @@ function SectionAPI:AddRangeSlider(o)
 	end
 	function obj:Get() return lo, hi end
 	function obj:Destroy() row:Destroy() end
+	function obj:SetDescription(text)
+		notes.Set(text)
+		return self
+	end
 	typed = function(a, b)
 		apply(a, b)
 		Snap(counter, { L = lo, H = hi })
@@ -4340,6 +4468,8 @@ function SectionAPI:AddProgress(o)
 		Position = UDim2.new(1, -14, 0, 9), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd,
 		Bind = { TextColor3 = "Accent" }, Parent = row,
 	})
+	Extra.Words(title, "Names", "Text", o.TextColor)
+	Extra.Words(valLbl, "Values", "Value", o.ValueColor)
 	local counter = Proxy({ V = value }, function(v) valLbl.Text = label(v.V) end)
 
 	local track = New("Frame", {
@@ -4476,6 +4606,10 @@ function SectionAPI:AddKeyTime(o)
 		Text = "", FontFace = Fonts.Bold, TextSize = 14, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 11),
 		TextXAlignment = Enum.TextXAlignment.Right, Parent = holder,
 	})
+	Extra.Words(name, "Names", "Text", o.TextColor)
+	Extra.Words(note, "Descriptions", "Description", o.DescriptionColor)
+	local ink = Extra.Words(time, "Values", "Value", o.ValueColor)
+	ink.Flat = true
 	time:GetPropertyChangedSignal("TextBounds"):Connect(Guard(function()
 		local x = math.ceil(time.TextBounds.X / 4) * 4
 		name.Size = UDim2.new(1, -69 - (x > 0 and x + 8 or 0), 0, 18)
@@ -4487,7 +4621,7 @@ function SectionAPI:AddKeyTime(o)
 	local tint = Proxy({ C = Theme.Accent }, function(v)
 		tile.BackgroundColor3, edge.Color = v.C, v.C
 		if icon.Draw then icon.Draw:Paint(v.C:Lerp(WHITE, 0.3)) end
-		time.TextColor3 = v.C:Lerp(WHITE, 0.35)
+		Snap(time, { TextColor3 = v.C:Lerp(WHITE, 0.35) })
 	end)
 	local obj = { Type = "KeyTime", State = nil }
 	local function paint(first)
@@ -4706,6 +4840,384 @@ function Extra.StopsKey(stops)
 		out[i] = string.format("%.3f:%.0f,%.0f,%.0f", k[1], k[2].R * 255, k[2].G * 255, k[2].B * 255)
 	end
 	return table.concat(out, "|")
+end
+
+Extra.TextRoles = {
+	Title = true, Subtitle = true, Tabs = true, Pages = true, Sections = true, Names = true, Values = true,
+	Descriptions = true, Headings = true, Content = true, Buttons = true, Tooltips = true, Navigation = true, Profile = true,
+	Badges = true, All = true,
+}
+Extra.Rainbow = {
+	{ 0, Color3.fromRGB(255, 110, 110) }, { 0.2, Color3.fromRGB(255, 190, 90) }, { 0.4, Color3.fromRGB(130, 235, 120) },
+	{ 0.6, Color3.fromRGB(90, 215, 255) }, { 0.8, Color3.fromRGB(150, 140, 255) }, { 1, Color3.fromRGB(255, 130, 220) },
+}
+Extra.TextLooks = {}
+Extra.Marks = setmetatable({}, { __mode = "k" })
+Extra.Drifting = {}
+
+function Extra.Hex(v)
+	local r, g, b = string.match(v, "^#(%x%x)(%x%x)(%x%x)$")
+	return r and Color3.fromRGB(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)) or nil
+end
+
+function Extra.NamedStops(name, goal)
+	local low = string.lower(name)
+	if low == "rainbow" then return Extra.Rainbow end
+	local one, mid, two
+	if low == "theme" then
+		local now = goal and Palette.Goal() or Palette.Show
+		one, mid, two = now.A, now.M, now.B
+	else
+		local look = Library.Themes[name]
+		for k, t in pairs(Library.Themes) do
+			if not look and string.lower(tostring(k)) == low then look = t end
+		end
+		if type(look) ~= "table" or typeof(look.Accent) ~= "Color3" then return nil end
+		one, two = look.Accent, look.Accent2 or look.Accent
+		mid = look.AccentMid or one:Lerp(two, 0.5)
+	end
+	return { { 0, one:Lerp(WHITE, 0.1) }, { 0.5, mid:Lerp(WHITE, 0.1) }, { 1, two:Lerp(WHITE, 0.1) } }
+end
+
+function Extra.TextLook(v)
+	if v == nil or v == false then return nil end
+	if type(v) == "string" and Extra.TextLooks[v] then return Extra.TextLooks[v] end
+	local look = { Read = nil, One = false, Live = false, Speed = 0, Vertical = false }
+	local c = v
+	if type(v) == "table" and typeof(v) == "table" and v.Color ~= nil then
+		c = v.Color
+		look.Speed = v.Moving and math.clamp(tonumber(v.Speed) or 1, 0.05, 10) or 0
+		look.Vertical = v.Vertical == true
+	end
+	local function plain(x)
+		if typeof(x) == "Color3" then return x end
+		if type(x) ~= "string" then return nil end
+		return typeof(Theme[x]) == "Color3" and Theme[x] or Extra.Hex(x)
+	end
+	if plain(c) then
+		look.One = true
+		look.Read = function() return { { 0, plain(c) } } end
+	elseif type(c) == "string" then
+		if not Extra.NamedStops(c) then return nil end
+		look.Live = string.lower(c) == "theme"
+		look.Read = function() return Extra.NamedStops(c) or Extra.Rainbow end
+	elseif typeof(c) == "ColorSequence" or type(c) == "table" and typeof(c) == "table" and #c > 0 then
+		local fine = true
+		local function pick(x)
+			local got = plain(x)
+			fine = fine and got ~= nil
+			return got or WHITE
+		end
+		Extra.Stops(c, pick)
+		if not fine then return nil end
+		look.Read = function() return Extra.Stops(c, pick) end
+	else
+		return nil
+	end
+	if type(v) == "string" and not Extra.Hex(v) then Extra.TextLooks[v] = look end
+	return look
+end
+
+function Extra.Fancy(v)
+	if type(v) == "string" then
+		if typeof(Theme[v]) == "Color3" or v == "Health" or v == "Team" or Extra.Hex(v) then return false end
+	elseif v == nil or typeof(v) == "Color3" then
+		return false
+	end
+	local look = Extra.TextLook(v)
+	return look ~= nil and not look.One
+end
+
+function Extra.TextSpan(label, upright)
+	local box, text = label.AbsoluteSize, label.TextBounds
+	local whole, part = upright and box.Y or box.X, upright and text.Y or text.X
+	if whole < 1 or part < 1 or part >= whole then return 0, 1 end
+	local side = upright and label.TextYAlignment.Name or label.TextXAlignment.Name
+	local pad, before, after = label:FindFirstChildOfClass("UIPadding"), 0, 0
+	if pad then
+		before = upright and pad.PaddingTop.Offset or pad.PaddingLeft.Offset
+		after = upright and pad.PaddingBottom.Offset or pad.PaddingRight.Offset
+	end
+	local at = (whole - part + before - after) / 2
+	if side == "Left" or side == "Top" then at = before elseif side == "Right" or side == "Bottom" then at = whole - part - after end
+	at = math.clamp(at, 0, whole - part)
+	return -at / part, (whole - at) / part
+end
+
+function Extra.Spread(rec)
+	local label, look, g = rec[1], rec.Look, rec.Paint
+	if not look or look.One or not g then return end
+	local stops = look.Read()
+	if look.Speed > 0 then
+		local moved = {}
+		for i = 0, 8 do
+			local u = (i / 8 - rec.Phase) % 2
+			moved[i + 1] = { i / 8, Extra.StopAt(stops, u > 1 and 2 - u or u) }
+		end
+		stops = moved
+	end
+	local upright = look.Vertical and not rec.Shared
+	if not rec.Shared then g.Rotation = upright and 90 or 0 end
+	local from, to = Extra.TextSpan(label, upright)
+	g.Color = Extra.Blend(stops, from, to)
+end
+
+function Extra.Dye(rec, instant)
+	local label, want = rec[1], rec.Own
+	local move = instant and Snap or Spring
+	if want == nil and rec.Role then
+		want = Settings.TextColors[rec.Role]
+		if want == nil then want = Settings.TextColors.All end
+	end
+	local look = Extra.TextLook(want)
+	if want and not look then Report("text color", "\"" .. tostring(want) .. "\" isn't a color, a theme or a list of colors") end
+	if not look and not rec.Look then return end
+	if not rec.Look then
+		local st = Index[label] and Index[label].TextColor3
+		rec.Asked = st and not st.dead and Color3.new(st.t[1], st.t[2], st.t[3]) or label.TextColor3
+	end
+	rec.Look = look
+	if rec.Paint and (not look or look.One) then
+		if rec.Shared then rec.Paint.Color = ColorSequence.new(WHITE) else rec.Paint:Destroy() end
+		rec.Paint = nil
+	end
+	if not look then
+		Palette.Dyed[label] = nil
+		move(label, { TextColor3 = rec.Asked }, Presets.Smooth)
+		return
+	end
+	Palette.Dyed[label] = rec
+	rec.Base = look.One and look.Read()[1][2] or WHITE
+	if not look.One and not rec.Paint then
+		local there = label:FindFirstChildOfClass("UIGradient")
+		rec.Shared = there ~= nil
+		rec.Paint = there or New("UIGradient", { Parent = label })
+	end
+	if look.Speed > 0 and not look.One then Extra.Drifting[rec] = true end
+	if not rec.Wired then
+		rec.Wired = true
+		local function fit() Extra.Spread(rec) end
+		label:GetPropertyChangedSignal("TextBounds"):Connect(fit)
+		label:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+		Palette.Watch(label, function()
+			if rec.Look and rec.Look.Live then Extra.Spread(rec) end
+		end)
+		react(label, function()
+			local now = rec.Look
+			if not now then return end
+			if now.One then rec.Base = now.Read()[1][2] end
+			Extra.Spread(rec)
+			Spring(label, { TextColor3 = rec.Asked }, Presets.Gentle)
+		end)
+	end
+	Extra.Spread(rec)
+	move(label, { TextColor3 = rec.Asked }, Presets.Smooth)
+end
+
+function Extra.Words(label, role, part, own, rest)
+	local rec = {
+		label, Role = role, Part = part, Own = own, Rest = rest or Palette.Keys[label] or "Text", Flat = role == nil, Base = WHITE, Asked = WHITE,
+		Look = nil, Paint = nil, Shared = false, Wired = false, Phase = 0, Seen = false, Check = 0, out = nil,
+	}
+	Palette.Inks[#Palette.Inks + 1] = rec
+	Extra.Dye(rec, true)
+	return rec
+end
+
+function Extra.Recolor(rec, own, instant)
+	if rec.Own == own then return end
+	rec.Own = own
+	Extra.Dye(rec, instant)
+end
+
+function Extra.InkOf(label)
+	for _, rec in ipairs(Palette.Inks) do
+		if rec[1] == label then return rec end
+	end
+	return nil
+end
+
+function Extra.RedText(label)
+	local rec = Extra.InkOf(label)
+	if rec then
+		rec.Role = nil
+		Extra.Dye(rec, true)
+	end
+	react(label, function() Snap(label, { TextColor3 = Theme.Danger:Lerp(WHITE, 0.2) }) end)
+end
+
+function Extra.TitleTone(i, n)
+	local want = Settings.TextColors.Title
+	if want == nil then want = Settings.TextColors.All end
+	local look = Extra.TextLook(want)
+	if not look then return Theme.Text end
+	return Extra.StopAt(look.Live and Extra.NamedStops("theme", true) or look.Read(), n > 1 and (i - 1) / (n - 1) or 0.5)
+end
+
+function Extra.InkLabel(host, label, want, plain)
+	if not Extra.Fancy(want) then
+		if host.dye == nil then return false end
+		host.dye = nil
+		host.ink.Asked = plain
+		Extra.Recolor(host.ink, nil, true)
+		return false
+	end
+	local key = type(want) == "string" and want or Extra.StopsKey(Extra.TextLook(want).Read())
+	if host.dye == key then return true end
+	host.dye = key
+	if host.ink then Extra.Recolor(host.ink, want, true) else host.ink = Extra.Words(label, nil, "Text", want) end
+	return true
+end
+
+function Extra.TextParts(obj, root, spec)
+	function obj:SetTextColor(color, part)
+		part = tostring(part or "Text")
+		local found = false
+		spec[part .. "Color"] = color
+		for _, rec in ipairs(Palette.Inks) do
+			if rec.Part == part and (rec[1] == root or rec[1]:IsDescendantOf(root)) then
+				found = true
+				rec.Own = color
+				Extra.Dye(rec)
+			end
+		end
+		if obj._reink then obj._reink() end
+		if not found then Report("SetTextColor", "this " .. tostring(obj.Type or "element") .. " has no \"" .. part .. "\" text") end
+		return self
+	end
+end
+
+Tickers[function(dt)
+	if Settings.ReduceMotion or Settings.Performance == "Low" then return end
+	for rec in pairs(Extra.Drifting) do
+		local label, look = rec[1], rec.Look
+		if not look or look.One or look.Speed <= 0 or label.Parent == nil then
+			Extra.Drifting[rec] = nil
+		else
+			rec.Check = rec.Check - dt
+			if rec.Check <= 0 then
+				rec.Check, rec.Seen = 0.25, true
+				local o = label
+				while o and o ~= game do
+					if o:IsA("GuiObject") and o.Visible == false or o:IsA("ScreenGui") and o.Enabled == false then rec.Seen = false end
+					o = o.Parent
+				end
+			end
+			if rec.Seen then
+				rec.Phase = (rec.Phase + dt * look.Speed * 0.4) % 2
+				Extra.Spread(rec)
+			end
+		end
+	end
+end] = true
+
+function Library:ColorText(label, color)
+	local fine = typeof(label) == "Instance" and (label:IsA("TextLabel") or label:IsA("TextButton") or label:IsA("TextBox"))
+	if not fine then
+		Report("ColorText", "needs a TextLabel, TextButton or TextBox")
+		return label
+	end
+	local rec = Extra.InkOf(label)
+	if rec then Extra.Recolor(rec, color) else Extra.Words(label, nil, "Text", color) end
+	return label
+end
+
+function Extra.Wipe(g, at)
+	return Proxy({ At = at }, function(v)
+		local a, b = 0.4 + v.At, 0.6 + v.At
+		if a >= 1 or b <= 0 then
+			g.Transparency = NumberSequence.new(b <= 0 and 1 or 0)
+			return
+		end
+		local keys = { nkp(0, math.clamp(-a / 0.2, 0, 1)) }
+		if a > 0.002 then keys[#keys + 1] = nkp(a, 0) end
+		if b < 0.998 then keys[#keys + 1] = nkp(b, 1) end
+		keys[#keys + 1] = nkp(1, math.clamp((1 - a) / 0.2, 0, 1))
+		g.Transparency = NumberSequence.new(keys)
+	end)
+end
+
+function Extra.Tall(root, h, instant)
+	local st = Extra.Folds[root]
+	if st and not st.rest and st.size then
+		st.size, st.h = UDim2.new(st.size.X.Scale, st.size.X.Offset, 0, h), h
+		return
+	end
+	local to = { Size = UDim2.new(root.Size.X.Scale, root.Size.X.Offset, 0, h) }
+	if instant then Snap(root, to) else Spring(root, to, Presets.Smooth) end
+end
+
+function Extra.Notes(section, row, o, top)
+	local base, tall = row.Size.Y.Offset, row.Size.Y.Offset
+	local column = section.Card.Parent
+	local wide = math.max((column and column.Size.X.Offset or 0) - 48, 120)
+	local list, own, now = {}, nil, nil
+	local function fit(instant)
+		local scale, most = math.max(section.Window._scale.Scale, 0.05), 0
+		for _, n in ipairs(list) do
+			local h = n.Label.AbsoluteSize.Y / scale
+			if n.Label.Text ~= "" then most = math.max(most, h > 1 and h or n.Guess) end
+		end
+		local want = most > 0 and top + math.floor(most + 0.5) + 10 or base
+		if math.abs(want - tall) < 2 then return end
+		tall = want
+		Extra.Tall(row, want, instant)
+	end
+	local function add(text)
+		local n = { Label = nil, Guess = 0, Fresh = true }
+		n.Label = New("TextLabel", {
+			Text = "", TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, LineHeight = 1.1, TextTransparency = 1,
+			Size = UDim2.new(1, -28, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.fromOffset(14, top),
+			Bind = { TextColor3 = "SubText" }, Parent = row,
+		})
+		function n.Write(words)
+			n.Label.Text = words
+			n.Guess = TextService:GetTextSize(words, n.Label.TextSize, Enum.Font.GothamMedium, Vector2.new(wide, 2000)).Y * 1.1
+		end
+		n.Write(text)
+		Extra.Words(n.Label, "Descriptions", "Description", o.DescriptionColor)
+		n.Label:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(function()
+			fit(n.Fresh)
+			n.Fresh = false
+		end))
+		list[#list + 1] = n
+		return n
+	end
+	local function show(n, instant)
+		n = n or own
+		if n == now then return end
+		if now then
+			if instant then Snap(now.Label, { TextTransparency = 1 }) else Spring(now.Label, { TextTransparency = 1 }, Presets.Fast) end
+		end
+		now = n
+		if not n then return end
+		if instant then
+			Snap(n.Label, { TextTransparency = 0 })
+		else
+			Snap(n.Label, { Position = UDim2.fromOffset(14, top + 5) })
+			Spring(n.Label, { Position = UDim2.fromOffset(14, top), TextTransparency = 0 }, Presets.Smooth)
+		end
+	end
+	local api = { Add = add, Show = show, Fit = fit }
+	function api.Set(text)
+		text = text ~= nil and tostring(text) or ""
+		if own then own.Write(text) elseif text ~= "" then own = add(text) else return end
+		if now == nil then show(own) end
+		fit()
+	end
+	if o.Description ~= nil and tostring(o.Description) ~= "" then own = add(tostring(o.Description)) end
+	return api
+end
+
+function Extra.Steps(o)
+	if type(o.Steps) ~= "table" or #o.Steps == 0 then return nil, false end
+	local list, placed = {}, false
+	for i, s in ipairs(o.Steps) do
+		if type(s) ~= "table" then s = { Name = s } end
+		list[i] = { At = tonumber(s.At), Name = tostring(s.Name or i), Description = s.Description, Color = s.Color, Note = nil }
+		placed = placed or list[i].At ~= nil
+	end
+	return list, placed
 end
 
 function Extra.ShapeLayer(parent, shape, order, round)
@@ -5074,12 +5586,13 @@ function SectionAPI:AddIconPicker(o)
 	Corner(head, 9)
 	Shade(head, 0.16)
 	local rim = Rim(head, 0.78, 0.94, RIM_IDLE)
-	Title(head, o.Name or "Icon", 14, 0.5)
+	Extra.Words(Title(head, o.Name or "Icon", 14, 0.5), "Names", "Text", o.TextColor)
 	local nameLbl = New("TextLabel", {
 		Text = "", Size = UDim2.new(0.5, -66, 1, 0), Position = UDim2.new(0.5, 0, 0, 0),
 		TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, TextSize = 13,
 		Bind = { TextColor3 = "SubText" }, Parent = head,
 	})
+	Extra.Words(nameLbl, "Values", "Value", o.ValueColor)
 	local shown = New("ImageLabel", {
 		BackgroundTransparency = 1, Size = UDim2.fromOffset(20, 20), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -36, 0.5, 0),
 		ScaleType = Enum.ScaleType.Fit, Visible = false, Parent = head,
@@ -5393,7 +5906,7 @@ function Extra.Start(win, o, obj)
 		return set(self, ...)
 	end
 	local function run()
-		if obj.Type == "Toggle" then obj:Set(obj:Get()) else fire(o, obj:Get()) end
+		if obj.Type == "Toggle" then obj:Set(obj:Get()) elseif obj._again then obj._again() else fire(o, obj:Get()) end
 	end
 	local list = win._starts
 	list[#list + 1] = { obj = obj, run = run }
@@ -5432,6 +5945,7 @@ function Extra.Plain(list)
 			local win = self.Window
 			if spec.Tooltip ~= nil then Extra.Tip(win, root, spec.Tooltip) end
 			function obj:SetTooltip(text) Extra.Tip(win, root, text) end
+			Extra.TextParts(obj, root, spec)
 			Extra.Bind(obj, root, spec.ShowIf)
 			return obj
 		end
@@ -5511,6 +6025,7 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 		obj:_applyLock(true)
 		if o.Tooltip ~= nil then Extra.Tip(win, root, o.Tooltip) end
 		function obj:SetTooltip(text) Extra.Tip(win, root, text) end
+		Extra.TextParts(obj, root, o)
 		Extra.Bind(obj, root, o.ShowIf)
 		if win._index and type(o.Name) == "string" and o.Name ~= "" and o.Search ~= false then
 			table.insert(win._index, { Name = o.Name, Type = obj.Type, Row = root, Section = section, Tab = section.Tab, Obj = obj })
@@ -7183,7 +7698,7 @@ local function KeyButton(parent, text, primary, size, order)
 		Text = text, FontFace = primary and Fonts.Bold or Fonts.Medium, TextSize = 13, Size = UDim2.fromScale(1, 1), ZIndex = 2,
 		TextColor3 = primary and WHITE or nil, Parent = b,
 	})
-	if primary then react(lbl, function() lbl.TextColor3 = Palette.Ink() end) end
+	if primary then react(lbl, function() Snap(lbl, { TextColor3 = Palette.Ink() }) end) else Extra.Words(lbl, "Buttons", "Text") end
 	OnHover(b, function() Spring(tint, { BackgroundColor3 = WHITE, BackgroundTransparency = 0.92 }, Presets.Smooth) end,
 		function() Spring(tint, { BackgroundColor3 = WHITE, BackgroundTransparency = 1 }, Presets.Gentle) end)
 	b.MouseButton1Down:Connect(Guard(function() Spring(tint, { BackgroundColor3 = BLACK, BackgroundTransparency = 0.86 }, Presets.Fast) end))
@@ -7385,7 +7900,7 @@ local function PanelShell(parent, win, onClose, floating, maxW, tone)
 	return shell
 end
 
-local function InfoTop(card, order, icon, color, title)
+local function InfoTop(card, order, icon, color, title, ink)
 	local top = New("Frame", { Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1, LayoutOrder = order, Parent = card })
 	local tile = New("Frame", { Size = UDim2.fromOffset(46, 46), Bind = { BackgroundColor3 = "Element" }, Parent = top })
 	Corner(tile, 14)
@@ -7393,10 +7908,10 @@ local function InfoTop(card, order, icon, color, title)
 	local ic = DrawIcon(tile, icon, 20, WHITE)
 	ic.Holder.AnchorPoint = Vector2.new(0.5, 0.5)
 	ic.Holder.Position = UDim2.fromScale(0.5, 0.5)
-	New("TextLabel", {
+	Extra.Words(New("TextLabel", {
 		Text = title, FontFace = Fonts.Bold, TextSize = 17, Size = UDim2.new(1, -58, 0, 22), Position = UDim2.fromOffset(58, 1),
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = top,
-	})
+	}), "Headings", "Title", ink)
 	local sub = New("Frame", { Size = UDim2.new(1, -58, 0, 20), Position = UDim2.fromOffset(58, 25), BackgroundTransparency = 1, Parent = top })
 	List(sub, 8, true).VerticalAlignment = Enum.VerticalAlignment.Center
 	react(tile, function()
@@ -8120,10 +8635,10 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	end
 	react(tile, paintTile)
 
-	New("TextLabel", {
+	Extra.Words(New("TextLabel", {
 		Text = active and "Key active" or win._trial and "Free trial" or ks.Title or "Key required", FontFace = Fonts.Bold, TextSize = 18,
 		Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 3, Parent = card,
-	})
+	}), "Headings", "Title", ks.TitleColor)
 	local function noteText()
 		if active then return "Premium features are unlocked." end
 		if win._keyOver and not win._trial then return win._keyOver .. " Enter a new one to keep using " .. tostring(win.Title or "this script") .. "." end
@@ -8138,6 +8653,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		Text = noteText(), TextSize = 13, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
 		LineHeight = 1.15, Bind = { TextColor3 = "SubText" }, LayoutOrder = 4, Parent = card,
 	})
+	Extra.Words(note, "Content", "Text", ks.TextColor)
 	if win._trial then
 		Spawn(function()
 			while card.Parent and win._trial do
@@ -8982,7 +9498,7 @@ local function CloseAskPanel(parent, win, onClose, hint, onMinimize, onDestroy)
 	local both = UDim2.new(0.5, -4, 1, 0)
 	local quit, quitLbl = KeyButton(buttons, "Close", not hint, hint and both or UDim2.fromScale(1, 1), 1)
 	if hint then
-		react(quitLbl, function() quitLbl.TextColor3 = Theme.Danger:Lerp(WHITE, 0.2) end)
+		Extra.RedText(quitLbl)
 		local mini = KeyButton(buttons, "Minimize", true, both, 2)
 		mini.MouseButton1Click:Connect(Tap(Guard(onMinimize)))
 	end
@@ -10032,8 +10548,10 @@ function Extra.ShowToast(item)
 		TextColor3 = WHITE, Parent = text,
 	})
 	Pad(title, 0, 7, 0, 0)
-	local titleG = New("UIGradient", { Parent = title })
-	react(titleG, function() titleG.Color = ColorSequence.new(Theme.Text, Theme.Text:Lerp(light, 0.55)) end)
+	if not Extra.Words(title, "Headings", "Title", o.TitleColor, WHITE).Look then
+		local titleG = New("UIGradient", { Parent = title })
+		react(titleG, function() titleG.Color = ColorSequence.new(Theme.Text, Theme.Text:Lerp(light, 0.55)) end)
+	end
 
 	if o.Content and o.Content ~= "" then
 		local body = tostring(o.Content)
@@ -10052,6 +10570,7 @@ function Extra.ShowToast(item)
 			Bind = { TextColor3 = "SubText" }, Parent = text,
 		})
 		Pad(para, 0, 5, 0, 0)
+		Extra.Words(para, "Content", "Text", o.TextColor)
 	end
 
 	function sh.hover(on)
@@ -10186,6 +10705,28 @@ local function setFonts(main, mono, exact)
 	if main ~= nil or mono ~= nil or exact ~= nil then LoadFonts() end
 end
 
+function Extra.SetTextColors(list)
+	if list == false then
+		Settings.TextColors, list = {}, {}
+	elseif type(list) ~= "table" or typeof(list) ~= "table" or list.Color ~= nil or list[1] ~= nil then
+		if Extra.TextLook(list) then Settings.TextColors = {} end
+		list = { All = list }
+	end
+	for role, v in pairs(list) do
+		if not Extra.TextRoles[role] then
+			Report("TextColors", "there's no \"" .. tostring(role) .. "\". Use Title, Subtitle, Tabs, Pages, Sections, Names, Values, Descriptions, Headings, Content, Buttons, Tooltips, Navigation, Profile, Badges or All")
+		elseif v ~= false and not Extra.TextLook(v) then
+			Report("TextColors", "\"" .. tostring(v) .. "\" isn't a color, a theme or a list of colors")
+		else
+			Settings.TextColors[role] = v
+		end
+	end
+	for _, rec in ipairs(Palette.Inks) do
+		if rec.Role and rec.Own == nil then Extra.Dye(rec) end
+	end
+	for label, tone in pairs(Extra.Marks) do Spring(label, { TextColor3 = tone() }, Presets.Smooth) end
+end
+
 function Library:Configure(c)
 	if type(c) ~= "table" then return self end
 	if c.Theme ~= nil then self:SetTheme(c.Theme) end
@@ -10212,6 +10753,7 @@ function Library:Configure(c)
 		placeNotifs()
 		Extra.NextToast()
 	end
+	if c.TextColors ~= nil then Extra.SetTextColors(c.TextColors) end
 	if c.Font ~= nil or c.MonoFont ~= nil or c.Fonts ~= nil then setFonts(c.Font, c.MonoFont, c.Fonts) end
 	if type(c.Presets) == "table" then
 		for k, v in pairs(c.Presets) do
@@ -10544,7 +11086,7 @@ end
 Extra.Repo = "https://github.com/tazasa/nyx-ui"
 function Extra.Credit(gui, cx, y, place)
 	local layer = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 49, Parent = gui })
-	local out = { Layer = layer, Over = false, Till = 0, Leaving = false, Gone = false, Links = {}, Hits = {}, Badge = nil, Fade = nil, Tag = nil, Brand = nil, Word = nil, Icon = nil }
+	local out = { Layer = layer, Over = false, Till = 0, Leaving = false, Gone = false, Links = {}, Hits = {}, Tone = nil, Badge = nil, Fade = nil, Tag = nil, Brand = nil, Word = nil, Icon = nil }
 
 	local function flip(on, move)
 		for _, link in ipairs(out.Links) do
@@ -10907,9 +11449,10 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		nyx.Brand = nyx.Area(cx - S / 2, cy - S / 2, S, S)
 		nyx.Hover(nyx.Brand, nyx.Icon, nyx.Word)
 	end
+	function nyx.Tone(i) return Extra.TitleTone(i, #letters) end
 	react(word, function()
-		for _, L in ipairs(letters) do
-			if L.done then Spring(L.l, { TextColor3 = Theme.Text }, Presets.Gentle) end
+		for i, L in ipairs(letters) do
+			if L.done then Spring(L.l, { TextColor3 = nyx.Tone(i) }, Presets.Gentle) end
 		end
 	end)
 
@@ -11310,9 +11853,9 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 			end)
 		end
 		cue(branded and 0.12 + late or 0.12, function()
-			for _, L in ipairs(letters) do
+			for i, L in ipairs(letters) do
 				L.done = true
-				Spring(L.l, { TextTransparency = 0, TextColor3 = Theme.Text }, Presets.Smooth)
+				Spring(L.l, { TextTransparency = 0, TextColor3 = nyx.Tone(i) }, Presets.Smooth)
 			end
 			Spring(tag, { TextTransparency = 0 }, Presets.Smooth)
 		end)
@@ -11484,13 +12027,13 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		end
 
 		for _, set in ipairs({ brand, letters }) do
-			for _, L in ipairs(set) do
+			for i, L in ipairs(set) do
 				if L.t0 and not L.done then
 					local tau = T - L.t0
 					if tau >= 0.34 or L.ch == " " then
 						L.done = true
 						L.l.Text = L.ch
-						Spring(L.l, { TextTransparency = 0, TextColor3 = Theme.Text }, Presets.Gentle)
+						Spring(L.l, { TextTransparency = 0, TextColor3 = set == letters and nyx.Tone(i) or Theme.Text }, Presets.Gentle)
 					else
 						if not L.whole and tau - (L.flip or -1) >= 0.05 then
 							L.flip = tau
@@ -12634,10 +13177,10 @@ function Extra.Binds(win, gui, ko)
 	hic.Holder.AnchorPoint = Vector2.new(0, 0.5)
 	hic.Holder.Position = UDim2.new(0, 1, 0.5, 0)
 	react(head, function() hic:Paint(Theme.Accent:Lerp(WHITE, 0.25)) end)
-	New("TextLabel", {
+	Extra.Words(New("TextLabel", {
 		Text = tostring(ko.Title or "Keybinds"), FontFace = Fonts.Bold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
 		Position = UDim2.fromOffset(22, 0), Size = UDim2.new(1, -60, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = head,
-	})
+	}), "Headings", "Title", ko.TitleColor)
 	local count = New("TextLabel", {
 		Text = "0", FontFace = Fonts.Mono, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right,
 		AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 40, 1, 0),
@@ -12761,6 +13304,8 @@ function Extra.Binds(win, gui, ko)
 			Text = Extra.Short(e.menu and win.ToggleKey or (e.Obj and e.Obj:Get())), FontFace = Fonts.Mono, TextSize = 10,
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), TextColor3 = Theme.SubText, Parent = chip,
 		})
+		Extra.Words(name, "Names", "Text", ko.TextColor, "Text")
+		Extra.Words(key, "Values", "Value", ko.ValueColor, "Text")
 		e.view = { row = r, face = face, lit = lit, full = full, small = UDim2.new(1, -8, 1, -gap - 5), bar = bar, name = name, key = key, chipLine = chipLine }
 		paint(e, true)
 		react(r, function() paint(e, true) end)
@@ -12947,6 +13492,7 @@ function Extra.Watermark(win, gui, wo, icon)
 			Text = tostring(wo.Text or win.Title or "Nyx"), FontFace = Fonts.Bold, TextSize = 13, AutomaticSize = Enum.AutomaticSize.X,
 			Size = UDim2.fromScale(0, 1), LayoutOrder = nextSlot(), Parent = bar,
 		})
+		Extra.Words(titleLbl, "Title", "Title", wo.TitleColor)
 	end
 
 	local stats = { fps = 60, ping = 0 }
@@ -12991,6 +13537,7 @@ function Extra.Watermark(win, gui, wo, icon)
 					AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 1,
 					Bind = { TextColor3 = f.mono and "Text" or "SubText" }, Parent = seg,
 				})
+				Extra.Words(val, "Values", "Text", wo.TextColor)
 				local unit = New("TextLabel", {
 					Text = "", TextSize = 11, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 2,
 					Visible = false, Bind = { TextColor3 = "Muted" }, Parent = seg,
@@ -13236,7 +13783,7 @@ function Extra.Dialog(parent, win, d, close)
 	local open = d.Dismiss ~= false
 	local shell = PanelShell(parent, win, open and close or nil, false, math.clamp(tonumber(d.Width) or 340, 240, 520))
 	local card = shell.Card
-	local top = InfoTop(card, 1, Extra.Glyph(d.Icon, kind[2]), kind[1], tostring(d.Title or "Heads up"))
+	local top = InfoTop(card, 1, Extra.Glyph(d.Icon, kind[2]), kind[1], tostring(d.Title or "Heads up"), d.TitleColor)
 	if d.Subtitle ~= nil and tostring(d.Subtitle) ~= "" then
 		New("TextLabel", {
 			Text = tostring(d.Subtitle), TextSize = 12, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
@@ -13248,11 +13795,11 @@ function Extra.Dialog(parent, win, d, close)
 		end
 	end
 	if d.Content ~= nil and tostring(d.Content) ~= "" then
-		New("TextLabel", {
+		Extra.Words(New("TextLabel", {
 			Text = tostring(d.Content), RichText = d.RichText == true, TextSize = 13, TextWrapped = true,
 			TextXAlignment = Enum.TextXAlignment.Left, LineHeight = 1.15, Size = UDim2.new(1, 0, 0, 0),
 			AutomaticSize = Enum.AutomaticSize.Y, Bind = { TextColor3 = "SubText" }, LayoutOrder = 2, Parent = card,
-		})
+		}), "Content", "Text", d.TextColor)
 	end
 	if type(d.List) == "table" and #d.List > 0 then
 		local box = New("Frame", {
@@ -13270,11 +13817,11 @@ function Extra.Dialog(parent, win, d, close)
 			local dot = New("Frame", { Size = UDim2.fromOffset(5, 5), Position = UDim2.fromOffset(1, 6), BackgroundColor3 = WHITE, Parent = row })
 			Corner(dot, "full")
 			AccentGradient(dot, 45)
-			New("TextLabel", {
+			Extra.Words(New("TextLabel", {
 				Text = tostring(line), TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
 				LineHeight = 1.1, Size = UDim2.new(1, -14, 0, 0), Position = UDim2.fromOffset(14, 0),
 				AutomaticSize = Enum.AutomaticSize.Y, Bind = { TextColor3 = "Text" }, Parent = row,
-			})
+			}), "Content", "Text", d.TextColor)
 		end
 	end
 
@@ -13311,9 +13858,7 @@ function Extra.Dialog(parent, win, d, close)
 	for i, b in ipairs(list) do
 		local primary = b.Primary == true or (not picked and b == main)
 		local btn, lbl = KeyButton(buttons, tostring(b.Name or "OK"), primary, size, i)
-		if b.Danger and not primary then
-			react(lbl, function() lbl.TextColor3 = Theme.Danger:Lerp(WHITE, 0.2) end)
-		end
+		if b.TextColor ~= nil then Library:ColorText(lbl, b.TextColor) elseif b.Danger and not primary then Extra.RedText(lbl) end
 		btn.MouseButton1Click:Connect(Tap(Guard(function() press(b) end)))
 	end
 
@@ -14062,15 +14607,14 @@ function Library:CreateWindow(o)
 	})
 	New("UISizeConstraint", { MaxSize = Vector2.new(titleMax, 20), Parent = titleLbl })
 	Clip(titleLbl, titleMax)
-	local titleReveal = New("UIGradient", {
-		Offset = Vector2.new(-0.6, 0), Transparency = NumberSequence.new({ nkp(0, 0), nkp(0.4, 0), nkp(0.6, 1), nkp(1, 1) }),
-		Parent = titleLbl,
-	})
+	local titleReveal = Extra.Wipe(New("UIGradient", { Parent = titleLbl }), -0.6)
+	Extra.Words(titleLbl, "Title", "Text")
 	local subLbl = New("TextLabel", {
 		Text = subtitle or "", TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 		Size = UDim2.new(1, -(62 + rightReserve), 0, 14), Position = UDim2.fromOffset(62, 31), TextTransparency = 1,
 		Bind = { TextColor3 = "SubText" }, Parent = header,
 	})
+	Extra.Words(subLbl, "Subtitle", "Text")
 
 	local verPill = New("Frame", {
 		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 16), LayoutOrder = 2, Visible = showVer,
@@ -14085,8 +14629,9 @@ function Library:CreateWindow(o)
 	})
 	react(verPill, function()
 		verStroke.Color = Theme.Accent
-		verText.TextColor3 = Theme.Accent:Lerp(WHITE, 0.4)
+		Snap(verText, { TextColor3 = Theme.Accent:Lerp(WHITE, 0.4) })
 	end)
+	Extra.Words(verText, "Badges", "Text").Flat = true
 
 	local planPill, planIcon, planText, paintPlan
 	if po then
@@ -14194,10 +14739,10 @@ function Library:CreateWindow(o)
 	local badgeDot = New("Frame", { Size = UDim2.fromOffset(7, 7), LayoutOrder = 1, Parent = badge })
 	Corner(badgeDot, "full")
 	local dotRing = New("UIStroke", { Thickness = 2.5, Transparency = 0.75, Parent = badgeDot })
-	New("TextLabel", {
+	Extra.Words(New("TextLabel", {
 		Text = exName, FontFace = Fonts.Medium, TextSize = 12, AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = badge,
-	})
+	}), "Badges", "Text")
 	react(badge, function()
 		local c = Theme[SUPPORT[win.ExecutorSupport].Color]
 		badgeDot.BackgroundColor3 = c
@@ -14220,10 +14765,10 @@ function Library:CreateWindow(o)
 	Corner(rail, 14)
 	Shade(rail, 0.25)
 	Rim(rail, 0.8, 0.95, 0)
-	New("TextLabel", {
+	Extra.Words(New("TextLabel", {
 		Text = "NAVIGATION", FontFace = Fonts.Bold, TextSize = 10, Size = UDim2.new(1, -32, 0, 14), Position = UDim2.fromOffset(18, 12),
 		TextXAlignment = Enum.TextXAlignment.Left, Visible = not mini, Bind = { TextColor3 = "Muted" }, Parent = rail,
-	})
+	}), "Navigation", "Text")
 	local tabArea = New("ScrollingFrame", {
 		Size = UDim2.new(1, 0, 1, -70), BackgroundTransparency = 1, ScrollBarThickness = 0, CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = rail,
@@ -14284,16 +14829,16 @@ function Library:CreateWindow(o)
 	Corner(online, "full")
 	New("UIStroke", { Thickness = 2, Bind = { Color = "Element" }, Parent = online })
 	if not mini then
-		New("TextLabel", {
+		Extra.Words(New("TextLabel", {
 			Text = LocalPlayer and LocalPlayer.DisplayName or "Player", FontFace = Fonts.Bold, TextSize = 13,
 			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 			Size = UDim2.new(1, -62, 0, 16), Position = UDim2.fromOffset(AV + 16, 10), Parent = chip,
-		})
-		New("TextLabel", {
+		}), "Profile", "Text")
+		Extra.Words(New("TextLabel", {
 			Text = LocalPlayer and ("@" .. LocalPlayer.Name) or "", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -62, 0, 13), Position = UDim2.fromOffset(AV + 16, 28),
 			Bind = { TextColor3 = "SubText" }, Parent = chip,
-		})
+		}), "Profile", "Text", nil, "Text")
 	end
 
 	local content = New("Frame", {
@@ -14308,14 +14853,13 @@ function Library:CreateWindow(o)
 		Text = "", FontFace = Fonts.Heavy, TextSize = 21, TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -40, 0, 24), Position = UDim2.fromOffset(20, 13), Parent = content,
 	})
-	local pageReveal = New("UIGradient", {
-		Offset = Vector2.new(1, 0), Transparency = NumberSequence.new({ nkp(0, 0), nkp(0.4, 0), nkp(0.6, 1), nkp(1, 1) }),
-		Parent = pageTitle,
-	})
+	local pageReveal = Extra.Wipe(New("UIGradient", { Parent = pageTitle }), 1)
+	local pageInk = Extra.Words(pageTitle, "Pages", "Text")
 	local pageDesc = New("TextLabel", {
 		Text = "", TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 		Size = UDim2.new(1, -40, 0, 16), Position = UDim2.fromOffset(20, 38), Bind = { TextColor3 = "SubText" }, Parent = content,
 	})
+	local descInk = Extra.Words(pageDesc, "Descriptions", "Description")
 	local ribbon = New("Frame", { Size = UDim2.new(1, -40, 0, 1), Position = UDim2.fromOffset(20, 64), BackgroundColor3 = WHITE, Parent = content })
 	local ribbonG = New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 0.25), nkp(0.5, 0.8), nkp(1, 1) }), Parent = ribbon })
 	Palette.Paint(ribbonG)
@@ -14360,7 +14904,12 @@ function Library:CreateWindow(o)
 	List(fab, 10, true).VerticalAlignment = Enum.VerticalAlignment.Center
 	local fabLogoHolder = New("Frame", { Size = UDim2.fromOffset(30, 30), BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 21, Parent = fab })
 	local fabLogo = Logo(fabLogoHolder, 30, o.Icon)
-	local fabWord = Wordmark(fab, string.upper(o.ButtonText or title), 15, 3, Fonts.Heavy)
+	local fabWord, fabLetters = Wordmark(fab, string.upper(o.ButtonText or title), 15, 3, Fonts.Heavy)
+	for i, L in ipairs(fabLetters) do
+		local function tone() return Extra.TitleTone(i, #fabLetters) end
+		Extra.Marks[L.label] = tone
+		react(L.label, function() Spring(L.label, { TextColor3 = tone() }, Presets.Gentle) end)
+	end
 	fabWord.LayoutOrder = 2
 	fab.Visible = fabAlways
 
@@ -14802,11 +15351,13 @@ function Library:CreateWindow(o)
 
 		pageTitle.Text = tab.Name
 		pageDesc.Text = tab.Description or ""
+		Extra.Recolor(pageInk, tab.TextColor, true)
+		Extra.Recolor(descInk, tab.DescriptionColor, true)
 		if instant then
-			Snap(pageReveal, { Offset = Vector2.new(1, 0) })
+			Snap(pageReveal, { At = 1 })
 		else
-			Snap(pageReveal, { Offset = Vector2.new(-0.6, 0) })
-			Spring(pageReveal, { Offset = Vector2.new(1, 0) }, Presets.Gentle)
+			Snap(pageReveal, { At = -0.6 })
+			Spring(pageReveal, { At = 1 }, Presets.Gentle)
 			Snap(pageDesc, { TextTransparency = 1, Position = UDim2.fromOffset(28, 38) })
 			Spring(pageDesc, { TextTransparency = 0, Position = UDim2.fromOffset(20, 38) }, Presets.Smooth)
 		end
@@ -14817,7 +15368,7 @@ function Library:CreateWindow(o)
 		local idx = #self.Tabs + 1
 		local tab = {
 			Name = t.Name or "Tab", Description = t.Description, Index = idx, Window = self, Sections = {},
-			_lock = lockFrom(t, win), _noPreview = t.Preview == false,
+			_lock = lockFrom(t, win), _noPreview = t.Preview == false, TextColor = t.TextColor, DescriptionColor = t.DescriptionColor,
 		}
 		tab.Y = TAB_TOP + (idx - 1) * (TAB_H + TAB_GAP)
 
@@ -14858,6 +15409,19 @@ function Library:CreateWindow(o)
 			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, TextColor3 = Theme.SubText,
 			TextTransparency = 1, Parent = btn,
 		})
+
+		local nameInk = Extra.Words(lbl, "Tabs", "Text", t.TextColor, "Text")
+		function tab:SetTextColor(color, part)
+			if part == "Description" then
+				self.DescriptionColor = color
+				if win.Current == self then Extra.Recolor(descInk, color) end
+				return self
+			end
+			self.TextColor = color
+			Extra.Recolor(nameInk, color)
+			if win.Current == self then Extra.Recolor(pageInk, color) end
+			return self
+		end
 
 		local active, hover = false, false
 		tab._paint = function(a)
@@ -15115,11 +15679,17 @@ function Library:CreateWindow(o)
 				TextTruncate = Enum.TextTruncate.AtEnd, Bind = { TextColor3 = "SubText" }, Parent = head,
 			})
 
+			local nameInk = Extra.Words(sTitle, "Sections", "Text", so.TextColor)
+
 			local section = setmetatable({
 				Name = so.Name or "Section", Card = card, Window = win, Tab = self, _order = 0, _items = {},
 				_heat = heat, _spot = spot,
 			}, SectionAPI)
 			self.Sections[#self.Sections + 1] = section
+			function section:SetTextColor(color)
+				Extra.Recolor(nameInk, color)
+				return self
+			end
 
 			local headHit = New("TextButton", {
 				Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 5, Parent = head,
@@ -15240,14 +15810,14 @@ function Library:CreateWindow(o)
 			Spring(logoScale, { Scale = 1 }, Presets.Bouncy)
 			headerLogo:Draw(0.12)
 		end)
-		Delay(0.12, function() Spring(titleReveal, { Offset = Vector2.new(1, 0) }, Presets.Gentle) end)
+		Delay(0.12, function() Spring(titleReveal, { At = 1 }, Presets.Gentle) end)
 		Delay(0.3, function()
 			introDone = true
 			Spring(subLbl, { TextTransparency = 0 }, Presets.Gentle)
 			Spring(pillFade, { A = 0 }, Presets.Gentle)
 			if win.Current then win:_cascade(win.Current, 0.1) end
-			Snap(pageReveal, { Offset = Vector2.new(-0.6, 0) })
-			Spring(pageReveal, { Offset = Vector2.new(1, 0) }, Presets.Gentle)
+			Snap(pageReveal, { At = -0.6 })
+			Spring(pageReveal, { At = 1 }, Presets.Gentle)
 		end)
 		if fabAlways then Delay(0.6, function() setFab(true) end) end
 		win._live = true
@@ -16190,8 +16760,10 @@ function Extra.Overlays()
 		if c == "Team" then
 			c = at.Player and at.Player.Team and at.Player.TeamColor.Color or nil
 		end
-		if type(c) == "string" then c = Theme[c] end
+		if type(c) == "string" then c = Theme[c] or Extra.Hex(c) or c end
 		if typeof(c) == "Color3" then return c end
+		local look = c ~= nil and Extra.TextLook(c) or nil
+		if look then return Extra.StopAt(look.Read(), 0.5) end
 		return Theme[default]
 	end
 
@@ -16263,7 +16835,7 @@ function Extra.Overlays()
 				if b == nil then b = spec.Bold end
 				if b == nil then b = bold end
 				r.cells[#r.cells + 1] = {
-					spec = p, where = where, bold = b, default = color,
+					spec = p, where = where, bold = b, default = color, dye = nil, ink = nil,
 					color = p.Color or spec.Color,
 					size = math.clamp(tonumber(p.Size) or tonumber(spec.Size) or (first and bold and 15) or 13, 4, 80),
 				}
@@ -16346,7 +16918,7 @@ function Extra.Overlays()
 		end
 
 		local function makeButton(r, spec)
-			local p = { spec = spec, text = "", over = false, base = nil, high = nil }
+			local p = { spec = spec, text = "", over = false, base = nil, high = nil, dye = nil, ink = nil }
 			local btn = New("TextButton", { Text = "", BackgroundTransparency = 0, ClipsDescendants = true, Visible = false, Parent = r.root })
 			New("UICorner", { CornerRadius = UDim.new(0, math.floor((tonumber(spec.Corner) or 7 * Settings.Roundness) * k + 0.5)), Parent = btn })
 			p.line = New("UIStroke", { Thickness = 1, Transparency = 0.45, Color = Theme.Stroke, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = btn })
@@ -16471,8 +17043,10 @@ function Extra.Overlays()
 					c.text = on and textOf(c.spec.Text, at, o.Tokens, c.spec.Short) or ""
 					if c.label.Text ~= c.text then c.label.Text = c.text end
 				end
-				local color = colorOf(c.color, at, c.default)
-				if c.label and c.label.TextColor3 ~= color then c.label.TextColor3 = color end
+				local want = c.color
+				if type(want) == "function" then want = want(at.Target, at.Model) end
+				local color = colorOf(want, at, c.default)
+				if c.label and not Extra.InkLabel(c, c.label, want, color) and c.label.TextColor3 ~= color then c.label.TextColor3 = color end
 				if c.pic then
 					local img
 					if on then img = portrait(c.spec.Image ~= nil and c.spec.Image or c.spec.Icon, at) end
@@ -16496,7 +17070,9 @@ function Extra.Overlays()
 					p.text = textOf(p.spec.Text or p.spec.Name, at, o.Tokens)
 					if p.label.Text ~= p.text then p.label.Text = p.text end
 					local base = p.spec.Color ~= nil and colorOf(p.spec.Color, at, "Element") or p.spec.Primary and Theme.Accent or p.spec.Danger and Theme.Danger or Theme.Element
-					local ink = p.spec.TextColor ~= nil and colorOf(p.spec.TextColor, at, "Text") or nil
+					local want = p.spec.TextColor
+					if type(want) == "function" then want = want(at.Target, at.Model) end
+					local ink = want ~= nil and colorOf(want, at, "Text") or nil
 					if not ink then
 						local bright = base.R * 0.3 + base.G * 0.59 + base.B * 0.11
 						ink = bright > 0.5 and Color3.fromRGB(16, 14, 20) or Theme.Text
@@ -16507,7 +17083,7 @@ function Extra.Overlays()
 						p.line.Enabled = base == Theme.Element
 					end
 					if p.line.Color ~= Theme.Stroke then p.line.Color = Theme.Stroke end
-					if p.label.TextColor3 ~= ink then p.label.TextColor3 = ink end
+					if not Extra.InkLabel(p, p.label, want, ink) and p.label.TextColor3 ~= ink then p.label.TextColor3 = ink end
 					if p.pic then
 						local img = portrait(p.spec.Image ~= nil and p.spec.Image or p.spec.Icon, at)
 						p.showPic = img ~= nil
@@ -20028,7 +20604,7 @@ function Extra.Overlays()
 			local function makeView(item)
 				local spec = item.spec
 				item.over = false
-				local v = { wide = 0, side = 0, inside = false, lockAt = UDim2.new(), filled = -1, base = nil, ink = nil, tint = nil, edge = nil, mark = nil, placed = false, at = nil, pic = nil, label = nil, pill = nil, cap = nil }
+				local v = { words = { dye = nil, ink = nil }, wide = 0, side = 0, inside = false, lockAt = UDim2.new(), filled = -1, base = nil, ink = nil, tint = nil, edge = nil, mark = nil, placed = false, at = nil, pic = nil, label = nil, pill = nil, cap = nil }
 				item.view = v
 				v.cell = New("Frame", { Name = "Button", BackgroundTransparency = 1, Visible = false, Parent = holder })
 				if item.line then
@@ -20205,7 +20781,9 @@ function Extra.Overlays()
 				elseif o.Background ~= nil and o.Background ~= true then
 					under = inkOn(back):Lerp(back, lit and 0 or 0.3)
 				end
-				local words = spec.TextColor ~= nil and colorOf(spec.TextColor, at, "Text") or v.inside and ink or under
+				local want = spec.TextColor
+				if type(want) == "function" then want = want(at.Target, at.Model) end
+				local words = want ~= nil and colorOf(want, at, "Text") or v.inside and ink or under
 				if dim then
 					ink, words = Theme.Muted, Theme.Muted
 					tint = tint:Lerp(Theme.Background, 0.55)
@@ -20223,9 +20801,13 @@ function Extra.Overlays()
 					v.tint = tint
 					change(v.pic, { ImageColor3 = tint }, instant)
 				end
-				if v.label and v.ink ~= words then
-					v.ink = words
-					change(v.label, { TextColor3 = words }, instant)
+				if v.label then
+					if Extra.InkLabel(v.words, v.label, not dim and want or nil, words) then
+						v.ink = nil
+					elseif v.ink ~= words then
+						v.ink = words
+						change(v.label, { TextColor3 = words }, instant)
+					end
 				end
 				if v.pip then
 					local mark = lit and ink or Theme.Muted
@@ -20856,16 +21438,17 @@ local Window = Nyx:CreateWindow({
 
 	Watermark = { Show = { "FPS", "Ping", "Time" } },
 	KeybindList = true,
+	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.31",
+		Version = "2.32",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Running the script again switches features off and back on properly",
-			"Closing the menu switches off everything that was on",
-			"Try it with the new Full bright toggle",
-			"The Nyx credit stays half a second longer at the start",
+			"Sliders can show words like Perfect, with a line of text under them",
+			"Any text can have its own color or a gradient",
+			"Theme text puts your theme's gradient on it",
+			"Try both: Green timing on Main, Text colors on Visuals",
 		},
 	},
 })
@@ -20890,6 +21473,15 @@ Aim:AddSlider({
 	Name = "Field of View", Min = 30, Max = 120, Default = 70, Suffix = "\194\176", Flag = "Fov",
 	Tooltip = "How far from the crosshair a target can be.",
 	ShowIf = "AimEnabled",
+})
+Aim:AddSlider({
+	Name = "Green timing", Default = "Perfect", Flag = "Timing",
+	Steps = {
+		{ Name = "Early", Description = "Lets go a little before the line." },
+		{ Name = "Perfect", Description = "Releases dead on the line.", Color = "Theme" },
+		{ Name = "Late", Description = "Holds on a little longer." },
+	},
+	Callback = function(number, name) print("Timing:", number, name) end,
 })
 Aim:AddDropdown({
 	Name = "Target part", Options = { "Head", "Torso", "Legs", "Closest" }, Default = "Head", Flag = "TargetPart",
@@ -21024,6 +21616,29 @@ People:AddButton({
 --// Visuals
 local Visuals = Window:AddTab({ Name = "Visuals", Icon = "eye", Description = "Colors, text and theming" })
 
+local Words = Visuals:AddSection({ Name = "Text colors", Icon = "sparkles", Side = "Left" })
+local function paintMenu()
+	local color = Nyx.Flags.MenuText
+	if color == "Normal" then color = false end
+	local names = Nyx.Flags.NameText and color or false
+	Nyx:Configure({ TextColors = { Title = color, Pages = color, Sections = color, Names = names } })
+end
+Words:AddDropdown({
+	Name = "Menu text", Options = { "Normal", "Theme", "Rainbow", "Nebula", "Aurora", "Sunset", "Synthwave", "Royal", "Ocean" }, Default = "Theme",
+	Flag = "MenuText", KeepOpen = true, Searchable = false,
+	OptionColors = function(name) return name ~= "Normal" and name or nil end,
+	Callback = paintMenu,
+})
+Words:AddToggle({ Name = "Names too", Flag = "NameText", Callback = paintMenu })
+Words:AddToggle({ Name = "Theme text on a toggle", Default = true, TextColor = "Theme" })
+Words:AddButton({ Name = "A moving rainbow", TextColor = { Color = "Rainbow", Moving = true }, Callback = function()
+	Nyx:Notify({ Title = "Perfect!", Content = "Notifications can do it too.", Type = "success", TitleColor = "Theme" })
+end })
+Words:AddDropdown({
+	Name = "Rarity", Options = { "Common", "Rare", "Epic", "Legendary" }, Default = "Legendary",
+	OptionColors = { Rare = "Ocean", Epic = "Nebula", Legendary = "Solar" },
+})
+
 local Colors = Visuals:AddSection({ Name = "Colors", Icon = "palette", Side = "Left" })
 Colors:AddColorPicker({ Name = "Enemy color", Default = Color3.fromRGB(255, 80, 110), Flag = "EnemyColor" })
 Colors:AddColorPicker({ Name = "Ally color", Default = Color3.fromRGB(80, 230, 160), Flag = "AllyColor" })
@@ -21045,7 +21660,7 @@ local function showTheme(step)
 end
 Look:AddButton({ Name = "Next theme", Callback = function() showTheme(1) end })
 Look:AddButton({ Name = "Previous theme", Callback = function() showTheme(-1) end })
-ThemeNow = Look:AddLabel("The first 14 are new. Press Next theme to go through them.")
+ThemeNow = Look:AddLabel("Press Next theme to go through all 20.")
 Look:AddLabel("Press RightShift to show or hide the window. On phones and tablets, the floating NYX button does the same.")
 
 --// On screen
