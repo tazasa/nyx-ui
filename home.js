@@ -56,7 +56,9 @@ const region = (W, H) => {
   const x = Math.round(W * 0.47);
   return { x, y: 64, w: W - x, h: H - 64 };
 };
-const heroScene = { host: hero, stage: null, enter() { world.mode = 'isle'; world.auto = true; world.playable = true; world.drag.yaw = world.drag.pitch = 0; if (small.matches) world.tall = world.canvas.clientHeight; frameIsle(); }, onPlay: (yes) => hero.classList.toggle('playing', yes) };
+// on a phone the island's picture is shorter than the opening, so it has a height of its own
+const tall = () => { world.tall = small.matches ? world.canvas.clientHeight : 0; };
+const heroScene = { host: hero, stage: null, enter() { world.mode = 'isle'; world.auto = true; world.playable = true; world.drag.yaw = world.drag.pitch = 0; tall(); frameIsle(); }, onPlay: (yes) => hero.classList.toggle('playing', yes) };
 if (world) {
   // the island is up before the menu has loaded
   const early = scene(hero);
@@ -66,7 +68,7 @@ if (world) {
   let last = performance.now();
   const loop = (t) => { if (heroScene.stage !== early) return; requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000); last = t; if (on !== heroScene || !heroScene.seen) return; early.resize(); world.update(dt, early); world.draw(); };
   requestAnimationFrame(loop);
-  addEventListener('resize', () => { frameIsle(); });
+  addEventListener('resize', () => { if (on === heroScene) tall(); frameIsle(); });
 }
 // on a phone the round button lands on the island, so it moves on to the free place under the menu
 const glide = (o, st, dt) => {
@@ -87,10 +89,13 @@ const heroMenu = (menus.hero = new Live(hero, {
     if (world) { people(world, stage, [['Selene', { x: -5.4, z: 7.6, yaw: 0.35 }, 1240, 100], ['Eris', { x: 5.6, z: 8.2, yaw: -0.45 }, 860, 82], ['Hypnos', { x: -19.4, z: 9.4, yaw: -1.9, sit: 1, asleep: true }, 90, 100]]); heroScene.stage = stage; if (on === heroScene) { world.attach(stage, hero); } }
   },
   onRun() { setTimeout(() => $('.keysy').classList.add('on'), 8200); },
-  frame(dt, st) { if (this.went) glide(this, st, dt); if (small.matches && (this.fit = (this.fit || 0) + dt) > 0.4) { this.fit = 0; st.resize(); if (world && on === heroScene) world.tall = world.canvas.clientHeight; } if (!world || on !== heroScene) return; world.tune(); const c = world.clock; const day = c > 5.6 && c < 18.4; if (day !== this.day) { this.day = day; $('.bar').classList.toggle('day', day); } },
+  frame(dt, st) { if (this.went) glide(this, st, dt); if (small.matches && (this.fit = (this.fit || 0) + dt) > 0.4) { this.fit = 0; st.resize(); if (world && on === heroScene) tall(); } if (!world || on !== heroScene) return; world.tune(); const c = world.clock; const day = c > 5.6 && c < 18.4; if (day !== this.day) { this.day = day; $('.bar').classList.toggle('day', day); } },
   onSee(yes) { if (!yes) { this.day = undefined; $('.bar').classList.remove('day'); } },
 }));
-if (small.matches) { const half = spot.appendChild(el('i')); heroMenu.ready.then((s) => near(half, () => { heroMenu.o.went = true; s.run('getgenv().go = true', 'go'); }, '0px')); }
+if (small.matches) {
+  const half = spot.appendChild(el('i'));
+  heroMenu.ready.then((s) => { const open = () => { if (heroMenu.o.went) return; heroMenu.o.went = true; s.run('getgenv().go = true', 'go'); }; near(half, open, '0px'); small.addEventListener('change', open); });
+}
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && hero.classList.contains('playing')) world.rest(); });
 
 // ---------------------------------------------------------------- the script that builds itself

@@ -74,11 +74,12 @@ function width(f, px, s) {
 // ---------------------------------------------------------------- rich text
 
 const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+// red, green and blue, so a fading text can add how much of it is left
 function color(v) {
   let m = /^#?([0-9a-f]{6})$/i.exec(v);
-  if (m) return '#' + m[1];
+  if (m) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)).join(' ');
   m = /rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/i.exec(v);
-  return m ? `rgb(${m[1]},${m[2]},${m[3]})` : undefined;
+  return m ? m.slice(1).join(' ') : undefined;
 }
 export function parseRich(s) {
   const runs = [], stack = [{}], re = /<\s*(\/?)\s*([a-zA-Z]+)([^>]*?)(\/?)\s*>/g;
@@ -211,9 +212,8 @@ export function fit(o, w, h) {
 
 // writes a finished layout into an element
 export function draw(el, lay, scale) {
-  const one = lay.lines.length === 1 && lay.lines[0].segs.every((s) => s.run === lay.lines[0].segs[0].run && s.f === lay.base);
   const plain = lay.lines.every((l) => l.segs.every((s) => s.f === lay.base && s.size === lay.size && !s.run.color && !s.run.under && !s.run.strike && s.run.fade === undefined));
-  if (one || plain) { el.textContent = lay.lines.map((l) => l.segs.map((s) => s.text).join('')).join('\n'); return; }
+  if (plain) { el.textContent = lay.lines.map((l) => l.segs.map((s) => s.text).join('')).join('\n'); return; }
   el.textContent = '';
   lay.lines.forEach((l, i) => {
     if (i) el.append('\n');
@@ -225,7 +225,7 @@ export function draw(el, lay, scale) {
         const st = span.style;
         if (s.f !== lay.base) { st.fontFamily = s.f.css; st.fontWeight = s.f.weight; if (s.f.italic) st.fontStyle = 'italic'; }
         if (s.f !== lay.base || s.size !== lay.size) st.fontSize = s.px * scale + 'px';
-        if (run.color) { st.color = run.color; st.webkitTextFillColor = run.color; }
+        if (run.color) st.color = st.webkitTextFillColor = `rgb(${run.color}/var(--left,1))`;
         if (run.fade !== undefined) st.opacity = 1 - run.fade;
         if (run.under || run.strike) st.textDecoration = [run.under && 'underline', run.strike && 'line-through'].filter(Boolean).join(' ');
         el.append(span);

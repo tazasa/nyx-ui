@@ -59,8 +59,10 @@ export class Live {
       if (n !== this.n) return null;
     }
     s.frame(1 / 60);
-    if (keep) { old.destroy(); this.host.classList.add('nyx-stage'); }
+    const gone = () => { old.destroy(); this.host.classList.add('nyx-stage'); };
     this.front = s;
+    // o.soft: one menu fades into the other
+    if (keep && o.soft) { s.layer.style.transition = old.layer.style.transition = 'opacity .32s'; await paint(); old.layer.style.opacity = 0; setTimeout(gone, 340); } else if (keep) gone();
     if (skip && !keep) { s.layer.style.transition = 'opacity .5s'; await paint(); }
     s.layer.style.opacity = '';
     this.up = true; this.ok = ok;

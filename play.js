@@ -8,6 +8,7 @@ import { holders } from './hints.js';
 import { compile, outline } from './luau.js';
 import { iconNamed, iconsReady } from './images.js';
 import { pack, unpack } from './share.js';
+import { Sizer } from './resize.js';
 import * as S from './scripts.js';
 import * as X from './examples.js';
 
@@ -50,16 +51,12 @@ if (!shelf[saved.now] && !(saved.now === 'shared' && saved.shared)) saved.now = 
 // ---------------------------------------------------------------- the island behind the menu
 
 let device = finger ? 'own' : 'pc';
-const deskWide = () => (small.matches ? 0 : $('.desk').offsetWidth + 14);
-const area = (W, H) => {
-  if (small.matches) return { x: 0, y: 122, w: W, h: H - 122 - 64 };
-  const x = deskWide();
-  return { x, y: 62, w: W - x, h: H - 62 };
-};
+const phoneIn = (a) => Math.min(a.w - 70, 844, (a.h - 90) * 2.16);
+const sizer = new Sizer(play, $('.desk'), { small, fits: (a) => (device === 'phone' ? phoneIn(a) : Math.min(a.w, a.h * 1.45)), moved: () => { for (const s of new Set([lab.menu.stage, lab.menu.front])) if (s) s.resize(); }, rest: () => { if (saved.live && lab.code === ed.value && lab.cramped()) run(true, 'soft'); } }), area = (W, H) => sizer.area(W, H);
 const region = (W, H) => {
   const a = area(W, H);
   if (device !== 'phone') { slab.hidden = true; return a; }
-  const w = Math.min(a.w - 70, 844, (a.h - 90) * 2.16), h = w / 2.16, r = { x: Math.round(a.x + (a.w - w) / 2), y: Math.round(a.y + (a.h - h) / 2), w: Math.round(w), h: Math.round(h) };
+  const w = phoneIn(a), h = w / 2.16, r = { x: Math.round(a.x + (a.w - w) / 2), y: Math.round(a.y + (a.h - h) / 2), w: Math.round(w), h: Math.round(h) };
   slab.hidden = false;
   slab.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
   return r;
@@ -91,13 +88,13 @@ function fail(t, line) {
 }
 
 const lab = new Lab(view, { area, region, narrow: () => small.matches, note, fail, setup: () => view.classList.toggle('held', device === 'phone'), day: (on) => $('.bar').classList.toggle('day', on) });
-window.nyx = { lab };
-async function run(quick) {
+window.nyx = { lab, sizer };
+async function run(quick, how = 'live') {
   const code = ed.value;
   clearTimeout(timer);
   bad = null; ed.mark(null); wipe();
   show('busy', quick ? 'Updating' : 'Starting');
-  if (await lab.run(code, quick ? 'live' : 'start') && !bad) show('', `${code.split('\n').filter((l) => l.trim()).length} lines, running`);
+  if (await lab.run(code, quick ? how : 'start') && !bad) show('', `${code.split('\n').filter((l) => l.trim()).length} lines, running`);
 }
 // what's wrong with a script before it runs
 const wrong = (code) => { try { compile(code); return null; } catch (e) { if (e.line === undefined) throw e; return e; } };
@@ -115,11 +112,13 @@ const changed = (code) => {
     if (saved.live) run(true); else show('', 'Changed. Press Run to see it.');
   }, 750);
 };
-const ed = new Editor($('.pad'), { value: text(saved.now), label: 'Your script', onInput: changed, onRun: () => { side('menu'); run(); } });
+const ed = new Editor($('.pad'), { value: text(saved.now), label: 'Your script', onInput: changed, onRun: () => { look(); run(); } });
 document.fonts.ready.then(() => { ed.wide = 0; });
 addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's') && !e.defaultPrevented) { e.preventDefault(); run(); } });
 
-function side(which) { play.dataset.side = which; for (const b of $$('.flip button')) b.setAttribute('aria-pressed', String(b.dataset.side === which)); if (which === 'code') ed.high = 0; }
+function side(which) { play.dataset.side = which; for (const b of $$('.flip button')) b.setAttribute('aria-pressed', String(b.dataset.side === which)); if (which === 'code') ed.high = 0; sizer.go(); }
+// on a phone the menu comes to the front, unless it shows below the script already
+const look = () => { if (!sizer.split) side('menu'); };
 for (const b of $$('.flip button')) b.onclick = () => side(b.dataset.side);
 
 // ---------------------------------------------------------------- choosing a script
@@ -136,7 +135,7 @@ const openPick = (on) => {
     if (saved.edits[id] !== undefined) { const i = el('i'); i.title = 'You changed this one'; t.append(i); }
     if (id === saved.now) b.setAttribute('aria-current', 'true');
     b.append(t, s);
-    b.onclick = () => { openPick(false); saved.now = id; store(); name(); ed.value = text(id); side('menu'); run(); };
+    b.onclick = () => { openPick(false); saved.now = id; store(); name(); ed.value = text(id); look(); run(); };
     pickL.append(b);
   }
 };
@@ -146,7 +145,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pickL.hidden) { 
 
 // ---------------------------------------------------------------- the buttons
 
-$('.run').onclick = () => { side('menu'); run(); };
+$('.run').onclick = () => { look(); run(); };
 $('[data-do=copy]').onclick = async (e) => { if (await copy(ed.value, e.currentTarget)) say('Copied. Paste it into your executor.'); };
 $('[data-do=share]').onclick = async () => {
   const link = `${location.origin}${location.pathname}#${await pack(ed.value)}`;
@@ -159,7 +158,7 @@ flick.onchange = () => { saved.live = flick.checked; store(); if (saved.live) ru
 state.onclick = () => { log.hidden = !log.hidden; state.setAttribute('aria-expanded', String(!log.hidden)); log.scrollTop = log.scrollHeight; if (bad && bad.line) ed.see(bad.line); };
 for (const b of $$('.duo button')) b.onclick = () => {
   if (device === b.dataset.device) return;
-  device = b.dataset.device; lab.menu.o.touch = device === 'phone';
+  device = b.dataset.device; lab.menu.o.touch = device === 'phone'; sizer.go();
   for (const o of $$('.duo button')) o.setAttribute('aria-pressed', String(o === b));
   run(true);
 };

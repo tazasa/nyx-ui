@@ -43,6 +43,7 @@
 <link rel="modulepreload" href="known.js">
 <link rel="modulepreload" href="parts.js">
 <link rel="modulepreload" href="share.js">
+<link rel="modulepreload" href="resize.js">
 <link rel="modulepreload" href="scripts.js">
 <link rel="modulepreload" href="examples.js">
 <link rel="modulepreload" href="stage.js">
@@ -63,6 +64,7 @@
 </header>
 
 <main class="play" data-side="menu">
+  <script>try{var d=localStorage.getItem('nyx-desk');if(d)document.currentScript.parentNode.style.cssText=d}catch(e){}</script>
   <h1 class="hush">Playground</h1>
   <div class="view" aria-label="The menu your script makes, live"><div class="slab" hidden></div></div>
   <section class="desk" id="desk" aria-label="Your script">

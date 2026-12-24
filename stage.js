@@ -698,6 +698,7 @@ export class Stage {
       if (n.clipped) { n.clipped = false; n.t.classList.remove('k'); st.backgroundImage = ''; }
       st.color = rgba(color, a);
     }
+    if (p.RichText && n.left !== a) { n.left = a; st.setProperty('--left', Math.round(a * 1000) / 1000); }
     let stroke = '';
     for (const s of m.strokes) if (s.p.Enabled && s.p.ApplyStrokeMode.n !== 'Border' && s.p.Transparency < 0.999) stroke = `${r2(s.p.Thickness * 2 * S)}px ${rgba(s.p.Color, (1 - s.p.Transparency) * a)}`;
     if (n.stroke !== stroke) { n.stroke = stroke; st.webkitTextStroke = stroke; }
@@ -766,6 +767,8 @@ export class Stage {
     if (r.width === this.W && r.height === this.H) return;
     this.W = r.width; this.H = r.height;
     this.camera.p.ViewportSize = new Vector2(this.W, this.H);
+    // whoever hears about it finds the new sizes everywhere
+    this.layRoots();
     this.camera.changed('ViewportSize');
   }
   start() {

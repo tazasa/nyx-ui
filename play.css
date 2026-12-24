@@ -1,12 +1,12 @@
 .still{overflow:hidden;height:100dvh}
 .hush{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.play{position:fixed;inset:0;--desk:clamp(430px,45vw,820px)}
+.play{position:fixed;inset:0;--desk:clamp(430px,45vw,820px);--tall:100dvh;--half:100dvh}
 .view{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none;--veil:linear-gradient(#000,#000);background:linear-gradient(180deg,color-mix(in srgb,var(--deep) 88%,#000),color-mix(in srgb,var(--glow2) 24%,var(--bg)) 38%,color-mix(in srgb,var(--bg) 80%,#000) 60%,var(--bg))}
 .view.pull{cursor:grabbing}
 .slab{position:absolute;z-index:0;border-radius:44px;background:color-mix(in srgb,var(--deep) 62%,transparent);box-shadow:0 0 0 11px #17161d,0 0 0 12.5px rgb(255 255 255/.2),0 50px 90px -30px #000,0 0 120px -30px var(--m)}
 .view.held .nyx-layer{border-radius:36px;overflow:hidden!important}
 
-.desk{position:absolute;z-index:5;left:14px;top:70px;bottom:14px;width:var(--desk);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr);border-radius:22px;background:color-mix(in srgb,var(--surface) 95%,transparent);box-shadow:inset 0 0 0 1px var(--line),0 40px 90px -40px #000}
+.desk{position:absolute;z-index:5;left:14px;top:70px;width:min(var(--desk),100% - 28px);height:min(var(--tall),100% - 84px);container-type:inline-size;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr);border-radius:22px;background:color-mix(in srgb,var(--surface) 95%,transparent);box-shadow:inset 0 0 0 1px var(--line),0 40px 90px -40px #000}
 .desk-top{display:flex;align-items:center;gap:8px;padding:11px 11px 10px 12px;min-width:0}
 .pick{position:relative;min-width:0;margin-right:auto}
 .pick-b{display:flex;align-items:center;gap:10px;max-width:100%;height:42px;padding:0 13px;border:0;border-radius:12px;background:none;font-weight:700;font-size:1.06rem}
@@ -63,7 +63,7 @@
 .ed-help [aria-selected]{background:var(--hover)}
 .ed-help p{position:sticky;bottom:-5px;margin:5px -5px -5px;padding:9px 15px 11px;background:var(--raised);box-shadow:0 -1px 0 var(--line);font-size:14.5px;line-height:1.42;color:var(--soft)}
 
-.log{max-height:min(34vh,300px);overflow:auto;padding:8px 8px 4px;box-shadow:0 -1px 0 var(--line);overscroll-behavior:contain;scrollbar-width:thin}
+.log{max-height:min(34vh,300px,max(60px,var(--tall)*.4 - 62px));overflow:auto;padding:8px 8px 4px;box-shadow:0 -1px 0 var(--line);overscroll-behavior:contain;scrollbar-width:thin}
 .log p{display:flex;gap:10px;padding:4px 10px;border-radius:8px;font:500 13px/1.5 'Roboto Mono',monospace;color:var(--soft);overflow-wrap:anywhere;white-space:pre-wrap}
 .log .none{font-family:Figtree,sans-serif;font-size:15px;color:var(--sub)}
 .log .warn{color:#ffcf7a}.log .error{color:#ff9aa6;background:rgb(255 70 90/.1)}
@@ -92,13 +92,41 @@
 .duo [aria-pressed=true],.flip [aria-pressed=true]{background:var(--hover);color:var(--text)}
 .flip{display:none}
 
-@media (min-width:861px) and (max-width:1100px){.flick span{display:none}}
+/* the edges of the box, to drag */
+.grip{position:absolute;z-index:6;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;outline:0}
+.grip::before{content:'';position:absolute;border-radius:9px;background:var(--text);opacity:.36;box-shadow:0 0 0 1px rgb(0 0 0/.22);transition:opacity .25s,height .35s cubic-bezier(.2,1.5,.4,1),width .35s cubic-bezier(.2,1.5,.4,1),background .25s,box-shadow .25s}
+.grip.x{right:-14px;top:22px;bottom:22px;width:15px;cursor:ew-resize}
+.grip.x::before{left:6px;top:50%;width:5px;height:46px;transform:translateY(-50%)}
+.grip.y{bottom:-14px;left:22px;right:22px;height:15px;cursor:ns-resize}
+.grip.y::before{top:6px;left:50%;width:46px;height:5px;transform:translateX(-50%)}
+.grip.z{right:-14px;bottom:-14px;width:44px;height:44px;pointer-events:none;cursor:nwse-resize}
+.grip.z::before{display:none}
+.grip.z svg{width:100%;height:100%;overflow:visible}
+.grip.z path{fill:none;stroke:transparent;stroke-width:19;pointer-events:stroke}
+.grip.z path+path{stroke:var(--text);stroke-width:5;stroke-linecap:round;opacity:.36;pointer-events:none;filter:drop-shadow(0 0 1px rgb(0 0 0/.4));transition:opacity .25s,stroke .25s,stroke-width .25s}
+.grip:is(.on,:focus-visible)::before{opacity:1;background:var(--grad);box-shadow:0 0 18px var(--m)}
+.grip.x:is(.on,:focus-visible)::before{height:84px}.grip.y:is(.on,:focus-visible)::before{width:84px}
+.grip.z.on path+path{opacity:1;stroke:var(--m);stroke-width:6}
+@media (hover:hover){
+  .grip:hover::before{opacity:1;background:var(--grad)}.grip.x:hover::before{height:66px}.grip.y:hover::before{width:66px}
+  .grip.z:hover path+path{opacity:1;stroke:var(--m)}
+}
+@media (pointer:coarse){.grip.x{right:-22px;width:32px}.grip.x::before{left:15px}.grip.y{bottom:-14px;height:26px}.grip.y::before{top:17px}.grip.z path{stroke-width:30}}
+.sizing::after{content:'';position:fixed;inset:0;z-index:999;cursor:ew-resize}.by-y::after{cursor:ns-resize}.by-z::after{cursor:nwse-resize}
+@container (max-width:470px){.flick span{display:none}}
+@container (max-width:400px){.duo button{padding:0 9px}.strip{gap:2px}.flick{padding:0 6px}}
+
 @media (max-width:860px){
-  .play{--desk:100%}
-  .desk{left:0;right:0;width:auto;top:58px;bottom:64px;border-radius:20px 20px 0 0;background:var(--surface);box-shadow:0 -1px 0 var(--line)}
+  .desk{left:0;right:0;width:auto;top:58px;height:min(var(--half),100% - 122px);border-radius:20px 20px 0 0;background:var(--surface);box-shadow:0 -1px 0 var(--line)}
   .desk-top{padding:9px 10px 9px 6px}
-  .play[data-side=menu] .desk{bottom:auto;border-radius:0;background:color-mix(in srgb,var(--surface) 92%,transparent)}
-  .play[data-side=menu] :is(.adds,.pad,.log,.strip){display:none}
+  .play[data-side=menu] .desk{height:auto;border-radius:0;background:color-mix(in srgb,var(--surface) 92%,transparent)}
+  .play[data-side=menu] :is(.adds,.pad,.log,.strip,.grip){display:none}
+  /* shorter than the screen: the menu shows below */
+  .split .desk{border-radius:20px;box-shadow:inset 0 0 0 1px var(--line),0 26px 50px -26px #000}
+  .log{max-height:min(34vh,300px,max(60px,var(--half)*.4 - 62px))}
+  .grip:is(.x,.z),.low .grip{display:none}
+  .grip.y{position:relative;inset:auto;height:22px;margin-top:-4px}
+  .grip.y::before{top:9px}
   .duo{display:none}
   .flip{display:flex;position:absolute;z-index:6;left:10px;right:10px;bottom:9px;height:48px;padding:4px;border-radius:15px;background:color-mix(in srgb,var(--surface) 94%,transparent);box-shadow:inset 0 0 0 1px var(--line)}
   .flip button{flex:1;height:40px;font-size:1rem;border-radius:12px}

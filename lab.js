@@ -34,6 +34,7 @@ export class Lab {
     const mine = s.make('Folder', 'leaderstats', s.me);
     for (const [n, v] of [['Coins', 980], ['Cash', 6400], ['Level', 12]]) s.make('IntValue', n, mine).p.Value = v;
     s.vm.limit = 1.2; s.vm.tell = true;
+    s.born = [s.W, s.H];
     s.vm.onTimeout = () => { this.halted = true; };
     this.greeted = !this.ahead;
     if (this.o.setup) this.o.setup(s);
@@ -72,8 +73,8 @@ export class Lab {
     const { world, stage, host, o } = this;
     if (!world || !stage) return;
     if (o.view) { world.mode = o.view; return; }
-    const W = host.clientWidth, H = host.clientHeight, a = o.area(W, H), narrow = o.narrow && o.narrow(), w = Math.min(a.w * (narrow ? 1 : 0.92), a.h * (o.fill || 0.94));
-    world.frame = { x: (a.x + a.w / 2) / W, y: (a.y + Math.max(w * 0.46, a.h * 0.36)) / H, w: w / W };
+    const W = host.clientWidth, H = host.clientHeight, a = o.area(W, H), narrow = o.narrow && o.narrow(), wide = Math.max(0.94, Math.min(1.9, (a.w / a.h) * 0.62)), w = Math.min(a.w * (narrow ? 1 : 0.92), a.h * (o.fill || wide));
+    world.frame = { x: (a.x + a.w / 2) / W, y: (a.y + Math.min(Math.max(w * 0.46, a.h * 0.36), a.h * 0.62)) / H, w: w / W };
     world.play = { x: (a.x + a.w / 2) / W, y: 0.6 };
     const cards = [...stage.guis].some((g) => g.c.name === 'BillboardGui');
     if (cards === this.cards) return;
@@ -95,11 +96,18 @@ export class Lab {
       return now - s.up < 1;
     };
   }
-  // how: 'start' plays everything from the beginning, 'ahead' skips to the open menu, 'live' does that while the old menu stays, and keeps what the script saved
+  // a menu picks its size once, when it opens: did it open in a tight spot, and is there clearly more room now?
+  cramped() {
+    const s = this.stage, w = windowOf(s), gui = w && w.get('Gui'), box = gui && gui.kids.find((k) => k.p.Name === 'Window'), fill = w && w.get('_fill');
+    if (!box || !fill || w.get('_intro') || !w.get('Visible')) return false;
+    const most = (v, i) => Math.min(v * fill.get(i + 1), v - 12) / (fill.get(1) < 0.85 ? 0.75 : 0.85), room = [s.W, s.H];
+    return [box.lw, box.lh].some((v, i) => v > most(s.born[i], i) - 2 && most(room[i], i) > v * 1.12);
+  }
+  // how: 'start' plays everything from the beginning, 'ahead' skips to the open menu, 'live' does that while the old menu stays, and keeps what the script saved, 'soft' is the same with a fade
   async run(code, how = 'start') {
-    const me = ++this.count, { menu, world } = this, live = how === 'live' && menu.front;
-    this.halted = false; this.ahead = how !== 'start';
-    menu.booted = true; menu.o.keep = !!live;
+    const me = ++this.count, { menu, world } = this, live = (how === 'live' || how === 'soft') && menu.front;
+    this.halted = false; this.ahead = how !== 'start'; this.code = code;
+    menu.booted = true; menu.o.keep = !!live; menu.o.soft = how === 'soft' && !calm;
     menu.o.files = live ? Object.fromEntries(menu.front.files) : {};
     const s = await menu.run(code, this.ahead ? this.opened(live ? pageOf(menu.front) : null) : 0);
     if (!s || me !== this.count) return null;

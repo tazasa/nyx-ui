@@ -278,6 +278,8 @@ footer p{max-width:46em}
   .hero-copy{position:relative;left:auto;bottom:auto;width:auto;padding:0 var(--pad);grid-template-columns:minmax(0,1fr)}
   .hero-copy h1{font-size:min(8.35vw,4.4rem);--wide:100%}.hero-copy .line{white-space:nowrap}
   .menu-spot{display:block;position:relative;height:620px;margin-top:min(22svh,190px);pointer-events:none}.menu-spot i{position:absolute;top:56%;width:1px;height:1px}
+  /* a tablet held upright has room for the menu right away */
+  @media (min-width:600px) and (min-height:900px){.menu-spot{margin-top:30px}.menu-spot i{top:22%}}
   .hero .nyx-layer.open{clip-path:inset(0 -60px -60px)}
   .keysy{display:none}
   .fade{height:140px;top:auto}
