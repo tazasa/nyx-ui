@@ -58,13 +58,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.34",
+		Version = "2.35",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Linkvertise and LootLabs links can give out keys",
-			"Both run on your own free Nyx server",
-			"Get key opens your ad link by itself",
+			"Script owners can run their own Discord bot",
+			"It makes keys, blocks people and posts stats, your way",
+			"A new setup app checks your keys and does the rest",
 		},
 	},
 })

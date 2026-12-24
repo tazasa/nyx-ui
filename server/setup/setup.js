@@ -1,0 +1,392 @@
+import http from "node:http";
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
+import { LINKS, blank, chosen, find, manages, needsServer, plugOf, problems, running, value } from "./services.js";
+
+const AGENT = "DiscordBot (https://discord.com, 1)";
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const trouble = (say) => Object.assign(new Error(say), { say });
+
+export function zip(files) {
+  const parts = [], list = [];
+  let at = 0;
+  for (const [name, body] of files) {
+    const title = Buffer.from(name), small = deflateRawSync(body), head = Buffer.alloc(30), entry = Buffer.alloc(46);
+    head.writeUInt32LE(0x04034b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(0x800, 6);
+    head.writeUInt16LE(8, 8);
+    head.writeUInt16LE(0x5c21, 12);
+    head.writeUInt32LE(crc32(body), 14);
+    head.writeUInt32LE(small.length, 18);
+    head.writeUInt32LE(body.length, 22);
+    head.writeUInt16LE(title.length, 26);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(0x0314, 4);
+    head.copy(entry, 6, 4, 30);
+    entry.writeUInt32LE((0o100644 << 16) >>> 0, 38);
+    entry.writeUInt32LE(at, 42);
+    parts.push(head, title, small);
+    list.push(entry, title);
+    at += 30 + title.length + small.length;
+  }
+  const middle = Buffer.concat(list), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(middle.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, middle, end]);
+}
+
+export function unzip(all) {
+  let end = all.length - 22;
+  while (end >= 0 && all.readUInt32LE(end) !== 0x06054b50) end--;
+  if (end < 0) throw trouble("emojis.zip can't be read.");
+  const out = [];
+  let at = all.readUInt32LE(end + 16);
+  for (let i = all.readUInt16LE(end + 10); i > 0; i--) {
+    const long = all.readUInt16LE(at + 28), start = all.readUInt32LE(at + 42), from = start + 30 + all.readUInt16LE(start + 26) + all.readUInt16LE(start + 28);
+    const part = all.subarray(from, from + all.readUInt32LE(at + 20));
+    out.push([all.subarray(at + 46, at + 46 + long).toString(), all.readUInt16LE(at + 10) === 8 ? inflateRawSync(part) : part]);
+    at += 46 + long + all.readUInt16LE(at + 30) + all.readUInt16LE(at + 32);
+  }
+  return out;
+}
+
+let copies = 0;
+async function copy(DB, password) {
+  const { default: server } = await import(`../server.js?copy=${++copies}`);
+  server.host({ problem: "", restart() {} });
+  const env = { DB, ADMIN_PASSWORD: password, ICON_LIMIT: { limit: async () => ({ success: true }) } };
+  return async (ask, origin) => (await server.fetch(new Request((origin || "http://localhost") + "/admin", { method: "POST", body: JSON.stringify({ password, ...ask }) }), env, { waitUntil: (work) => void Promise.resolve(work).catch(() => {}) })).json();
+}
+
+async function far(address, ask) {
+  for (let turn = 0; turn < 5; turn++) {
+    let back;
+    try {
+      back = await fetch(address + "/admin", { method: "POST", body: JSON.stringify(ask), redirect: "manual", signal: AbortSignal.timeout(20000) });
+    } catch {
+      throw trouble("Nothing answers at this address. Open it in your browser to see if it works.");
+    }
+    if (back.status === 429) {
+      await wait(15000);
+      continue;
+    }
+    if (back.status >= 300 && back.status < 400) throw trouble("This address leads somewhere else. Use the one that starts with https://");
+    const data = await back.json().catch(() => null);
+    if (!data || typeof data.ok !== "boolean") throw trouble("Something answers there, but it isn't a Nyx server.");
+    return data;
+  }
+  throw trouble("Your server gets too many requests. Wait a minute and try again.");
+}
+
+async function discord(token, path) {
+  let back;
+  try {
+    back = await fetch("https://discord.com/api/v10" + path, { headers: { Authorization: "Bot " + token, "User-Agent": AGENT }, signal: AbortSignal.timeout(10000) });
+  } catch {
+    throw trouble("Discord didn't answer. Check your internet and try again.");
+  }
+  if (back.status === 401) throw trouble("Discord doesn't accept this token. Press Reset Token on its page and copy the new one.");
+  if (back.status === 429) throw trouble("Discord gets too many requests right now. Try again in a minute.");
+  if (back.status === 403 || back.status === 404) throw trouble("The bot can't see that server. Add it there first.");
+  if (!back.ok) throw trouble("Discord didn't answer the way it should. Try again in a moment.");
+  return back.json();
+}
+
+async function ask(name, address, options = {}) {
+  let back;
+  try {
+    back = await fetch(address, { ...options, signal: AbortSignal.timeout(12000) });
+  } catch {
+    throw trouble(`${name} didn't answer. Check the address and your internet, then try again.`);
+  }
+  if (back.status === 429) throw trouble(`${name} gets too many requests right now. Try again in a minute.`);
+  if (back.status >= 500) throw trouble(`${name} has a problem right now. Try again later.`);
+  const text = (await back.text()).slice(0, 500000);
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch {}
+  return { status: back.status, ok: back.ok, text, data: data ?? {} };
+}
+const post = (body, type = "application/json") => ({ method: "POST", headers: { "Content-Type": type, Accept: type }, body: typeof body === "string" ? body : JSON.stringify(body) });
+const FAKE = "NYX-SETUP-CHECK";
+
+const PUBLIC = {
+  junkie: async (v) => {
+    const { data } = await ask("Junkie", "https://api.jnkie.com/api/v1/whitelist/verifyOpen", post({ service: v("ServiceId"), identifier: v("UserId"), key: FAKE }));
+    if (data.error === "SERVICE_NOT_FOUND") throw trouble("Junkie doesn't know this service for this user ID. Copy both from its dashboard.");
+    if (typeof data.valid !== "boolean") throw trouble("Junkie didn't answer the way it should. Try again in a moment.");
+    return "Junkie knows your service.";
+  },
+  panda: async (v) => {
+    const { data } = await ask("Panda", "https://api.pandauth.com/api/v1/keys/validate", post({ ServiceID: v("ServiceId"), HWID: "0".repeat(64), Key: FAKE }));
+    if (/service not found/i.test(data.Note || data.message || "")) throw trouble("Panda doesn't know this identifier. It's in your service's general settings.");
+    if (data.Authenticated_Status === undefined && data.Note === undefined) throw trouble("Panda didn't answer the way it should. Try again in a moment.");
+    return "Panda knows your service.";
+  },
+  keyauth: async (v) => {
+    const { data, text } = await ask("KeyAuth", "https://keyauth.win/api/1.3/", post(new URLSearchParams({ type: "init", ver: v("Version") || "1.0", name: v("AppName"), ownerid: v("OwnerId") }).toString(), "application/x-www-form-urlencoded"));
+    if (/KeyAuth_Invalid/.test(text)) throw trouble("KeyAuth doesn't know this app name and owner ID. Copy both from its dashboard.");
+    if (data.message === "invalidver") throw trouble(`KeyAuth knows your app, but its version isn't ${v("Version") || "1.0"}. Put the right one under More options.`);
+    if (data.success !== true) throw trouble("KeyAuth says: " + (data.message || "that didn't work."));
+    return "KeyAuth knows your app.";
+  },
+  keygen: async (v) => {
+    const type = "application/vnd.api+json", { data } = await ask("Keygen", `https://api.keygen.sh/v1/accounts/${encodeURIComponent(v("Account"))}/licenses/actions/validate-key`, post({ meta: { key: FAKE } }, type));
+    if (typeof (data.meta || {}).valid !== "boolean") throw trouble("Keygen doesn't know this account. Use its ID or the name in your dashboard's address.");
+    return "Keygen knows your account.";
+  },
+  licensegate: async (v) => {
+    const { data } = await ask("LicenseGate", `${(v("Server") || "https://api.licensegate.io").replace(/\/+$/, "")}/license/${encodeURIComponent(v("UserId"))}/${FAKE}/verify`);
+    if (data.error === "invalid-schema") throw trouble("LicenseGate can't read this user ID. Copy it again from its dashboard.");
+    if (typeof data.valid !== "boolean") throw trouble("There's no LicenseGate at this address.");
+    return "LicenseGate can read your user ID.";
+  },
+  list: async (v) => {
+    const { ok, status, text } = await ask("Your list", v("Url"));
+    if (!ok) throw trouble(`Your list isn't there. The address answers with ${status}.`);
+    if (/^\s*</.test(text)) throw trouble("That's a web page, not the text itself. Use the link you get with Raw.");
+    const keys = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#")), open = keys.filter((l) => !/^sha256:/i.test(l)).length;
+    if (keys.length === 0) throw trouble("Your list has no keys in it yet.");
+    return `Found ${keys.length} ${keys.length === 1 ? "key" : "keys"}.${open > 0 ? ` Everyone can read ${open === keys.length ? "them" : open + " of them"} there. Nyx:HashKey makes a scrambled version.` : ""}`;
+  },
+  web: async (v) => {
+    const full = { key: FAKE, user: "1", name: "Nyx", hwid: "0".repeat(64), place: "1" }, { status, data, text } = await ask("Your website", v("Url").replace(/\{(\w+)\}/g, (all, n) => full[n] ?? all), { method: v("Method") || "GET" });
+    if (status === 404 && !Object.keys(data).length) throw trouble("There's nothing at this address.");
+    const yes = v("Field") ? v("Field").split(".").reduce((at, k) => (at && typeof at === "object" ? at[k] : undefined), data) === true : data === true || data.ok === true || data.valid === true || data.success === true || text.trim().toLowerCase() === "true";
+    if (yes && status < 300) throw trouble("It says yes to a key that isn't real, so everyone would get in.");
+    return "It answers, and says no to a key that isn't real.";
+  },
+};
+
+export async function checking({ database }) {
+  let scratch = null;
+  const root = (s) => s.address.trim().replace(/\/+$/, "");
+  const token = (s) => value(s, "bot", "token").replace(/^Bot\s+/i, "");
+  return async (id, s) => {
+    if (id === "server") {
+      const back = await far(root(s), { password: s.password.trim(), do: "bot" });
+      if (!back.ok) throw trouble(back.message === "Wrong password." ? "Your server answers, but this isn't its password." : back.message || "Your server didn't accept that.");
+      if (!back.news) throw trouble("Your server is older than 2.35. Update it first, then come back.");
+      return { says: "Your server answers, and the password is right." };
+    }
+    if (id === "bot") {
+      const app = await discord(token(s), "/applications/@me"), guilds = await discord(token(s), "/users/@me/guilds");
+      const now = app.interactions_endpoint_url || "", here = running(s) ? root(s) + "/discord" : "";
+      return { says: `Connected to ${app.name}.`, app: { id: app.id, name: app.name }, guilds: guilds.map((g) => ({ id: g.id, name: g.name })), takes: now && now !== here ? now.slice(0, 150) : "" };
+    }
+    if (id === "guild") {
+      if (!/^\d{5,25}$/.test(s.place.guild)) throw trouble("Pick your Discord server.");
+      const [roles, channels] = await Promise.all([discord(token(s), `/guilds/${s.place.guild}/roles`), discord(token(s), `/guilds/${s.place.guild}/channels`)]);
+      return {
+        roles: roles.filter((r) => r.id !== s.place.guild && !r.managed).sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, name: r.name })),
+        channels: channels.filter((c) => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, name: c.name })),
+      };
+    }
+    const x = find(id), says = [];
+    if (!x) throw trouble("There's nothing to check for this one.");
+    if (x.ask) says.push(await PUBLIC[id]((field) => value(s, id, field)));
+    if (x.ad || manages(s, x)) {
+      scratch ||= await copy(database(":memory:"), randomBytes(16).toString("hex"));
+      const back = await scratch({ do: x.ad ? "ad" : "plug", id, ...plugOf(s, x) }, x.ad ? root(s) : "");
+      if (!back.ok) throw trouble(back.message);
+      says.push(x.ad ? `${x.name} accepts it.` : `The bot can manage your ${id === "custom" ? "" : x.name + " "}keys.`);
+    }
+    if (says.length === 0) throw trouble("There's nothing to check for this one.");
+    return { says: says.join(" ") };
+  };
+}
+
+export async function finishing({ database, folder, tell, pause = 10000 }, s) {
+  const left = problems(s);
+  if (left.length > 0) throw trouble(left[0].text);
+  if (!needsServer(s)) return {};
+  const live = running(s), password = s.password.trim(), root = s.address.trim().replace(/\/+$/, "");
+  const temp = live ? null : mkdtempSync(join(tmpdir(), "nyx-setup-"));
+  let DB = null;
+  try {
+    let send;
+    if (live) send = (ask) => far(root, { password, ...ask });
+    else {
+      DB = database(join(temp, "nyx.db"));
+      const own = await copy(DB, password);
+      send = (ask) => own(ask, root);
+      await send({ do: "list" });
+    }
+    const step = async (name, work) => {
+      tell({ name });
+      const back = await work();
+      if (back && back.ok === false) throw trouble(back.message || back.sure || "That didn't work.");
+      tell({ name, done: true, says: (back && back.warn) || "" });
+    };
+    const bot = value(s, "bot", "token");
+    if (s.use.bot) await step("Connecting the bot", () => send({ do: "bot-on", token: bot, sure: s.sure }));
+    for (const x of chosen(s)) {
+      const fields = plugOf(s, x);
+      if (x.ad) await step(`Saving ${x.name}`, () => send({ do: "ad", id: x.id, ...fields }));
+      else if (manages(s, x)) await step(`Connecting ${x.name}`, () => send({ do: "plug", id: x.id, ...fields }));
+    }
+    if (s.use.bot && s.emojis && existsSync(join(folder, "emojis.zip"))) {
+      const all = unzip(readFileSync(join(folder, "emojis.zip"))).filter(([name]) => name.endsWith(".gif"));
+      const lost = [];
+      for (const [i, [name, body]] of all.entries()) {
+        tell({ name: "Adding the animated emojis", part: `${i + 1} of ${all.length}` });
+        let back;
+        for (let turn = 0; turn < 6; turn++) {
+          back = await send({ do: "emoji", name, image: "data:image/gif;base64," + body.toString("base64") });
+          if (back.ok || !/too many/i.test(back.message)) break;
+          tell({ name: "Adding the animated emojis", part: `${i + 1} of ${all.length}. Discord wants a short break` });
+          await wait(pause);
+        }
+        if (!back.ok) lost.push(name.replace(".gif", ""));
+        if (live) await wait(pause / 40);
+      }
+      tell({ name: "Adding the animated emojis", done: true, says: lost.length > 0 ? `Discord didn't take ${lost.join(", ")}. The bot uses normal ones there.` : "" });
+    }
+    if (s.use.bot) {
+      const { guild, roles, log, stats, feed, report } = s.place, on = s.use.stats;
+      await step("Setting up your Discord server", () => send({ do: "bot-set", guild, roles, log, stats: on ? stats : "", feed: on ? feed : "", report: on && report, tells: on && feed ? ["new", "key", "given", "wrong", "blocked", "trial", "event"] : [] }));
+    }
+    if (live) return {};
+    tell({ name: "Making your file" });
+    DB.close();
+    DB = null;
+    const read = (name) => readFileSync(join(folder, name));
+    const { version } = JSON.parse(read("package.json"));
+    const about = JSON.stringify({ name: "nyx-server", version, private: true, type: "module", main: "index.js", scripts: { start: "node index.js" }, engines: { node: ">=22.13" } }, null, 2) + "\n";
+    const settings = JSON.stringify({ password, port: 0, address: root, proxy: false }, null, 2) + "\n";
+    const file = join(folder, "upload-this.zip");
+    writeFileSync(file, zip([["data/nyx.db", readFileSync(join(temp, "nyx.db"))], ["emojis.zip", read("emojis.zip")], ["index.js", read("index.js")], ["package.json", Buffer.from(about)], ["server.js", read("server.js")], ["settings.json", Buffer.from(settings)]]), { mode: 0o600 });
+    tell({ name: "Making your file", done: true });
+    return { file };
+  } finally {
+    if (DB) DB.close();
+    if (temp) rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+const start = (name, list) => {
+  const child = spawn(name, list, { detached: true, stdio: "ignore" });
+  child.on("error", () => {});
+  child.unref();
+  return child;
+};
+function open(link) {
+  if (process.platform === "win32") start("rundll32", ["url.dll,FileProtocolHandler", link]);
+  else start(process.platform === "darwin" ? "open" : "xdg-open", [link]);
+}
+function show(file) {
+  if (process.platform === "win32") spawn("explorer.exe", [`/select,"${file}"`], { windowsVerbatimArguments: true, stdio: "ignore" }).on("error", () => {});
+  else if (process.platform === "darwin") start("open", ["-R", file]);
+  else start("xdg-open", [join(file, "..")]);
+}
+function browser() {
+  const { env } = process;
+  const spots = process.platform === "win32"
+    ? [env["ProgramFiles(x86)"], env.ProgramFiles, env.LOCALAPPDATA].filter(Boolean).flatMap((at) => [join(at, "Microsoft/Edge/Application/msedge.exe"), join(at, "Google/Chrome/Application/chrome.exe"), join(at, "BraveSoftware/Brave-Browser/Application/brave.exe")])
+    : process.platform === "darwin" ? ["Google Chrome", "Microsoft Edge", "Brave Browser"].map((n) => `/Applications/${n}.app/Contents/MacOS/${n}`)
+      : ["google-chrome", "chromium", "chromium-browser", "microsoft-edge"].map((n) => "/usr/bin/" + n);
+  return spots.find(existsSync);
+}
+
+export async function setup({ database, folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex") }) {
+  const check = await checking({ database });
+  const files = { "/": ["setup.html", "text/html; charset=utf-8"], "/services.js": ["services.js", "text/javascript; charset=utf-8"] };
+  let made = null, busy = false, windows = 0, leaving = null;
+  const { version } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
+  const web = http.createServer(async (request, response) => {
+    const at = web.address().port, { pathname, searchParams } = new URL(request.url, "http://x");
+    const say = (status, data) => {
+      response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      response.end(JSON.stringify(data));
+    };
+    if (![`127.0.0.1:${at}`, `localhost:${at}`].includes(request.headers.host)) return say(403, { ok: false });
+    if (request.method === "GET" && Object.hasOwn(files, pathname)) {
+      const [name, type] = files[pathname];
+      response.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'" });
+      return response.end(readFileSync(fileURLToPath(new URL(name, import.meta.url))));
+    }
+    if (pathname === "/alive" && searchParams.get("pass") === pass) {
+      windows++;
+      clearTimeout(leaving);
+      response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+      response.write(":\n\n");
+      request.on("close", () => {
+        windows--;
+        clearTimeout(leaving);
+        if (!quiet) leaving = setTimeout(() => windows < 1 && !busy && process.exit(0), 4000);
+      });
+      return;
+    }
+    if (request.method !== "POST" || request.headers["x-pass"] !== pass) return say(403, { ok: false });
+    try {
+      const parts = [];
+      let size = 0;
+      for await (const part of request) {
+        size += part.length;
+        if (size > 200000) return say(413, { ok: false });
+        parts.push(part);
+      }
+      const ask = JSON.parse(Buffer.concat(parts).toString() || "{}");
+      const given = ask.state || {}, s = { ...blank(), ...given, place: { ...blank().place, ...given.place } };
+      if (pathname === "/hello") return say(200, { ok: true, version, password: randomBytes(15).toString("base64url") });
+      if (pathname === "/open") {
+        const link = Object.hasOwn(LINKS, ask.what) ? LINKS[ask.what] : /^\d{5,25}$/.test(ask.invite) ? `https://discord.com/oauth2/authorize?client_id=${ask.invite}&scope=bot+applications.commands&permissions=19456` : null;
+        if (link && !quiet) open(link);
+        return say(200, { ok: !!link, link });
+      }
+      if (pathname === "/show") {
+        if (made && !quiet) show(made);
+        return say(200, { ok: !!made });
+      }
+      if (pathname === "/check") return say(200, { ok: true, ...(await check(String(ask.id), s)) });
+      if (pathname === "/finish") {
+        if (busy) return say(409, { ok: false, message: "It's already working on it." });
+        busy = true;
+        response.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
+        const tell = (line) => response.write(JSON.stringify(line) + "\n");
+        try {
+          const { file } = await finishing({ database, folder, tell }, s);
+          made = file || null;
+          tell({ ok: true, file });
+        } catch (problem) {
+          if (!problem.say) console.error(problem);
+          tell({ ok: false, message: problem.say || "Something went wrong. Try again." });
+        }
+        busy = false;
+        return response.end();
+      }
+      return say(404, { ok: false });
+    } catch (problem) {
+      if (!problem.say) console.error(problem);
+      if (!response.headersSent) say(200, { ok: false, message: problem.say || "Something went wrong. Try again." });
+      else response.end();
+    }
+  });
+  await new Promise((done) => web.listen(port, "127.0.0.1", done));
+  const link = `http://127.0.0.1:${web.address().port}/#${pass}`;
+  if (!quiet) {
+    console.log("Nyx Setup is open. This window closes by itself when you're done.");
+    const app = browser();
+    if (app) {
+      const home = mkdtempSync(join(tmpdir(), "nyx-window-"));
+      process.on("exit", () => {
+        try {
+          rmSync(home, { recursive: true, force: true });
+        } catch {}
+      });
+      start(app, [`--app=${link}`, `--user-data-dir=${home}`, "--window-size=1080,780", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions"]);
+    } else open(link);
+    setTimeout(() => windows < 1 && (console.log("No window? Open this address in your browser:\n" + link), 0), 9000);
+  }
+  return { link, pass, web };
+}

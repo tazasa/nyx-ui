@@ -1,16 +1,17 @@
 # Nyx server
 
-One small server for your script that does five things:
+One small server for your script that does six things:
 
 - **Icons:** people who use your script see [each other's icons](../DOCS.md#user-icons) over their heads.
 - **Players:** you see [who runs your script](../DOCS.md#player-log), on which device and when, and you can block people.
 - **Keys:** it can check the keys for your [key system](../DOCS.md#key-system). You make them on a web page, and each key works for one Roblox account.
 - **Ad links:** people finish your [Linkvertise or LootLabs link](../DOCS.md#linkvertise-and-lootlabs) and get a key by themselves.
 - **Trials:** it remembers who had a [free trial](../DOCS.md#free-trial), so nobody gets a second one by deleting a file or logging out of a key.
+- **Discord bot:** your own [Discord bot](../DOCS.md#discord-bot) makes keys, blocks people and posts [analytics](../DOCS.md#analytics) in your channels, so you don't need webhooks.
 
 **Already use Luarmor, Junkie, KeyAuth or another [key service](../DOCS.md#key-services)?** Keep it for your keys and bans. It's always asked first, and this server is only the fallback.
 
-Use what you need. What you don't use does nothing. Every script maker runs their own server. It's free to start, and you don't have to write any code.
+Use what you need. What you don't use does nothing. Every script maker runs their own server. It's free to start, and you don't have to write any code. This page is about Cloudflare, the easiest way. It also runs [on another host](../DOCS.md#on-another-host), like the ones for Discord bots: [download it here](https://tazasa.github.io/nyx-ui/nyx-server.zip). In that download is [a small app](../DOCS.md#the-setup-app) that asks for your keys, checks them and sets everything up for you.
 
 ## Set it up
 
@@ -28,7 +29,7 @@ You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a 
 
 Setting it up without the button is explained [in the documentation](../DOCS.md#setting-it-up-by-hand).
 
-**Did you already make a separate key server or icon server?** They keep working, and you don't have to change anything. To move your icons here, put the new address in your script. Keys can't be moved: the new server doesn't know the old ones.
+**Did you already make a separate key server or icon server?** They keep working, and you don't have to change anything. To move your icons here, put the new address in your script. To move keys, update the old server first, then use [**Move to another server**](../DOCS.md#moving-to-another-server) on its page.
 
 ## Making and managing keys
 
@@ -54,6 +55,29 @@ Under **Ad links**, pick the service, paste your link and its token, choose how 
 - **What it stores:** your link, your token and the scrambled keys. The page never shows the token again.
 - Keys from ad links are deleted about a week after they end, or a week after they were made if nobody used them.
 - **Remove** stops giving out new keys. Keys people already have keep working.
+
+## Discord bot
+
+Paste a bot token on the page, and your server runs your own Discord bot. There's nothing else to host. [The documentation](../DOCS.md#discord-bot) has every step and command.
+
+1. Make an application on the [Discord Developer Portal](https://discord.com/developers/applications), open **Bot** and copy its token.
+2. Paste it under **Discord bot** and press **Connect**. Use a new bot: one that already runs somewhere else would stop answering there.
+3. Add it to your Discord server, press **Refresh**, pick who may use it and press **Save**.
+4. Type `/panel` in Discord. With `/settings` you change [how the bot looks and what it says](../DOCS.md#changing-how-the-bot-looks).
+
+| On the page | What it does |
+|---|---|
+| **Who can use it, besides admins** | These roles can do everything the bot can, so only pick people you trust. |
+| **Staff log** | Gets a line for everything someone does with the bot. |
+| **Stats channel** | One message with your numbers that keeps itself up to date, and a daily or weekly report. |
+| **Activity channel** | New players, used keys, blocked people, free trials and your own events, a few seconds after they happen. You choose which. |
+| **Add the Nyx emojis** | Gives the bot 28 animated emojis. You can also upload [your own](../DOCS.md#bot-emojis). |
+| **Key services for the bot** | Lets it manage keys from [nine other services](../DOCS.md#other-key-services-in-the-bot), like Junkie, KeyAuth and Keygen, or from [your own API](../DOCS.md#your-own-api-for-the-bot). |
+
+- **What it stores:** the bot's token and the tokens you plug in, encrypted with your admin password. The page never shows them again. After you change the password, paste them again.
+- The bot looks offline in the member list. That's normal, it still answers.
+
+The stats need `Analytics = true` in `PlayerLog` for the time played, features, executors and games. Use channels only your staff can see: in a channel everyone can see, the bot leaves out player names.
 
 ## Free trials
 
@@ -127,6 +151,11 @@ The documentation explains [what it saves, what players are told and what it can
 | "Something is missing" after a Linkvertise link | Turn on **Anti-Bypassing** in your Linkvertise settings, and check that your link's target ends in `/done/linkvertise`. |
 | "This link doesn't work right now" | Linkvertise or LootLabs doesn't accept your token anymore. Copy it again and save it under **Ad links**. |
 | **Get key** opens a page that says "Nothing here" | Your server is older than 2.34, so [update it](../DOCS.md#making-your-server). If it says the owner doesn't use this link, save it under **Ad links** first. |
+| The bot says "The application did not respond" | Open your server's address and see if it works. If you changed `ADMIN_PASSWORD`, connect the bot again. |
+| The bot's commands don't show up | Press **Save** under **Discord bot** again, and restart Discord. |
+| `/online` shows nobody, or the stats miss features and executors | Put `Analytics = true` in [`PlayerLog`](../DOCS.md#analytics). |
+| The stats only change while people play | Add [the timer](../DOCS.md#good-to-know-about-analytics). |
+| "The bot can't write in the stats channel" | Open the channel's settings in Discord, then **Permissions**, and let the bot see it and send messages. |
 | Nobody sees each other's icons | Print `Icons.Status` and `Icons.Error` in your script. Both people need the same `Server` and `Id`, and have to be in the same game server. |
 | `Icons.Error` says `429` or `1027` | Too many requests. With "Too many tries" it's one connection, and it works again within a minute or so. Otherwise the free plan's requests for today are used up: see [when your script gets busy](../DOCS.md#when-your-script-gets-busy). |
 
@@ -135,4 +164,6 @@ The documentation explains [what it saves, what players are told and what it can
 | File | What it is |
 |---|---|
 | `server.js` | The whole server. A few [settings](../DOCS.md#server-settings) are at the top. |
+| `index.js` | Runs `server.js` [on another host](../DOCS.md#on-another-host). Cloudflare doesn't use it. |
+| `emojis.zip` | The animated emojis for the Discord bot. |
 | `wrangler.jsonc`, `package.json`, `.dev.vars.example` | Settings the button needs. You don't have to touch them. |

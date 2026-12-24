@@ -1,4 +1,4 @@
--- Nyx UI v2.34.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.35.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.34.0
+--[[ Nyx UI v2.35.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.34.0",
+	Version = "2.35.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -2672,9 +2672,30 @@ function Extra.LetGo(win, gui)
 	Extra.Recheck()
 end
 
+function Extra.Used(o, v)
+	local log = Extra.Log
+	if not log or not log.Stats or v == false or o._nyxOwn or o.Track == false then return end
+	local from, name = o._nyxFrom, o.Name or o.Flag or o.Text
+	if type(name) ~= "string" or not name:find("%S") or from and from._nyxOwn then return end
+	if from and type(from.Name) == "string" and from.Name ~= "Section" then name = from.Name .. ": " .. name end
+	name = Extra.Cut(name, 60)
+	if log.Seen[name] then return end
+	log.Seen[name] = true
+	table.insert(log.Features, name)
+end
+
+function Extra.Cut(text, most)
+	if #text <= most then return text end
+	local after = text:byte(most + 1)
+	local out = text:sub(1, most)
+	if after >= 128 and after < 192 then out = out:gsub("[\192-\255][\128-\191]*$", "") end
+	return out
+end
+
 local function fire(o, ...)
 	local blocked = rawget(o, "_nyxBlocked")
 	if blocked and blocked() then return end
+	Extra.Used(o, ...)
 	if o.Callback then
 		task.spawn(Guard(o.Callback, "callback of '" .. tostring(o.Name or o.Flag or "element") .. "'"), ...)
 	end
@@ -5958,6 +5979,7 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 	SectionAPI[method] = function(self, o, ...)
 		if type(o) == "string" then o = { Name = o } end
 		o = o or {}
+		o._nyxFrom = self
 		local obj = build(self, o, ...)
 		if type(obj) ~= "table" then return obj end
 		local root
@@ -6356,6 +6378,50 @@ function Extra.LogAsk(log, look)
 	end
 	Extra.LogAnswer(log, back)
 end
+function Extra.LogSend(log, gone)
+	local function take(list, most)
+		local out = {}
+		while #list > 0 and #out < most do table.insert(out, table.remove(list, 1)) end
+		return out
+	end
+	local features, events = take(log.Features, 12), take(log.Events, 8)
+	local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
+		user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(), look = true, still = true,
+		gone = gone or nil, features = #features > 0 and features or nil, events = #events > 0 and events or nil,
+		about = log.Stats and { app = Extra.Cut(Library.Executor.Name, 40), phone = Library.IsMobile == true, game = log.Game } or nil,
+	})
+	if ok and back.ok ~= nil then return back end
+	for i = #features, 1, -1 do table.insert(log.Features, 1, features[i]) end
+	for i = #events, 1, -1 do table.insert(log.Events, 1, events[i]) end
+	return nil
+end
+function Extra.LogStill(win, log)
+	local wait, early = 5, log.Stats
+	if log.Stats then
+		Spawn(function()
+			local name = Extra.PlaceName()
+			log.Game = name and Extra.Cut(name, 60) or "Place " .. string.format("%.0f", game.PlaceId)
+		end)
+	end
+	while true do
+		task.wait(wait)
+		if win.Destroyed or Extra.Stopped or Extra.Log ~= log then return end
+		local back = Extra.LogSend(log)
+		if win.Destroyed or Extra.Stopped then return end
+		if back and back.blocked == true then
+			Extra.LogAnswer(log, back)
+			win:_shut()
+			return
+		end
+		if back and back.ok == true and type(back.wait) ~= "number" then
+			Report("PlayerLog", (log.Stats and "Analytics" or "Online") .. " needs a newer Nyx server, version 2.35 or newer. Update your server.js")
+			log.Stats = false
+			return
+		end
+		wait = early and 60 or math.max(60, back and tonumber(back.wait) or 300)
+		early = false
+	end
+end
 function Extra.LogFirst(log, look, early)
 	local over, since = false, os.clock()
 	Spawn(function()
@@ -6410,9 +6476,11 @@ function Extra.LogSetup(rule, ks)
 	end
 	local log = {
 		Server = Extra.ServerAt(server), OnBlocked = o.OnBlocked, Done = false, Told = false, Id = nil, Blocked = nil,
-		Heard = false, Ends = nil, Window = nil, Appeal = Extra.AppealLink(o.Appeal) or ks and Extra.AppealLink(ks.Appeal, "KeySystem") or nil,
+		Heard = false, Ends = nil, Window = nil, Online = o.Online == true or o.Analytics == true, Still = false,
+		Stats = o.Analytics == true, Game = nil, Seen = {}, Features = {}, Events = {}, Hurry = false, Appeal = Extra.AppealLink(o.Appeal) or ks and Extra.AppealLink(ks.Appeal, "KeySystem") or nil,
 		Notice = type(o.Notice) == "string" and o.Notice:find("%S") and o.Notice
-			or "This script saves your Roblox name and ID, a device ID and when you run it, to see how it's used and stop abuse.",
+			or o.Analytics == true and "This script saves your Roblox name and ID, a device ID, your executor, the game and which features you use, to see how it's used and stop abuse."
+			or "This script saves your Roblox name and ID, a device ID and when you " .. (o.Online == true and "use" or "run") .. " it, to see how it's used and stop abuse.",
 	}
 	Extra.Log = log
 	return log
@@ -7744,6 +7812,8 @@ local function fetchPlaceName()
 	end
 	return nil
 end
+
+Extra.PlaceName = fetchPlaceName
 
 local function maskKey(k)
 	k = tostring(k or "")
@@ -12880,6 +12950,7 @@ function Extra.Configs(tab, co)
 	if type(co) ~= "table" then co = { Name = co } end
 	local win = tab.Window
 	local sec = tab:AddSection({ Name = co.Name or "Configs", Icon = co.Icon or "folder", Side = co.Side })
+	sec._nyxOwn = true
 	local card = sec.Card
 	local canSave = type(writefile) == "function" and type(readfile) == "function"
 
@@ -14023,6 +14094,7 @@ function Extra.Settings(tab, so)
 		looks = true
 		local kb
 		kb = sec:AddKeybind({
+			Track = false,
 			Name = "Menu key", Default = win.ToggleKey, Flag = flag("MenuKey"),
 			Changed = function(k)
 				if k then
@@ -15207,6 +15279,7 @@ function Library:CreateWindow(o)
 		self.Destroyed = true
 		Extra.KeyStop(ks)
 		if o.OnClose then Spawn(o.OnClose) end
+		if self._log and self._log.Stats and self._log.Still and not self.Banned then Spawn(Extra.LogSend, self._log, true) end
 		Extra.LetGo(self, gui)
 		local shown = self.Visible and root.Visible
 		self.Visible = false
@@ -16027,6 +16100,36 @@ function Library:CreateWindow(o)
 		Extra.StopAll(log, title, fill)
 		return true
 	end
+	function win:Track(name, more)
+		local log = self._log
+		if type(name) ~= "string" or not name:find("%S") then
+			Report("Track", "needs a name, like Window:Track(\"Opened the shop\")")
+			return false
+		end
+		if not log or not log.Stats or self.Destroyed then return false end
+		local m = type(more) == "table" and more or {}
+		local times = math.clamp(math.floor(tonumber(m.Count) or 1), 1, 100)
+		local detail = m.Detail ~= nil and Extra.Cut(tostring(m.Detail), 150) or nil
+		name = Extra.Cut(name, 60)
+		if m.Tell ~= true then
+			for _, e in ipairs(log.Events) do
+				if e.name == name and not e.tell then
+					e.count = math.min(e.count + times, 100)
+					return true
+				end
+			end
+		end
+		if #log.Events >= 40 then return false end
+		table.insert(log.Events, { name = name, count = times, tell = m.Tell == true, detail = detail })
+		if m.Tell == true and not log.Hurry and log.Still then
+			log.Hurry = true
+			Delay(10, function()
+				log.Hurry = false
+				if not self.Destroyed and not Extra.Stopped and #log.Events > 0 then Extra.LogSend(log) end
+			end)
+		end
+		return true
+	end
 	function win:PreviewBlocked(v)
 		if self:_busy() or self._previewing or self.Destroyed then return false end
 		local p = type(v) == "table" and v or { Reason = v }
@@ -16062,6 +16165,10 @@ function Library:CreateWindow(o)
 		local log = self._log
 		if not log then return end
 		Spawn(Extra.LogTell, self, log)
+		if log.Online and not log.Still then
+			log.Still = true
+			Spawn(Extra.LogStill, self, log)
+		end
 		if log.Done then return end
 		Spawn(function()
 			Extra.LogAsk(log, false)
@@ -20395,6 +20502,7 @@ function Extra.Overlays()
 					end
 					if not spec.Toggle then return true end
 				end
+				if not silent then Extra.Used(spec, on) end
 				if not silent and type(spec.Callback) == "function" then Spawn(spec.Callback, on, item.handle) end
 				return true
 			end
@@ -20456,6 +20564,7 @@ function Extra.Overlays()
 				if spec.Toggle then
 					if not setOn(item, not isOn(item, here()), false, true) then return end
 				elseif type(spec.Callback) == "function" then
+					Extra.Used(spec)
 					Spawn(spec.Callback, true, item.handle)
 				end
 				flash(item)
@@ -21461,13 +21570,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.34",
+		Version = "2.35",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Linkvertise and LootLabs links can give out keys",
-			"Both run on your own free Nyx server",
-			"Get key opens your ad link by itself",
+			"Script owners can run their own Discord bot",
+			"It makes keys, blocks people and posts stats, your way",
+			"A new setup app checks your keys and does the rest",
 		},
 	},
 })

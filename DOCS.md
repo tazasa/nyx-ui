@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.34.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.35.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -26,6 +26,8 @@ Version 2.34.0. This file lists every option, method and field the library has, 
 | Change the key button at the top right | [The key button](#the-key-button) |
 | Only allow certain games | [Supported games](#supported-games) |
 | See who runs your script, or block someone | [Player log](#player-log) |
+| Make keys and block people from Discord | [Discord bot](#discord-bot) |
+| Get stats, reports and activity in a Discord channel | [Analytics](#analytics) |
 | Stop people whose executor can't run it | [Blocking unsupported executors](#blocking-unsupported-executors) |
 | Show names, health or tools over players | [Billboards](#billboards) |
 | Give people an icon over their head that others see | [User icons](#user-icons) |
@@ -81,7 +83,7 @@ Version 2.34.0. This file lists every option, method and field the library has, 
 **Who can use what**
 - [Locks](#locks)
 - [Key system](#key-system): [key services](#key-services), [Linkvertise and LootLabs](#linkvertise-and-lootlabs), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [the key button](#the-key-button), [showing how long a key lasts](#showing-how-long-a-key-lasts), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [logging out](#logging-out)
-- [Your own server](#your-own-server): one free server for icons, a player log and keys: [making it](#making-your-server), [times](#times), [player log](#player-log), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
+- [Your own server](#your-own-server): one free server for icons, a player log, analytics, keys and a Discord bot: [making it](#making-your-server), [on another host](#on-another-host), [times](#times), [player log](#player-log), [analytics](#analytics), [Discord bot](#discord-bot), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
 - [Plans](#plans)
 - [Supported games](#supported-games)
 - [Executor support](#executor-support): [what your script needs](#script-requirements), [vital features](#vital-features), [blocking unsupported executors](#blocking-unsupported-executors)
@@ -299,6 +301,7 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:OpenKey()` | - | Opens the key card. Only with a [key system](#key-system). |
 | `Window:CloseKey()` | - | Closes the key card. |
 | `Window:ForgetKey()` | - | Logs out of the key. See [Logging out](#logging-out). |
+| `Window:Track(name, options)` | boolean | Counts something for your [analytics](#your-own-events). |
 | `Window:GetTrial()` | number or nil | The seconds left of the [free trial](#free-trial), or `nil` without a running one. |
 | `Window:GetKeyTime()` | number or nil | The seconds left on the key, `math.huge` if it never ends, or `nil` without a key or an end date. |
 | `Window:SetKeyTime(options)` | boolean | Changes or turns off [the display of how long the key lasts](#showing-how-long-a-key-lasts). Returns `false` if the window has no key system or the options make no sense. |
@@ -458,6 +461,7 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `Premium` | boolean | `false` | Locked until a key is accepted. |
 | `LockReason` | string | - | The reason shown for `Locked = true` or `Premium = true`. |
 | `Search` | boolean | `true` | `false` keeps it out of [search](#search) results. |
+| `Track` | boolean | `true` | `false` keeps it out of your [analytics](#analytics). Without analytics it does nothing. |
 | `Tooltip` | string | - | A short explanation shown when the element is hovered, or held on a phone. See [Tooltips](#tooltips). |
 | `TextColor` | [a text color](#text-colors) | the theme's | The color of its name. Can be a gradient. |
 | `ValueColor` | [a text color](#text-colors) | the theme's | The color of the value on the right: a slider's number, a dropdown's choice, a keybind's key and so on. |
@@ -3882,7 +3886,7 @@ Once a key works, the key card has a **Forget key** button. `ForgetButton = fals
 
 ## Your own server
 
-One small, free server on Cloudflare that does five things for your script. Use what you need.
+One small server that does six things for your script. It runs for free on Cloudflare, or [on another host](#on-another-host). Use what you need.
 
 **Already have a key service?** Keep using it for keys and bans. This server is for what it doesn't do: icons, the player log, free trials, and a second place to check keys. If you have none, it can do your keys too.
 
@@ -3893,10 +3897,11 @@ One small, free server on Cloudflare that does five things for your script. Use 
 | **Keys** | You make keys on a web page, and it checks them. Each key works for one Roblox account. | [`KeySystem`](#key-system) with `Service = { Name = "Nyx" }` |
 | **Ad links** | People finish your Linkvertise or LootLabs link and get a key by themselves. | [`KeySystem`](#key-system) with [`Service = { Name = "Linkvertise" }`](#linkvertise-and-lootlabs) |
 | **Trials** | It remembers which devices had a [free trial](#free-trial), and when it ends. | `Trial` in [`KeySystem`](#key-system) |
+| **Discord bot** | You make keys, block people and get [analytics](#analytics) in Discord. | nothing, see [Discord bot](#discord-bot) |
 
 ### Making your server
 
-You need a free Cloudflare account and a GitHub or GitLab account. You don't write any code.
+This is the easiest way, and you get a safe `https://` address. You need a free Cloudflare account and a GitHub or GitLab account. You don't write any code. Rather use Wispbyte or another host? See [On another host](#on-another-host).
 
 1. Press this button, sign in and follow the page. You can keep every name it fills in. For `ADMIN_PASSWORD`, make up a password of at least 12 characters that you don't use anywhere else.
 
@@ -3927,9 +3932,110 @@ local Icons = Nyx:AddUserIcons({
 
 [`server/README.md`](server/README.md) explains the page and what to do when something is wrong. [`examples/keys.lua`](examples/keys.lua) and [`examples/icons.lua`](examples/icons.lua) are full scripts.
 
-**To update a server you already have,** replace everything in its `server.js` with the newest [`server/server.js`](server/server.js). If you used the button, do that in the copy on your GitHub, and Cloudflare updates it by itself. If you set it up by hand, choose **Edit code** on your Worker, paste it in and deploy. If you changed settings at the top, change them again. Your keys, blocks, trials, password and address stay. An older server keeps working with a newer Nyx, but without what's new.
+**To update a server [on another host](#on-another-host),** replace its `index.js` and `server.js` with the ones from the newest download and restart. Keep `settings.json` and `data`.
+
+**To update a server on Cloudflare,** replace everything in its `server.js` with the newest [`server/server.js`](server/server.js). If you used the button, do that in the copy on your GitHub, and Cloudflare updates it by itself. If you set it up by hand, choose **Edit code** on your Worker, paste it in and deploy. If you changed settings at the top, change them again. Your keys, blocks, trials, bot, password and address stay. An older server keeps working with a newer Nyx, but without what's new.
 
 > Until December 2026 these were two servers, one for keys and one for icons. If you already have one of those, it keeps working and you don't have to change anything.
+
+### The setup app
+
+A small app that sets everything up for you. You pick what you use, paste your keys, and it checks each one with the real service, so you see right away if something is wrong or missing. It works for Cloudflare and for [any other host](#on-another-host).
+
+**[Download nyx-server.zip](https://tazasa.github.io/nyx-ui/nyx-server.zip)** and unpack it on your computer. Then open it:
+
+- **Windows:** double-click **Open Nyx Setup**. Windows may ask first, because the file is from the internet: press **More info**, then **Run anyway**. The app needs Node. If you don't have it, it asks if it may get it from nodejs.org (91 MB, only in that folder).
+- **Mac and Linux:** install [Node](https://nodejs.org) 22.13 or newer, open a terminal in the folder and type `npm run setup`.
+
+| Step | What you do |
+|---|---|
+| **Your keys** | Pick where your keys come from: any of the [17 services](#key-services), or several together. No keys? Press **Next**. |
+| **Extras** | The Discord bot, stats, player log, a free trial, icons, or your own API. |
+| **Your server** | Cloudflare, a bot host, or your own machine, like a VPS. Skipped if nothing you picked needs a server. |
+| **Fill it in** | Paste your IDs and tokens. **More options** has the rest, like tiers, premium keys or how the key button looks. **Check** asks the real service. |
+| **Check and finish** | Shows what's still missing. You can only finish when there's nothing left. |
+
+What you get at the end:
+
+- **A new server on your own host:** one file, `upload-this.zip`, with the bot, your keys and your channels already set up. Upload it, unpack it there and press **Start**.
+- **Cloudflare, or a server that's running already:** everything is sent to it.
+- **Always:** a whole script to start with, or only the lines for the one you have.
+
+Without a real key, Luarmor, Platoboost, Work.ink, Lemon Squeezy, Gumroad, Polar and Keyforge don't say if an ID is right. There the app only checks how it looks, and tells you to try a key first. If you also paste a token for the bot, that one is checked for real.
+
+**Never share `upload-this.zip`.** Your password and your tokens are in it. Only use it for a new server: on one that's running already, it would replace your keys and players.
+
+The app only runs on your computer. Your tokens go to the services they belong to and to your own server, nowhere else, and nothing is saved until you finish.
+
+### On another host
+
+Your server also runs on a normal host, like the ones people use for Discord bots. Then Cloudflare's daily limit doesn't count, which helps most with [icons](#when-your-script-gets-busy). It does the same as on Cloudflare, with the same page.
+
+**[Download nyx-server.zip](https://tazasa.github.io/nyx-ui/nyx-server.zip)**
+
+Your host needs:
+
+- **Node 22.13 or newer.** On an older one it stops and says so.
+- **An address with a port,** like `node1.example.com:25565`. Your script and your browser reach the server there.
+- **Files that stay** when the server restarts. Your keys are in one.
+- About 100 MB of memory. It has nothing to install.
+
+Hosts for Discord bots, like Wispbyte, are worth a look. Free plans change often and can stop your server, so check these four things and their rules first.
+
+**The easiest way is [the setup app](#the-setup-app)** in that download. It makes one file with everything set up in it. Without the app:
+
+1. Make a server for **Node.js** at your host.
+2. Upload `nyx-server.zip` to its files and unpack it there. `index.js` has to be at the top, not inside another folder.
+3. Set the start file to `index.js`, if your host asks, and press **Start**.
+4. Open the new file `settings.json`. It has your password. You can change it to one of your own with at least 12 characters, then restart.
+5. Open the address your host shows for your server, with `http://` in front and the port behind it. Type your password. The page works like the one [above](#making-your-server), and the lines for your script have your address in them.
+
+**The bot shows as online here,** because it stays connected to Discord. [Setting it up](#setting-up-the-bot) is the same, and it works without `https://`.
+
+**Never share `settings.json` or the `data` folder.** Your password, keys and players are in there. Download a copy of `data` now and then while the server is stopped, because a free host can disappear.
+
+#### A safe address
+
+An address with `http://` isn't encrypted. Someone on the same network, like public Wi-Fi, could read the password you type and the keys and names your script sends. The page tells you when that's the case. What helps:
+
+- **Use `https://` if your host offers it.** Look for a subdomain, domain or proxy in its panel, and point it at your server's port. Then put that address in `settings.json` and restart, so the page and [ad links](#linkvertise-and-lootlabs) use it.
+- **Or only move your icons.** Keep keys, players and the bot on Cloudflare, and put your new address in `AddUserIcons`. Icons are what uses up the limit, and the `Id`s and icons they send aren't secret:
+
+```lua
+Service = { Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
+```
+
+```lua
+local Icons = Nyx:AddUserIcons({
+	Id = "my-script",
+	Server = "http://node1.example.com:25565",
+	Icon = "star",
+})
+```
+
+#### Settings on another host
+
+They're in `settings.json`. Restart after a change.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `password` | made for you | Your admin password. A new one means connecting the bot and other services again. |
+| `port` | `0` | `0` uses the port your host gives, or 8080 if it gives none. |
+| `address` | `""` | Your `https://` address, if you have one. |
+| `proxy` | `false` | Put `true` if everyone gets "Too many tries" at once. That happens when your host passes visitors on through a public address of its own. Without such a host, leave it off: people could get around the limits. |
+
+`ADMIN_PASSWORD`, `SERVER_PORT` and `PORT` from your host's panel work too.
+
+#### Moving to another server
+
+This works in both directions, between any two servers from version 2.35 or newer.
+
+1. On the old server's page, press **Save to a file** under **Move to another server**.
+2. On the new server's page, load that file.
+3. Connect your bot and [ad links](#linkvertise-and-lootlabs) again there. Their tokens aren't in the file.
+4. Put the new address in your script.
+
+Your keys, players, blocks, trials and stats come along, and people keep using the same key. Loading a file twice doesn't change anything. Keep the old server until nobody runs your old script anymore. Keep the file to yourself, and delete it when you're done.
 
 ### Times
 
@@ -4014,6 +4120,8 @@ Roblox can't open links, so the button copies it. The link is also written on th
 | `Notice` | string | a short line about what's saved | The line players see. You can change the words, but you can't leave it out. |
 | `Appeal` | table or string | the one in `KeySystem` | `{ Discord = link }` or `{ Web = link }`. See [the appeal link](#the-appeal-link). |
 | `OnBlocked` | function | - | `function(reason, deviceId)`, called when someone is blocked. |
+| `Online` | boolean | `false` | Also sees who's on right now, and blocks people while they play. See [who's online](#whos-online). |
+| `Analytics` | boolean | `false` | Counts features, executors and games for your Discord bot, and turns on `Online`. See [Analytics](#analytics). |
 
 `PlayerLog` can also be just the address, as text.
 
@@ -4042,32 +4150,256 @@ It plays the whole thing and brings your menu back when you press **Close**. Nob
 
 `Nyx:GetDeviceId()` gives you the player's device ID, for a "Copy my ID" button for example.
 
+#### Who's online
+
+With `Online = true`, your server also knows who's using your script right now:
+
+```lua
+PlayerLog = {
+	Server = "https://your-worker.your-name.workers.dev",
+	Online = true,
+},
+```
+
+Nyx then tells your server every 5 minutes that they're still there, and stops when the menu closes. `/online` in your [Discord bot](#discord-bot) shows them. Someone who left stays on the list for up to about 12 minutes.
+
+- **Blocking works while they play.** Someone you block gets the blocked screen at their next sign of life, not only when they start your script again.
+- **It uses 12 requests an hour for each person.** When many people are on, the server makes it slower by itself, up to once every 30 minutes, to stay near 20,000 a day.
+- The line that tells players what's saved says "when you use it" instead of "when you run it".
+- It needs your server at version 2.35 or newer. An older one is explained in the console.
+
 #### What it saves
 
-The Roblox name and user ID, the device ID, the first and last run, the number of runs, refused keys, and the start of their key. Nothing else.
+The Roblox name and user ID, the device ID, the first and last run, the number of runs, refused keys, and the start of their key. With [`Analytics`](#analytics) also the executor, phone or PC, and the game. Nothing else.
 
 - **The real hardware ID never leaves the player's computer.** Nyx scrambles it first, and your server turns that into the short code.
 - **Players are told.** The key card shows the line. Without a key card, it's a notification the first time.
 - **It's deleted after 30 days** without a run, except for the [free trials](#free-trial). The server cleans up once a day when someone starts your script, and when you open the list. Blocks stay until they end or you remove them. **Forget** deletes someone right away, for when they ask you to.
 
-**Use it for statistics and stopping abuse, not for ads.** Many Roblox players are children, and privacy laws like COPPA in the US and GDPR in Europe have strict rules about their data, above all for advertising. Don't sell the list, share it or post it. You run the server, so following those laws is up to you.
+**Use it for statistics and stopping abuse, not for ads.** Many Roblox players are children, and privacy laws like COPPA in the US and GDPR in Europe have strict rules about their data, above all for advertising. Don't sell the list, share it or post it where others can see it. You run the server, so following those laws is up to you.
 
 #### Good to know
 
 - **It can be faked.** The script runs on the player's computer, so someone who edits it can send another name or device, or nothing. Blocking works best together with keys from the same server, because then they still need a key that works.
 - **Some executors can't tell devices apart.** Nyx then uses the device ID Roblox gives, or the account if there's none either.
-- **It uses one request per start.** With keys from the same server, the check of a saved key counts for both. Before someone sees your key card, it uses one more to ask if they're blocked. That one saves nothing.
+- **It uses one request per start,** and more with [`Online`](#whos-online). With keys from the same server, the check of a saved key counts for both. Before someone sees your key card, it uses one more to ask if they're blocked. That one saves nothing.
 - **The start waits for your server's answer.** That's usually well under a second, and never more than 6.
 - **If your server can't be reached,** nobody is logged or blocked. That includes people who get in through your [backup list](#a-backup-for-your-keys).
 - **It only works with your own Nyx server.** Bans from services like Luarmor and Junkie don't need it: they [show the same screen](#banned-players).
 - **Blocks only count while `PlayerLog` is on,** or when this server is the one checking the key.
 
+### Analytics
+
+See how your script is doing, right in Discord: who's on, how many people come back, which features they use, on which executor and in which game. Your [Discord bot](#discord-bot) posts it, so you don't need a webhook or Google Analytics.
+
+```lua
+PlayerLog = {
+	Server = "https://your-worker.your-name.workers.dev",
+	Analytics = true,
+},
+```
+
+You need [your own server](#making-your-server) from version 2.35 or newer. `Analytics = true` also turns on [`Online`](#whos-online).
+
+#### Setting up the channels
+
+1. [Set up your bot](#setting-up-the-bot), if you haven't yet.
+2. Make two channels in Discord that only your staff can see, like `#stats` and `#activity`. The bot has to be allowed to see them and send messages there.
+3. On your server's page, go to **Discord bot** and pick them under **Analytics in Discord**. Choose what you want to see and press **Save**.
+
+| Channel | What the bot posts there |
+|---|---|
+| **Stats** | One message that keeps itself up to date, about every 15 minutes. With **Post a daily report**, it also posts yesterday's numbers after midnight UTC, compared with the day before. You can have a weekly one too, and [change the time and what's shown](#changing-how-the-bot-looks). |
+| **Activity** | What happens, a few seconds later: new players, first use of a key, keys from ad links, every 5th wrong key, blocked people who try, free trials and [your own events](#your-own-events). **Every start** is there too, but off, because it gets busy fast. |
+
+Things that happen close together go in one message, so a busy script doesn't flood the channel.
+
+**If everyone can see the activity channel, the bot leaves out player names.** It checks that when you press **Save**, so press it again after you change who can see the channel.
+
+#### What you see
+
+`/stats` in Discord shows today, the last 7 or the last 30 days, and works without a stats channel.
+
+| | What it is |
+|---|---|
+| **Online now** | People using your script right now, and the most at once. |
+| **Players**, **new**, **starts** | How many people, how many of them for the first time, and how often your script was started. Someone who stayed away for more than 30 days counts as new again. |
+| **Minutes a day each** | About how long people use it. |
+| **Keys, free trials, wrong keys, blocked** | Only for keys and trials on your own server. |
+| **Most used** | Your buttons, toggles, sliders and the rest, with how many times people started your script and used them. |
+| **Your events** | What you count with `Window:Track`. |
+| **Executors, devices, games** | What people use, in percent. |
+
+Players, starts, keys and trials are counted for everyone with the player log. Time, features, executors and games need `Analytics = true`.
+
+A feature counts once each time someone runs your script, so moving a slider 50 times is still one. Switching a toggle on counts, switching it off doesn't. To leave an element out, give it `Track = false`. Nyx's own settings are never counted.
+
+#### Your own events
+
+Count anything else you want to know:
+
+```lua
+Window:Track("Opened the shop")
+Window:Track("Coins sold", { Count = 25 })
+Window:Track("Beat the boss", { Tell = true, Detail = "in 3 minutes" })
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Count` | number | `1` | How many to add, 100 at most. |
+| `Tell` | boolean | `false` | Also posts a line with the player's name in the activity channel. |
+| `Detail` | string | - | Extra words for that line, up to 150 characters. |
+
+It returns `true` when it was noted, and `false` without `Analytics`, so you can leave the lines in your script. Events are sent together: a minute after the start, then every 5 minutes and when the menu closes. With `Tell` it takes about 10 seconds.
+
+**Don't put anything private in an event,** like what someone typed.
+
+#### Why not a webhook
+
+A webhook's link has to be in your script. Anyone who finds it can post in your channel or delete the webhook. With this, your script only knows your server's address, and the bot's token never leaves your server. You can still use your own webhook or Google Analytics next to it. Nyx doesn't stop you, but tell your players about it.
+
+#### Good to know about analytics
+
+- **What is sent:** the executor's name, phone or PC, the game's name, the names of the features they used and your events. Never what someone typed or picked.
+- **Players are told.** The line about what's saved then also names the executor, the game and the features.
+- **How long it's kept:** the executor and game go with the rest of the player after 30 days. Features and events are only numbers, without names, and are deleted after 60 days. The totals of each day stay for 400 days.
+- **It can be faked.** Someone who edits your script can send made-up numbers. One internet connection can't send much, and links and pings don't work in the messages.
+- **On busy days it counts a sample,** on Cloudflare. Cloudflare's free database allows 100,000 changes a day. From 2,000 starts a day on, your server only counts some of the features and events and multiplies them, so those numbers are close but not exact.
+- **Stats and reports run on a timer** that the **Deploy** button sets up, and [another host](#on-another-host) has by itself. On a Cloudflare server you made by hand, or made before 2.35, they only change while people use your script. To add the timer, open your Worker in Cloudflare, then **Settings**, **Trigger Events**, and add a **Cron Trigger** with `*/15 * * * *`.
+
+### Discord bot
+
+Your own Discord bot for making keys, blocking people and seeing how your script is doing. It has your name and picture, runs inside [your server](#making-your-server), and needs nothing else to host. Your server has to be version 2.35 or newer.
+
+#### Setting up the bot
+
+[The setup app](#the-setup-app) can do steps 3 to 5 for you. By hand:
+
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications), press **New Application** and give your bot a name. That name and its picture are what people see.
+2. Open **Bot** on the left, press **Reset Token** and copy the token. Leave the rest of that site alone, your server fills it in.
+3. Open your server's address, type your password and go to **Discord bot**. Paste the token and press **Connect**.
+4. Press **Add it to your Discord server**, choose the server, then go back and press **Refresh**.
+5. Pick your Discord server, who may use the bot and a channel for the staff log, and press **Save**. You can add channels for [analytics](#analytics) there too.
+6. Type `/panel` in your Discord server.
+
+**Make a new bot for this.** A bot can only answer from one place, so one that already runs somewhere else would stop answering there. The page warns you first.
+
+**Never share the token or put it in your script.** Whoever has it controls your bot. Your server stores it encrypted and never shows it again.
+
+#### Bot commands
+
+| Command | What it does |
+|---|---|
+| `/panel` | Your numbers, with buttons for everything below. |
+| `/key make` | Makes up to 25 keys. `time` takes [times](#times) like `30d` or `lifetime`. `for` sends the key to someone in a private message, and `note` helps you find it again. |
+| `/key find` | Looks up a key, a note or a Roblox user ID. Buttons turn it off, add time, free it from its account or device, or delete it. |
+| `/key list` | Your keys, newest first. |
+| `/stats` | Players, time played, most used features, executors and games, for today, 7 or 30 days. See [Analytics](#analytics). |
+| `/players` | Who ran your script, with buttons to block them. Needs the [player log](#player-log). |
+| `/online` | Who's using your script right now. See [who's online](#whos-online). |
+| `/ban`, `/unban`, `/bans` | Blocks people by Roblox name, user ID or device ID, with a time and a reason, and lets them back in. |
+| `/trial` | Gives a device a [new free trial](#giving-someone-a-new-trial). |
+| `/settings` | Changes [how the bot looks and what it says](#changing-how-the-bot-looks). Only for admins. |
+
+- **Only you see the answers.** Keys never show up in the channel.
+- **Who can use it:** admins of your Discord server, and the roles you pick on the page. Those roles can do everything the bot can, so only pick people you trust.
+- **When you pick a role,** everyone can see the commands, but the bot refuses people without it. To hide them, open **Server Settings**, **Integrations** and your bot in Discord.
+- **The staff log** gets a line for everything someone does with the bot.
+- **The bot looks offline** in the member list. That's normal: it answers when Discord calls it, so nothing has to run all day.
+- **It works in one Discord server,** the one you picked.
+
+#### Changing how the bot looks
+
+Type `/settings`. Everything there is a menu or a button, it's saved right away, and **Preview** shows you the result first. Only admins of your Discord server can use it.
+
+| Page | What you can change |
+|---|---|
+| **Look** | The color (eight themes or your own), cards with a color bar, without one, or no cards, the size of titles, animated, normal or no emojis, and a line of your own at the bottom. |
+| **Stats** | Which numbers, lists and charts are shown, how long the lists are, and the changes in %. |
+| **Reports** | Daily, weekly, both or none, and at what time. The weekly one comes on Mondays. |
+| **Activity** | What gets posted, whether it names the executor, the device and the game, and how the time is written. |
+| **Words** | Every message, in your own words. |
+| **Panel** | Which numbers and buttons `/panel` has. |
+| **Channels and staff** | Where the bot posts, and who can use it. |
+
+In your own words, names in curly brackets are filled in for you. The bot shows which ones each message has:
+
+```
+{player} just joined with {executor}!
+```
+
+| Name | What it becomes |
+|---|---|
+| `{player}` | The player's name. |
+| `{details}` | Executor, device and game in one go, without the ones you turned off. |
+| `{executor}`, `{device}`, `{game}` | One of them. |
+| `{key}`, `{count}`, `{service}` | The start of the key, the number of wrong keys, and Linkvertise or LootLabs. |
+| `{event}`, `{detail}` | For [your own events](#your-own-events). |
+| `{bot}`, `{keys}`, `{time}` | Your bot's name, and how many keys you sent and how long they last. |
+
+**Back to normal** undoes all of it, except your channels and staff. The small "Powered by Nyx UI" at the bottom stays.
+
+#### Other key services in the bot
+
+Your Nyx keys work right away. Under **Key services for the bot** you can plug in others, and the bot can manage those too. You choose the service in `/panel` or with `service` in a command.
+
+| Service | What you paste | Good to know |
+|---|---|---|
+| **Junkie** | An API key with full access. The provider's ID only if you have more than one. | Keys, bans and who's online. |
+| **KeyAuth** | The seller key, and the level new keys get. | Needs KeyAuth's seller plan. Its times are whole days. |
+| **Luarmor** | Your API key. The project's ID only if you have more than one. | Only on [another host](#on-another-host) with a fixed IP address, which you allow in your Luarmor profile. Its times are whole days. |
+| **Keygen** | An admin or product token, and your account. The policy's ID only if you have more than one. | |
+| **Keyforge** | An API key. The product's ID only if you have more than one. | It has no list of keys, so look them up one by one. |
+| **LicenseGate** | An API key, and its address if you host it yourself. | |
+| **Lemon Squeezy** | An API key. The product's ID if you want only that one. | Keys come from sales, so the bot can't make them. It closes on March 31, 2027. |
+| **Polar** | An access token with `license_keys:read` and `license_keys:write`, and your organization's ID. | Keys come from sales, so the bot can't make them. |
+| **Gumroad** | An access token and your product's ID. | Keys come from sales, so the bot can't make or list them. |
+| **Own API** | An address and a password you make up. | For any other database or service. See [below](#your-own-api-for-the-bot). |
+
+The bot hides the buttons a service has nothing for. Panda, Platoboost and Work.ink aren't in the list, so use their own pages. Luarmor doesn't work from a free Cloudflare server, because that has no fixed address. **Remove** forgets a service's token right away.
+
+#### Bot emojis
+
+Press **Add the Nyx emojis** for 28 animated ones. They belong to your bot, so they work in every channel and nobody needs Nitro. Without them the bot uses normal emojis.
+
+To use your own, upload a zip with GIF, WebP or PNG files. The file's name decides where it goes: `ban.gif` is for blocking. Each one can be 256 KB at most, and 128 by 128 pixels looks best. These are the names:
+
+`nyx`, `ok`, `no`, `key`, `new`, `search`, `list`, `player`, `online`, `offline`, `ban`, `unban`, `trial`, `time`, `on`, `off`, `reset`, `trash`, `refresh`, `note`, `gift`, `warn`, `stats`, `star`, `bell`, `server`, `rocket`, `gear`
+
+Many common names work too, like `check`, `cross`, `clock`, `lock` and `hammer`. The page tells you which files it had no place for. You only have to put in the ones you want to change.
+
+#### Your own API for the bot
+
+For a database or key service that isn't in the list. The bot sends a `POST` with JSON to your `https://` address, with the header `Authorization: Bearer` and your password. Check that password first. `do` says what to do:
+
+| `do` | Also sent | Answer |
+|---|---|---|
+| `test` | - | `can`, a list of the ones you support, like `["make", "find", "list", "off", "on"]`. Without it, the bot shows every button. |
+| `make` | `count`, `lasts` in seconds (`0` is lifetime), `note` | `keys`, a list of the new keys as text |
+| `find` | `find`, what someone typed | `keys`, a list of matching keys |
+| `get` | `id` | `keys`, with that one key |
+| `list` | `from`, `count` | `keys`, and `total` |
+| `off`, `on`, `free`, `remove` | `id` | - |
+| `more` | `id`, `seconds` | - |
+| `ban` | `id`, `reason`, `lasts` | - |
+| `online` | - | `total`, and `names` as a list of text |
+
+Always answer with `"ok": true`, or with `"ok": false` and a `message` that the bot shows. A key in `find`, `get` and `list` looks like this. Only `id` is needed:
+
+```json
+{ "id": "42", "title": "ABCD-1234", "note": "For Sam", "who": "Roblox ID 1", "lasts": "30 days", "left": "12 days", "off": false, "tied": true }
+```
+
+`tied` means the key belongs to an account or device, so the bot shows **Free it**.
+
 ### When your script gets busy
 
-Cloudflare's free plan allows 100,000 requests a day, for your whole account.
+Cloudflare's free plan allows 100,000 requests a day, for your whole account. [On another host](#on-another-host) that limit doesn't count, and icons only start to slow down with 20 times as many people.
 
 - **Keys** use one each time someone starts your script. The [player log](#player-log) goes along with it, or uses one by itself if you don't have keys here. Someone without a saved key uses one more.
 - **[Free trials](#free-trial)** use one each time someone without a key starts your script, and one for pressing the button. With `Count = "Playing"` they also use one every few minutes: 30 an hour for each person on a 1 hour trial.
+- **[Who's online](#whos-online)** uses up to 12 an hour for each person, if you turn it on. [Analytics](#analytics) adds one or two each time someone runs your script.
+- **The [Discord bot](#discord-bot)** uses one for each command or button.
 - **Icons** use 60 to 120 an hour for each person, with the default `Update`.
 
 **Icons slow down by themselves,** so there's always room for keys. The server counts who's on and tells each script how long to wait, aiming for at most 75,000 requests a day for icons:
@@ -4085,8 +4417,8 @@ Your own icon still changes right away for you. The others see it at their next 
 **If the requests run out anyway,** icons stop updating and the server can't check keys until midnight UTC. What helps, best first:
 
 1. **[Set up a backup for your keys](#a-backup-for-your-keys).** It's free, and people with a key still get in.
-2. **Get Cloudflare's paid plan.** It costs $5 a month and includes 10 million requests a month. Then raise `ICONS_PER_DAY` in the [server settings](#server-settings), to `250000` for example.
-3. **Put keys and icons in different places.** `Service` and `AddUserIcons` each have their own `Server`, so they don't have to be the same one. Icons can go to [your own web server](#sharing-icons-another-way), or keys can use another [key service](#key-services).
+2. **Move your icons to [another host](#on-another-host).** `Service` and `AddUserIcons` each have their own `Server`, so they don't have to be the same one. Icons can also go to [a web server you made yourself](#sharing-icons-another-way), or keys can use another [key service](#key-services).
+3. **Get Cloudflare's paid plan.** It costs $5 a month and includes 10 million requests a month. Then raise `ICONS_PER_DAY` in the [server settings](#server-settings), to `250000` for example.
 4. **Turn icons off.** Leave `Server` out of `AddUserIcons`, and people only see their own.
 
 **What doesn't help:**
@@ -4138,9 +4470,13 @@ They're at the top of `server.js`. If you used the button, change them in the co
 |---|---|---|
 | `ONLY_THESE_IDS` | `[]` | A list like `["my-script"]` makes the server refuse icons from every other `Id`. Empty allows any. It stops people who only copied your address. It can't stop someone who read your script, because your `Id` is in it. |
 | `FORGET_AFTER` | `180` | Seconds until someone who stopped answering loses their icon. Keep it above twice your `Update`. While icons are slowed down, the server waits longer by itself. |
-| `ICONS_PER_DAY` | `75000` | How many requests icons may use in a day. They [slow down](#when-your-script-gets-busy) to stay under it. |
+| `ICONS_PER_DAY` | `75000` | How many requests icons may use in a day, 20 times as many [on another host](#on-another-host). They [slow down](#when-your-script-gets-busy) to stay under it. |
 | `TRIES_PER_MINUTE` | `20` | Key tries from one internet connection. The player log and free trials get as many again, each. |
 | `ICONS_PER_MINUTE` | `60` | Icon updates from one internet connection, and clicks on your server's page. That's enough for about 30 people who share one. |
+| `ONLINE_EVERY` | `300` | Seconds between two signs of life with [`Online`](#whos-online). Nyx never sends them faster than once a minute. |
+| `ONLINE_PER_DAY` | `20000` | About how many requests those may use in a day, 20 times as many on another host. They slow down to stay near it. |
+| `STATS_EVERY` | `900` | Seconds between two updates of the [stats](#analytics) message. The timer runs every 15 minutes. |
+| `STATS_DAYS` | `400` | Days until the totals of a day are deleted. |
 | `KEEP_DAYS` | `30` | Days until someone who stopped running your script is deleted from the [player log](#player-log). |
 | `NO_REASON` | `"No reason given."` | The reason blocked people see if you don't write one. |
 | `BLOCKED` | `"You can't use this script."` | The same, for people on a Nyx version before 2.19. |
@@ -5288,7 +5624,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.34.0"`. |
+| `Nyx.Version` | string | `"2.35.0"`. |
 
 ### Window
 
