@@ -55,16 +55,17 @@ local Window = Nyx:CreateWindow({
 
 	Watermark = { Show = { "FPS", "Ping", "Time" } },
 	KeybindList = true,
+	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.31",
+		Version = "2.32",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Running the script again switches features off and back on properly",
-			"Closing the menu switches off everything that was on",
-			"Try it with the new Full bright toggle",
-			"The Nyx credit stays half a second longer at the start",
+			"Sliders can show words like Perfect, with a line of text under them",
+			"Any text can have its own color or a gradient",
+			"Theme text puts your theme's gradient on it",
+			"Try both: Green timing on Main, Text colors on Visuals",
 		},
 	},
 })
@@ -89,6 +90,15 @@ Aim:AddSlider({
 	Name = "Field of View", Min = 30, Max = 120, Default = 70, Suffix = "\194\176", Flag = "Fov",
 	Tooltip = "How far from the crosshair a target can be.",
 	ShowIf = "AimEnabled",
+})
+Aim:AddSlider({
+	Name = "Green timing", Default = "Perfect", Flag = "Timing",
+	Steps = {
+		{ Name = "Early", Description = "Lets go a little before the line." },
+		{ Name = "Perfect", Description = "Releases dead on the line.", Color = "Theme" },
+		{ Name = "Late", Description = "Holds on a little longer." },
+	},
+	Callback = function(number, name) print("Timing:", number, name) end,
 })
 Aim:AddDropdown({
 	Name = "Target part", Options = { "Head", "Torso", "Legs", "Closest" }, Default = "Head", Flag = "TargetPart",
@@ -223,6 +233,29 @@ People:AddButton({
 --// Visuals
 local Visuals = Window:AddTab({ Name = "Visuals", Icon = "eye", Description = "Colors, text and theming" })
 
+local Words = Visuals:AddSection({ Name = "Text colors", Icon = "sparkles", Side = "Left" })
+local function paintMenu()
+	local color = Nyx.Flags.MenuText
+	if color == "Normal" then color = false end
+	local names = Nyx.Flags.NameText and color or false
+	Nyx:Configure({ TextColors = { Title = color, Pages = color, Sections = color, Names = names } })
+end
+Words:AddDropdown({
+	Name = "Menu text", Options = { "Normal", "Theme", "Rainbow", "Nebula", "Aurora", "Sunset", "Synthwave", "Royal", "Ocean" }, Default = "Theme",
+	Flag = "MenuText", KeepOpen = true, Searchable = false,
+	OptionColors = function(name) return name ~= "Normal" and name or nil end,
+	Callback = paintMenu,
+})
+Words:AddToggle({ Name = "Names too", Flag = "NameText", Callback = paintMenu })
+Words:AddToggle({ Name = "Theme text on a toggle", Default = true, TextColor = "Theme" })
+Words:AddButton({ Name = "A moving rainbow", TextColor = { Color = "Rainbow", Moving = true }, Callback = function()
+	Nyx:Notify({ Title = "Perfect!", Content = "Notifications can do it too.", Type = "success", TitleColor = "Theme" })
+end })
+Words:AddDropdown({
+	Name = "Rarity", Options = { "Common", "Rare", "Epic", "Legendary" }, Default = "Legendary",
+	OptionColors = { Rare = "Ocean", Epic = "Nebula", Legendary = "Solar" },
+})
+
 local Colors = Visuals:AddSection({ Name = "Colors", Icon = "palette", Side = "Left" })
 Colors:AddColorPicker({ Name = "Enemy color", Default = Color3.fromRGB(255, 80, 110), Flag = "EnemyColor" })
 Colors:AddColorPicker({ Name = "Ally color", Default = Color3.fromRGB(80, 230, 160), Flag = "AllyColor" })
@@ -244,7 +277,7 @@ local function showTheme(step)
 end
 Look:AddButton({ Name = "Next theme", Callback = function() showTheme(1) end })
 Look:AddButton({ Name = "Previous theme", Callback = function() showTheme(-1) end })
-ThemeNow = Look:AddLabel("The first 14 are new. Press Next theme to go through them.")
+ThemeNow = Look:AddLabel("Press Next theme to go through all 20.")
 Look:AddLabel("Press RightShift to show or hide the window. On phones and tablets, the floating NYX button does the same.")
 
 --// On screen
