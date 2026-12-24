@@ -57,14 +57,14 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.29",
+		Version = "2.30",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"On phones you can tap the keybind list like buttons",
-			"Taps on the action bar don't get lost when your finger slips",
-			"Buttons press in and light up, even on a very quick tap",
-			"A button that isn't ready yet shakes",
+			"Long dropdowns have a search box",
+			"The theme list stays open, so you can click through the themes",
+			"Right click and middle click work as keybinds",
+			"Closing the menu switches off keybinds that are still on",
 		},
 	},
 })
@@ -96,7 +96,7 @@ Aim:AddDropdown({
 	Callback = function(v) print("Target:", v) end,
 })
 Aim:AddKeybind({
-	Name = "Hold to aim", Default = Enum.KeyCode.E, Mode = "Hold", Flag = "AimKey",
+	Name = "Hold to aim", Default = "RightClick", Mode = "Hold", Flag = "AimKey",
 	Callback = function(held) print("Aim held:", held) end,
 })
 Aim:AddKeybind({
@@ -283,8 +283,8 @@ local UserIcons = Nyx:AddUserIcons({
 	},
 })
 Wear:AddIconPicker({ Name = "Your icon", For = UserIcons, Default = "crown", Flag = "UserIcon", Tooltip = "Pick one, or paste the ID of any Roblox image." })
-Wear:AddDropdown({ Name = "Look", Options = Nyx.IconLooks, Default = "Medal", Flag = "IconLook", Callback = function(look) UserIcons:Set({ Look = look }) end })
-Wear:AddDropdown({ Name = "Shape", Options = Nyx.IconShapes, Default = "Circle", Flag = "IconShape", Callback = function(shape) UserIcons:Set({ Shape = shape }) end })
+Wear:AddDropdown({ Name = "Look", Options = Nyx.IconLooks, Default = "Medal", KeepOpen = true, Flag = "IconLook", Callback = function(look) UserIcons:Set({ Look = look }) end })
+Wear:AddDropdown({ Name = "Shape", Options = Nyx.IconShapes, Default = "Circle", KeepOpen = true, Flag = "IconShape", Callback = function(shape) UserIcons:Set({ Shape = shape }) end })
 Wear:AddSlider({ Name = "Icon size", Min = 14, Max = 60, Default = 24, Increment = 2, Suffix = "px", Flag = "IconSize", Callback = function(size) UserIcons:Set({ Size = size }) end })
 Wear:AddDropdown({
 	Name = "Outline", Options = { "From the look", "Sunset", "Ocean", "Mint", "None" }, Default = "From the look", Flag = "IconOutline",
@@ -419,7 +419,7 @@ local Extra = Premium:AddSection({ Name = "Extras", Icon = "wand-2", Side = "Lef
 Extra:AddToggle({ Name = "Auto farm", Flag = "AutoFarm" })
 Extra:AddSlider({ Name = "Farm speed", Min = 1, Max = 10, Default = 4, Flag = "FarmSpeed", ShowIf = "AutoFarm" })
 local More = Premium:AddSection({ Name = "Teleports", Icon = "map-pin", Side = "Right" })
-More:AddDropdown({ Name = "Destination", Options = { "Spawn", "Shop", "Boss arena" }, Default = "Spawn" })
+More:AddDropdown({ Name = "Destination", Options = { "Spawn", "Shop", "Boss arena", "Harbor", "Castle", "Desert", "Volcano", "Ice cave", "Sky island", "Old mine" }, Default = "Spawn" })
 More:AddButton({ Name = "Teleport" })
 
 --// Features
@@ -455,8 +455,8 @@ local function paintKey()
 end
 local withKey = { "One per plan" }
 for _, name in ipairs(Nyx.KeyButtonLooks) do withKey[#withKey + 1] = name end
-KeyLook:AddDropdown({ Name = "Without a key", Options = Nyx.KeyButtonLooks, Default = "Alert", Flag = "NoKeyLook", Callback = function(look) looks.NoKey = look paintKey() end })
-KeyLook:AddDropdown({ Name = "With a key", Options = withKey, Default = "One per plan", Flag = "KeyLook", Callback = function(look) looks.Key = look paintKey() end })
+KeyLook:AddDropdown({ Name = "Without a key", Options = Nyx.KeyButtonLooks, Default = "Alert", KeepOpen = true, Flag = "NoKeyLook", Callback = function(look) looks.NoKey = look paintKey() end })
+KeyLook:AddDropdown({ Name = "With a key", Options = withKey, Default = "One per plan", KeepOpen = true, Flag = "KeyLook", Callback = function(look) looks.Key = look paintKey() end })
 KeyLook:AddDropdown({ Name = "Pressing it with a key", Options = { "Key", "Plans", "None" }, Default = "Key", Flag = "KeyClick", Callback = function(what) looks.Click = what paintKey() end })
 KeyLook:AddLabel("The key is NYX-DEMO-KEY. Change your plan under Settings to see each plan's look.")
 
