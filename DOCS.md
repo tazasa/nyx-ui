@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.29.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.30.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -203,7 +203,7 @@ Window                 Nyx:CreateWindow({...})       the whole menu
 - **Short form** and **table form**: most functions take either a few values in order, or one table with named options. Both are shown for each one.
 - In option tables, **Default** is what you get if you leave the option out. A dash (`-`) means "nothing": the feature is off, or the option has no effect unless you set it.
 - "Returns" lists what a function gives back. If it isn't listed, the function returns nothing you need.
-- Colours are `Color3` values, keys are `Enum.KeyCode` values or their names as strings (`"F"`, `"LeftShift"`), and positions are `UDim2` values.
+- Colours are `Color3` values, keys are `Enum.KeyCode` values or their names as strings (`"F"`, `"LeftShift"`, or a [mouse button](#mouse-buttons) like `"RightClick"`), and positions are `UDim2` values.
 
 ---
 
@@ -237,7 +237,7 @@ local Window = Nyx:CreateWindow({
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
-| `ToggleKey` | `Enum.KeyCode` or string | `RightShift` | The key that shows and hides the window. A name that isn't a real key falls back to `RightShift`. |
+| `ToggleKey` | `Enum.KeyCode` or string | `RightShift` | The key that shows and hides the window. The right and middle [mouse buttons](#mouse-buttons) work too. A name that isn't a real key, or the left mouse button, falls back to `RightShift`. |
 | `ToggleButton` | string | `"Auto"` | The floating button that shows and hides the menu. `"Auto"`: only on phones and tablets. `"Always"`: everywhere. `"Never"`: nowhere. |
 | `ButtonText` | string | the title | Text on the floating button. Shown in capitals. |
 | `ButtonAnimation` | string or `false` | `"Pulse"` | What the floating button does when the menu opens or closes. `"Pulse"`: it pops and a ring runs out of it (opening) or into it (closing). `"Spin"`: the logo turns once. `"Pop"`: only the pop. `false`: nothing. |
@@ -254,6 +254,8 @@ local Window = Nyx:CreateWindow({
 |---|---|---|---|
 | `Search` | boolean | `true` | `false` hides the [search](#search) button at the start. |
 | `SliderTyping` | boolean | `false` | `true` lets people click the number on any slider and type a new one. See [Typing a number](#typing-a-number). |
+| `DropdownSearch` | boolean or number | `8` | Which dropdowns get a search box: `true` for all, `false` for none, a number for lists with at least that many choices. See [Searching a dropdown](#searching-a-dropdown). |
+| `DropdownKeepOpen` | boolean | `false` | `true` leaves every dropdown open after someone picks something. See [Keeping a dropdown open](#keeping-a-dropdown-open). |
 | `Watermark` | boolean or table | off | `true` or a table of options turns on the [watermark](#watermark). |
 | `KeybindList` | boolean or table | off | `true` or a table of options turns on the [keybind list](#keybind-list). |
 | `KeySystem` | table | off | Turns on the [key system](#key-system). |
@@ -277,7 +279,7 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:SelectTab(tab)` | - | Opens a tab. Pass the object `AddTab` returned. |
 | `Window:SetVisible(on)` | - | Shows (`true`) or hides (`false`) the window. Does nothing while the startup animation, the performance question, the key card, the unsupported-game card or the unsupported-executor card is up. |
 | `Window:Toggle()` | - | Shows it if hidden, hides it if shown. Same as the toggle key. |
-| `Window:SetToggleKey(key)` | boolean | Changes the key that shows and hides the window: an `Enum.KeyCode` or a key name like `"F4"`. The keybind list and the close pop-up's hint follow it. Returns `false` (and prints a warning) if it isn't a key. |
+| `Window:SetToggleKey(key)` | boolean | Changes the key that shows and hides the window: an `Enum.KeyCode`, a key name like `"F4"`, or a [mouse button](#mouse-buttons) except the left one. The keybind list and the close pop-up's hint follow it. Returns `false` (and prints a warning) if it isn't a key. |
 | `Window:SetTitle(title, subtitle)` | - | Changes the title and/or subtitle. Pass `nil` for one to leave it as it is. |
 | `Window:SetIcon(icon)` | - | Changes the logo live. `nil` goes back to the Nyx logo. See [Your own icon](#your-own-icon). |
 | `Window:SetPerformance(choice)` | boolean | Switches between `"High"` and `"Low"` and remembers it. See [High and Low performance](#high-and-low-performance). Returns `false` for any other word. |
@@ -300,7 +302,7 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:OpenExecutorInfo()` | - | Opens the executor support pop-up. |
 | `Window:ClosePopup()` | - | Closes whichever pop-up is open, dialogs included. |
 | `Window:Dialog(options)` | `{ Shown, Close }` | Shows a dialog with your own buttons. See [Dialogs](#dialogs). |
-| `Window:Destroy(quick)` | - | Closes the window for good without asking, with the [closing animation](#startup-and-closing-animations). `Window:Destroy(true)` skips the animation. |
+| `Window:Destroy(quick)` | - | Closes the window for good without asking, with the [closing animation](#startup-and-closing-animations). `Window:Destroy(true)` skips the animation. See [After closing](#after-closing) for what happens to keybinds and flags. |
 
 ### Window fields
 
@@ -409,7 +411,7 @@ Short form: `Tab:AddSection(name)`.
 | [Dropdown](#dropdown) | `Section:AddDropdown` | a string (or a list of strings with `Multi`) |
 | [Player dropdown](#player-dropdown) | `Section:AddPlayerDropdown` | a username (or a list of usernames with `Multi`) |
 | [Textbox](#textbox) | `Section:AddTextbox` | a string |
-| [Keybind](#keybind) | `Section:AddKeybind` | an `Enum.KeyCode` or `nil` |
+| [Keybind](#keybind) | `Section:AddKeybind` | an `Enum.KeyCode`, a [mouse button](#mouse-buttons) or `nil` |
 | [Color picker](#color-picker) | `Section:AddColorPicker` | a `Color3` |
 | [Icon picker](#icon-picker) | `Section:AddIconPicker` | the icon's name, an image ID, or `false` |
 | [Label](#label) | `Section:AddLabel` | none |
@@ -458,7 +460,7 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `:SetTooltip(text)` | - | Sets or changes its [tooltip](#tooltips). `nil` removes it. |
 | `:SetVisible(on)` | the element | Shows or hides it. See [Show and hide elements](#show-and-hide-elements). |
 | `:SetShowIf(rule)` | the element | Changes its `ShowIf` rule. `nil` removes the rule. |
-| `:Destroy()` | - | Removes it from the menu. |
+| `:Destroy()` | - | Removes it for good. Its `Flag` goes from `Nyx.Flags` and `Nyx.Options` and isn't saved in configs anymore. A keybind stops listening, and one that's held or on first gets a last `false`. After that, `:Set()` does nothing. |
 
 **Fields:** `.Type` is the element's type as a string (`"Toggle"`, `"Slider"`, `"RangeSlider"`, `"Dropdown"`, `"Textbox"`, `"Keybind"`, `"ColorPicker"`, `"IconPicker"`, `"Button"`). `.Value` is the same as `:Get()` (for a range slider, the table `{ low, high }`). `.Visible` is `false` while it's hidden.
 
@@ -656,10 +658,10 @@ Short form: `AddSlider(name, min, max, default, callback)`.
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
-| `Min` | number | `0` | The lowest value. |
+| `Min` | number | `0` | The lowest value. If `Min` is above `Max`, the two are swapped. |
 | `Max` | number | `100` | The highest value. |
-| `Default` | number | `Min` | The starting value. |
-| `Increment` | number | `1` | The step size. Values are always rounded to a step from `Min`. The number of decimals shown comes from it: `1` shows none, `0.1` one, `0.05` two. |
+| `Default` | number | the lowest value | The starting value. |
+| `Increment` | number | `1` | The step size. `0` or less counts as `1`. Values are always rounded to a step from `Min`. The number of decimals shown comes from it: `1` shows none, `0.1` one, `0.05` two. |
 | `Suffix` | string | `""` | Text right after the number, like `"%"` or `" studs"`. Add your own space. |
 
 | `Typing` | boolean | the window's `SliderTyping` | `true` lets people type the number. `false` turns it off for this slider. |
@@ -743,8 +745,11 @@ Short form: `AddDropdown(name, options, default, callback)`.
 | `Options` | list of strings | `{}` | The choices, in order. |
 | `Default` | string, or list with `Multi` | nothing chosen | What's chosen at the start. |
 | `Multi` | boolean | `false` | `true` lets people choose several. |
+| `KeepOpen` | boolean | `true` with `Multi`, else the window's `DropdownKeepOpen` | `true` leaves the list open after a pick, `false` closes it. See [Keeping a dropdown open](#keeping-a-dropdown-open). |
+| `Searchable` | boolean or number | the window's `DropdownSearch` | `true` gives it a search box, `false` doesn't, a number does from that many choices on. See [Searching a dropdown](#searching-a-dropdown). |
+| `SearchText` | string | `"Search"` | The grey text in the empty search box. |
 
-**One choice (the default).** The callback gets the chosen string. Clicking an option chooses it and closes the list. `:Get()` returns the string, or `nil` if nothing is chosen.
+**One choice (the default).** The callback gets the chosen string. Clicking an option chooses it and closes the list, unless `KeepOpen` is on. `:Get()` returns the string, or `nil` if nothing is chosen.
 
 **Several choices (`Multi = true`).** Clicking an option adds or removes it, and the list stays open. The callback and `:Get()` give a list of the chosen strings, in the order they appear in `Options` (an empty list if none). Values that aren't in `Options` are ignored.
 
@@ -754,6 +759,42 @@ The closed dropdown shows the choice, "None", two names ("Head, Torso"), or a co
 |---|---|
 | `:Refresh(options, keep)` | Replaces the choices with a new list. The choice is cleared, unless `keep` is `true`. With `keep`, a choice that isn't in the new list is still cleared. Doesn't run the callback. |
 | `:Toggle(open)` | Opens (`true`) or closes (`false`) the list. With no argument, flips it. |
+
+#### Searching a dropdown
+
+A dropdown with 8 or more choices has a search box at the top of its open list. You don't have to do anything for it.
+
+```lua
+Section:AddDropdown({ Name = "Item", Options = items })                                       -- a search box from 8 items on
+Section:AddDropdown({ Name = "Mode", Options = { "Walk", "Run" }, Searchable = true })        -- always
+Section:AddDropdown({ Name = "Rarity", Options = rarities, Searchable = false })              -- never
+Section:AddDropdown({ Name = "Pet", Options = pets, Searchable = 20, SearchText = "Find a pet" })
+
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", DropdownSearch = 15 })                  -- for every dropdown in the window
+```
+
+- Capital letters don't matter, and a part of the name is enough. With several words, all of them have to be in the name, in any order: `sword gold` finds "Golden Sword".
+- The list shrinks to what fits, with the found letters in the theme's colour. If nothing fits it says "Nothing matches".
+- Searching only hides choices. It never changes what's chosen and never runs the callback.
+- On a PC, Enter picks the first match. On a phone it only closes the keyboard.
+- The cross empties the box. So does closing the list.
+- `:Refresh()` keeps the search going, so a [player dropdown](#player-dropdown) can change while someone types.
+- A dropdown's own `Searchable` wins over the window's `DropdownSearch`.
+- `Search` is something else: `Search = false` keeps an element out of the [menu's search bar](#search).
+
+#### Keeping a dropdown open
+
+Normally the list closes once something is picked. With `KeepOpen = true` it stays open, so people can click through the choices one after another. Clicking the dropdown's name closes it.
+
+```lua
+Section:AddDropdown({ Name = "Effect", Options = effects, KeepOpen = true })
+
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", DropdownKeepOpen = true })              -- for every dropdown in the window
+```
+
+- The **Theme** list in the [settings section](#settings-section) stays open by default. `Tab:AddSettings({ KeepOpen = false })` turns that off.
+- Dropdowns with `Multi = true` always stay open, unless you set `KeepOpen = false`.
+- A dropdown's own `KeepOpen` wins over the window's `DropdownKeepOpen`.
 
 ### Player dropdown
 
@@ -821,21 +862,40 @@ Short form: `AddKeybind(name, default, callback)`.
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
-| `Default` | `Enum.KeyCode` or string | none | The starting key. A string must be a key name, like `"F"`, `"LeftShift"` or `"Insert"`. A name that isn't a key means no key. |
+| `Default` | `Enum.KeyCode`, `Enum.UserInputType` or string | none | The starting key. A string must be a key name, like `"F"`, `"LeftShift"` or `"Insert"`, or a [mouse button](#mouse-buttons) like `"RightClick"`. A name that isn't a key means no key. |
 | `Mode` | string | `"Press"` | How the key behaves. See below. |
 | `Changed` | function | - | Runs with the new key (or `nil`) when the key is changed, by the user or by `:Set()`. |
+| `Mouse` | boolean or `"All"` | `true` | Which mouse buttons people can pick: `true` for the right and middle one, `"All"` for the left one too, `false` for none. |
 
 | `Mode` | The callback gets | When |
 |---|---|---|
-| `"Press"` | the `Enum.KeyCode` | each time the key is pressed |
+| `"Press"` | the key (`Enum.KeyCode`, or `Enum.UserInputType` for a mouse button) | each time the key is pressed |
 | `"Hold"` | `true`, then `false` | `true` when the key goes down, `false` when it comes up |
 | `"Toggle"` | `true` or `false` | each press flips it: on, off, on... |
 
-**Changing the key.** People click the key chip, then press a key. Escape or Backspace clears it to "None". Only keyboard keys can be bound. Changing the key, by hand or with `:Set(key)`, does *not* run the callback. It runs `Changed` instead.
+**Changing the key.** People click the key chip, then press a key or a mouse button. Escape or Backspace clears it to "None". A left click somewhere else stops waiting and keeps the old key. Changing the key, by hand or with `:Set(key)`, does *not* run the callback. It runs `Changed` instead.
 
-**Fields:** `.Value` is the key (`Enum.KeyCode` or `nil`). `.Mode` is the mode. `.Active` is `true` while a Hold key is held or a Toggle key is on.
+**Fields:** `.Value` is the key (`Enum.KeyCode`, `Enum.UserInputType` for a mouse button, or `nil`). `.Mode` is the mode. `.Active` is `true` while a Hold key is held or a Toggle key is on.
 
 Keys do nothing while someone is typing in a text box or the chat. A locked keybind ignores its key. Every keybind with a key shows in the [keybind list](#keybind-list).
+
+#### Mouse buttons
+
+| Button | Names you can use | On the chip | In the keybind list |
+|---|---|---|---|
+| Right | `"RightClick"`, `"MouseButton2"`, `Enum.UserInputType.MouseButton2` | Right click | RMB |
+| Middle (pressing the wheel) | `"MiddleClick"`, `"MouseButton3"`, `Enum.UserInputType.MouseButton3` | Middle click | MMB |
+| Left | `"LeftClick"`, `"MouseButton1"`, `Enum.UserInputType.MouseButton1` | Left click | LMB |
+
+```lua
+Section:AddKeybind({ Name = "Hold to aim", Default = "RightClick", Mode = "Hold", Callback = function(held) end })
+Section:AddKeybind({ Name = "Rapid fire", Default = "LeftClick", Mode = "Hold", Mouse = "All", Callback = function(held) end })
+```
+
+- They work in every mode, save with [configs](#configs), and also work for `ToggleKey`, the watermark's `Key` and [action bar](#action-bar) keys.
+- Clicks on the open menu or on one of the game's own buttons don't count.
+- Nyx only listens. The game still gets the click, so the right button keeps turning the camera.
+- Extra buttons on the side of a mouse can't be used: Roblox doesn't tell scripts about them. The mouse's own software can often turn them into a keyboard key, and that works.
 
 ### Color picker
 
@@ -1025,6 +1085,28 @@ Nyx.Options.Fly:Set(true)     -- change it from anywhere
 - Every flag name must be unique across your whole script, even across tabs and windows. If two elements share a flag, the second one replaces the first.
 - Buttons, labels, paragraphs and dividers have no value, so they can't have a flag.
 
+### After closing
+
+When a window is closed for good (the X button, `Window:Destroy()` or `Nyx:Unload()`):
+
+- `OnClose` runs first, while every flag still has its value.
+- Its keybinds stop. One that's held or switched on gets a last `false`, so nothing stays on by accident.
+- Its elements leave `Nyx.Options`, so loading a config doesn't run their callbacks anymore.
+- Its flags that were `true` turn `false` in `Nyx.Flags`, so a loop like `while Nyx.Flags.Farm do` ends. Numbers, texts and colours keep their last value.
+- `Nyx:SaveConfig()` still saves the values from just before closing, so a script that saves on its own doesn't lose anything.
+
+The callbacks of toggles don't run. If your script changed something in the game, change it back in `OnClose`:
+
+```lua
+Nyx:CreateWindow({
+	Title = "My Hub",
+	Credit = "Both",
+	OnClose = function()
+		Fly:Set(false)
+	end,
+})
+```
+
 ---
 
 ## Configs
@@ -1165,6 +1247,7 @@ SettingsTab:AddSettings()
 | `Icon` | string | `"sliders-horizontal"` | The section icon. |
 | `Side` | string | the next column | `"Left"` or `"Right"`. |
 | `Flags` | boolean | `true` | Gives each row the flag in the table above, so the [config manager](#config-manager) saves them. `false` gives no flags. |
+| `KeepOpen` | boolean | `true` | The **Theme** list stays open after a pick, so people can click through the themes. `false` closes it. |
 | `Theme`, `Accent`, `MenuKey`, `Interface`, `Notifications`, `Performance`, `Motion`, `Effects` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
 
 ```lua
@@ -1422,7 +1505,7 @@ Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", Watermark = {
 | `Visible` | boolean | `true` | `false` starts it hidden. People can still turn it on. |
 | `AlwaysOn` | see below | off | Stops people hiding it. |
 | `LockReason` | string | `"Always on"` with `AlwaysOn = true`, otherwise `"Upgrade to hide"` | The lock text on the watermark toggle while it can't be hidden. |
-| `Key` | `Enum.KeyCode` or string | - | A key that shows and hides it, like `"F6"`. |
+| `Key` | `Enum.KeyCode` or string | - | A key that shows and hides it, like `"F6"`. A [mouse button](#mouse-buttons) works too. |
 
 What `Show` can hold (names aren't case sensitive):
 
@@ -2616,7 +2699,7 @@ You can make bars before or after your window, and as many as you like. People c
 | `Default` | boolean | `false` | Starting state for `Toggle = true`. |
 | `Flag` | string | - | Saves a `Toggle = true` switch with your [configs](#configs). |
 | `Hold` | boolean | `false` | Runs `Callback(true)` when pressed and `Callback(false)` when let go. With a `Toggle`, it's on only while held. |
-| `Key` | `Enum.KeyCode` or string | - | A keyboard key that does the same as clicking, like `"Q"`. Shown in the corner of the button on PC. |
+| `Key` | `Enum.KeyCode` or string | - | A key or [mouse button](#mouse-buttons) that does the same as clicking, like `"Q"` or `"RightClick"`. Shown in the corner of the button on PC. |
 | `KeyLabel` | boolean | `true` | `false` hides that letter. |
 | `Cooldown` | number or function | - | Seconds before it can be pressed again, with a countdown on the button. For a hold button it starts when it's let go. |
 | `OnReady` | function | - | Runs with `(button)` when the cooldown ends. |
@@ -4678,7 +4761,7 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 ```
 
-A Nyx [keybind](#keybind) only takes keyboard keys, so it can't cause this.
+A Nyx [keybind](#keybind) can't cause this, even one on the right mouse button: it only listens and never takes the click away from the game.
 
 ### The camera was never given back
 
@@ -4810,6 +4893,12 @@ Yes, with `SliderTyping = true` on the window or `Typing = true` on one slider. 
 **Why is my Premium element always locked?**
 `Premium` unlocks only when a key is accepted, so it needs a [key system](#key-system). Use `Locked` for things you'll unlock from code.
 
+**Can a dropdown stay open after picking something?**
+Yes, with `KeepOpen = true` on it, or `DropdownKeepOpen = true` on the window for all of them. See [Keeping a dropdown open](#keeping-a-dropdown-open).
+
+**Can people use mouse buttons as keybinds?**
+The right and middle ones, and the left one if you allow it. Not the buttons on the side of a mouse, because Roblox doesn't tell scripts about them. See [Mouse buttons](#mouse-buttons).
+
 **Can I change the options in a dropdown later?**
 Yes: `Dropdown:Refresh(newOptions)`. Add `true` to keep what's chosen, if it's in the new list.
 
@@ -4885,7 +4974,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.29.0"`. |
+| `Nyx.Version` | string | `"2.30.0"`. |
 
 ### Window
 

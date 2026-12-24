@@ -1,4 +1,4 @@
--- Nyx UI v2.29.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.30.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.29.0
+--[[ Nyx UI v2.30.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -156,7 +156,7 @@ do
 end
 
 local Library = {
-	Version = "2.29.0",
+	Version = "2.30.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -2566,17 +2566,63 @@ local function nextOrder(section)
 	return section._order
 end
 
+Extra.Kept = {}
+
 local function register(o, obj, value)
 	if o.Flag then
 		Library.Flags[o.Flag] = value
 		Library.Options[o.Flag] = obj
+		Extra.Kept[o.Flag] = nil
 	end
 	if Library._flagged then Library._flagged() end
 end
 
 local function setFlag(o, value)
-	if o.Flag then Library.Flags[o.Flag] = value end
+	if o.Flag and Library.Options[o.Flag] then Library.Flags[o.Flag] = value end
 	if Library._flagged then Library._flagged() end
+end
+
+function Extra.Removable(flag, obj)
+	local drop = obj.Destroy
+	local function nothing() end
+	obj._flag, obj._gone = flag, false
+	function obj:Destroy()
+		if obj._gone then return end
+		obj._gone = true
+		if obj._off then obj:_off() end
+		if flag ~= nil and Library.Options[flag] == obj then
+			Library.Options[flag], Library.Flags[flag] = nil, nil
+		end
+		for _, name in ipairs({ "Set", "Refresh", "Toggle", "_press" }) do
+			if obj[name] then obj[name] = nothing end
+		end
+		drop(obj)
+		if Library._flagged then Library._flagged() end
+	end
+end
+
+function Extra.Retire(flag, obj, saved)
+	if flag == nil or Library.Options[flag] ~= obj then return end
+	Library.Options[flag] = nil
+	Extra.Kept[flag] = saved[flag]
+	if Library.Flags[flag] == true then Library.Flags[flag] = false end
+end
+
+function Extra.LetGo(win, gui)
+	local saved = Library:_snapshot()
+	for _, tab in ipairs(win.Tabs) do
+		for _, sec in ipairs(tab.Sections) do
+			for _, e in ipairs(sec._items) do
+				if e._off then e:_off() end
+				Extra.Retire(e._flag, e, saved)
+			end
+		end
+	end
+	local watch = Extra.Watch
+	for i = #watch, 1, -1 do
+		if watch[i].root:IsDescendantOf(gui) then table.remove(watch, i) end
+	end
+	Extra.Recheck()
 end
 
 local function fire(o, ...)
@@ -2824,8 +2870,10 @@ function SectionAPI:_typeBox(parent, min, max, fmt, commit, tight)
 end
 
 function SectionAPI:AddSlider(o)
-	local min, max = o.Min or 0, o.Max or 100
-	local inc = o.Increment or 1
+	local min, max = tonumber(o.Min) or 0, tonumber(o.Max) or 100
+	if max < min then min, max = max, min end
+	local inc = tonumber(o.Increment) or 1
+	if inc <= 0 then inc = 1 end
 	local suffix = o.Suffix or ""
 	local decimals = 0
 	do
@@ -2839,7 +2887,7 @@ function SectionAPI:AddSlider(o)
 		return tonumber(string.format("%." .. decimals .. "f", v))
 	end
 
-	local value = snapValue(o.Default or min)
+	local value = snapValue(tonumber(o.Default) or min)
 
 	local row, rim = Row(self, 56)
 	local nameLbl = New("TextLabel", {
@@ -2969,9 +3017,75 @@ function SectionAPI:AddSlider(o)
 	return obj
 end
 
+function Extra.Plaintext(t) return (tostring(t):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
+
+function Extra.Match(text, q)
+	if q == "" then return Extra.Plaintext(text) end
+	local a, b = string.find(string.lower(text), q, 1, true)
+	if not a then return Extra.Plaintext(text) end
+	local hex = Theme.Accent:Lerp(WHITE, 0.4):ToHex()
+	return Extra.Plaintext(text:sub(1, a - 1)) .. '<font color="#' .. hex .. '">' .. Extra.Plaintext(text:sub(a, b)) .. "</font>" .. Extra.Plaintext(text:sub(b + 1))
+end
+
+function Extra.Finder(parent, y, hint, changed, enter)
+	local tall = IS_TOUCH and 36 or 30
+	local bar = New("Frame", {
+		Name = "Finder", Size = UDim2.new(1, -2, 0, tall), Position = UDim2.fromOffset(1, y), Visible = false,
+		Bind = { BackgroundColor3 = "Background" }, Parent = parent,
+	})
+	Corner(bar, 8)
+	local stroke = New("UIStroke", { Thickness = 1, Transparency = 0.3, Bind = { Color = "Stroke" }, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = bar })
+	local icon = DrawIcon(bar, "search", 14, Theme.Muted)
+	icon.Holder.AnchorPoint = Vector2.new(0, 0.5)
+	icon.Holder.Position = UDim2.new(0, 10, 0.5, 0)
+	react(bar, function() icon:Paint(Theme.Muted) end)
+	local box = New("TextBox", {
+		Text = "", PlaceholderText = hint, ClearTextOnFocus = false, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -32 - tall, 1, 0),
+		Bind = { PlaceholderColor3 = "Muted" }, Parent = bar,
+	})
+	local wipe = New("TextButton", {
+		Name = "Clear", Text = "", Size = UDim2.fromOffset(tall, tall), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0),
+		BackgroundTransparency = 1, Visible = false, Parent = bar,
+	})
+	local cross = DrawIcon(wipe, "x", 12, Theme.SubText)
+	cross.Holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	cross.Holder.Position = UDim2.fromScale(0.5, 0.5)
+	react(wipe, function() cross:Paint(Theme.SubText) end)
+	OnHover(wipe, function() cross:Paint(Theme.Text) end, function() cross:Paint(Theme.SubText) end)
+
+	local f = { Bar = bar, Box = box, Tall = tall, On = false, Query = "" }
+	local function read()
+		local q = string.lower(box.Text):gsub("^%s+", ""):gsub("%s+$", "")
+		if q == f.Query then return end
+		f.Query = q
+		wipe.Visible = q ~= ""
+		changed(q)
+	end
+	function f.Clear()
+		box.Text = ""
+		read()
+	end
+	function f.Show(on)
+		f.On = on
+		bar.Visible = on
+	end
+	box:GetPropertyChangedSignal("Text"):Connect(Guard(read))
+	box.Focused:Connect(Guard(function() Spring(stroke, { Color = Theme.Accent, Transparency = 0.25 }, Presets.Smooth) end))
+	box.FocusLost:Connect(Guard(function(entered)
+		Spring(stroke, { Color = Theme.Stroke, Transparency = 0.3 }, Presets.Gentle)
+		if entered and not IS_TOUCH and f.Query ~= "" then enter() end
+	end))
+	wipe.MouseButton1Click:Connect(Tap(Guard(f.Clear)))
+	return f
+end
+
 function SectionAPI:AddDropdown(o)
 	local HEAD, ITEM, GAP, MAXV = 38, 30, 2, 5
 	local multi = o.Multi == true
+	local win = self.Window
+	local stay = o.KeepOpen
+	if stay == nil then stay = multi or win ~= nil and win._keepOpen == true end
 	local options = o.Options or {}
 	local single
 	local chosen = {}
@@ -3000,7 +3114,7 @@ function SectionAPI:AddDropdown(o)
 
 	local list = New("ScrollingFrame", {
 		Position = UDim2.fromOffset(0, HEAD + 6), Size = UDim2.new(1, 0, 0, 0),
-		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(), CanvasPosition = Vector2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 2, ScrollBarImageTransparency = 0.3, BorderSizePixel = 0,
 		Bind = { BackgroundColor3 = "Surface", ScrollBarImageColor3 = "Accent" }, Parent = holder,
 	})
@@ -3008,9 +3122,13 @@ function SectionAPI:AddDropdown(o)
 	Rim(list, 0.84, 0.95, 0)
 	Pad(list, 4, 4, 4, 4)
 	List(list, GAP)
+	local none = New("TextLabel", {
+		Name = "None", Text = "Nothing matches", TextSize = 13, Size = UDim2.new(1, 0, 0, ITEM), Visible = false,
+		Bind = { TextColor3 = "Muted" }, Parent = list,
+	})
 
-	local items = {}
-	local obj = { Type = "Dropdown" }
+	local items, hits, finder = {}, 0, nil
+	local obj = { Type = "Dropdown", Value = nil }
 
 	local function summary()
 		if multi then
@@ -3064,18 +3182,87 @@ function SectionAPI:AddDropdown(o)
 		end
 	end
 
+	local function listTop()
+		return HEAD + 6 + (finder and finder.On and finder.Tall + 6 or 0)
+	end
 	local function listHeight()
-		local n = math.min(#options, MAXV)
-		return n * ITEM + math.max(n - 1, 0) * GAP + 8
+		local n = math.clamp(hits, 1, MAXV)
+		return n * ITEM + (n - 1) * GAP + 8
 	end
 	local function openHeight()
-		return #options > 0 and (HEAD + 6 + listHeight()) or HEAD
+		return #options > 0 and (listTop() + listHeight()) or HEAD
+	end
+
+	local function choose(opt)
+		if multi then
+			chosen[opt] = not chosen[opt] or nil
+		else
+			single = opt
+		end
+		obj.Value = currentValue()
+		setFlag(o, obj.Value)
+		paint()
+		fire(o, obj.Value)
+		if not stay then obj:Toggle(false) end
+	end
+
+	local function sift()
+		local q = finder and finder.Query or ""
+		local words = {}
+		for w in q:gmatch("%S+") do words[#words + 1] = w end
+		hits = 0
+		for _, it in ipairs(items) do
+			local fits = true
+			for _, w in ipairs(words) do fits = fits and string.find(it.low, w, 1, true) ~= nil end
+			it.btn.Visible = fits
+			if fits then hits = hits + 1 end
+			it.label.RichText = q ~= ""
+			it.label.Text = q ~= "" and Extra.Match(tostring(it.opt), #words == 1 and words[1] or q) or tostring(it.opt)
+		end
+		none.Visible = hits == 0 and #options > 0
+	end
+
+	local function fit(instant)
+		local size, place = UDim2.new(1, 0, 0, listHeight()), UDim2.fromOffset(0, listTop())
+		if open and not instant then
+			Spring(list, { Size = size, Position = place }, Presets.Smooth)
+			Spring(holder, { Size = UDim2.new(1, 0, 0, openHeight()) }, Presets.Smooth)
+		else
+			Snap(list, { Size = size, Position = place })
+			if open then Snap(holder, { Size = UDim2.new(1, 0, 0, openHeight()) }) end
+		end
+	end
+
+	local function wantsFinder()
+		local want = o.Searchable
+		if want == nil and win then want = win._dropSearch end
+		if want == nil then want = 8 end
+		if type(want) == "number" then return #options >= want end
+		return want == true and #options > 0
+	end
+
+	local function look()
+		local want = wantsFinder()
+		if want and not finder then
+			finder = Extra.Finder(holder, HEAD + 6, o.SearchText or "Search", function()
+				sift()
+				list.CanvasPosition = Vector2.new()
+				fit()
+			end, function()
+				for _, it in ipairs(items) do
+					if it.btn.Visible then
+						choose(it.opt)
+						break
+					end
+				end
+			end)
+		end
+		if finder and (want or not open) then finder.Show(want) end
 	end
 
 	local function build()
 		for _, it in ipairs(items) do it.btn:Destroy() end
 		items = {}
-		list.Size = UDim2.new(1, 0, 0, listHeight())
 		for i, opt in ipairs(options) do
 			local btn = New("TextButton", {
 				Text = "", Size = UDim2.new(1, 0, 0, ITEM), BackgroundTransparency = 1,
@@ -3092,42 +3279,45 @@ function SectionAPI:AddDropdown(o)
 				Text = tostring(opt), Size = UDim2.new(1, -22, 1, 0), Position = UDim2.fromOffset(16, 0),
 				TextXAlignment = Enum.TextXAlignment.Left, TextSize = 13, TextColor3 = Theme.SubText, Parent = btn,
 			})
-			local look = rawget(o, "_swatch") and o._swatch(opt)
-			if look then Palette.Swatch(btn, look) end
+			local colors = rawget(o, "_swatch") and o._swatch(opt)
+			if colors then Palette.Swatch(btn, colors) end
 			OnHover(btn, function() Spring(btn, { BackgroundTransparency = 0 }, Presets.Smooth) end,
 				function() Spring(btn, { BackgroundTransparency = 1 }, Presets.Gentle) end)
-			btn.MouseButton1Click:Connect(Tap(Guard(function()
-				if multi then
-					chosen[opt] = not chosen[opt] or nil
-				else
-					single = opt
-				end
-				obj.Value = currentValue()
-				setFlag(o, obj.Value)
-				paint()
-				fire(o, obj.Value)
-				if not multi then obj:Toggle(false) end
-			end)))
-			items[#items + 1] = { opt = opt, btn = btn, bar = bar, label = label }
+			btn.MouseButton1Click:Connect(Tap(Guard(function() choose(opt) end)))
+			items[#items + 1] = { opt = opt, low = string.lower(tostring(opt)), btn = btn, bar = bar, label = label }
 		end
+		look()
+		sift()
+		fit()
 		paint(true)
 	end
 
 	function obj:Toggle(state)
 		if state == nil then state = not open end
 		if state == open then return end
+		if state then
+			look()
+			if finder then finder.Clear() end
+			fit(true)
+		elseif finder and UserInputService:GetFocusedTextBox() == finder.Box then
+			finder.Box:ReleaseFocus()
+		end
 		open = state
 		Spring(holder, { Size = UDim2.new(1, 0, 0, open and openHeight() or HEAD) }, open and Presets.Glide or Presets.Smooth)
 		Spring(chevron, { Rotation = open and 90 or 0 }, Presets.Bouncy)
 		Spring(rim, { Color = open and Theme.Accent or WHITE }, Presets.Smooth)
 		if open then
+			local first = math.floor(list.CanvasPosition.Y / (ITEM + GAP))
 			for i, it in ipairs(items) do
-				Snap(it.label, { TextTransparency = 1, Position = UDim2.fromOffset(28, 0) })
-				Delay((i - 1) * 0.035, function()
-					if open and it.label.Parent then
-						Spring(it.label, { TextTransparency = 0, Position = UDim2.fromOffset(16, 0) }, Presets.Glide)
-					end
-				end)
+				local at = i - 1 - first
+				if at >= 0 and at <= MAXV then
+					Snap(it.label, { TextTransparency = 1, Position = UDim2.fromOffset(28, 0) })
+					Delay(at * 0.035, function()
+						if it.label.Parent then
+							Spring(it.label, { TextTransparency = 0, Position = UDim2.fromOffset(16, 0) }, Presets.Glide)
+						end
+					end)
+				end
 			end
 		end
 	end
@@ -3156,7 +3346,6 @@ function SectionAPI:AddDropdown(o)
 		build()
 		self.Value = currentValue()
 		setFlag(o, self.Value)
-		if open then Spring(holder, { Size = UDim2.new(1, 0, 0, openHeight()) }, Presets.Smooth) end
 	end
 	function obj:Destroy() holder:Destroy() end
 
@@ -3232,15 +3421,39 @@ function SectionAPI:AddTextbox(o)
 	return obj
 end
 
+Extra.Mouse = { MouseButton1 = "Left click", MouseButton2 = "Right click", MouseButton3 = "Middle click" }
+Extra.Clicks = {
+	LeftClick = "MouseButton1", RightClick = "MouseButton2", MiddleClick = "MouseButton3",
+	MouseLeftButton = "MouseButton1", MouseRightButton = "MouseButton2", MouseMiddleButton = "MouseButton3",
+}
+
 local function asKey(k)
-	if type(k) ~= "string" then return k end
-	local ok, code = pcall(function() return Enum.KeyCode[k] end)
+	local name = typeof(k) == "EnumItem" and k.Name or k
+	if type(name) ~= "string" then return k end
+	name = Extra.Clicks[name] or name
+	if Extra.Mouse[name] then return Enum.UserInputType[name] end
+	if name ~= k then return k end
+	local ok, code = pcall(function() return Enum.KeyCode[name] end)
 	return ok and code or nil
+end
+
+function Extra.KeyName(k) return Extra.Mouse[k.Name] or k.Name end
+
+function Extra.KeyOf(input)
+	local code, kind = input.KeyCode, input.UserInputType
+	if code ~= nil and code ~= Enum.KeyCode.Unknown then return code end
+	return kind ~= nil and Extra.Mouse[kind.Name] and kind or nil
+end
+
+function Extra.KeyDown(input)
+	local key = Extra.KeyOf(input)
+	if key and Extra.Mouse[key.Name] and Extra.Covered(input.Position) then return nil end
+	return key
 end
 
 function SectionAPI:AddKeybind(o)
 	local key = asKey(o.Default)
-	local listening = false
+	local listening, picked = false, false
 	local mode = o.Mode or "Press"
 	local win = self.Window
 	local entry = { Name = o.Name or "Keybind", Mode = mode, Active = false }
@@ -3265,7 +3478,7 @@ function SectionAPI:AddKeybind(o)
 
 	local pulse
 	local function paint()
-		local txt = listening and "..." or (key and key.Name or "None")
+		local txt = listening and "..." or (key and Extra.KeyName(key) or "None")
 		chipText.Text = txt
 		local w = math.max(TextService:GetTextSize(txt, 12, Enum.Font.RobotoMono, Vector2.new(1000, 100)).X + 22, 40)
 		Spring(chip, { Size = UDim2.fromOffset(w, 24) }, Presets.Glide)
@@ -3306,17 +3519,13 @@ function SectionAPI:AddKeybind(o)
 	function obj:Get() return key end
 	function obj:_off()
 		if not entry.Active then return end
-		entry.Active, self.Active = false, false
+		entry.Active, obj.Active = false, false
 		ping()
-		fire(o, false)
+		if o.Callback then task.spawn(Guard(o.Callback, "callback of '" .. tostring(o.Name or o.Flag or "keybind") .. "'"), false) end
 	end
 	function obj:_press(down, tapped)
 		if not down then
-			if mode == "Hold" and entry.Active then
-				entry.Active, obj.Active = false, false
-				ping()
-				fire(o, false)
-			end
+			if mode == "Hold" then obj:_off() end
 			return true
 		end
 		if not free() then return false end
@@ -3345,7 +3554,16 @@ function SectionAPI:AddKeybind(o)
 		end
 		return true
 	end
+	local conns = {}
 	function obj:Destroy()
+		listening = false
+		for _, c in ipairs(conns) do c:Disconnect() end
+		for i, e in ipairs(win._binds) do
+			if e == entry then
+				table.remove(win._binds, i)
+				break
+			end
+		end
 		row:Destroy()
 		ping()
 	end
@@ -3354,19 +3572,25 @@ function SectionAPI:AddKeybind(o)
 	ping()
 
 	chip.MouseButton1Click:Connect(Tap(Guard(function()
+		if picked then return end
 		listening = not listening
 		paint()
 	end)))
 
-	self.Window:_conn(UserInputService.InputBegan:Connect(Guard(function(input, processed)
+	conns[1] = win:_conn(UserInputService.InputBegan:Connect(Guard(function(input, processed)
 		if listening then
-			if input.UserInputType == Enum.UserInputType.Keyboard then
+			local kind = input.UserInputType
+			local left = kind == Enum.UserInputType.MouseButton1
+			if kind == Enum.UserInputType.Keyboard then
 				if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
 					obj:Set(nil)
 				else
 					obj:Set(input.KeyCode)
 				end
-			elseif input.UserInputType == Enum.UserInputType.Touch then
+			elseif Extra.Mouse[kind.Name] and o.Mouse ~= false and (not left or o.Mouse == "All") then
+				picked = left
+				obj:Set(kind)
+			elseif left or kind == Enum.UserInputType.Touch then
 				local a, z, x, y = chip.AbsolutePosition, chip.AbsoluteSize, input.Position.X, input.Position.Y
 				if x < a.X - 8 or x > a.X + z.X + 8 or y < a.Y - 8 or y > a.Y + z.Y + 8 then
 					listening = false
@@ -3375,10 +3599,11 @@ function SectionAPI:AddKeybind(o)
 			end
 			return
 		end
-		if not processed and key and input.KeyCode == key then obj:_press(true) end
+		if not processed and key and Extra.KeyDown(input) == key then obj:_press(true) end
 	end)))
-	self.Window:_conn(UserInputService.InputEnded:Connect(Guard(function(input)
-		if not listening and key and input.KeyCode == key then obj:_press(false) end
+	conns[2] = win:_conn(UserInputService.InputEnded:Connect(Guard(function(input)
+		if picked and input.UserInputType == Enum.UserInputType.MouseButton1 then Delay(0.1, function() picked = false end) end
+		if not listening and key and Extra.KeyOf(input) == key then obj:_press(false) end
 	end)))
 
 	HoverRow(row, rim)
@@ -5152,6 +5377,7 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 		end
 		if not root then return obj end
 		local section, win = self, self.Window
+		Extra.Removable(o.Flag, obj)
 
 		local function current()
 			if obj._lock then return obj._lock, true end
@@ -5296,6 +5522,7 @@ function SectionAPI:AddPlayerDropdown(o, callback)
 	local dd = self:AddDropdown(spec)
 	if type(dd) ~= "table" or type(dd.Refresh) ~= "function" then return dd end
 	local function sync()
+		if dd._gone then return end
 		local list = roster()
 		local had = dd:Get()
 		dd:Refresh(list, true)
@@ -11586,7 +11813,7 @@ function Extra.Short(k)
 	local map = {
 		LeftShift = "LShift", RightShift = "RShift", LeftControl = "LCtrl", RightControl = "RCtrl",
 		LeftAlt = "LAlt", RightAlt = "RAlt", Return = "Enter", Backquote = "`", Insert = "Ins", Delete = "Del",
-		PageUp = "PgUp", PageDown = "PgDn", CapsLock = "Caps",
+		PageUp = "PgUp", PageDown = "PgDn", CapsLock = "Caps", MouseButton1 = "LMB", MouseButton2 = "RMB", MouseButton3 = "MMB",
 	}
 	return map[n] or n
 end
@@ -11730,15 +11957,6 @@ function Extra.Search(win, ui)
 	})
 	local emptyFade = GroupFade({ empty })
 
-	local function esc(t) return (t:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
-	local function lit(text, q)
-		if q == "" then return esc(text) end
-		local a, b = string.find(string.lower(text), q, 1, true)
-		if not a then return esc(text) end
-		local hex = Theme.Accent:Lerp(WHITE, 0.4):ToHex()
-		return esc(text:sub(1, a - 1)) .. '<font color="#' .. hex .. '">' .. esc(text:sub(a, b)) .. "</font>" .. esc(text:sub(b + 1))
-	end
-
 	local function pool()
 		local list = {}
 		for _, t in ipairs(win.Tabs) do list[#list + 1] = { Name = t.Name, Type = "Tab", Tab = t } end
@@ -11811,7 +12029,7 @@ function Extra.Search(win, ui)
 		local paint = Extra.TabIcon(tile, e.Tab, 15, Theme.SubText)
 		local locked = e.Type == "Tab" and e.Tab._lock ~= nil or (e.Obj and e.Obj.IsLocked and e.Obj:IsLocked())
 		New("TextLabel", {
-			Text = lit(e.Name, q), RichText = true, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
+			Text = Extra.Match(e.Name, q), RichText = true, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 7), Size = UDim2.new(1, -124, 0, 17), Parent = r,
 		})
 		local path = New("Frame", {
@@ -12903,7 +13121,7 @@ function Extra.Watermark(win, gui, wo, icon)
 		local key = asKey(wo.Key)
 		if key then
 			win:_conn(UserInputService.InputBegan:Connect(Guard(function(input, processed)
-				if processed or input.KeyCode ~= key or not live then return end
+				if processed or not live or Extra.KeyDown(input) ~= key then return end
 				if not api:Toggle() then
 					local reason = why()
 					Library:Notify({ Title = "Watermark", Content = reason == "Upgrade to hide" and "Upgrade your plan to hide the watermark." or reason, Icon = "lock", Duration = 3 })
@@ -13109,7 +13327,7 @@ function Extra.Settings(tab, so)
 			if not named or named[k] and named[k]:ToHex() ~= Theme[k]:ToHex() then now = "Custom" end
 		end
 		out.Theme = sec:AddDropdown({
-			Name = "Theme", Options = names, Default = now, Flag = flag("Theme"), _swatch = function(name) return Library.Themes[name] end,
+			Name = "Theme", Options = names, Default = now, Flag = flag("Theme"), KeepOpen = so.KeepOpen ~= false, _swatch = function(name) return Library.Themes[name] end,
 			Callback = function(name)
 				if name == "Custom" or not Library.Themes[name] then return end
 				pending = nil
@@ -13124,6 +13342,7 @@ function Extra.Settings(tab, so)
 				if type(name) == "string" and Library.Themes[name] and name ~= Settings.Theme then Library:SetTheme(name) end
 			end
 			register({ Flag = "NyxBase" }, base, Settings.Theme)
+			win:_conn({ Disconnect = function() Extra.Retire("NyxBase", base, Library:_snapshot()) end })
 		end
 		if so.Accent ~= false then
 			local queued = false
@@ -13567,12 +13786,8 @@ function Library:CreateWindow(o)
 	local size = o.Size
 	if typeof(size) == "UDim2" then size = Vector2.new(size.X.Offset, size.Y.Offset) end
 	if typeof(size) ~= "Vector2" or size.X < 200 or size.Y < 200 then size = Vector2.new(720, 480) end
-	local toggleKey = o.ToggleKey
-	if type(toggleKey) == "string" then
-		local ok, k = pcall(function() return Enum.KeyCode[toggleKey] end)
-		toggleKey = ok and k or nil
-	end
-	if typeof(toggleKey) ~= "EnumItem" then toggleKey = Enum.KeyCode.RightShift end
+	local toggleKey = asKey(o.ToggleKey)
+	if typeof(toggleKey) ~= "EnumItem" or toggleKey.Name == "MouseButton1" then toggleKey = Enum.KeyCode.RightShift end
 	local fabMode = o.ToggleButton or "Auto"
 	local fabAlways = fabMode == "Always" or (fabMode == "Auto" and Handheld())
 
@@ -13874,6 +14089,8 @@ function Library:CreateWindow(o)
 	win.Blocked = win._barred ~= nil
 	win._blocked = win._blocked or win.Blocked
 	win._typing = o.SliderTyping == true
+	win._keepOpen = o.DropdownKeepOpen == true
+	win._dropSearch = o.DropdownSearch
 	if keyBtn then keyBtn.Refresh(true) end
 	local badge = New("TextButton", {
 		Text = "", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 26), AnchorPoint = Vector2.new(1, 0),
@@ -14336,6 +14553,7 @@ function Library:CreateWindow(o)
 		self.Destroyed = true
 		Extra.KeyStop(ks)
 		if o.OnClose then Spawn(o.OnClose) end
+		Extra.LetGo(self, gui)
 		local shown = self.Visible and root.Visible
 		self.Visible = false
 		if self._splash then pcall(self._splash.Cancel) end
@@ -14393,7 +14611,7 @@ function Library:CreateWindow(o)
 	minBtn.MouseButton1Click:Connect(Tap(Guard(function() win:SetVisible(false) end)))
 	local function reopenHint(mark)
 		mark = mark or tostring
-		local key = not IS_TOUCH and mark(win.ToggleKey.Name)
+		local key = not IS_TOUCH and mark(Extra.KeyName(win.ToggleKey))
 		local tap = fabAlways and ("tap the " .. mark(string.upper(o.ButtonText or title)) .. " button")
 		if key and tap then return "Press " .. key .. " or " .. tap .. " to bring it back." end
 		if key then return "Press " .. key .. " to bring it back." end
@@ -14423,7 +14641,9 @@ function Library:CreateWindow(o)
 		end)
 	end)))
 	win:_conn(UserInputService.InputBegan:Connect(Guard(function(input, processed)
-		if not processed and input.KeyCode == win.ToggleKey and not win._keySet then win:Toggle() end
+		local key = Extra.KeyOf(input)
+		if key == nil or key ~= win.ToggleKey or win._keySet then return end
+		if not processed or Extra.Mouse[key.Name] and win._covers(input.Position) then win:Toggle() end
 	end)))
 
 	local function showPage(tab, dir, instant)
@@ -14882,6 +15102,10 @@ function Library:CreateWindow(o)
 			Report("SetToggleKey", "'" .. tostring(key) .. "' isn't a key")
 			return false
 		end
+		if key.Name == "MouseButton1" then
+			Report("SetToggleKey", "The left mouse button can't open the menu, because every click would close it again")
+			return false
+		end
 		self.ToggleKey = key
 		self._keySet = true
 		Delay(0, function() self._keySet = nil end)
@@ -14949,7 +15173,7 @@ function Library:CreateWindow(o)
 		end
 		if o.Hint ~= false then
 			Delay(1.1, function()
-				WelcomeToast(title, win.ToggleKey.Name, string.upper(o.ButtonText or title), o.Icon)
+				WelcomeToast(title, Extra.KeyName(win.ToggleKey), string.upper(o.ButtonText or title), o.Icon)
 			end)
 		end
 		local missing = {}
@@ -15523,14 +15747,14 @@ local function deserialize(v)
 	if type(v) == "table" then
 		if v.__n then return nil end
 		if v.__c then return Color3.new(v.__c[1], v.__c[2], v.__c[3]) end
-		if v.__k then return Enum.KeyCode[v.__k] end
+		if v.__k then return asKey(v.__k) end
 	end
 	return v
 end
 
 Library.ConfigFolder = "NyxUI"
 
-function Library:GetConfig()
+function Library:_snapshot()
 	local out = {}
 	for flag, value in pairs(self.Flags) do out[flag] = serialize(value) end
 	if out.NyxBase then out.NyxBase = Settings.Theme end
@@ -15538,7 +15762,12 @@ function Library:GetConfig()
 		if out[flag] == nil and (opt.Type == "Keybind" or opt.Type == "Dropdown") then out[flag] = { __n = true } end
 		if opt._held ~= nil then out[flag] = opt._held.Raw end
 	end
-	return HttpService:JSONEncode(out)
+	for flag, raw in pairs(Extra.Kept) do out[flag] = raw end
+	return out
+end
+
+function Library:GetConfig()
+	return HttpService:JSONEncode(self:_snapshot())
 end
 
 function Library:SaveConfig(name)
@@ -15568,6 +15797,8 @@ function Library:LoadConfig(name)
 				elseif v ~= nil or opt:Get() ~= nil then
 					opt:Set(v)
 				end
+			elseif not opt and Extra.Kept[flag] ~= nil then
+				Extra.Kept[flag] = value
 			end
 		end
 	end
@@ -19287,7 +19518,7 @@ function Extra.Overlays()
 			if k == nil or k == false then return nil end
 			local code = asKey(k)
 			if typeof(code) == "EnumItem" then return code end
-			Report("ActionBar", "Key \"" .. tostring(k) .. "\" isn't a key name. Use one from Enum.KeyCode, like \"F\"")
+			Report("ActionBar", "Key \"" .. tostring(k) .. "\" isn't a key name. Use one from Enum.KeyCode, like \"F\", or \"RightClick\"")
 			return nil
 		end
 
@@ -20184,7 +20415,10 @@ function Extra.Overlays()
 					if item.held then
 						for id in pairs(copyOf(item.holders)) do
 							if typeof(id) == "EnumItem" then
-								local ok, down = pcall(function() return UserInputService:IsKeyDown(id) end)
+								local ok, down = pcall(function()
+									if Extra.Mouse[id.Name] then return UserInputService:IsMouseButtonPressed(id) end
+									return UserInputService:IsKeyDown(id)
+								end)
 								if ok and down == false then release(item, id) end
 							end
 						end
@@ -20240,11 +20474,11 @@ function Extra.Overlays()
 			end
 
 			conns[1] = UserInputService.InputBegan:Connect(Guard(function(input, processed)
-				if processed or not b.Shown or input.KeyCode == nil or input.KeyCode == Enum.KeyCode.Unknown then return end
-				if UserInputService:GetFocusedTextBox() then return end
+				local key = not processed and b.Shown and Extra.KeyDown(input) or nil
+				if not key or UserInputService:GetFocusedTextBox() then return end
 				for _, item in ipairs(copyOf(items)) do
-					if item.key == input.KeyCode and item.seen and not item.gone then
-						if item.spec.Hold then hold(item, input.KeyCode) else press(item) end
+					if item.key == key and item.seen and not item.gone then
+						if item.spec.Hold then hold(item, key) else press(item) end
 					end
 				end
 			end))
@@ -20271,9 +20505,10 @@ function Extra.Overlays()
 				end
 			end))
 			conns[3] = UserInputService.InputEnded:Connect(Guard(function(i)
-				if i.KeyCode ~= nil and i.KeyCode ~= Enum.KeyCode.Unknown then
+				local up = Extra.KeyOf(i)
+				if up then
 					for _, item in ipairs(copyOf(items)) do
-						if item.held and item.holders[i.KeyCode] then release(item, i.KeyCode) end
+						if item.held and item.holders[up] then release(item, up) end
 					end
 				end
 				for n = #touches, 1, -1 do
@@ -20524,14 +20759,14 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.29",
+		Version = "2.30",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"On phones you can tap the keybind list like buttons",
-			"Taps on the action bar don't get lost when your finger slips",
-			"Buttons press in and light up, even on a very quick tap",
-			"A button that isn't ready yet shakes",
+			"Long dropdowns have a search box",
+			"The theme list stays open, so you can click through the themes",
+			"Right click and middle click work as keybinds",
+			"Closing the menu switches off keybinds that are still on",
 		},
 	},
 })
@@ -20563,7 +20798,7 @@ Aim:AddDropdown({
 	Callback = function(v) print("Target:", v) end,
 })
 Aim:AddKeybind({
-	Name = "Hold to aim", Default = Enum.KeyCode.E, Mode = "Hold", Flag = "AimKey",
+	Name = "Hold to aim", Default = "RightClick", Mode = "Hold", Flag = "AimKey",
 	Callback = function(held) print("Aim held:", held) end,
 })
 Aim:AddKeybind({
@@ -20750,8 +20985,8 @@ local UserIcons = Nyx:AddUserIcons({
 	},
 })
 Wear:AddIconPicker({ Name = "Your icon", For = UserIcons, Default = "crown", Flag = "UserIcon", Tooltip = "Pick one, or paste the ID of any Roblox image." })
-Wear:AddDropdown({ Name = "Look", Options = Nyx.IconLooks, Default = "Medal", Flag = "IconLook", Callback = function(look) UserIcons:Set({ Look = look }) end })
-Wear:AddDropdown({ Name = "Shape", Options = Nyx.IconShapes, Default = "Circle", Flag = "IconShape", Callback = function(shape) UserIcons:Set({ Shape = shape }) end })
+Wear:AddDropdown({ Name = "Look", Options = Nyx.IconLooks, Default = "Medal", KeepOpen = true, Flag = "IconLook", Callback = function(look) UserIcons:Set({ Look = look }) end })
+Wear:AddDropdown({ Name = "Shape", Options = Nyx.IconShapes, Default = "Circle", KeepOpen = true, Flag = "IconShape", Callback = function(shape) UserIcons:Set({ Shape = shape }) end })
 Wear:AddSlider({ Name = "Icon size", Min = 14, Max = 60, Default = 24, Increment = 2, Suffix = "px", Flag = "IconSize", Callback = function(size) UserIcons:Set({ Size = size }) end })
 Wear:AddDropdown({
 	Name = "Outline", Options = { "From the look", "Sunset", "Ocean", "Mint", "None" }, Default = "From the look", Flag = "IconOutline",
@@ -20886,7 +21121,7 @@ local Extra = Premium:AddSection({ Name = "Extras", Icon = "wand-2", Side = "Lef
 Extra:AddToggle({ Name = "Auto farm", Flag = "AutoFarm" })
 Extra:AddSlider({ Name = "Farm speed", Min = 1, Max = 10, Default = 4, Flag = "FarmSpeed", ShowIf = "AutoFarm" })
 local More = Premium:AddSection({ Name = "Teleports", Icon = "map-pin", Side = "Right" })
-More:AddDropdown({ Name = "Destination", Options = { "Spawn", "Shop", "Boss arena" }, Default = "Spawn" })
+More:AddDropdown({ Name = "Destination", Options = { "Spawn", "Shop", "Boss arena", "Harbor", "Castle", "Desert", "Volcano", "Ice cave", "Sky island", "Old mine" }, Default = "Spawn" })
 More:AddButton({ Name = "Teleport" })
 
 --// Features
@@ -20922,8 +21157,8 @@ local function paintKey()
 end
 local withKey = { "One per plan" }
 for _, name in ipairs(Nyx.KeyButtonLooks) do withKey[#withKey + 1] = name end
-KeyLook:AddDropdown({ Name = "Without a key", Options = Nyx.KeyButtonLooks, Default = "Alert", Flag = "NoKeyLook", Callback = function(look) looks.NoKey = look paintKey() end })
-KeyLook:AddDropdown({ Name = "With a key", Options = withKey, Default = "One per plan", Flag = "KeyLook", Callback = function(look) looks.Key = look paintKey() end })
+KeyLook:AddDropdown({ Name = "Without a key", Options = Nyx.KeyButtonLooks, Default = "Alert", KeepOpen = true, Flag = "NoKeyLook", Callback = function(look) looks.NoKey = look paintKey() end })
+KeyLook:AddDropdown({ Name = "With a key", Options = withKey, Default = "One per plan", KeepOpen = true, Flag = "KeyLook", Callback = function(look) looks.Key = look paintKey() end })
 KeyLook:AddDropdown({ Name = "Pressing it with a key", Options = { "Key", "Plans", "None" }, Default = "Key", Flag = "KeyClick", Callback = function(what) looks.Click = what paintKey() end })
 KeyLook:AddLabel("The key is NYX-DEMO-KEY. Change your plan under Settings to see each plan's look.")
 
