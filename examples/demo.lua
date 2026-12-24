@@ -58,13 +58,12 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.35",
+		Version = "2.36",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Script owners can run their own Discord bot",
-			"It makes keys, blocks people and posts stats, your way",
-			"A new setup app checks your keys and does the rest",
+			"The Nyx credit can't be hidden or taken out anymore",
+			"The Discord bot says Created by Nyx under every message",
 		},
 	},
 })
@@ -507,9 +506,27 @@ local function paintKey()
 end
 local withKey = { "One per plan" }
 for _, name in ipairs(Nyx.KeyButtonLooks) do withKey[#withKey + 1] = name end
-KeyLook:AddDropdown({ Name = "Without a key", Options = Nyx.KeyButtonLooks, Default = "Alert", KeepOpen = true, Flag = "NoKeyLook", Callback = function(look) looks.NoKey = look paintKey() end })
-KeyLook:AddDropdown({ Name = "With a key", Options = withKey, Default = "One per plan", KeepOpen = true, Flag = "KeyLook", Callback = function(look) looks.Key = look paintKey() end })
-KeyLook:AddDropdown({ Name = "Pressing it with a key", Options = { "Key", "Plans", "None" }, Default = "Key", Flag = "KeyClick", Callback = function(what) looks.Click = what paintKey() end })
+KeyLook:AddDropdown({
+	Name = "Without a key", Options = Nyx.KeyButtonLooks, Default = "Alert", KeepOpen = true, Flag = "NoKeyLook",
+	Callback = function(look)
+		looks.NoKey = look
+		paintKey()
+	end,
+})
+KeyLook:AddDropdown({
+	Name = "With a key", Options = withKey, Default = "One per plan", KeepOpen = true, Flag = "KeyLook",
+	Callback = function(look)
+		looks.Key = look
+		paintKey()
+	end,
+})
+KeyLook:AddDropdown({
+	Name = "Pressing it with a key", Options = { "Key", "Plans", "None" }, Default = "Key", Flag = "KeyClick",
+	Callback = function(what)
+		looks.Click = what
+		paintKey()
+	end,
+})
 KeyLook:AddLabel("The key is NYX-DEMO-KEY. Change your plan under Settings to see each plan's look.")
 
 local KeyTime = Features:AddSection({ Name = "Key time", Icon = "timer", Side = "Right" })

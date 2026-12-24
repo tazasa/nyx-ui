@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.35.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.36.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -3990,7 +3990,7 @@ Hosts for Discord bots, like Wispbyte, are worth a look. Free plans change often
 4. Open the new file `settings.json`. It has your password. You can change it to one of your own with at least 12 characters, then restart.
 5. Open the address your host shows for your server, with `http://` in front and the port behind it. Type your password. The page works like the one [above](#making-your-server), and the lines for your script have your address in them.
 
-**The bot shows as online here,** because it stays connected to Discord. [Setting it up](#setting-up-the-bot) is the same, and it works without `https://`.
+**The bot shows as online here,** because it stays connected to Discord. Under its name it says `Created by Nyx | /panel`. [Setting it up](#setting-up-the-bot) is the same, and it works without `https://`.
 
 **Never share `settings.json` or the `data` folder.** Your password, keys and players are in there. Download a copy of `data` now and then while the server is stopped, because a free host can disappear.
 
@@ -4337,7 +4337,7 @@ In your own words, names in curly brackets are filled in for you. The bot shows 
 | `{event}`, `{detail}` | For [your own events](#your-own-events). |
 | `{bot}`, `{keys}`, `{time}` | Your bot's name, and how many keys you sent and how long they last. |
 
-**Back to normal** undoes all of it, except your channels and staff. The small "Powered by Nyx UI" at the bottom stays.
+**Back to normal** undoes all of it, except your channels and staff. **Created by Nyx** at the bottom, with its icon, stays. Every message gets it right before it goes out, and in a copy of the server where its words or link were changed, the bot only answers that the credit was changed. Keys, players and icons go on working there, so nobody who plays is locked out.
 
 #### Other key services in the bot
 
@@ -5131,6 +5131,16 @@ Capital letters don't matter. **You have to pick one.** The menu doesn't open, a
 - `Credit` is missing, or isn't one of the three.
 - `Intro = false` is in your options. It used to skip the animation. Take it out.
 
+**Leave the credit in, and you never notice any of this.** Nyx looks at its own credit while it shows:
+
+| What happened to it | What Nyx does |
+|---|---|
+| Something hid it, renamed it or made it unreadable during the startup | The menu opens as always, with a small **Made with Nyx Library** badge on its bottom edge. The badge stays until the menu is closed for good. |
+| Something keeps removing that badge too | The menu closes with the notification **This menu closed**, and the console says why. |
+| The name or the link was changed in a copy of the library | The menu doesn't open, and a notification says where to get the real one. |
+
+It only ever stops the menu. Nothing is sent anywhere, and nothing happens to the player or their files. If the badge shows up in a menu that never touched the credit, another script did, or the startup had an error. A line in the console says which of the two it was.
+
 A script that is itself called Nyx has the name in its card already, so it skips the NYX LIBRARY moment. With `ReduceMotion`, `"Card"` fades the words in and out without the Nyx logo, and `"Both"` shows only the badge.
 
 ### Closing
@@ -5624,7 +5634,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.35.0"`. |
+| `Nyx.Version` | string | `"2.36.0"`. |
 
 ### Window
 

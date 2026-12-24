@@ -189,7 +189,7 @@ async function connect(turn) {
       if (gate.session) return send(6, { token, session_id: gate.session.id, seq: gate.session.seq });
       return send(2, {
         token, intents: 0, properties: { os: process.platform, browser: "nyx", device: "nyx" },
-        presence: { since: null, afk: false, status: "online", activities: [{ name: "Custom Status", type: 4, state: "/panel | Powered by Nyx UI" }] },
+        presence: { since: null, afk: false, status: "online", activities: [{ name: "Custom Status", type: 4, state: server.status }] },
       });
     }
     if (op === 11) heard = true;

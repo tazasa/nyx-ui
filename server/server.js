@@ -45,6 +45,8 @@ const COUNTS = ["runs", "people", "fresh", "refused", "keyed", "trials", "blocke
 const NEWS = { new: "New players", start: "Every start", key: "Keys used for the first time", given: "Keys from ad links", wrong: "Lots of wrong keys", blocked: "Blocked people who try", trial: "Free trials", event: "Your own events" };
 const DISCORD = "https://discord.com/api/v10";
 const SITE = "https://tazasa.github.io/nyx-ui/";
+const CREDIT = `Created by [**Nyx**](${SITE})`;
+const CHANGED = "The Nyx credit was changed in this copy of the server, so the bot is off. Keys and icons still work. Get the real one at github.com/tazasa/nyx-ui.";
 
 const code = /^[0-9a-f]{32}$/;
 const bytes = new TextEncoder();
@@ -1289,7 +1291,25 @@ async function reach(address, options, name) {
   return { status: back.status, ok: back.ok, data };
 }
 
+function real() {
+  let sum = 7;
+  for (let i = 0; i < CREDIT.length; i++) sum = (sum * 31 + CREDIT.charCodeAt(i) * (i + 1)) % 2147483;
+  return sum === 1568548;
+}
+
+function signed(message) {
+  if (!message || !Array.isArray(message.components) || message.custom_id) return message;
+  if (!real()) return { flags: (message.flags || 0) | 32768, allowed_mentions: { parse: [] }, components: [{ type: 10, content: CHANGED }] };
+  const boxed = message.components.length === 1 && message.components[0].type === 17;
+  const inside = boxed ? message.components[0].components : message.components;
+  const last = inside.at(-1), text = last && last.type === 10 ? String(last.content) : "";
+  if (text.endsWith(CREDIT) && /(^|\n)(<:\w+:\d+> )?$/.test(text.slice(0, -CREDIT.length))) return message;
+  const more = [...inside, { type: 14, divider: true, spacing: 1 }, { type: 10, content: CREDIT }];
+  return { ...message, components: boxed ? [{ ...message.components[0], components: more }] : more };
+}
+
 function discord(token, method, path, body) {
+  if (body && path.includes("/messages")) body = signed(body);
   return reach(DISCORD + path, {
     method,
     headers: { "Content-Type": "application/json", "User-Agent": "DiscordBot (https://discord.com, 1)", ...(token ? { Authorization: "Bot " + token } : {}) },
@@ -1301,11 +1321,26 @@ async function loadBot(db) {
   const { results } = await db.prepare("SELECT name, value FROM bot").all();
   const rows = Object.fromEntries(results.map((row) => [row.name, row.value]));
   const read = (name, other) => (rows[name] ? JSON.parse(rows[name]) : other);
-  return { rows, app: read("app", null), place: read("place", null), emojis: read("emojis", {}), plugs: read("plugs", {}), look: { ...LOOK, ...read("look", {}) } };
+  return { rows, app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), plugs: read("plugs", {}), look: { ...LOOK, ...read("look", {}) } };
 }
 
 function saveBot(db, name, value) {
   return db.prepare("INSERT OR REPLACE INTO bot (name, value) VALUES (?, ?)").bind(name, typeof value === "string" ? value : JSON.stringify(value)).run();
+}
+
+async function addLogo(db, bot, token, again) {
+  const now = Math.floor(Date.now() / 1000);
+  if (!bot.app || (!again && (bot.logo.id || now - (bot.logo.tried || 0) < DAY))) return;
+  const path = `/applications/${bot.app.id}/emojis`, name = "nyx_logo", { data } = await discord(token, "GET", path);
+  const there = ((data && data.items) || []).find((e) => e.name === name);
+  const made = there ? { ok: true, data: there } : await discord(token, "POST", path, { name, image: "data:image/png;base64," + LOGO });
+  bot.logo = made.ok && made.data ? { id: made.data.id, name } : { tried: now };
+  await saveBot(db, "logo", bot.logo);
+}
+
+async function credits(db, secret) {
+  const bot = await loadBot(db);
+  if (bot.app && !bot.logo.id) await addLogo(db, bot, await unseal(bot.rows.token, secret));
 }
 
 function sayLeft(until, now) {
@@ -1904,6 +1939,7 @@ const EMOJI_NAMES = {
   trial: ["hourglass", "timer", "free"], time: ["clock", "alarm", "extend"], off: ["lock", "locked", "disable"], on: ["unlock", "unlocked", "enable"], reset: ["recycle", "free_key"], trash: ["delete", "bin", "remove"], refresh: ["loading", "reload", "spin", "loop"], note: ["pencil", "edit", "write", "memo"], gift: ["present", "giveaway", "dm"],
   warn: ["warning", "alert"], stats: ["chart", "graph", "analytics"], star: ["top", "favorite"], bell: ["log", "logs", "notification"], server: ["servers", "service"], offline: ["away", "inactive"], rocket: ["launch", "ready"], gear: ["settings", "cog", "options"],
 };
+const LOGO = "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";
 const RED = 0xff4d4d, GREEN = 0x3ddc84, EMBER = 0xff6b4a;
 
 const THEMES = { ember: ["Ember", EMBER], solar: ["Solar", 0xffb938], verdant: ["Verdant", 0x35c98a], ocean: ["Ocean", 0x3b9eff], violet: ["Violet", 0x9b6bff], sakura: ["Sakura", 0xff8fc2], crimson: ["Crimson", 0xe5304f], mono: ["Mono", 0xc9ccd6] };
@@ -1971,10 +2007,13 @@ function drawing(bot) {
     const inside = [
       { type: 10, content: look.title === "big" ? "## " + head : look.title === "medium" ? "### " + head : `${face(spot)} **${title}**`.trim() },
       ...parts.filter(Boolean).map((content) => ({ type: 10, content: tidy(content).slice(0, 3400) })),
+    ];
+    if (spot === "nyx" && bot.logo.id) inside.unshift({ type: 9, components: inside.splice(0, 2), accessory: { type: 11, media: { url: `https://cdn.discordapp.com/emojis/${bot.logo.id}.png?size=128` }, description: "Created by Nyx" } });
+    inside.push(
       ...rows.map((row) => (typeof row === "string" ? { type: 10, content: row } : { type: 1, components: row.filter(Boolean) })).filter((row) => row.type === 10 || row.components.length > 0),
       { type: 14, divider: true, spacing: 1 },
-      { type: 10, content: `${look.line ? look.line + "\n" : ""}-# ${["", face("nyx"), "Powered by"].filter(Boolean).join(" ")} [Nyx UI](${SITE})` },
-    ];
+      { type: 10, content: `${look.line ? look.line + "\n" : ""}${bot.logo.id ? `<:${bot.logo.name}:${bot.logo.id}> ` : ""}${CREDIT}` },
+    );
     const accent = { [EMBER]: look.color, [GREEN]: look.good, [RED]: look.bad }[color];
     return { flags: 32768 | 64, allowed_mentions: { parse: [] }, components: look.style === "none" ? inside : [{ type: 17, ...(look.style === "bar" ? { accent_color: accent } : {}), components: inside }] };
   };
@@ -2708,7 +2747,8 @@ async function hear(request, env, ctx, secret) {
 
   const ask = JSON.parse(raw);
   if (ask.type === 1) return Response.json({ type: 1 });
-  return Response.json(await reply(ask, { request, db: env.DB, bot, secret, ctx }));
+  const back = await reply(ask, { request, db: env.DB, bot, secret, ctx });
+  return Response.json({ ...back, data: signed(back.data) });
 }
 
 async function reply(ask, { request, db, bot, secret, ctx }) {
@@ -2826,6 +2866,7 @@ async function botAdmin(request, db, ask, secret) {
   }
 
   if (ask.do === "bot-on") {
+    if (!real()) return no(CHANGED);
     const typed = typeof ask.token === "string" ? ask.token.trim().replace(/^Bot\s+/i, "") : "";
     if (!/^[\w-]{18,40}\.[\w-]{4,12}\.[\w-]{20,80}$/.test(typed)) return no("That isn't a bot token. On Discord's page for your bot, open Bot, then press Reset Token and copy it.");
     const { origin } = new URL(request.url);
@@ -2836,21 +2877,22 @@ async function botAdmin(request, db, ask, secret) {
     if (before && before !== here && ask.sure !== true) return no("This bot already answers somewhere else.", { sure: "This bot already answers at " + before.slice(0, 150) + ". It will stop working there. Use it here anyway?" });
     await saveBot(db, "app", { id: data.id, name: data.name, verify: data.verify_key });
     await saveBot(db, "token", await seal(typed, secret));
-    if (bot.app && bot.app.id !== data.id) await db.prepare("DELETE FROM bot WHERE name IN ('place', 'emojis', 'tick')").run();
-    const about = (data.description || "").trim();
-    const credit = "Powered by Nyx UI: " + SITE;
-    const set = await discord(typed, "PATCH", "/applications/@me", { interactions_endpoint_url: here, ...(about.includes(SITE) ? {} : { description: about ? about.slice(0, 398 - credit.length) + "\n\n" + credit : credit }) });
+    if (bot.app && bot.app.id !== data.id) await db.prepare("DELETE FROM bot WHERE name IN ('place', 'emojis', 'logo', 'tick')").run();
+    const credit = "Created by Nyx: " + SITE, about = (data.description || "").trim().replace("Powered by Nyx UI: " + SITE, credit);
+    const set = await discord(typed, "PATCH", "/applications/@me", { interactions_endpoint_url: here, ...(about.includes(SITE) ? { description: about } : { description: about ? about.slice(0, 398 - credit.length) + "\n\n" + credit : credit }) });
     if (!set.ok) {
       await db.prepare("DELETE FROM bot WHERE name IN ('app', 'token', 'place')").run();
       if (gate) return no("Discord didn't take that. Try again in a moment.");
       return no("Discord couldn't reach this server at " + here + ". The address has to start with https:// and be open to everyone.");
     }
+    await addLogo(db, { app: data, logo: {} }, typed, true).catch((problem) => console.error(problem.say || problem));
     if (gate) gate.restart();
     return answer({ ok: true });
   }
 
   if (ask.do === "bot-set") {
     const t = await token();
+    await addLogo(db, bot, t).catch((problem) => console.error(problem.say || problem));
     const ids = (list) => (Array.isArray(list) ? list.filter((id) => typeof id === "string" && /^\d{5,25}$/.test(id)).slice(0, 25) : []);
     const [guild] = ids([ask.guild]);
     if (!guild) return no("Pick your Discord server first.");
@@ -2929,6 +2971,7 @@ async function botAdmin(request, db, ask, secret) {
 }
 
 export default {
+  status: "Created by Nyx | /panel",
   host(own) {
     gate = own;
     ICONS_PER_DAY *= 20;
@@ -2942,12 +2985,14 @@ export default {
   },
   async press(ask, env, ctx) {
     const bot = await loadBot(env.DB);
-    return bot.app ? reply(ask, { request: new Request("http://localhost/discord"), db: env.DB, bot, secret: env.ADMIN_PASSWORD, ctx }) : null;
+    if (!bot.app) return null;
+    const back = await reply(ask, { request: new Request("http://localhost/discord"), db: env.DB, bot, secret: env.ADMIN_PASSWORD, ctx });
+    return { ...back, data: signed(back.data) };
   },
   async scheduled(event, env) {
     if (!env.DB || typeof env.ADMIN_PASSWORD !== "string" || env.ADMIN_PASSWORD.length < 12) return;
     await prepare(env.DB);
-    for (const work of [deliver, pulse]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
+    for (const work of [credits, deliver, pulse]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);

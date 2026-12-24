@@ -1,4 +1,4 @@
--- Nyx UI v2.35.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.36.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.35.0
+--[[ Nyx UI v2.36.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.35.0",
+	Version = "2.36.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -4724,7 +4724,10 @@ function Extra.Hash(text)
 		while count < 64 do
 			local prime = true
 			for i = 2, math.floor(math.sqrt(n)) do
-				if n % i == 0 then prime = false break end
+				if n % i == 0 then
+					prime = false
+					break
+				end
 			end
 			if prime then
 				count = count + 1
@@ -6562,7 +6565,10 @@ function Extra.KeyEnds(ks, key, info)
 			local e, st = ks.Expires(key, info)
 			return { e, st }
 		end)
-		if not ok then Report("KeySystem.Expires", a) return end
+		if not ok then
+			Report("KeySystem.Expires", a)
+			return
+		end
 		ends, began = a[1], a[2] or b
 	end
 	if ends == nil then return end
@@ -7261,7 +7267,10 @@ function Extra.KeyBanNote(ks, set)
 	there = ok and there == true
 	if set == nil or set == there then return there end
 	pcall(function()
-		if not set and delfile then delfile(path) return end
+		if not set and delfile then
+			delfile(path)
+			return
+		end
 		Extra.MakeFolder()
 		writefile(path, set and "1" or "")
 	end)
@@ -10533,7 +10542,10 @@ function Library:Notify(o)
 				return
 			end
 			for i, one in ipairs(Extra.Toasts.Queue) do
-				if one == item then table.remove(Extra.Toasts.Queue, i) break end
+				if one == item then
+					table.remove(Extra.Toasts.Queue, i)
+					break
+				end
 			end
 		end,
 	}
@@ -11174,9 +11186,130 @@ function Extra.ShowBlocked(gui, win, log, closed)
 end
 
 Extra.Site = "https://tazasa.github.io/nyx-ui/"
+Extra.Maker = "Nyx Library"
+Extra.Signs = {}
+function Extra.Tally(text)
+	local sum = 7
+	for i = 1, #text do sum = (sum * 31 + string.byte(text, i) * i) % 2147483 end
+	return sum
+end
+
+function Extra.Badge(parent)
+	local badge = New("TextButton", {
+		Text = "", AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 0.06, Bind = { BackgroundColor3 = "Background" }, Parent = parent,
+	})
+	Corner(badge, "full")
+	Pad(badge, 7, 0, 11, 0)
+	List(badge, 6, true).VerticalAlignment = Enum.VerticalAlignment.Center
+	local edge = New("UIStroke", { Thickness = 1, Color = WHITE, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = badge })
+	Palette.Paint(New("UIGradient", { Parent = edge }), 0.3)
+	local mark = New("Frame", { Size = UDim2.fromOffset(16, 16), BackgroundTransparency = 1, LayoutOrder = 1, Parent = badge })
+	Logo(mark, 16):Set(1)
+	local made = New("TextLabel", {
+		Text = "Made with", FontFace = Fonts.Medium, TextSize = 12, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 2, Bind = { TextColor3 = "SubText" }, Parent = badge,
+	})
+	local name = New("TextLabel", {
+		Text = Extra.Maker, FontFace = Fonts.Heavy, TextSize = 13, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 3, Bind = { TextColor3 = "Text" }, Parent = badge,
+	})
+	for _, o in ipairs({ mark, made, name }) do NonInteract(o) end
+	return badge, mark, made, name
+end
+
+function Extra.Legible(label, gui)
+	local ink, back = label.TextColor3, Theme.Background
+	if gui.Enabled == false or label.AbsoluteSize.Y < 4 then return false end
+	if math.abs(ink.R - back.R) + math.abs(ink.G - back.G) + math.abs(ink.B - back.B) < 0.2 then return false end
+	if label.TextTransparency > 0.6 or label.TextSize < 8 then return false end
+	local at, size, from, room = label.AbsolutePosition, label.AbsoluteSize, gui.AbsolutePosition, gui.AbsoluteSize
+	local x, y = at.X + size.X * 0.5 - from.X, at.Y + size.Y * 0.5 - from.Y
+	return room.X < 10 or x > -80 and y > -80 and x < room.X + 80 and y < room.Y + 80
+end
+
+function Extra.Vouch(gui, nyx)
+	local sign = Extra.Signs[gui]
+	if not sign then return end
+	local look
+	look = function(dt)
+		if nyx.Leaving or nyx.Gone then
+			Tickers[look] = nil
+			return
+		end
+		for label, word in pairs(nyx.Marks) do
+			if label.Text ~= word then label.Text, sign.Hurt = word, true end
+		end
+		local o = nyx.Name
+		while o and o ~= gui do
+			if not o.Visible then o.Visible, sign.Hurt = true, true end
+			o = o.Parent
+		end
+		if not o then
+			sign.Hurt = true
+			Tickers[look] = nil
+		elseif Extra.Tally(nyx.Name.Text) == 286463 and (os.clock() < nyx.Till or Extra.Legible(nyx.Name, gui)) then
+			sign.Seen = sign.Seen + math.min(dt, 0.1)
+		end
+	end
+	Tickers[look] = true
+end
+
+function Extra.Unsigned(win)
+	local why = "The Nyx credit was taken out of it. Leave it in and the menu stays open."
+	Library:Notify({ Title = "This menu closed", Content = why, Type = "error", Duration = 20 })
+	Report("Nyx credit", why)
+	win:Destroy(true)
+end
+
+function Extra.Owe(win, gui, root)
+	local sign = Extra.Signs[gui]
+	if sign.Tag then return end
+	local name, up = nil, false
+	local function put()
+		local holder = New("Frame", {
+			Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.new(), BackgroundTransparency = 1, ZIndex = 60, Parent = root,
+		})
+		local badge, _, _, label = Extra.Badge(holder)
+		badge.MouseButton1Click:Connect(Guard(function()
+			if copyText(Extra.Site) then Library:Notify({ Title = Extra.Maker, Content = "Link copied.", Icon = "link", Duration = 4 }) end
+		end, "Nyx credit"))
+		sign.Tag, sign.Fade, name, up = holder, GroupFade({ badge }), label, false
+		sign.Fade.A = 1
+	end
+	local function whole()
+		local o = name
+		while o and o ~= root do
+			if not o.Visible then return false end
+			o = o.Parent
+		end
+		return o ~= nil and Extra.Tally(name.Text) == 286463 and (sign.Fade.A > 0.4 or name.TextTransparency <= 0.6)
+	end
+	put()
+	pcall(warn, "[Nyx " .. Library.Version .. "] the Nyx credit " .. (sign.Hurt and "was changed" or "didn't show") .. " during the startup, so the menu shows it")
+	Spawn(function()
+		while not win.Destroyed and gui.Parent do
+			if not whole() then
+				sign.Count = sign.Count + 1
+				sign.Tag:Destroy()
+				if sign.Count > 3 then
+					Extra.Unsigned(win)
+					return
+				end
+				put()
+			end
+			if win.Visible ~= up then
+				up = win.Visible
+				Spring(sign.Fade, { A = up and 0 or 1 }, Presets.Smooth)
+			end
+			task.wait(0.1)
+		end
+	end)
+end
+
 function Extra.Credit(gui, cx, y, place)
 	local layer = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 49, Parent = gui })
-	local out = { Layer = layer, Over = false, Till = 0, Leaving = false, Gone = false, Links = {}, Hits = {}, Tone = nil, Badge = nil, Fade = nil, Tag = nil, Brand = nil, Word = nil, Icon = nil }
+	local out = { Layer = layer, Over = false, Till = 0, Leaving = false, Gone = false, Links = {}, Hits = {}, Tone = nil, Badge = nil, Fade = nil, Tag = nil, Brand = nil, Word = nil, Icon = nil, Name = nil, Marks = {} }
 
 	local function flip(on, move)
 		for _, link in ipairs(out.Links) do
@@ -11262,36 +11395,18 @@ function Extra.Credit(gui, cx, y, place)
 	if place == "card" then return out end
 
 	local spot = New("Frame", { Position = UDim2.fromOffset(cx, y), Size = UDim2.new(), BackgroundTransparency = 1, Parent = layer })
-	local badge = New("TextButton", {
-		Text = "", AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundTransparency = 0.06, Bind = { BackgroundColor3 = "Background" }, Parent = spot,
-	})
-	Corner(badge, "full")
-	Pad(badge, 7, 0, 11, 0)
-	List(badge, 6, true).VerticalAlignment = Enum.VerticalAlignment.Center
-	local edge = New("UIStroke", { Thickness = 1, Color = WHITE, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = badge })
-	Palette.Paint(New("UIGradient", { Parent = edge }), 0.3)
-	local mark = New("Frame", { Size = UDim2.fromOffset(16, 16), BackgroundTransparency = 1, LayoutOrder = 1, Parent = badge })
-	Logo(mark, 16):Set(1)
+	local badge, mark, made, name = Extra.Badge(spot)
 	local said = New("TextLabel", {
 		Text = "Link copied", FontFace = Fonts.Bold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 1,
 		Position = UDim2.fromOffset(22, 0), Size = UDim2.fromOffset(110, 16), Bind = { TextColor3 = "Text" }, Parent = mark,
 	})
-	local made = New("TextLabel", {
-		Text = "Made with", FontFace = Fonts.Medium, TextSize = 12, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
-		LayoutOrder = 2, Bind = { TextColor3 = "SubText" }, Parent = badge,
-	})
-	local name = New("TextLabel", {
-		Text = "Nyx Library", FontFace = Fonts.Heavy, TextSize = 13, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
-		LayoutOrder = 3, Bind = { TextColor3 = "Text" }, Parent = badge,
-	})
 	local copy, check, icons = out.Icons(badge, 12)
 	icons.LayoutOrder = 4
-	for _, o in ipairs({ mark, said, made, name, icons }) do NonInteract(o) end
+	for _, o in ipairs({ said, icons }) do NonInteract(o) end
 	out.Links[1] = { Rest = { made, name, copy }, Said = { said, check } }
 	out.Hover(badge, copy, made, badge)
 	badge.MouseButton1Click:Connect(Guard(out.Copy, "Nyx credit"))
-	out.Badge = spot
+	out.Badge, out.Name, out.Marks[name] = spot, name, Extra.Maker
 	out.Fade = GroupFade({ badge })
 	out.Fade.A = 1
 	return out
@@ -11444,8 +11559,9 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 				Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -14, 1, 0), Bind = { TextColor3 = color }, Parent = row,
 			})
 		end
-		local name, said = line("Nyx Library", 0, "SubText"), line("Link copied", 1, "Text")
+		local name, said = line(Extra.Maker, 0, "SubText"), line("Link copied", 1, "Text")
 		nyx.Links[1] = { Rest = { name, copy }, Said = { said, check } }
+		nyx.Name, nyx.Marks[name] = name, Extra.Maker
 		nyx.Tag = nyx.Area(cx - S / 2 + 14, cy - S / 2 + 4, 86, 23)
 		nyx.Hover(nyx.Tag, copy, name)
 	else
@@ -11454,6 +11570,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 			Position = UDim2.fromOffset(25, 13), Size = UDim2.fromOffset(80, 12), Bind = { TextColor3 = "Muted" }, Parent = info,
 		})
 	end
+	Extra.Vouch(gui, nyx)
 	local dot = New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(S - 28, 19), Size = UDim2.fromOffset(6, 6),
 		Bind = { BackgroundColor3 = "Accent" }, Parent = info,
@@ -11533,6 +11650,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 			TextTransparency = 1, LayoutOrder = 1, Bind = { TextColor3 = "SubText" }, Parent = brandTag,
 		})
 		local icons
+		nyx.Marks[nyx.Word] = "LIBRARY"
 		nyx.Icon, _, icons = nyx.Icons(brandTag, 11)
 		icons.LayoutOrder = 2
 		nyx.Icon.ImageTransparency = 1
@@ -14390,9 +14508,12 @@ function Extra.StartRule(o)
 	local pick = o.Credit
 	local place = type(pick) == "string" and string.lower(pick) or nil
 	local good = place == "below" or place == "card" or place == "both"
-	if good and o.Intro ~= false then return place end
+	local real = Extra.Tally(Extra.Maker .. Extra.Site) == 1558715
+	if good and real and o.Intro ~= false then return place end
 	local why, fix
-	if good then
+	if not real then
+		why, fix = "The Nyx credit was changed in this copy of the library.", "Get the real one at github.com/tazasa/nyx-ui."
+	elseif good then
 		why, fix = "The startup animation can't be skipped.", "Take `Intro = false` out of `CreateWindow`."
 	else
 		why = pick == nil and "`Credit` is missing." or "`Credit = " .. tostring(pick) .. "` isn't one of the choices."
@@ -14548,6 +14669,7 @@ function Library:CreateWindow(o)
 	})
 	Mount(gui)
 	win.Gui = gui
+	Extra.Signs[gui] = { Seen = 0, Hurt = false, Tag = nil, Fade = nil, Count = 0 }
 
 	local camera = workspace.CurrentCamera
 	local function screen()
@@ -15209,6 +15331,7 @@ function Library:CreateWindow(o)
 		self.Visible = v
 		if not v and self._tip then self._tip.hide() end
 		if self._onVisible then self._onVisible(v) end
+		if v and (Extra.Signs[gui].Hurt or Extra.Signs[gui].Seen < 0.4) then Extra.Owe(self, gui, root) end
 		if v then
 			local arrive = self._arrive and os.clock() - self._arrive < 2
 			self._arrive = nil
@@ -15301,6 +15424,7 @@ function Library:CreateWindow(o)
 			if self._previewing then Extra.HushToasts(false) end
 			whole.Destroy()
 			gui:Destroy()
+			Extra.Signs[gui] = nil
 		end
 		local played = false
 		if shown and quick ~= true and not Settings.ReduceMotion then
@@ -15315,6 +15439,7 @@ function Library:CreateWindow(o)
 		local pace = played and Presets.Fast or Presets.Snappy
 		if not played then Spring(root, { Position = dragTarget + UDim2.fromOffset(0, 10) }, Presets.Smooth) end
 		Spring(shadowFade, { A = 1 }, pace)
+		if Extra.Signs[gui].Fade then Spring(Extra.Signs[gui].Fade, { A = 1 }, pace) end
 		Spring(rimStroke, { Transparency = 1 }, pace)
 		Spring(cometStroke, { Transparency = 1 }, pace)
 		Spring(winFade, { A = 1 }, pace, function() root.Visible = false end)
@@ -15422,6 +15547,11 @@ function Library:CreateWindow(o)
 		if self._search and self._search.on then self._search.close(true) end
 		local old = self.Current
 		if old == tab then return end
+		local sign = Extra.Signs[gui]
+		if old and root.Visible and not self.Destroyed and not (sign and (sign.Tag or sign.Seen >= 0.4 and not sign.Hurt)) then
+			Extra.Unsigned(self)
+			return
+		end
 		self.Current = tab
 		if self._tip then self._tip.hide() end
 
@@ -16142,7 +16272,10 @@ function Library:CreateWindow(o)
 		Extra.HushToasts(true)
 		local cover = Extra.BlockedGui()
 		Delay(0.35, function()
-			if win.Destroyed then cover:Destroy() return end
+			if win.Destroyed then
+				cover:Destroy()
+				return
+			end
 			Delay(0.3, function()
 				if win._previewing then gui.Enabled = false end
 			end)
@@ -18468,7 +18601,10 @@ function Extra.Overlays()
 
 		function d.leave()
 			for i, x in ipairs(docked) do
-				if x == d then table.remove(docked, i) break end
+				if x == d then
+					table.remove(docked, i)
+					break
+				end
 			end
 			if held == d then held = nil end
 			for _, c in ipairs(d.conns) do c:Disconnect() end
@@ -18520,7 +18656,15 @@ function Extra.Overlays()
 		d = d or {}
 		local seat, show
 		local c = sheet(o, hud(), {
-			live = function() return p.Shown end, grab = function(part) if seat then seat.grab(part) else p._late = p._late or {} p._late[#p._late + 1] = part end end,
+			live = function() return p.Shown end,
+			grab = function(part)
+				if seat then
+					seat.grab(part)
+					return
+				end
+				p._late = p._late or {}
+				p._late[#p._late + 1] = part
+			end,
 			least = d.least or 150, most = d.most or 320, padX = 12, padY = 10,
 		})
 		local card = c.Card
@@ -21570,13 +21714,12 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.35",
+		Version = "2.36",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Script owners can run their own Discord bot",
-			"It makes keys, blocks people and posts stats, your way",
-			"A new setup app checks your keys and does the rest",
+			"The Nyx credit can't be hidden or taken out anymore",
+			"The Discord bot says Created by Nyx under every message",
 		},
 	},
 })
@@ -22019,9 +22162,27 @@ local function paintKey()
 end
 local withKey = { "One per plan" }
 for _, name in ipairs(Nyx.KeyButtonLooks) do withKey[#withKey + 1] = name end
-KeyLook:AddDropdown({ Name = "Without a key", Options = Nyx.KeyButtonLooks, Default = "Alert", KeepOpen = true, Flag = "NoKeyLook", Callback = function(look) looks.NoKey = look paintKey() end })
-KeyLook:AddDropdown({ Name = "With a key", Options = withKey, Default = "One per plan", KeepOpen = true, Flag = "KeyLook", Callback = function(look) looks.Key = look paintKey() end })
-KeyLook:AddDropdown({ Name = "Pressing it with a key", Options = { "Key", "Plans", "None" }, Default = "Key", Flag = "KeyClick", Callback = function(what) looks.Click = what paintKey() end })
+KeyLook:AddDropdown({
+	Name = "Without a key", Options = Nyx.KeyButtonLooks, Default = "Alert", KeepOpen = true, Flag = "NoKeyLook",
+	Callback = function(look)
+		looks.NoKey = look
+		paintKey()
+	end,
+})
+KeyLook:AddDropdown({
+	Name = "With a key", Options = withKey, Default = "One per plan", KeepOpen = true, Flag = "KeyLook",
+	Callback = function(look)
+		looks.Key = look
+		paintKey()
+	end,
+})
+KeyLook:AddDropdown({
+	Name = "Pressing it with a key", Options = { "Key", "Plans", "None" }, Default = "Key", Flag = "KeyClick",
+	Callback = function(what)
+		looks.Click = what
+		paintKey()
+	end,
+})
 KeyLook:AddLabel("The key is NYX-DEMO-KEY. Change your plan under Settings to see each plan's look.")
 
 local KeyTime = Features:AddSection({ Name = "Key time", Icon = "timer", Side = "Right" })
