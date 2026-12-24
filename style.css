@@ -208,6 +208,7 @@ section{position:relative}
 .deed[aria-pressed=true]{background:var(--element);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--a) 55%,transparent)}
 .known{margin-top:clamp(40px,7vh,80px);color:var(--sub);font-size:1.04rem;max-width:none}
 .known b{color:var(--text);font-weight:600}
+.own{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
 
 /* phones */
 .thumbs{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:clamp(28px,4vw,76px);align-items:center}
