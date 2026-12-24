@@ -1,4 +1,4 @@
---[[ Nyx UI v2.32.0
+--[[ Nyx UI v2.33.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -31,7 +31,7 @@ do
 end
 
 local Library = {
-	Version = "2.32.0",
+	Version = "2.33.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -10952,7 +10952,7 @@ function Extra.ShowBlocked(gui, win, log, closed)
 	end)
 end
 
-Extra.Repo = "https://github.com/tazasa/nyx-ui"
+Extra.Site = "https://tazasa.github.io/nyx-ui/"
 function Extra.Credit(gui, cx, y, place)
 	local layer = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 49, Parent = gui })
 	local out = { Layer = layer, Over = false, Till = 0, Leaving = false, Gone = false, Links = {}, Hits = {}, Tone = nil, Badge = nil, Fade = nil, Tag = nil, Brand = nil, Word = nil, Icon = nil }
@@ -11002,8 +11002,8 @@ function Extra.Credit(gui, cx, y, place)
 	end
 	function out.Copy()
 		if out.Gone then return end
-		if not copyText(Extra.Repo) then
-			Library:Notify({ Title = "Nyx Library", Content = "It's at " .. Extra.Repo:gsub("^https://", ""), Icon = "link", Duration = 8 })
+		if not copyText(Extra.Site) then
+			Library:Notify({ Title = "Nyx Library", Content = "It's at " .. Extra.Site:gsub("^https://(.-)/?$", "%1"), Icon = "link", Duration = 8 })
 			return
 		end
 		if out.Fade and out.Fade.A > 0 then Snap(out.Fade, { A = 0 }) end

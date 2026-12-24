@@ -1,4 +1,4 @@
--- Nyx UI v2.32.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.33.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.32.0
+--[[ Nyx UI v2.33.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.32.0",
+	Version = "2.33.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -11083,7 +11083,7 @@ function Extra.ShowBlocked(gui, win, log, closed)
 	end)
 end
 
-Extra.Repo = "https://github.com/tazasa/nyx-ui"
+Extra.Site = "https://tazasa.github.io/nyx-ui/"
 function Extra.Credit(gui, cx, y, place)
 	local layer = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 49, Parent = gui })
 	local out = { Layer = layer, Over = false, Till = 0, Leaving = false, Gone = false, Links = {}, Hits = {}, Tone = nil, Badge = nil, Fade = nil, Tag = nil, Brand = nil, Word = nil, Icon = nil }
@@ -11133,8 +11133,8 @@ function Extra.Credit(gui, cx, y, place)
 	end
 	function out.Copy()
 		if out.Gone then return end
-		if not copyText(Extra.Repo) then
-			Library:Notify({ Title = "Nyx Library", Content = "It's at " .. Extra.Repo:gsub("^https://", ""), Icon = "link", Duration = 8 })
+		if not copyText(Extra.Site) then
+			Library:Notify({ Title = "Nyx Library", Content = "It's at " .. Extra.Site:gsub("^https://(.-)/?$", "%1"), Icon = "link", Duration = 8 })
 			return
 		end
 		if out.Fade and out.Fade.A > 0 then Snap(out.Fade, { A = 0 }) end
@@ -21441,14 +21441,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.32",
+		Version = "2.33",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Sliders can show words like Perfect, with a line of text under them",
-			"Any text can have its own color or a gradient",
-			"Theme text puts your theme's gradient on it",
-			"Try both: Green timing on Main, Text colors on Visuals",
+			"Nyx has a website now: tazasa.github.io/nyx-ui",
+			"Write a script there and see it run in your browser",
+			"Clicking the Nyx credit at the start copies its link",
 		},
 	},
 })

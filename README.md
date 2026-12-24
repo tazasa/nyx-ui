@@ -1,8 +1,12 @@
 # Nyx UI
 
+[![Nyx UI: make your script look like this](https://tazasa.github.io/nyx-ui/og.jpg)](https://tazasa.github.io/nyx-ui/)
+
+**[Try it in your browser](https://tazasa.github.io/nyx-ui/)**: the real menu runs on the website. Write your own script in [the playground](https://tazasa.github.io/nyx-ui/play.html), and pick from [812 icons](https://tazasa.github.io/nyx-ui/icons.html).
+
 A Roblox UI library for executors, written from scratch in Luau. One file, every motion driven by its own spring engine, 812 Lucide icons built in, and nearly everything about its look can be changed.
 
-**Full documentation: [DOCS.md](DOCS.md)**: every option, method and setting, with examples. Not sure where to look? Start at [What do you want to do?](DOCS.md#what-do-you-want-to-do)
+**Full documentation: [DOCS.md](DOCS.md)**, or [on the website](https://tazasa.github.io/nyx-ui/docs.html) with a search and examples you can run: every option, method and setting. Not sure where to look? Start at [What do you want to do?](DOCS.md#what-do-you-want-to-do)
 
 ## Make your own menu in three steps
 

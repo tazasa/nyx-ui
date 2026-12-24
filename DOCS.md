@@ -1,8 +1,10 @@
 # Nyx UI documentation
 
-Version 2.32.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.33.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
+
+**Easier on the website:** [the same docs](https://tazasa.github.io/nyx-ui/docs.html) with a search, and a Run button on many of the examples that shows them in your browser.
 
 ## What do you want to do?
 
@@ -4733,7 +4735,7 @@ Nyx:CreateWindow({ Title = "My Hub", Credit = "Below" })
 | `"Card"` | The card says **NYX LIBRARY** for a moment, then changes to your icon and name. **Nyx Library** stays small in its top left corner. No badge. |
 | `"Both"` | First NYX LIBRARY in the card, then your script, with the badge under it. |
 
-**People can click it.** The credit has a tiny copy icon and lights up under the mouse. One click or tap copies the link to Nyx, `https://github.com/tazasa/nyx-ui`, and it says **Link copied**. They don't have to hit the icon: the whole badge works, and so does the whole card during the NYX LIBRARY moment. **Your part never copies it.** Once the card shows your icon and name, only the badge does, or with `"Card"` the small **Nyx Library** in the corner. The badge stays while the mouse is on it, for up to 8 seconds, and your menu opens on time either way. Nothing is copied unless they click. On an executor that can't copy, a notification shows the address instead.
+**People can click it.** The credit has a tiny copy icon and lights up under the mouse. One click or tap copies the link to Nyx's website, `https://tazasa.github.io/nyx-ui/`, and it says **Link copied**. The site shows what Nyx can do and leads on to GitHub. They don't have to hit the icon: the whole badge works, and so does the whole card during the NYX LIBRARY moment. **Your part never copies it.** Once the card shows your icon and name, only the badge does, or with `"Card"` the small **Nyx Library** in the corner. The badge stays while the mouse is on it, for up to 8 seconds, and your menu opens on time either way. Nothing is copied unless they click. On an executor that can't copy, a notification shows the address instead.
 
 Capital letters don't matter. **You have to pick one.** The menu doesn't open, and a notification and your executor's console say what to change, when:
 
@@ -5233,7 +5235,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.32.0"`. |
+| `Nyx.Version` | string | `"2.33.0"`. |
 
 ### Window
 
