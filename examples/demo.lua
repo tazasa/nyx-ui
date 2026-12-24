@@ -58,14 +58,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.32",
+		Version = "2.33",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Sliders can show words like Perfect, with a line of text under them",
-			"Any text can have its own color or a gradient",
-			"Theme text puts your theme's gradient on it",
-			"Try both: Green timing on Main, Text colors on Visuals",
+			"Nyx has a website now: tazasa.github.io/nyx-ui",
+			"Write a script there and see it run in your browser",
+			"Clicking the Nyx credit at the start copies its link",
 		},
 	},
 })
