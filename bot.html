@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Nyx bot: a free Discord bot for your script</title>
+<meta name="description" content="A free Discord bot for Roblox script owners. Make keys, block people and see who is playing, right from Discord. A small app sets it up with you.">
+<meta name="theme-color" content="#100b0e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="A free Discord bot for your script">
+<meta property="og:description" content="Make keys, block people and see who is playing, right from Discord. A small app sets it up with you.">
+<meta property="og:image" content="https://tazasa.github.io/nyx-ui/og-bot.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Nyx setup app with a message from the Discord bot in front of it">
+<meta property="og:url" content="https://tazasa.github.io/nyx-ui/bot.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://tazasa.github.io/nyx-ui/bot.html">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,400..900&family=Figtree:wght@400..800&family=Roboto+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="bot.css">
+<script>document.documentElement.classList.add('js');try{var s=localStorage.getItem('nyx-look');if(s)document.documentElement.style.cssText=s}catch(e){}</script>
+<link rel="modulepreload" href="common.js">
+<link rel="modulepreload" href="lua.js">
+<link rel="modulepreload" href="themes.js">
+<link rel="modulepreload" href="tones.js">
+<link rel="modulepreload" href="answers.js">
+<script type="module" src="bot.js"></script>
+</head>
+<body class="bot">
+<a class="skip" href="#download">Skip to the download</a>
+<header class="bar">
+  <a class="home" href="./" data-logo aria-label="Nyx UI, start page"><span>Nyx</span></a>
+  <a href="docs.html" data-page="docs">Docs</a>
+  <a href="play.html" data-page="play">Playground</a>
+  <a href="icons.html" data-page="icons">Icons</a>
+  <button class="tone" aria-haspopup="true" aria-expanded="false" aria-label="Change the theme"><span>Ember</span></button>
+  <a class="hub" href="https://github.com/tazasa/nyx-ui" data-i="github" aria-label="Nyx on GitHub"><span>GitHub</span></a>
+  <a class="get" href="bot.html" data-page="bot" data-i="bot" aria-label="Get the bot"><span>Get the bot</span><b aria-hidden="true">Bot</b></a>
+</header>
+
+<main>
+<div class="sky" aria-hidden="true"></div>
+<section class="top" id="download">
+  <div class="words">
+    <h1><span class="line">A Discord bot</span><span class="line">for your script</span></h1>
+    <script>requestAnimationFrame(function(){document.querySelector('h1').classList.add('in')})</script>
+    <p class="lead">Make keys, block people and see who's playing without leaving Discord. It has your own name and picture, and a small app sets it up with you.</p>
+    <div class="acts"><a class="go main big" href="nyx-server.zip" download data-i="down"><span>Download for free<small><span data-pack>version 2.36.0, 1.9 MB</span></small></span></a><a class="go quiet" href="#try">Try the bot here</a></div>
+    <p class="fine">For Windows. <a href="#other">Mac and Linux</a> work too, with one command.</p>
+  </div>
+  <div class="stand">
+    <figure class="win first"><div class="cap" aria-hidden="true"><span data-logo>Nyx Setup</span><svg viewBox="0 0 66 12"><path d="M1 6h10M28.5 1.5h9v9h-9zM55 1l10 10M65 1 55 11"/></svg></div><div class="face"><picture class="intro" aria-hidden="true"><source media="(max-width:720px)" srcset="app-start-s.webp" width="920" height="1280"><img src="app-start.webp" width="2160" height="1480" alt=""></picture><picture class="then"><source media="(max-width:720px)" srcset="app-keys-s.webp" width="920" height="1280"><img src="app-keys.webp" width="2160" height="1480" alt="The Nyx setup app asking where your keys come from" fetchpriority="high"></picture></div></figure>
+    <div class="discord float" aria-hidden="true"><!--answer make--><div class="card"><div class="t"><h3><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/ok-still.webp"><img src="emojis/ok.webp" alt="" width="22" height="22" ></picture> Your new keys on Nyx</h3></div><div class="t"><pre>NYX-KQSPB-HZBTM-ZXVA6-KV2XZ
+NYX-S2PBJ-KTH6A-V5N4N-GWDS2
+NYX-3KGCD-XB5FW-9AJWY-TNSWB</pre></div><div class="t"><p><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/time-still.webp"><img src="emojis/time.webp" alt="" width="22" height="22" ></picture> <b>30 days</b></p><p><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/note-still.webp"><img src="emojis/note.webp" alt="" width="22" height="22" ></picture> Giveaway winners</p></div><div class="t"><small>Copy it now. The server only keeps a scrambled version.</small></div><div class="r"><button class="b s3" type="button" data-to="make"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/new-still.webp"><img src="emojis/new.webp" alt="" width="20" height="20" ></picture>Another one</button><button class="b s2" type="button" data-to="panel"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/list-still.webp"><img src="emojis/list.webp" alt="" width="20" height="20" ></picture>Panel</button></div><hr><div class="t"><p><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/logo-still.webp"><img src="emojis/logo.webp" alt="" width="22" height="22" ></picture> Created by <b>Nyx</b></p></div></div><!--/answer--></div>
+  </div>
+</section>
+
+<section class="wrap talk" id="try">
+  <div class="head"><h2 class="wide">Click a command</h2><p class="lead rise">These are the bot's real answers. Only the names and numbers in them are made up. The buttons work too.</p></div>
+  <div class="desk">
+    <div class="says rise" role="group" aria-label="Commands">
+      <button type="button" data-say="panel" aria-pressed="true"><code>/panel</code><span>Everything, with buttons</span></button>
+      <button type="button" data-say="make" aria-pressed="false"><code>/key make</code><span>New keys for 30 days</span></button>
+      <button type="button" data-say="find" aria-pressed="false"><code>/key find</code><span>Look up a key, change it</span></button>
+      <button type="button" data-say="stats" aria-pressed="false"><code>/stats</code><span>How your script is doing</span></button>
+      <button type="button" data-say="player" aria-pressed="false"><code>/players</code><span>Who ran it, and on what</span></button>
+      <button type="button" data-say="ban" aria-pressed="false"><code>/ban</code><span>Block someone, with a reason</span></button>
+      <button type="button" data-say="online" aria-pressed="false"><code>/online</code><span>Who is playing right now</span></button>
+      <button type="button" data-say="trial" aria-pressed="false"><code>/trial</code><span>Give someone a new trial</span></button>
+      <button type="button" data-say="settings" aria-pressed="false"><code>/settings</code><span>Change how the bot looks</span></button>
+    </div>
+    <div class="discord app rise">
+      <div class="rooms" role="group" aria-label="Channels"><b>Moonlight Hub</b>
+        <button type="button" data-room="bot" aria-pressed="true">bot</button><button type="button" data-room="stats" aria-pressed="false">stats</button><button type="button" data-room="activity" aria-pressed="false">activity</button><button type="button" data-room="logs" aria-pressed="false">logs</button>
+      </div>
+      <div class="room">
+        <p class="topic"><b>bot</b><span>Where your staff types commands</span></p>
+        <div class="feed" tabindex="0" role="region" aria-label="Messages"><div class="msg">
+          <p class="ask"><i class="face you"></i><b>you</b> used <code>/panel</code></p>
+          <div class="from"><i class="face"></i><div><p class="who"><b>Moonlight Hub</b><span>APP</span></p><!--answer panel--><div class="card"><div class="beside"><div><div class="t"><h3><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/nyx-still.webp"><img src="emojis/nyx.webp" alt="" width="22" height="22" ></picture> Moonlight Hub</h3></div><div class="t"><p><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/key-still.webp"><img src="emojis/key.webp" alt="" width="22" height="22" ></picture> <b>1</b> key in use, <b>3</b> in all</p><p><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/online-still.webp"><img src="emojis/online.webp" alt="" width="22" height="22" ></picture> <b>4</b> online now</p><p><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/player-still.webp"><img src="emojis/player.webp" alt="" width="22" height="22" ></picture> <b>122</b> players today, <b>122</b> this month</p><p><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/ban-still.webp"><img src="emojis/ban.webp" alt="" width="22" height="22" ></picture> <b>0</b> blocked</p><p><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/trial-still.webp"><img src="emojis/trial.webp" alt="" width="22" height="22" ></picture> <b>0</b> free trials</p></div></div><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/logo-still.webp"><img src="emojis/logo.webp" alt="" width="72" height="72" ></picture></div><div class="t"><p><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/server-still.webp"><img src="emojis/server.webp" alt="" width="22" height="22" ></picture> These numbers are from your Nyx server. Pick another service below for its keys.</p></div><div class="r"><button class="b s3" type="button" data-to="make"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/new-still.webp"><img src="emojis/new.webp" alt="" width="20" height="20" ></picture>New key</button><button class="b s2" type="button" data-to="find"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/search-still.webp"><img src="emojis/search.webp" alt="" width="20" height="20" ></picture>Find a key</button><button class="b s2" type="button" data-to="list"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/key-still.webp"><img src="emojis/key.webp" alt="" width="20" height="20" ></picture>Keys</button><button class="b s2" type="button" data-to="online"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/online-still.webp"><img src="emojis/online.webp" alt="" width="20" height="20" ></picture>Online</button><button class="b s2" type="button" data-to="stats"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/stats-still.webp"><img src="emojis/stats.webp" alt="" width="20" height="20" ></picture>Stats</button></div><div class="r"><button class="b s2" type="button" data-to="players"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/player-still.webp"><img src="emojis/player.webp" alt="" width="20" height="20" ></picture>Players</button><button class="b s4" type="button" data-to="ban"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/ban-still.webp"><img src="emojis/ban.webp" alt="" width="20" height="20" ></picture>Ban</button><button class="b s2" type="button" data-to="bans"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/off-still.webp"><img src="emojis/off.webp" alt="" width="20" height="20" ></picture>Blocked</button><button class="b s2" type="button" data-to="panel"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/refresh-still.webp"><img src="emojis/refresh.webp" alt="" width="20" height="20" ></picture>Refresh</button><button class="b s2" type="button" data-to="settings"><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/gear-still.webp"><img src="emojis/gear.webp" alt="" width="20" height="20" ></picture>Settings</button></div><div class="r"><span class="p">Nyx</span></div><hr><div class="t"><p><picture><source media="(prefers-reduced-motion:reduce)" srcset="emojis/logo-still.webp"><img src="emojis/logo.webp" alt="" width="22" height="22" ></picture> Created by <b>Nyx</b></p></div></div><!--/answer--><p class="only" data-i="eye">Only you can see this</p></div></div>
+        </div></div>
+        <p class="type" aria-hidden="true"><span></span></p>
+      </div>
+    </div>
+  </div>
+  <ul class="facts rise">
+    <li><b>Quiet</b>Only the person who typed a command sees the answer.</li>
+    <li><b>Nothing gets lost</b>What your staff does with it goes to a log channel.</li>
+    <li><b>Make it yours</b>Colors, words, buttons and emojis change with <code>/settings</code>.</li>
+    <li><b>Really free</b>All it asks for is the small line at the bottom that says who made it.</li>
+  </ul>
+</section>
+
+<section class="wrap tour" id="app">
+  <div class="head"><h2 class="wide">The app asks, you click</h2><p class="lead rise">Five short steps. It says what's still missing, so you can't finish with a hole in it.</p></div>
+  <ol class="five rise">
+    <li>
+      <button type="button" aria-pressed="true"><i>1</i><span><b>Your keys</b>Pick where your keys come from. There are 17 services, and you can use several together.</span></button>
+      <figure class="win on"><div class="cap" aria-hidden="true"><span data-logo>Nyx Setup</span><svg viewBox="0 0 66 12"><path d="M1 6h10M28.5 1.5h9v9h-9zM55 1l10 10M65 1 55 11"/></svg></div><div class="face"><picture><source media="(max-width:720px)" srcset="app-keys-s.webp" width="920" height="1280"><img src="app-keys.webp" width="2160" height="1480" alt="The setup app asking where your keys come from, with Junkie and Linkvertise picked" loading="lazy"></picture></div></figure>
+    </li>
+    <li>
+      <button type="button" aria-pressed="false"><i>2</i><span><b>Extras</b>Tick what you want: the Discord bot, stats, a player log, a free trial, icons over heads.</span></button>
+      <figure class="win"><div class="cap" aria-hidden="true"><span data-logo>Nyx Setup</span><svg viewBox="0 0 66 12"><path d="M1 6h10M28.5 1.5h9v9h-9zM55 1l10 10M65 1 55 11"/></svg></div><div class="face"><picture><source media="(max-width:720px)" srcset="app-extras-s.webp" width="920" height="1280"><img src="app-extras.webp" width="2160" height="1480" alt="The setup app with five extras picked, like the Discord bot and the player log" loading="lazy"></picture></div></figure>
+    </li>
+    <li>
+      <button type="button" aria-pressed="false"><i>3</i><span><b>Your server</b>Cloudflare for free, a bot host, or your own machine. One small server runs all of it.</span></button>
+      <figure class="win"><div class="cap" aria-hidden="true"><span data-logo>Nyx Setup</span><svg viewBox="0 0 66 12"><path d="M1 6h10M28.5 1.5h9v9h-9zM55 1l10 10M65 1 55 11"/></svg></div><div class="face"><picture><source media="(max-width:720px)" srcset="app-where-s.webp" width="920" height="1280"><img src="app-where.webp" width="2160" height="1480" alt="The setup app asking where your server runs, with a bot host picked" loading="lazy"></picture></div></figure>
+    </li>
+    <li>
+      <button type="button" aria-pressed="false"><i>4</i><span><b>Fill it in</b>Paste what it asks for and press Check. It asks the real service, so a typo shows up right here.</span></button>
+      <figure class="win"><div class="cap" aria-hidden="true"><span data-logo>Nyx Setup</span><svg viewBox="0 0 66 12"><path d="M1 6h10M28.5 1.5h9v9h-9zM55 1l10 10M65 1 55 11"/></svg></div><div class="face"><picture><source media="(max-width:720px)" srcset="app-bot-s.webp" width="920" height="1280"><img src="app-bot.webp" width="2160" height="1480" alt="The setup app with a Discord bot connected and its channels picked" loading="lazy"></picture></div></figure>
+    </li>
+    <li>
+      <button type="button" aria-pressed="false"><i>5</i><span><b>Check and finish</b>You get one file to upload and a whole script to paste. Nothing is saved before this.</span></button>
+      <figure class="win"><div class="cap" aria-hidden="true"><span data-logo>Nyx Setup</span><svg viewBox="0 0 66 12"><path d="M1 6h10M28.5 1.5h9v9h-9zM55 1l10 10M65 1 55 11"/></svg></div><div class="face"><picture><source media="(max-width:720px)" srcset="app-end-s.webp" width="920" height="1280"><img src="app-end.webp" width="2160" height="1480" alt="The setup app at the end, with the finished file and a script to copy" loading="lazy"></picture></div></figure>
+    </li>
+  </ol>
+</section>
+
+<section class="wrap fits" id="services">
+  <div class="head"><h2 class="wide">Keep the keys you have</h2><p class="lead rise">Nyx checks keys from all of these. With the bright ones, the bot also makes, finds or blocks them for you.</p></div>
+  <ul class="names rise"><li class=on>Luarmor</li><li class=on>Junkie</li><li>Panda</li><li>Platoboost</li><li class=on>KeyAuth</li><li>Work.ink</li><li>Linkvertise</li><li>LootLabs</li><li class=on>Gumroad</li><li class=on>Polar</li><li class=on>Lemon Squeezy</li><li class=on>Keygen</li><li class=on>Keyforge</li><li class=on>LicenseGate</li><li class=on>Nyx</li><li>A text list</li><li>Your own website</li><li class=on>Your own API</li></ul>
+  <ul class="homes">
+    <li class="rise" data-i="cloud"><b>Cloudflare</b>Free and always on. The bot answers right away, it just doesn't show as online.</li>
+    <li class="rise" style="--d:.08s" data-i="rack"><b>A bot host</b>Any host with Node 22.13 or newer. The bot shows as online, with a status.</li>
+    <li class="rise" style="--d:.16s" data-i="pc"><b>Your own machine</b>A VPS, or a PC that stays on.</li>
+  </ul>
+  <p class="fine rise">Luarmor only answers servers with a fixed address, so the bot can't manage its keys from Cloudflare.</p>
+</section>
+
+<section class="wrap begin" id="start">
+  <div class="head"><h2 class="wide">Start here</h2></div>
+  <ol class="three">
+    <li class="rise"><i>1</i><h3>Download and unpack it</h3><p>Right-click the zip and pick <b>Extract All</b>.</p><a class="go main" href="nyx-server.zip" download data-i="down">Download</a><p class="fine"><span data-pack>version 2.36.0, 1.9 MB</span></p></li>
+    <li class="rise" style="--d:.08s"><i>2</i><h3>Open Nyx Setup</h3><p>Double-click it. Windows may stop you first, because the file is from the internet: press <b>More info</b>, then <b>Run anyway</b>.</p><p>It runs on Node. If you don't have that, the app asks before it gets it from nodejs.org (91 MB).</p></li>
+    <li class="rise" style="--d:.16s"><i>3</i><h3>Follow the five steps</h3><p>Then type <code>/panel</code> in your Discord server. That's all.</p><p>The file you get at the end has your keys in it, so <b>never share that one</b>.</p></li>
+  </ol>
+  <div class="under">
+    <div class="rise" id="other"><h3>On a Mac or Linux</h3><p>Install <a href="https://nodejs.org">Node</a> 22.13 or newer, open a terminal in the unpacked folder and type this:</p><div class="row"><code class="code">npm run setup</code><button class="cp" data-copy="npm run setup" aria-label="Copy the command"><span class="no" data-i="copy"></span><span class="yes" data-i="check"></span>Copy</button></div></div>
+    <div class="rise" style="--d:.08s"><h3>Where your keys go</h3><p>The app only runs on your computer. Your keys go to the services they belong to and to your own server, nowhere else. You can <a href="https://github.com/tazasa/nyx-ui/tree/main/server">read all of its code</a>.</p></div>
+    <div class="rise" style="--d:.16s"><h3>Want every detail?</h3><p>The docs have <a href="docs.html#the-setup-app">the setup app</a>, <a href="docs.html#discord-bot">every bot command</a> and <a href="docs.html#your-own-server">your own server</a>, step by step.</p></div>
+  </div>
+</section>
+</main>
+<footer>
+  <p>Nyx UI is free and open source under the MIT licence. Icons by Lucide (ISC). It isn't made by, or connected to, Roblox Corporation or Discord.</p>
+  <nav aria-label="More"><a href="docs.html">Docs</a><a href="play.html">Playground</a><a href="icons.html">Icons</a><a href="bot.html">Discord bot</a><a href="https://github.com/tazasa/nyx-ui">GitHub</a></nav>
+</footer>
+</body>
+</html>
