@@ -57,14 +57,14 @@ local Window = Nyx:CreateWindow({
 	KeybindList = true,
 
 	Changelog = {
-		Version = "2.30",
+		Version = "2.31",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Long dropdowns have a search box",
-			"The theme list stays open, so you can click through the themes",
-			"Right click and middle click work as keybinds",
-			"Closing the menu switches off keybinds that are still on",
+			"Running the script again switches features off and back on properly",
+			"Closing the menu switches off everything that was on",
+			"Try it with the new Full bright toggle",
+			"The Nyx credit stays half a second longer at the start",
 		},
 	},
 })
@@ -137,6 +137,26 @@ Misc:AddButton({
 	end,
 })
 Misc:AddButton({ Name = "Rage mode", Locked = "Coming soon" })
+
+local Lighting = game:GetService("Lighting")
+local BRIGHT = { Brightness = 2, ClockTime = 14, FogEnd = 100000, GlobalShadows = false, OutdoorAmbient = Color3.fromRGB(150, 150, 150) }
+local before
+Misc:AddToggle({
+	Name = "Full bright", Flag = "FullBright",
+	Tooltip = "Turn it on, star a config, then run the script again. It goes off and back on by itself.",
+	Callback = function(on)
+		if on and not before then
+			before = {}
+			for name, value in pairs(BRIGHT) do
+				before[name] = Lighting[name]
+				Lighting[name] = value
+			end
+		elseif not on and before then
+			for name, value in pairs(before) do Lighting[name] = value end
+			before = nil
+		end
+	end,
+})
 Misc:AddDivider()
 Misc:AddDropdown({
 	Name = "Features", Multi = true, Options = { "ESP", "Tracers", "Chams", "Radar", "Names" },
