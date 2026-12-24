@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.36.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.37.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -3940,20 +3940,20 @@ local Icons = Nyx:AddUserIcons({
 
 ### The setup app
 
-A small app that sets everything up for you. You pick what you use, paste your keys, and it checks each one with the real service, so you see right away if something is wrong or missing. It works for Cloudflare and for [any other host](#on-another-host).
+A small program that sets everything up for you. You pick what you use, paste your keys, and it checks each one with the real service, so you see right away if something is wrong or missing. It works for Cloudflare and for [any other host](#on-another-host).
 
-**[Download nyx-server.zip](https://tazasa.github.io/nyx-ui/nyx-server.zip)** and unpack it on your computer. Then open it:
-
-- **Windows:** double-click **Open Nyx Setup**. Windows may ask first, because the file is from the internet: press **More info**, then **Run anyway**. The app needs Node. If you don't have it, it asks if it may get it from nodejs.org (91 MB, only in that folder).
-- **Mac and Linux:** install [Node](https://nodejs.org) 22.13 or newer, open a terminal in the folder and type `npm run setup`.
+- **Windows:** get **[Nyx Setup](https://tazasa.github.io/nyx-ui/bot.html#start)** and open it. It's one file with everything in it, so there's nothing to install or unpack. Windows may stop you the first time, because the program isn't signed with a paid certificate: press **More info**, then **Run anyway**.
+- **Mac and Linux:** get [nyx-server.zip](https://tazasa.github.io/nyx-ui/nyx-server.zip) and unpack it. Install [Node](https://nodejs.org) 22.13 or newer, open a terminal in the folder and type `npm run setup`. The app opens in your browser.
 
 | Step | What you do |
 |---|---|
-| **Your keys** | Pick where your keys come from: any of the [17 services](#key-services), or several together. No keys? Press **Next**. |
+| **Keys** | Pick where your keys come from: any of the [17 services](#key-services), or several together. No keys? Press **Next**. |
 | **Extras** | The Discord bot, stats, player log, a free trial, icons, or your own API. |
-| **Your server** | Cloudflare, a bot host, or your own machine, like a VPS. Skipped if nothing you picked needs a server. |
-| **Fill it in** | Paste your IDs and tokens. **More options** has the rest, like tiers, premium keys or how the key button looks. **Check** asks the real service. |
-| **Check and finish** | Shows what's still missing. You can only finish when there's nothing left. |
+| **Server** | Cloudflare, a bot host, or your own machine, like a VPS. Skipped if nothing you picked needs a server. |
+| **Details** | Paste your IDs and tokens. **More options** has the rest, like tiers, premium keys or how the key button looks. **Check** asks the real service. |
+| **Finish** | Shows what's still missing. You can only finish when there's nothing left. |
+
+On the right you see what it will look like: the key window and the menu in your game, the bot in Discord, and how the parts work together. The name and the [theme](#themes) you pick there go into your script. A theme other than Ember colors your new bot too.
 
 What you get at the end:
 
@@ -3966,6 +3966,12 @@ Without a real key, Luarmor, Platoboost, Work.ink, Lemon Squeezy, Gumroad, Polar
 **Never share `upload-this.zip`.** Your password and your tokens are in it. Only use it for a new server: on one that's running already, it would replace your keys and players.
 
 The app only runs on your computer. Your tokens go to the services they belong to and to your own server, nowhere else, and nothing is saved until you finish.
+
+**It updates itself.** Each time you open it, it looks in [Nyx's repo](https://github.com/tazasa/nyx-ui/tree/main/server) for a newer version, gets only the files that changed, checks them and goes on with them. Without internet it opens the version you have. If a new version doesn't start, it goes back to the one before. GitHub sees your IP address when the app looks, like when you open a website. Nothing you type is sent there.
+
+**On Windows** it needs a 64-bit Windows 10 or 11. It keeps about 120 MB in `%LOCALAPPDATA%\Nyx Setup`. To remove it, delete the program and that folder. `upload-this.zip` ends up in your Downloads.
+
+If you'd rather build the program yourself: `python tools/app/build.py` makes it from the files in this repo, on Windows with Python. It gets Node and Microsoft's WebView2 files first.
 
 ### On another host
 
@@ -3982,7 +3988,7 @@ Your host needs:
 
 Hosts for Discord bots, like Wispbyte, are worth a look. Free plans change often and can stop your server, so check these four things and their rules first.
 
-**The easiest way is [the setup app](#the-setup-app)** in that download. It makes one file with everything set up in it. Without the app:
+**The easiest way is [the setup app](#the-setup-app).** It makes one file with everything set up in it. Without the app:
 
 1. Make a server for **Node.js** at your host.
 2. Upload `nyx-server.zip` to its files and unpack it there. `index.js` has to be at the top, not inside another folder.
@@ -5634,7 +5640,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.36.0"`. |
+| `Nyx.Version` | string | `"2.37.0"`. |
 
 ### Window
 

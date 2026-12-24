@@ -58,12 +58,12 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.36",
+		Version = "2.37",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"The Nyx credit can't be hidden or taken out anymore",
-			"The Discord bot says Created by Nyx under every message",
+			"The app that sets up your server and bot is one file now, with a new look",
+			"It gets new versions by itself and shows the logo of every key service",
 		},
 	},
 })

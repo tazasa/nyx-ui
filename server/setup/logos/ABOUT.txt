@@ -1,0 +1,21 @@
+The logos in this folder belong to their companies. Nyx isn't connected to any of them and doesn't claim to be.
+They're only here so people see right away which service they're picking. If one is yours and you want it changed or gone, open an issue: https://github.com/tazasa/nyx-ui/issues
+
+Each one is from the company's own pages (December 2026), cut to size and put on a plain background:
+
+cloudflare    cloudflare.com
+discord       discord.com
+gumroad       gumroad.com
+junkie        docs.jnkie.com
+keyauth       keyauth.cc
+keyforge      keyforge.dev
+keygen        keygen.sh
+lemonsqueezy  lemonsqueezy.com
+licensegate   licensegate.io
+linkvertise   linkvertise.com
+lootlabs      lootlabs.gg
+luarmor       luarmor.net
+panda         pandauth.com
+platoboost    platoboost.app
+polar         polar.sh
+workink       dashboard.work.ink

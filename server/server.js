@@ -2901,6 +2901,10 @@ async function botAdmin(request, db, ask, secret) {
     const was = bot.place;
     bot.place = { guild, roles: ids(ask.roles), log: ids([ask.log])[0] || null, stats: ids([ask.stats])[0] || null, report: ask.report === true, feed: tells.length > 0 ? ids([ask.feed])[0] || null : null, tells, feedOpen: false };
     if (bot.place.feed) bot.place.feedOpen = await isOpen(t, guild, bot.place.feed);
+    if (Number.isInteger(ask.color) && ask.color >= 0 && ask.color <= 0xffffff && !bot.rows.look) {
+      bot.look = { ...bot.look, color: ask.color };
+      await saveBot(db, "look", { color: ask.color });
+    }
     if (ask.quiet !== true || (was.roles.length > 0) !== (bot.place.roles.length > 0)) await sendCommands(bot, t);
     await saveBot(db, "place", bot.place);
     if (old) await discord(t, "PUT", `/applications/${bot.app.id}/guilds/${old}/commands`, []);

@@ -33,8 +33,8 @@ function settings() {
 }
 
 if (process.argv[2] === "setup") {
-  const { setup } = await import("./setup/setup.js");
-  await setup({ database, folder: here("./") });
+  const { begin } = await import("./setup/update.js");
+  await begin({ database, folder: here("./") });
   await new Promise(() => {});
 }
 

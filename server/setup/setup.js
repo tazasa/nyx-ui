@@ -1,12 +1,14 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { LINKS, blank, chosen, find, manages, needsServer, plugOf, problems, running, value } from "./services.js";
+import { themes } from "./themes.js";
+import { own, shell } from "./update.js";
 
 const AGENT = "DiscordBot (https://discord.com, 1)";
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -206,7 +208,15 @@ export async function checking({ database }) {
   };
 }
 
-export async function finishing({ database, folder, tell, pause = 10000 }, s) {
+function free(folder, name) {
+  const [first, end] = name.split(/(?=\.\w+$)/);
+  for (let i = 1; ; i++) {
+    const file = join(folder, i === 1 ? name : `${first} (${i})${end}`);
+    if (!existsSync(file)) return file;
+  }
+}
+
+export async function finishing({ database, folder, out = folder, tell, pause = 10000 }, s) {
   const left = problems(s);
   if (left.length > 0) throw trouble(left[0].text);
   if (!needsServer(s)) return {};
@@ -254,7 +264,7 @@ export async function finishing({ database, folder, tell, pause = 10000 }, s) {
     }
     if (s.use.bot) {
       const { guild, roles, log, stats, feed, report } = s.place, on = s.use.stats;
-      await step("Setting up your Discord server", () => send({ do: "bot-set", guild, roles, log, stats: on ? stats : "", feed: on ? feed : "", report: on && report, tells: on && feed ? ["new", "key", "given", "wrong", "blocked", "trial", "event"] : [] }));
+      await step("Setting up your Discord server", () => send({ do: "bot-set", ...(themes[s.theme] && s.theme !== "Ember" ? { color: parseInt(themes[s.theme].a, 16) } : {}), guild, roles, log, stats: on ? stats : "", feed: on ? feed : "", report: on && report, tells: on && feed ? ["new", "key", "given", "wrong", "blocked", "trial", "event"] : [] }));
     }
     if (live) return {};
     tell({ name: "Making your file" });
@@ -264,7 +274,7 @@ export async function finishing({ database, folder, tell, pause = 10000 }, s) {
     const { version } = JSON.parse(read("package.json"));
     const about = JSON.stringify({ name: "nyx-server", version, private: true, type: "module", main: "index.js", scripts: { start: "node index.js" }, engines: { node: ">=22.13" } }, null, 2) + "\n";
     const settings = JSON.stringify({ password, port: 0, address: root, proxy: false }, null, 2) + "\n";
-    const file = join(folder, "upload-this.zip");
+    const file = free(out, "upload-this.zip");
     writeFileSync(file, zip([["data/nyx.db", readFileSync(join(temp, "nyx.db"))], ["emojis.zip", read("emojis.zip")], ["index.js", read("index.js")], ["package.json", Buffer.from(about)], ["server.js", read("server.js")], ["settings.json", Buffer.from(settings)]]), { mode: 0o600 });
     tell({ name: "Making your file", done: true });
     return { file };
@@ -281,11 +291,13 @@ const start = (name, list) => {
   return child;
 };
 function open(link) {
-  if (process.platform === "win32") start("rundll32", ["url.dll,FileProtocolHandler", link]);
+  if (shell) console.log("NYX LINK " + link);
+  else if (process.platform === "win32") start("rundll32", ["url.dll,FileProtocolHandler", link]);
   else start(process.platform === "darwin" ? "open" : "xdg-open", [link]);
 }
 function show(file) {
-  if (process.platform === "win32") spawn("explorer.exe", [`/select,"${file}"`], { windowsVerbatimArguments: true, stdio: "ignore" }).on("error", () => {});
+  if (shell) console.log("NYX SHOW " + file);
+  else if (process.platform === "win32") spawn("explorer.exe", [`/select,"${file}"`], { windowsVerbatimArguments: true, stdio: "ignore" }).on("error", () => {});
   else if (process.platform === "darwin") start("open", ["-R", file]);
   else start("xdg-open", [join(file, "..")]);
 }
@@ -298,10 +310,33 @@ function browser() {
   return spots.find(existsSync);
 }
 
-export async function setup({ database, folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex") }) {
+export function present(link) {
+  if (own) return console.log("NYX OPEN " + link);
+  console.log(shell ? "NYX BROWSER 1" : "Nyx Setup is open. It ends by itself when you close its window.");
+  const app = browser();
+  if (app) {
+    const home = mkdtempSync(join(tmpdir(), "nyx-window-"));
+    process.on("exit", () => {
+      try {
+        rmSync(home, { recursive: true, force: true });
+      } catch {}
+    });
+    start(app, [`--app=${link}`, `--user-data-dir=${home}`, "--window-size=1240,820", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions"]);
+  } else open(link);
+  if (!shell) console.log("No window? Open this address in your browser:\n" + link);
+}
+
+const KINDS = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", webp: "image/webp", woff2: "font/woff2" };
+
+export async function setup({ database, folder, out = folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex"), update }) {
   const check = await checking({ database });
-  const files = { "/": ["setup.html", "text/html; charset=utf-8"], "/services.js": ["services.js", "text/javascript; charset=utf-8"] };
-  let made = null, busy = false, windows = 0, leaving = null;
+  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "services.js", "preview.js", "art.js", "themes.js", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
+  const faces = existsSync(join(folder, "emojis.zip")) ? new Map(unzip(readFileSync(join(folder, "emojis.zip"))).map(([name, body]) => ["/emoji/" + name, body])) : new Map();
+  let made = null, busy = false, windows = 0, leaving = null, moved = false;
+  const leave = () => {
+    clearTimeout(leaving);
+    if (!quiet && !moved) leaving = setTimeout(() => windows < 1 && !busy && !moved && process.exit(0), Number(process.env.NYX_LEAVE) || 4000);
+  };
   const { version } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
   const web = http.createServer(async (request, response) => {
     const at = web.address().port, { pathname, searchParams } = new URL(request.url, "http://x");
@@ -312,8 +347,12 @@ export async function setup({ database, folder, port = 0, quiet = false, pass = 
     if (![`127.0.0.1:${at}`, `localhost:${at}`].includes(request.headers.host)) return say(403, { ok: false });
     if (request.method === "GET" && Object.hasOwn(files, pathname)) {
       const [name, type] = files[pathname];
-      response.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'" });
+      response.writeHead(200, { "Content-Type": type, "Cache-Control": /webp|woff2/.test(type) ? "max-age=3600" : "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'" });
       return response.end(readFileSync(fileURLToPath(new URL(name, import.meta.url))));
+    }
+    if (request.method === "GET" && faces.has(pathname)) {
+      response.writeHead(200, { "Content-Type": "image/gif", "Cache-Control": "max-age=3600" });
+      return response.end(faces.get(pathname));
     }
     if (pathname === "/alive" && searchParams.get("pass") === pass) {
       windows++;
@@ -322,8 +361,7 @@ export async function setup({ database, folder, port = 0, quiet = false, pass = 
       response.write(":\n\n");
       request.on("close", () => {
         windows--;
-        clearTimeout(leaving);
-        if (!quiet) leaving = setTimeout(() => windows < 1 && !busy && process.exit(0), 4000);
+        leave();
       });
       return;
     }
@@ -355,7 +393,7 @@ export async function setup({ database, folder, port = 0, quiet = false, pass = 
         response.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
         const tell = (line) => response.write(JSON.stringify(line) + "\n");
         try {
-          const { file } = await finishing({ database, folder, tell }, s);
+          const { file } = await finishing({ database, folder, out, tell }, s);
           made = file || null;
           tell({ ok: true, file });
         } catch (problem) {
@@ -363,7 +401,17 @@ export async function setup({ database, folder, port = 0, quiet = false, pass = 
           tell({ ok: false, message: problem.say || "Something went wrong. Try again." });
         }
         busy = false;
+        if (windows < 1) leave();
         return response.end();
+      }
+      if (pathname === "/update") {
+        response.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
+        const link = update && !moved ? await update((line) => {
+          if (!response.destroyed) response.write(JSON.stringify(line) + "\n");
+          return !response.destroyed;
+        }) : null;
+        moved ||= !!link;
+        return response.end(JSON.stringify(link ? { link } : { none: true }) + "\n");
       }
       return say(404, { ok: false });
     } catch (problem) {
@@ -374,19 +422,5 @@ export async function setup({ database, folder, port = 0, quiet = false, pass = 
   });
   await new Promise((done) => web.listen(port, "127.0.0.1", done));
   const link = `http://127.0.0.1:${web.address().port}/#${pass}`;
-  if (!quiet) {
-    console.log("Nyx Setup is open. This window closes by itself when you're done.");
-    const app = browser();
-    if (app) {
-      const home = mkdtempSync(join(tmpdir(), "nyx-window-"));
-      process.on("exit", () => {
-        try {
-          rmSync(home, { recursive: true, force: true });
-        } catch {}
-      });
-      start(app, [`--app=${link}`, `--user-data-dir=${home}`, "--window-size=1080,780", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions"]);
-    } else open(link);
-    setTimeout(() => windows < 1 && (console.log("No window? Open this address in your browser:\n" + link), 0), 9000);
-  }
   return { link, pass, web };
 }

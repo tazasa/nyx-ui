@@ -1,4 +1,4 @@
--- Nyx UI v2.36.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.37.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.36.0
+--[[ Nyx UI v2.37.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.36.0",
+	Version = "2.37.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -21714,12 +21714,12 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.36",
+		Version = "2.37",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"The Nyx credit can't be hidden or taken out anymore",
-			"The Discord bot says Created by Nyx under every message",
+			"The app that sets up your server and bot is one file now, with a new look",
+			"It gets new versions by itself and shows the logo of every key service",
 		},
 	},
 })

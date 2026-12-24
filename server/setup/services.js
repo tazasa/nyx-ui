@@ -49,11 +49,11 @@ export const SERVICES = [
   { id: "linkvertise", group: "ads", name: "Linkvertise", about: "With your own server", docs: "ads", lua: "Linkvertise", server: true, live: true, gives: true, ad: "/done/linkvertise", own: [{ id: "link", label: "Your Linkvertise link", hint: "https://link-to.net/...", need: true, test: isLink }, { id: "token", label: "Anti-Bypassing token", secret: true, need: true }, { id: "lasts", label: "How long a key lasts", hint: "1d", need: true, test: isTime }] },
   { id: "lootlabs", group: "ads", name: "LootLabs", about: "With your own server", docs: "ads", lua: "LootLabs", server: true, live: true, gives: true, ad: "/get", own: [{ id: "link", label: "Your LootLabs link", hint: "https://loot-link.com/s?...", need: true, test: isLink }, { ...API, need: true }, { id: "lasts", label: "How long a key lasts", hint: "1d", need: true, test: isTime }] },
 
-  { id: "gumroad", group: "shops", name: "Gumroad", about: "Sales and memberships", docs: "keys", lua: "Gumroad", script: [{ id: "ProductId", label: "Product ID", hint: "SDGgCnivv6gTTHfVRfUBxQ==", about: "In the license key block on your product's Content tab.", need: true }], bot: [{ id: "token", label: "Access token", secret: true }, PRODUCT] },
+  { id: "gumroad", group: "shops", name: "Gumroad", about: "Sales, memberships", docs: "keys", lua: "Gumroad", script: [{ id: "ProductId", label: "Product ID", hint: "SDGgCnivv6gTTHfVRfUBxQ==", about: "In the license key block on your product's Content tab.", need: true }], bot: [{ id: "token", label: "Access token", secret: true }, PRODUCT] },
   { id: "polar", group: "shops", name: "Polar", about: "Sales, subscriptions", docs: "keys", lua: "Polar", script: [{ id: "OrganizationId", label: "Organization ID", hint: "1a2b3c4d-1a2b-...", need: true, test: isLong }, { id: "BenefitId", label: "Only this benefit", hint: "Its ID", more: true, test: isLong }], bot: [{ id: "token", label: "Access token", about: "It needs license_keys:read and license_keys:write.", secret: true }, { id: "more", from: "OrganizationId" }] },
   { id: "lemonsqueezy", group: "shops", name: "Lemon Squeezy", about: "Closes in March 2027", docs: "keys", lua: "LemonSqueezy", say: "Lemon Squeezy takes no new sign-ups and closes on March 31, 2027. Plan your move before that.", script: [{ id: "ProductId", label: "Product ID", hint: "123456", need: true, number: true, test: isNumber }, { id: "VariantId", label: "Only this variant", hint: "Its ID", more: true, number: true, test: isNumber }], bot: [API, PRODUCT] },
 
-  { id: "keygen", group: "licenses", name: "Keygen", about: "Suspend and renew keys", docs: "keys", lua: "Keygen", ask: true, script: [{ id: "Account", label: "Account", hint: "Its ID or name", need: true }, { id: "ProductId", label: "Only this product", hint: "Its ID", more: true, test: isLong }], bot: [{ id: "token", label: "Admin or product token", secret: true }, { id: "account", from: "Account" }, { id: "more", label: "Policy ID, if you have more than one" }] },
+  { id: "keygen", group: "licenses", name: "Keygen", about: "Keys you can pause", docs: "keys", lua: "Keygen", ask: true, script: [{ id: "Account", label: "Account", hint: "Its ID or name", need: true }, { id: "ProductId", label: "Only this product", hint: "Its ID", more: true, test: isLong }], bot: [{ id: "token", label: "Admin or product token", secret: true }, { id: "account", from: "Account" }, { id: "more", label: "Policy ID, if you have more than one" }] },
   { id: "keyforge", group: "licenses", name: "Keyforge", about: "Keys tied to devices", docs: "keys", lua: "Keyforge", script: [{ id: "ProductId", label: "Product ID", hint: "p_123456", need: true }], bot: [API, PRODUCT] },
   { id: "licensegate", group: "licenses", name: "LicenseGate", about: "Open source", docs: "keys", lua: "LicenseGate", ask: true, script: [{ id: "UserId", label: "User ID", need: true }, { id: "Scope", label: "Only this scope", hint: "my-script", more: true }, { id: "Server", label: "Its address, if you host it yourself", hint: "https://", more: true, test: isLink }], bot: [API, { id: "link", from: "Server" }] },
 
@@ -82,7 +82,7 @@ const CARD = { id: "card", name: "Key window", docs: "card", script: [
 ] };
 export const find = (id) => (id === "card" ? CARD : SERVICES.find((s) => s.id === id));
 
-export const blank = () => ({ use: {}, v: {}, checked: {}, where: "", fresh: true, address: "", password: "", place: { guild: "", roles: [], log: "", stats: "", feed: "", report: true }, sure: false, emojis: true });
+export const blank = () => ({ name: "", theme: "", use: {}, v: {}, checked: {}, where: "", fresh: true, address: "", password: "", place: { guild: "", roles: [], log: "", stats: "", feed: "", report: true }, sure: false, emojis: true });
 
 export const isKeys = (x) => GROUPS.some((g) => g.id === x.group && g.step === "keys");
 export const chosen = (s) => SERVICES.filter((x) => s.use[x.id]);
@@ -134,7 +134,7 @@ export const isChecked = (s, id) => s.checked[id] === mark(s, id);
 
 export function problems(s) {
   const out = [], add = (step, id, text) => out.push({ step, id, text });
-  if (chosen(s).length === 0) add("extras", "", "Pick at least one thing, here or under Your keys.");
+  if (chosen(s).length === 0) add("extras", "", "Pick at least one thing, here or under Keys.");
   if (s.use.trial && keysOf(s).length === 0) add("keys", "trial", "A free trial needs keys for when it's over. Pick where they come from.");
   for (const x of chosen(s)) if (x.with && !s.use[x.with]) add("extras", x.id, `${x.name} needs the ${find(x.with).name}.`);
   if (needsServer(s)) {
@@ -181,6 +181,8 @@ export function notes(s) {
 
 export const quote = (v) => '"' + String(v).replace(/[\\"]/g, "\\$&").replace(/[\r\n]+/g, " ") + '"';
 const isDiscord = (v) => /^https:\/\/(www\.)?(discord\.gg|discord(app)?\.com)\//i.test(v);
+export const noteOf = (s) => value(s, "card", "Note") || (linkOf(s) || linked(s).length > 0 ? "Press Get key to get one." : "Get a key in our Discord.");
+export const linkOf = (s) => (linked(s).length > 0 ? "" : value(s, "card", "Link"));
 function write(s, x, f) {
   const v = value(s, x.id, f.id);
   if (v === "") return [];
@@ -196,7 +198,7 @@ export function lines(s) {
     return parts.join(", ").length < 64 ? `{ ${parts.join(", ")} }` : ["{", ...parts.map((p) => `\t${p},`), "}"].join("\n");
   };
   const push = (out, text, tabs) => out.push(...text.split("\n").map((l) => "\t".repeat(tabs) + l));
-  const out = [], card = (id) => (fieldsOf(s, CARD).some((f) => f.id === id) ? value(s, "card", id) : ""), appeal = card("Appeal") && `Appeal = { ${isDiscord(card("Appeal")) ? "Discord" : "Web"} = ${quote(card("Appeal"))} },`;
+  const out = s.theme && s.theme !== "Ember" ? [`Theme = ${quote(s.theme)},`] : [], card = (id) => (fieldsOf(s, CARD).some((f) => f.id === id) ? value(s, "card", id) : ""), appeal = card("Appeal") && `Appeal = { ${isDiscord(card("Appeal")) ? "Discord" : "Web"} = ${quote(card("Appeal"))} },`;
   if (keys.length > 0 || s.use.trial) {
     out.push("KeySystem = {");
     if (keys.length === 1) push(out, `Service = ${one(keys[0])},`, 1);
@@ -206,7 +208,7 @@ export function lines(s) {
       out.push("\t},");
     }
     if (s.use.trial) push(out, `Trial = { ${[...of(find("trial")), `Server = ${quote(at)}`].join(", ")} },`, 1);
-    out.push(`\tNote = ${quote(card("Note") || (card("Link") || linked(s).length > 0 ? "Press Get key to get one." : "Get a key in our Discord."))},`);
+    out.push(`\tNote = ${quote(noteOf(s))},`);
     if (card("Link")) out.push(`\tLink = ${quote(card("Link"))},`);
     if (card("ShowTime")) out.push("\tShowTime = true,");
     if (card("Button")) out.push(`\tButton = ${quote(card("Button"))},`);
@@ -224,7 +226,7 @@ export function script(s, title) {
   const { window: inside, icons } = lines(s);
   return [
     'local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()', "",
-    "local Window = Nyx:CreateWindow({", `\tTitle = ${quote(title || "My Script")},`, '\tCredit = "Both",', ...inside.split("\n").filter(Boolean).map((l) => "\t" + l), "})", "",
+    "local Window = Nyx:CreateWindow({", `\tTitle = ${quote(title || s.name.trim() || "My Script")},`, '\tCredit = "Both",', ...inside.split("\n").filter(Boolean).map((l) => "\t" + l), "})", "",
     ...(icons ? [icons, ""] : []),
     'local Main = Window:AddTab({ Name = "Main", Icon = "home" })', 'local Player = Main:AddSection({ Name = "Player", Icon = "user" })', "",
     'Player:AddToggle({ Name = "Example toggle", Flag = "ExampleToggle", Callback = function(on)', "\tprint(on)", "end })", "",

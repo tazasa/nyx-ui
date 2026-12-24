@@ -11,7 +11,9 @@ One small server for your script that does six things:
 
 **Already use Luarmor, Junkie, KeyAuth or another [key service](../DOCS.md#key-services)?** Keep it for your keys and bans. It's always asked first, and this server is only the fallback.
 
-Use what you need. What you don't use does nothing. Every script maker runs their own server. It's free to start, and you don't have to write any code. This page is about Cloudflare, the easiest way. It also runs [on another host](../DOCS.md#on-another-host), like the ones for Discord bots: [download it here](https://tazasa.github.io/nyx-ui/nyx-server.zip). In that download is [a small app](../DOCS.md#the-setup-app) that asks for your keys, checks them and sets everything up for you.
+Use what you need. What you don't use does nothing. Every script maker runs their own server. It's free to start, and you don't have to write any code. This page is about Cloudflare, the easiest way. It also runs [on another host](../DOCS.md#on-another-host), like the ones for Discord bots: [download it here](https://tazasa.github.io/nyx-ui/nyx-server.zip).
+
+**The easiest way is [Nyx Setup](https://tazasa.github.io/nyx-ui/bot.html#start),** a small program for Windows that asks for your keys, checks them and sets everything up for you. [It works on a Mac and Linux too](../DOCS.md#the-setup-app).
 
 ## Set it up
 
@@ -166,4 +168,5 @@ The documentation explains [what it saves, what players are told and what it can
 | `server.js` | The whole server. A few [settings](../DOCS.md#server-settings) are at the top. |
 | `index.js` | Runs `server.js` [on another host](../DOCS.md#on-another-host). Cloudflare doesn't use it. |
 | `emojis.zip` | The animated emojis for the Discord bot. |
+| `setup/` | [Nyx Setup](../DOCS.md#the-setup-app), the app that sets everything up. It's also in [the download for Windows](https://tazasa.github.io/nyx-ui/bot.html#start). |
 | `wrangler.jsonc`, `package.json`, `.dev.vars.example` | Settings the button needs. You don't have to touch them. |
