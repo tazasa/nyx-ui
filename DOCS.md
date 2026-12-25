@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.40.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.41.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -82,8 +82,8 @@ Version 2.40.0. This file lists every option, method and field the library has, 
 
 **Who can use what**
 - [Locks](#locks)
-- [Key system](#key-system): [key services](#key-services), [Linkvertise and LootLabs](#linkvertise-and-lootlabs), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [the key button](#the-key-button), [showing how long a key lasts](#showing-how-long-a-key-lasts), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [logging out](#logging-out)
-- [Your own server](#your-own-server): one free server for icons, a player log, analytics, keys and a Discord bot: [making it](#making-your-server), [on another host](#on-another-host), [times](#times), [player log](#player-log), [analytics](#analytics), [Discord bot](#discord-bot), [when your script gets busy](#when-your-script-gets-busy), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
+- [Key system](#key-system): [key services](#key-services), [Linkvertise and LootLabs](#linkvertise-and-lootlabs), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [the key button](#the-key-button), [showing how long a key lasts](#showing-how-long-a-key-lasts), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [when keys can't be checked](#when-keys-cant-be-checked), [logging out](#logging-out)
+- [Your own server](#your-own-server): one free server for icons, a player log, analytics, keys and a Discord bot: [making it](#making-your-server), [on another host](#on-another-host), [times](#times), [player log](#player-log), [analytics](#analytics), [Discord bot](#discord-bot), [when your script gets busy](#when-your-script-gets-busy), [when something goes down](#when-something-goes-down), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
 - [Plans](#plans)
 - [Supported games](#supported-games)
 - [Executor support](#executor-support): [what your script needs](#script-requirements), [vital features](#vital-features), [blocking unsupported executors](#blocking-unsupported-executors)
@@ -3345,6 +3345,7 @@ end,
 | `Started` | number or nil | When the key began, if the service says so. |
 | `Keyless` | boolean | A keyless Junkie service let them in. |
 | `Trial` | boolean | It's a [free trial](#free-trial), not a key. |
+| `Down` | boolean | Nobody could check the key right now. They got in because it [worked before](#when-keys-cant-be-checked). |
 
 To give each kind of key its own [plan](#plans), use a table for `KeyPlan`: `KeyPlan = { Premium = "Pro", Default = "Premium" }`.
 
@@ -3736,6 +3737,7 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `BanScreen` | boolean | `true` | `false` shows a ban as a line of text on the key card, like any other key that doesn't work. |
 | `OnBanned` | function | - | `function(reason, key)`, called when the service says someone is banned. |
 | `Limit` | table or `false` | `{ Tries = 3, Within = 30, Wait = 30 }` | [The wait after wrong keys](#too-many-wrong-keys). `false` turns it off. |
+| `WhenDown` | string or boolean | one day, only for [your own server](#your-own-server) | How long people can still get in [when their key can't be checked](#when-keys-cant-be-checked). |
 | `Save` | boolean | `true` | Remembers a working key on this device, so people don't type it every time. Only this script can see it ([its own folder](#where-things-are-saved)). `false` asks every time. |
 | `SaveAs` | string | `"key"` | The saved key's file name: `<ConfigFolder>/<SaveAs>.key`. |
 | `OnSuccess` | function | - | `function(key, info)`, called when a key is accepted. `info` is [what the key is worth](#what-a-key-tells-you). |
@@ -3745,7 +3747,7 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `TitleColor`, `TextColor` | [a text color](#text-colors) | the theme's | The colors of the card's title and its text. |
 
 - Keys are trimmed of spaces at the ends before checking. An empty box says "Enter a key first."
-- **A saved key is checked again every run**, so turning it off on your server (or removing it from `Keys`) revokes it. Nyx checks it during the startup animation, so a valid key goes straight to the menu with no key card. If your server is still answering when the animation ends, the card shows **Checking your key** for up to four seconds, then opens the key card. A late "yes" is still accepted the moment it arrives.
+- **A saved key is checked again every run**, so turning it off on your server (or removing it from `Keys`) revokes it. Nyx checks it during the startup animation, so a valid key goes straight to the menu with no key card. If your server is still answering when the animation ends, the card shows **Checking your key** for up to four seconds, then opens the key card. A late "yes" is still accepted the moment it arrives. If the saved key doesn't work anymore, the card says why.
 - When a key is accepted, every `Premium` element, section and tab unlocks, and `Window.KeyValid` becomes `true`.
 - `Window:OpenKey()` opens the key card at any time. There's also a [key button](#the-key-button) in the window header.
 - While the key card blocks the menu, [keybinds](#keybind) do nothing.
@@ -3955,6 +3957,37 @@ KeySystem = {
 - Closing the key card, logging out or starting the script again doesn't reset the wait. It's kept in `<ConfigFolder>/<SaveAs>.wait`, so someone who deletes that file can.
 - Someone who edits your script can take it out. The limit they can't take out is the one on the server: [your own server](#server-settings) allows 20 tries a minute from one connection, and some [key services](#key-services) have their own.
 
+### When keys can't be checked
+
+Your server can be down for a while, and so can any other key service. Then nobody can say if a key is right. That's not the same as a wrong key, and Nyx treats it differently:
+
+- **Keys from [your own server](#your-own-server):** if someone's key worked within the last day, they still get in. Others have to wait until the server is back.
+- **Every other key service, and your own `Check`:** the key card says **Couldn't check the key right now**. The saved key is still in the box, so one press on **Unlock** tries it again. To let people in there too, set a time:
+
+```lua
+KeySystem = {
+	Service = { Name = "Junkie", ServiceId = "my-hub", UserId = "1234" },
+	WhenDown = "12h",
+},
+```
+
+| `WhenDown` | What it does |
+|---|---|
+| not set | One day for keys from your own server, nothing for the others. |
+| `"12h"`, `"3d"`, `"7d"` | That long, for every service. 30 days at most. |
+| `true` | One day, for every service. |
+| `false` | Nobody gets in without a check. |
+
+- **The time starts with the last check that worked,** and every new one starts it again.
+- **It never makes a key last longer.** A key that ends today ends today, also during an outage.
+- **It only counts for the same key on the same device.** Someone who just got a new key has to wait, and it isn't for [free trials](#free-trial).
+- **A clear no is a no.** When a service says a key is turned off or someone is banned, they can't get in this way anymore.
+- **While someone is in without a check,** [`Window.KeyInfo.Down`](#what-a-key-tells-you) is `true`. The key is checked again the next time they start your script.
+- **What it costs you:** someone who blocks your server's address on their own device can use a key you turned off a day longer. If that's worse for you than an outage, use `WhenDown = false`.
+- It's kept in `<ConfigFolder>/<SaveAs>.last`, sealed for that device. With `Save = false` nothing is kept, so it doesn't work.
+
+What else happens when your server is gone is under [When something goes down](#when-something-goes-down).
+
 ### Logging out
 
 Once a key works, the key card has a **Forget key** button. `ForgetButton = false` takes it away. `Window:ForgetKey()` does the same from code. The menu updates straight away, without reloading:
@@ -4067,9 +4100,9 @@ Without a real key, Luarmor, Platoboost, Work.ink, Lemon Squeezy, Gumroad, Polar
 
 **You don't have to do anything with the password for a new server on your own host.** It's already in the file. You only need it to open your server's own page, which is there if you want to see everything in a browser, and the last step has a button that copies it.
 
-**Is a server running at that address already?** Then the app tells you. **Keep it** sends everything to the server you have, **Only update it** makes the [update file](#history). A new file would replace its keys, players and password.
+**Is a server running at that address already?** Then the app tells you. **Keep it** sends everything to the server you have, **Only update it** makes the [update file](#history). A new file would change its password and settings.
 
-**Never share `upload-this.zip`.** Your password and your tokens are in it. Only use it for a new server: on one that's running already, it would replace your keys and players.
+**Never share `upload-this.zip`.** Your password and your tokens are in it. It's meant for a new server. On one that's running already, the password and settings change to the ones in the file. Your keys and players stay.
 
 The app only runs on your computer. Your tokens go to the services they belong to and to your own server, nowhere else.
 
@@ -4102,7 +4135,7 @@ Your host needs:
 - **Node 22.13 or newer.** On an older one it stops and says so.
 - **An address with a port,** like `node1.example.com:25565`. Your script and your browser reach the server there.
 - **Files that stay** when the server restarts. Your keys are in one.
-- About 100 MB of memory. It has nothing to install.
+- **About 150 MB of memory.** With less it still runs, but it can't [start itself again](#when-it-crashes) after a crash. It has nothing to install.
 
 Hosts for Discord bots, like Wispbyte, are worth a look. Free plans change often and can stop your server, so check these four things and their rules first.
 
@@ -4116,7 +4149,21 @@ Hosts for Discord bots, like Wispbyte, are worth a look. Free plans change often
 
 **The bot shows as online here,** because it stays connected to Discord. Under its name it says `✨ Created by Nyx`. [Setting it up](#setting-up-the-bot) is the same, and it works without `https://`.
 
-**Never share `settings.json` or the `data` folder.** Your password, keys and players are in there. Download a copy of `data` now and then while the server is stopped, because a free host can disappear.
+**Never share `settings.json` or the `data` folder.** Your password, keys and players are in there. Download the newest file from `data/copies` now and then, because a free host can disappear.
+
+#### When it crashes
+
+From version 2.41 on it takes care of that by itself, so you don't have to do anything. Is your server older? [Update it](#history) once. Your keys, players and settings stay.
+
+- **It starts again** when it crashed, ran out of memory or got stuck. That takes a few seconds. If it keeps crashing, it waits longer each time, up to a minute. The bot writes it in your staff log.
+- **It keeps copies of your data** in `data/copies`, one for each of the last 7 days. Today's is renewed every hour. When there's a lot of data, it keeps fewer days.
+- **If your data is damaged or gone,** it puts the newest good copy back and tells you from when it is. Keys you made after that are gone, so make those again. The damaged file stays as `data/damaged.db`.
+- **If the disk is full,** it deletes older copies to make room. People with a key still get in.
+- **If your port is still taken,** it tries again for half a minute. Then it stops and says so in your host's console.
+
+**To go back to an older day,** stop the server, copy that day's file from `data/copies` to `data`, name it `new.db` and start the server. Everything in it is like on that day again, and keys and players that came later stay. What you had before is kept as `data/copies/replaced.db`.
+
+Only the host itself can't be fixed from inside. If it's off, your server is off, and [your scripts go on without it](#when-something-goes-down).
 
 #### A safe address
 
@@ -4442,7 +4489,7 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 - **Only you see the answers.** Keys never show up in the channel.
 - **Who can use it:** admins of your Discord server, and the staff roles you pick. Those can do everything the bot can, like deleting keys, so never pick a role your customers have.
 - **When you pick a role,** everyone can see the commands, but the bot refuses people without it. To hide them, open **Server Settings**, **Integrations** and your bot in Discord.
-- **The staff log** gets a line for everything someone does with the bot.
+- **The staff log** gets a line for everything someone does with the bot, and one when your server [had a problem](#when-it-crashes).
 - **On Cloudflare the bot looks offline** in the member list. That's normal: it answers when Discord calls it, so nothing has to run all day. On [any other host](#on-another-host) it shows as online.
 - **It works in one Discord server,** the one you picked.
 
@@ -4452,12 +4499,13 @@ Type `/settings`. Everything there is a menu or a button, it's saved right away,
 
 | Page | What you can change |
 |---|---|
+| **Keys** | [Which service the bot uses for keys](#which-service-the-bot-uses-for-keys): ask every time, or always the same one. Also what's already filled in when you make a key. |
 | **Look** | The color (eight themes or your own), cards with a color bar, without one, or no cards, the size of titles, animated, normal or no emojis, and a line of your own at the bottom. |
 | **Stats** | Which numbers, lists and charts are shown, how long the lists are, and the changes in %. |
 | **Reports** | Daily, weekly, both or none, and at what time. The weekly one comes on Mondays. |
 | **Activity** | What gets posted, whether it names the executor, the device and the game, and how the time is written. |
 | **Words** | Every message, in your own words. |
-| **Panel** | Which numbers and buttons `/panel` has, and which service makes new keys. |
+| **Panel** | Which numbers and buttons `/panel` has. |
 | **Channels and staff** | Where the bot posts, and who can use it. |
 
 In your own words, names in curly brackets are filled in for you. The bot shows which ones each message has:
@@ -4479,7 +4527,7 @@ In your own words, names in curly brackets are filled in for you. The bot shows 
 
 #### Other key services in the bot
 
-Your Nyx keys work right away. Under **Key services for the bot** you can plug in others, and the bot can manage those too, [all in the same panel](#everything-in-one-panel). To say which one you mean, use `service` in a command or the menu in `/panel`.
+Your Nyx keys work right away. Under **Key services for the bot** you can plug in others, and the bot can manage those too, [all in the same panel](#everything-in-one-panel). You choose if the bot [asks which one you mean or always uses the same one](#which-service-the-bot-uses-for-keys).
 
 | Service | What you paste | Good to know |
 |---|---|---|
@@ -4496,11 +4544,28 @@ Your Nyx keys work right away. Under **Key services for the bot** you can plug i
 
 The bot hides the buttons a service has nothing for. Panda, Platoboost and Work.ink aren't in the list, so use their own pages. Luarmor doesn't work from a free Cloudflare server, because that has no fixed address. **Remove** forgets a service's token right away.
 
+#### Which service the bot uses for keys
+
+Type `/settings` and open **Keys**. It works with Nyx and every service in the table above:
+
+| Choice | What happens |
+|---|---|
+| **Automatic** | The normal one. **New key** only has a dropdown if there's something to pick from. Nyx is in it once you have Nyx keys. |
+| **Ask every time** | **New key** always has a dropdown, and `/key make` asks for the service. You pick which services are in it. |
+| **Always Junkie**, **Always Nyx**, or any other | No dropdown. **New key**, **Keys** and `/key` use that one, and `/panel` counts its keys. |
+
+- **Services with several providers,** like Junkie, get one more choice under **Always**: ask for the provider, or always use the same one. Then making a key only asks how long, how many and for a note.
+- **Lemon Squeezy, Polar and Gumroad** make a key when someone buys, so with one of them as the only one there's no **New key** button. Keyforge and Gumroad have no list, so there's no **Keys** button.
+- **Find a key** looks in the service you picked first, then in the others. So you still find older keys.
+- **Change what's filled in** sets the time, the number of keys and the note that are already there when you press **New key**.
+
+This only changes the bot. Which keys your script takes is up to [`Service` in your script](#key-services).
+
 #### Everything in one panel
 
 `/panel`, `/stats`, `/online`, `/bans` and the reports add up your own server and every service you plugged in. You don't have to switch between them or look something up on another page. Someone who's in two of them counts once.
 
-- **New keys** come from the service you use. With several, choose which one under `/settings`, **Panel**, **New keys come from**.
+- **New keys** come from the service you use. With several, [you choose](#which-service-the-bot-uses-for-keys) if the bot asks or always takes the same one.
 - **If a service can't be reached,** the panel says which one and still shows the rest.
 - **Players, blocked people and free trials** come from your own server, so they need the [player log](#player-log) in your script.
 
@@ -4578,9 +4643,9 @@ Cloudflare's free plan allows 100,000 requests a day, for your whole account. [O
 
 Your own icon still changes right away for you. The others see it at their next update.
 
-**If the requests run out anyway,** icons stop updating and the server can't check keys until midnight UTC. What helps, best first:
+**If the requests run out anyway,** icons stop updating and the server can't check keys until midnight UTC. People whose key worked within the last day [still get in](#when-keys-cant-be-checked). What helps the others, best first:
 
-1. **[Set up a backup for your keys](#a-backup-for-your-keys).** It's free, and people with a key still get in.
+1. **[Set up a backup for your keys](#a-backup-for-your-keys).** It's free, and everyone who has used their key before gets in.
 2. **Move your icons to [another host](#on-another-host).** `Service` and `AddUserIcons` each have their own `Server`, so they don't have to be the same one. Icons can also go to [a web server you made yourself](#sharing-icons-another-way), or keys can use another [key service](#key-services).
 3. **Get Cloudflare's paid plan.** It costs $5 a month and includes 10 million requests a month. Then raise `ICONS_PER_DAY` in the [server settings](#server-settings), to `250000` for example.
 4. **Turn icons off.** Leave `Server` out of `AddUserIcons`, and people only see their own.
@@ -4590,9 +4655,31 @@ Your own icon still changes right away for you. The others see it at their next 
 - **A second database, or a second server on the same account.** The limit counts every request to your account.
 - **A second free Cloudflare account to get more requests.** Cloudflare's [terms](https://www.cloudflare.com/terms/) don't allow getting around its limits, so you could lose your server.
 
+### When something goes down
+
+Every part works on its own. If one stops, the others go on:
+
+| What stops | What happens |
+|---|---|
+| **Discord** | The bot can't answer until Discord is back. Then it connects again by itself. Keys, players, blocks, trials and icons go on, because they don't need Discord. News for your channels waits, up to 300 lines, and comes later. |
+| **Junkie or another key service** | The bot says which one doesn't answer and still shows everything else. In your script, [`WhenDown`](#when-keys-cant-be-checked) decides if people get in. |
+| **One message of the bot** | If Discord doesn't accept it, the bot sends it again without your own emojis. If that doesn't help either, only that one message is missing. |
+| **One change the server can't save** | Someone with a working key still gets in. |
+| **The program itself** | [On another host](#when-it-crashes) it starts again by itself within seconds. On Cloudflare every request runs on its own, so one that fails doesn't stop the others. |
+| **Your whole server** | See below. |
+
+**When your whole server is gone,** because the host is off or [the requests for today](#when-your-script-gets-busy) are used up, your scripts still open:
+
+- **Keys from Junkie and other key services** work like always. Your script asks them directly, not through your server.
+- **Keys from your own server** work for a day after their last check. [You can change that](#when-keys-cant-be-checked), and a [backup](#a-backup-for-your-keys) also helps in longer outages.
+- **The [player log](#player-log), [icons](#user-icons) and [analytics](#analytics)** do nothing until it's back. Nobody sees an error. People you blocked can get in meanwhile, if they have a key that works or your script needs none.
+- **[Free trials](#free-trial)** can't start, unless you [keep them somewhere else](#where-the-time-is-kept).
+- **The menu can open up to 6 seconds later,** if the server doesn't answer at all.
+- **The bot and your server's page** are off.
+
 ### A backup for your keys
 
-A list of your keys in a text file somewhere else, like GitHub. Nyx only reads it when your server can't be reached.
+A list of your keys in a text file somewhere else, like GitHub. Nyx only reads it when your server can't be reached. Without it, [only people whose key worked within the last day](#when-keys-cant-be-checked) get in then.
 
 1. Open your server's address, type your password and press **Copy backup list**.
 2. Paste it into a new file at [gist.github.com](https://gist.github.com), name it `keys.txt` and save it. Press **Raw** and copy that address. Take out the long code after `/raw/`, so the link always gives the newest version: `https://gist.githubusercontent.com/you/abc123/raw/keys.txt`.
@@ -5798,7 +5885,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.40.0"`. |
+| `Nyx.Version` | string | `"2.41.0"`. |
 
 ### Window
 

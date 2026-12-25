@@ -1,4 +1,4 @@
---[[ Nyx UI v2.40.0
+--[[ Nyx UI v2.41.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -31,7 +31,7 @@ do
 end
 
 local Library = {
-	Version = "2.40.0",
+	Version = "2.41.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -6506,7 +6506,7 @@ function Extra.KeyFact(service, info, keyless, trial)
 	return {
 		Service = service, Premium = info.Premium == true, Tier = info.Tier ~= nil and tostring(info.Tier) or nil,
 		Expires = ends, Started = ends and began and began > 0 and began < ends and began or nil,
-		Lifetime = not ends and not keyless and info.Lifetime == true, Keyless = keyless == true, Trial = trial == true,
+		Lifetime = not ends and not keyless and info.Lifetime == true, Keyless = keyless == true, Trial = trial == true, Down = info.Down == true,
 	}
 end
 function Extra.KeyEnds(ks, key, info)
@@ -7075,7 +7075,8 @@ function Extra.KeySetup()
 	function Extra.KeyEntries(ks)
 		if Extra.KeySeen == nil then Extra.KeySeen = setmetatable({}, { __mode = "k" }) end
 		if Extra.KeySeen[ks] then return Extra.KeySeen[ks] end
-		local raw, out = ks.Service or ks.Services, {}
+		local raw, out, away = ks.Service or ks.Services, {}, ks.WhenDown
+		if away and away ~= true and Extra.ReadTime(away) <= 0 then Report("KeySystem", "WhenDown needs a time like \"1d\" or \"12h\", or false") end
 		if type(raw) == "string" or type(raw) == "table" and (raw.Name or raw.Check or type(raw[1]) == "string") then raw = { raw } end
 		if raw ~= nil and type(raw) ~= "table" then
 			Report("KeySystem", "Service needs a table, like { Name = \"Luarmor\", ScriptId = \"...\" }")
@@ -7293,9 +7294,13 @@ local function CheckKey(ks, key)
 	key = trimKey(key)
 	Extra.KeyBans[ks], Extra.KeyFacts[ks] = nil, nil
 	if key == "" then return false, "Enter a key first.", false end
-	local why, down, asked, banned = nil, nil, nil, nil
+	local why, down, asked, banned, lost = nil, nil, nil, nil, {}
 	local function ask(where, from, fn, ...)
-		local ok, good, msg, info = pcall(fn, ...)
+		local last, args = Extra.KeyLast(ks, from, key), table.pack(...)
+		local function run() return table.pack(fn(table.unpack(args, 1, args.n))) end
+		local ok, back = pcall(last and Extra.Within or run, 6, run)
+		local good, msg, info = back, nil, nil
+		if ok then good, msg, info = back[1], back[2], back[3] end
 		local ban = nil
 		if not ok then
 			ban = type(good) == "table" and good.Ban or nil
@@ -7303,6 +7308,7 @@ local function CheckKey(ks, key)
 			if type(msg) == "table" and msg.Banned then ban = msg end
 			if from and from.Words and type(msg) == "string" then ban = Extra.KeyBanWords(msg) end
 		end
+		if last and (ban or ok and not good) then Extra.KeyLast(ks, from, key, false) end
 		if ban then
 			banned = Extra.KeyBanned(ks, key, ban)
 			return false
@@ -7310,12 +7316,16 @@ local function CheckKey(ks, key)
 		if ok then
 			if good then
 				Extra.KeyFacts[ks] = { From = from, Info = Extra.KeyFact(from and from.Name, info) }
+				Extra.KeyLast(ks, from, key, Extra.KeyFacts[ks].Info)
 				return true, type(msg) == "string" and msg or nil
 			end
 			if type(msg) == "string" and msg ~= "" then why = why or msg end
-		elseif type(good) == "table" and good.Say then
+			return false
+		end
+		if type(good) == "table" and good.Say then
 			asked = asked or good.Say
 		else
+			if last then lost[#lost + 1] = { From = from, Info = last } end
 			Report(where, good)
 			down = "Couldn't check the key right now. Try again."
 		end
@@ -7341,6 +7351,11 @@ local function CheckKey(ks, key)
 			if good then return true, msg end
 			if banned then return false, banned, false end
 		end
+	end
+	if lost[1] then
+		local from = lost[1].From
+		Extra.KeyFacts[ks] = { From = from, Info = Extra.KeyFact(from and from.Name, lost[1].Info) }
+		return true
 	end
 	return false, why or asked or down or "That key isn't valid.", asked == nil and down == nil
 end
@@ -7445,6 +7460,46 @@ local function forgetKey(ks)
 	pcall(function()
 		if delfile then delfile(keyPath(ks)) else writefile(keyPath(ks), "") end
 	end)
+	Extra.KeyLast(ks, nil, "", false)
+end
+function Extra.KeyAway(ks, s)
+	local v = ks.WhenDown
+	if v == nil then v = s ~= nil and s.Mine and not s.Opt.Backup end
+	if not v or ks.Save == false then return 0 end
+	return math.min(v == true and 86400 or Extra.ReadTime(v), 2592000)
+end
+function Extra.KeyLast(ks, s, key, info)
+	local path, time = keyPath(ks):gsub("%.key$", "") .. ".last", info ~= false and Extra.KeyAway(ks, s) or 0
+	if info == false then
+		pcall(function()
+			if not isfile(path) then return end
+			if delfile then delfile(path) else writefile(path, "") end
+		end)
+	end
+	if time <= 0 then return nil end
+	local function seal(text)
+		local by = s and s.Name .. "|" .. (s.Mine and Extra.ServerAt(s.Opt.Server) or "") or ""
+		return text .. " " .. Extra.Hash("nyx-key|" .. Extra.DeviceHash() .. "|" .. key .. "|" .. by .. "|" .. text):sub(1, 16)
+	end
+	local now = Extra.Now()
+	if info then
+		local tier = info.Tier and "=" .. Extra.Escape(info.Tier) or "-"
+		local text = string.format("%.0f %.0f %.0f %s %s", now, info.Expires or 0, info.Started or 0, info.Premium and "premium" or info.Lifetime and "lifetime" or "-", tier)
+		pcall(function()
+			Extra.MakeFolder()
+			writefile(path, seal(text))
+		end)
+		return nil
+	end
+	local ok, raw = pcall(function() return isfile(path) and readfile(path) or "" end)
+	raw = ok and type(raw) == "string" and raw or ""
+	local text = raw:match("^(%d+ %d+ %d+ %S+ %S+) %x+$")
+	if not text or seal(text) ~= raw then return nil end
+	local at, ends, began, kind, tier = text:match("^(%d+) (%d+) (%d+) (%S+) (%S+)$")
+	at, ends, began = tonumber(at), tonumber(ends), tonumber(began)
+	if now - at > time or at - now > 300 or ends > 0 and ends <= now then return nil end
+	tier = tier:sub(1, 1) == "=" and tier:sub(2):gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end) or nil
+	return { Premium = kind == "premium", Tier = tier, Expires = ends > 0 and ends or nil, Started = began > 0 and began or nil, Lifetime = kind == "lifetime", Down = true }
 end
 
 Extra.Trials = setmetatable({}, { __mode = "k" })
@@ -7458,7 +7513,7 @@ function Extra.TrialService(ks, o)
 		return nil
 	end
 	local from = {
-		Service = o.Service, Link = o.Link, Appeal = ks.Appeal, BanReason = ks.BanReason, BanScreen = ks.BanScreen, OnBanned = ks.OnBanned,
+		Service = o.Service, Link = o.Link, Appeal = ks.Appeal, BanReason = ks.BanReason, BanScreen = ks.BanScreen, OnBanned = ks.OnBanned, WhenDown = false,
 	}
 	local skip = { Name = true, Link = true, Backup = true, Time = true, Provider = true, OneDevice = true, OneUse = true, Keyless = true }
 	local function covers(a, b)
@@ -8905,7 +8960,25 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		})
 	end
 
+	local past = nil
 	local busy, linking, held = false, false, false
+	local function tell(what)
+		past = what
+		if what.Key then box.Text = maskKey(what.Key) end
+		setStatus(what.Say, not what.Wait and "bad" or nil)
+	end
+	if win._past and not active then
+		tell(win._past)
+		local wait, say = past.Wait, past.Say
+		if wait then
+			Spawn(function()
+				while card.Parent and not wait.done do task.wait() end
+				task.wait()
+				if not card.Parent or win.KeyValid or status.Text ~= say then return end
+				if win._past and box.Text == "" then tell(win._past) else setStatus("") end
+			end)
+		end
+	end
 	local TOO_MANY = "Too many wrong keys. Wait a moment, then try again."
 	local function hold()
 		if held or active or Extra.KeyWait(ks) <= 0 then return end
@@ -8929,7 +9002,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		busy = true
 		setStatus("Checking key...")
 		okLbl.Text = "Checking..."
-		local typed = box.Text
+		local typed = past and past.Key and box.Text == maskKey(past.Key) and past.Key or box.Text
 		Spawn(function()
 			local try, say, down = Extra.TrialKey(ks, typed)
 			local ok, msg, wrong = try == true and not win._trial, say, false
@@ -14691,14 +14764,16 @@ function Library:CreateWindow(o)
 	local pre
 	local function precheck()
 		if pre then return pre end
-		local p = { done = false, at = os.clock(), trial = false }
+		local p = { done = false, at = os.clock(), trial = false, say = nil, sure = false, saved = false }
 		pre = p
 		Spawn(function()
 			local ok, key, good = pcall(function()
 				if Extra.KeyAllowed(ks) then return nil, true end
 				local saved = readSavedKey(ks)
 				if saved ~= nil then
-					local works, _, wrong = CheckKey(ks, saved)
+					p.saved = true
+					local works, say, wrong = CheckKey(ks, saved)
+					p.say, p.sure = say, wrong
 					if Extra.KeyBans[ks] or works or wrong then Extra.KeyBanNote(ks, Extra.KeyBans[ks] ~= nil) end
 					if works or Extra.KeyBans[ks] then return saved, works == true end
 				end
@@ -16283,7 +16358,7 @@ function Library:CreateWindow(o)
 			end
 		end
 		if self._trial then self:_planBack() end
-		self._trial, self._keyOver = trial, nil
+		self._trial, self._keyOver, self._past = trial, nil, nil
 		self.KeyValid = not trial or trial.Premium
 		self.Key = key
 		self.KeyFree = key == nil and not trial
@@ -16448,7 +16523,9 @@ function Library:CreateWindow(o)
 
 	local function trySavedKey()
 		local p = precheck()
+		if p.saved and not p.done then win._past = { Say = "Still checking your saved key...", Key = nil, Wait = p } end
 		while not p.done do task.wait() end
+		if win._past and win._past.Wait == p then win._past = nil end
 		if pre == p then pre = nil end
 		if p.dead or win.Destroyed then return false end
 		if win:_shut() then return true end
@@ -16457,6 +16534,7 @@ function Library:CreateWindow(o)
 			win:_acceptKey(p.key, true, p.trial and trial or nil)
 			return true
 		end
+		if p.key and p.say then win._past = { Say = p.say, Key = not p.sure and p.key or nil, Wait = nil } end
 		if trial and trial.Auto and trial.State == "new" then
 			while win._blocked and not win.Destroyed do task.wait(0.1) end
 			if win.Destroyed or win.KeyValid then return true end
@@ -16497,7 +16575,7 @@ function Library:CreateWindow(o)
 	function win:ForgetKey()
 		if not ks then return end
 		if pre then pre.dead = true end
-		pre = nil
+		pre, self._past = nil, nil
 		forgetKey(ks)
 		if self.KeyValid or self._trial then self:_lockAgain(nil) end
 	end

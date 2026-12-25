@@ -1,21 +1,96 @@
 import http from "node:http";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fork } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import { randomInt } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
+const inner = process.env.NYX_PART === "server", FOR_GOOD = 78, DAMAGED = 79;
 const stop = (message) => {
   console.error("\n" + message + "\n");
-  process.exit(1);
+  process.exit(inner ? FOR_GOOD : 1);
 };
+for (const out of [process.stdout, process.stderr]) out.on("error", () => {});
 
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 13)) stop(`This needs Node 22.13 or newer, and your host uses ${process.versions.node}. Pick a newer version in your host's panel, often under Startup.`);
+
+if (!inner && process.argv[2] !== "setup") await watch();
+
+const said = new Map(), say = console.error;
+console.error = (...what) => {
+  const now = Date.now(), text = what.map((x) => (x && x.stack) || String(x)).join(" ").slice(0, 300);
+  if (now - (said.get(text) || 0) < 60000) return;
+  if (said.size > 500) said.clear();
+  said.set(text, now);
+  say(...what);
+};
 
 const warn = process.emitWarning;
 process.emitWarning = (text, ...more) => (String(text).includes("SQLite") ? undefined : warn.call(process, text, ...more));
 const { DatabaseSync } = await import("node:sqlite");
 const { default: server } = await import("./server.js");
+
+function watch() {
+  return new Promise((alone) => {
+    let part = null, leaving = false, tries = 0, killed = 0, quiet = 0, heard = false, frozen = false, after = "", told = 0;
+    const leave = () => {
+      leaving = true;
+      if (!part || !part.connected) process.exit(0);
+      part.send("stop", () => {});
+      setTimeout(() => {
+        if (part) part.kill("SIGKILL");
+        process.exit(0);
+      }, 5000);
+    };
+    const start = () => {
+      if (leaving) process.exit(0);
+      const began = Date.now();
+      let one = null;
+      const end = (code, signal) => {
+        part = null;
+        if (leaving) process.exit(0);
+        if (code === FOR_GOOD) process.exit(1);
+        const lasted = Date.now() - began;
+        if (lasted > 600000) tries = 0;
+        killed = signal === "SIGKILL" && !frozen && lasted < 120000 ? killed + 1 : 0;
+        if (killed > 2) {
+          console.error("Your host stops the server right after it starts, so there may not be enough memory. It runs with less now, but can't start itself again after a crash.");
+          for (const word of ["SIGINT", "SIGTERM"]) process.off(word, leave);
+          return alone();
+        }
+        const wait = Math.min(60, 2 ** tries++), loud = Date.now() - told > 3600000;
+        const why = frozen ? " because it was stuck" : signal === "SIGKILL" ? ". Your host may be out of memory" : "";
+        after = code === DAMAGED ? "damaged" : loud ? "crash" : "quiet";
+        if (loud) told = Date.now();
+        setTimeout(() => {
+          if (leaving) process.exit(0);
+          console.error(`The server stopped${why}. It starts again in ${wait === 1 ? "a second" : wait + " seconds"}.`);
+          setTimeout(start, wait * 1000);
+        }, 200);
+      };
+      try {
+        one = fork(here("./index.js"), process.argv.slice(2), { env: { ...process.env, NYX_PART: "server", NYX_AFTER: after }, windowsHide: true });
+      } catch (problem) {
+        console.error(problem);
+      }
+      if (one) one.on("error", (problem) => console.error(problem));
+      if (!one || !one.pid) return after === "" ? alone() : end(1);
+      [part, quiet, heard, frozen] = [one, 0, false, false];
+      one.on("message", () => ([quiet, heard] = [0, true]));
+      one.on("exit", end);
+    };
+    start();
+    if (!part) return;
+    setInterval(() => {
+      if (!part || ++quiet < (heard ? 7 : 40)) return;
+      frozen = true;
+      part.kill("SIGKILL");
+    }, 10000);
+    for (const word of ["SIGINT", "SIGTERM"]) process.on(word, leave);
+    process.on("uncaughtException", (problem) => console.error(problem));
+  });
+}
 
 function settings() {
   const file = here("./settings.json");
@@ -44,10 +119,18 @@ if (password.length < 12) stop("The password in settings.json has to be at least
 const port = Number(own.port || process.env.SERVER_PORT || process.env.PORT || 8080);
 const address = /^https?:\/\/[^/\s]+/.exec(String(own.address || ""))?.[0] || "";
 
-function database(file) {
+function database(file, failed = () => {}) {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000");
   const known = new Map();
+  const careful = (work) => {
+    try {
+      return work();
+    } catch (problem) {
+      failed(problem);
+      throw problem;
+    }
+  };
   const ready = (sql) => {
     if (!known.has(sql)) {
       if (known.size > 300) known.clear();
@@ -55,28 +138,31 @@ function database(file) {
     }
     return known.get(sql);
   };
-  const run = (sql, values) => {
+  const run = (sql, values) => careful(() => {
     if (/^\s*SELECT/i.test(sql)) return { results: ready(sql).all(...values), meta: { changes: 0 } };
     return { results: [], meta: { changes: Number(ready(sql).run(...values).changes) } };
-  };
+  });
   const statement = (sql, values = []) => ({
     sql, values,
     bind: (...more) => statement(sql, more),
-    first: async () => ready(sql).get(...values) ?? null,
+    first: async () => careful(() => ready(sql).get(...values) ?? null),
     all: async () => run(sql, values),
     run: async () => run(sql, values),
   });
   return {
     close: () => db.close(),
+    copy: (to) => careful(() => db.prepare("VACUUM INTO ?").run(to)),
     prepare: (sql) => statement(sql),
     async batch(list) {
       db.exec("BEGIN");
       try {
         const out = list.map((one) => run(one.sql, one.values));
-        db.exec("COMMIT");
+        careful(() => db.exec("COMMIT"));
         return out;
       } catch (problem) {
-        db.exec("ROLLBACK");
+        try {
+          db.exec("ROLLBACK");
+        } catch {}
         throw problem;
       }
     },
@@ -103,8 +189,126 @@ function visitor(request) {
   return /^[0-9a-f.:]{3,45}$/i.test(passed) ? passed : "shared";
 }
 
-mkdirSync(here("./data"), { recursive: true });
-const DB = database(here("./data/nyx.db"));
+const folder = here("./data/"), main = folder + "nyx.db", copies = folder + "copies/";
+const kind = (problem) => (problem.errcode || 0) & 255;
+let after = process.env.NYX_AFTER || "", checked = after === "damaged", crowded = false;
+
+function state(file, whole) {
+  if (!existsSync(file) || statSync(file).size === 0) return "missing";
+  let db = null;
+  try {
+    db = new DatabaseSync(file);
+    const row = db.prepare(whole || statSync(file).size < 5e7 ? "PRAGMA integrity_check(1)" : "PRAGMA quick_check(1)").get();
+    if (Object.values(row)[0] !== "ok") return "damaged";
+    return db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get() ? "good" : "missing";
+  } catch (problem) {
+    if ([11, 26].includes(kind(problem))) return "damaged";
+    throw problem;
+  } finally {
+    if (db) db.close();
+  }
+}
+
+const kept = () => (existsSync(copies) ? readdirSync(copies).filter((name) => /^\d{4}-\d\d-\d\d\.db$/.test(name)).sort().reverse() : []);
+const newest = () => kept().map((name) => copies + name).find((file) => state(file) === "good");
+const prune = (most) => kept().slice(most).forEach((name) => rmSync(copies + name, { force: true }));
+
+function aside(to) {
+  const there = existsSync(main);
+  for (const end of ["", "-wal", "-shm"]) {
+    if (there) rmSync(to + end, { force: true });
+    if (existsSync(main + end)) renameSync(main + end, to + end);
+  }
+}
+
+function moveIn(next) {
+  if (state(next, true) !== "good") {
+    rmSync(next, { force: true });
+    return console.error("The new file didn't arrive whole, so everything stays the way it was. Upload it again.");
+  }
+  const from = state(main) === "good" ? main : newest();
+  if (from) {
+    let db = null;
+    try {
+      db = new DatabaseSync(next);
+      db.prepare("ATTACH ? AS old").run(from);
+      const columns = (where, table) => db.prepare(`SELECT name FROM pragma_table_info(?, ?)`).all(table, where).map((c) => c.name);
+      let sum = 0;
+      for (const [table, wanted] of Object.entries(server.moves)) {
+        const there = columns("old", table), both = columns("main", table).filter((c) => wanted.includes(c) && there.includes(c)).join(", ");
+        if (both) sum += Number(db.prepare(`INSERT OR IGNORE INTO main.${table} (${both}) SELECT ${both} FROM old.${table}`).run().changes);
+      }
+      const bot = (where) => `(SELECT json_extract(value, '$.id') FROM ${where}.bot WHERE name = 'app')`;
+      if (columns("old", "bot").length > 0) db.exec(`INSERT INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('look', 'bans', 'base', 'tick', 'emojis', 'logo') AND ${bot("old")} = ${bot("main")} ON CONFLICT (name) DO UPDATE SET value = CASE name WHEN 'look' THEN json_patch(excluded.value, value) ELSE value END`);
+      if (sum > 0) console.log("Your new file is in place. The keys and players that were here before are still there.");
+    } catch (problem) {
+      console.error(problem);
+    } finally {
+      if (db) db.close();
+    }
+  }
+  aside(copies + "replaced.db");
+  renameSync(next, main);
+}
+
+function open() {
+  mkdirSync(copies, { recursive: true });
+  if (existsSync(folder + "new.db")) moveIn(folder + "new.db");
+  const how = state(main, checked);
+  if (how !== "good") {
+    const from = newest();
+    if (from) {
+      const at = Math.floor(statSync(from).mtimeMs / 1000), what = how === "damaged" ? "was damaged" : "was gone";
+      copyFileSync(from, main + ".part");
+      aside(folder + "damaged.db");
+      renameSync(main + ".part", main);
+      checked = false;
+      after = `Your server's data ${what}, so I put the copy from <t:${at}:f> back. Keys made after that are gone, so please make those again.`;
+      console.error(`data/nyx.db ${what}, so the copy from ${new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC is in place now. Keys made after that are gone.${how === "missing" ? " To start over, delete the whole data folder." : ""}`);
+    } else if (how === "damaged") {
+      checked = true;
+      after = "Your server's data is damaged and there's no copy of it yet, so some things may not work. Upload a new file from Nyx Setup to repair it.";
+      console.error(after.replace("Your server's data", "data/nyx.db"));
+    }
+  }
+  return database(main, (problem) => {
+    if (kind(problem) === 13 || problem.errcode === 778) prune(1);
+    if (![11, 26].includes(kind(problem)) || checked || !inner) return;
+    console.error("data/nyx.db is damaged. Starting again to repair it.");
+    process.exit(DAMAGED);
+  });
+}
+
+function copy() {
+  const part = copies + "part.db";
+  try {
+    const size = statSync(main).size, today = copies + new Date().toISOString().slice(0, 10) + ".db";
+    if (existsSync(today) && Date.now() - statSync(today).mtimeMs < (size < 5e7 ? 3500000 : 86000000)) return;
+    prune(Math.max(1, Math.min(7, Math.floor(1e8 / size))));
+    rmSync(part, { force: true });
+    const disk = statfsSync(folder);
+    if (disk.bavail * disk.bsize < size * 3) {
+      if (!crowded) console.error("The disk is almost full, so there are no new copies of your data. Delete something you don't need.");
+      crowded = true;
+      return;
+    }
+    crowded = false;
+    DB.copy(part);
+    if (state(part) === "good") renameSync(part, today);
+  } catch (problem) {
+    console.error(problem);
+    rmSync(part, { force: true });
+  }
+}
+
+let DB;
+try {
+  DB = open();
+} catch (problem) {
+  if ([10, 13, 14].includes(kind(problem))) prune(1);
+  throw problem;
+}
+copy();
 const env = { DB, ADMIN_PASSWORD: password, LIMIT: limit(20), ICON_LIMIT: limit(60) };
 const ctx = { waitUntil: (work) => void Promise.resolve(work).catch((problem) => console.error(problem)) };
 
@@ -126,6 +330,10 @@ function restart() {
   connect(gate.turn).catch((problem) => again(gate.turn, problem));
 }
 
+function rest(turn) {
+  setTimeout(() => turn === gate.turn && connect(turn).catch((problem) => again(turn, problem)), 1800000);
+}
+
 function again(turn, problem) {
   if (turn !== gate.turn) return;
   if (problem) console.error("Discord: " + (problem.say || problem.message || problem));
@@ -141,7 +349,8 @@ async function connect(turn) {
     const back = await fetch("https://discord.com/api/v10/gateway/bot", { headers: { Authorization: "Bot " + token, "User-Agent": "DiscordBot (https://discord.com, 1)" }, signal: AbortSignal.timeout(10000) });
     if (back.status === 401) {
       gate.problem = FINAL[4004];
-      return console.error(gate.problem);
+      console.error(gate.problem);
+      return rest(turn);
     }
     if (!back.ok) throw new Error("no answer, " + back.status);
     const { url, session_start_limit: left } = await back.json();
@@ -165,7 +374,9 @@ async function connect(turn) {
     if (turn !== gate.turn) return;
     if ([4010, 4011, 4012, 4013, 4014, 4004].includes(code)) {
       gate.problem = FINAL[code] || "Discord refused the connection, " + code + ".";
-      return console.error(gate.problem);
+      gate.session = null;
+      console.error(gate.problem);
+      return rest(turn);
     }
     if ([1000, 1001, 4007, 4009].includes(code)) gate.session = null;
     again(turn);
@@ -180,13 +391,13 @@ async function connect(turn) {
 
   socket.addEventListener("close", (e) => end(e.code || 1006));
   socket.addEventListener("error", () => end(1006));
-  socket.addEventListener("message", (e) => {
-    if (over || turn !== gate.turn) return;
-    const { op, d, s, t } = JSON.parse(e.data);
+  const hear = ({ op, d, s, t }) => {
     if (gate.session && s) gate.session.seq = s;
     if (op === 10) {
+      const every = d && d.heartbeat_interval > 0 ? d.heartbeat_interval : 41250;
       clearTimeout(quiet);
-      beat = setTimeout(pulse, d.heartbeat_interval * Math.random(), d.heartbeat_interval);
+      clearTimeout(beat);
+      beat = setTimeout(pulse, every * Math.random(), every);
       if (gate.session) return send(6, { token, session_id: gate.session.id, seq: gate.session.seq });
       return send(2, {
         token, intents: 0, properties: { os: process.platform, browser: "nyx", device: "nyx" },
@@ -203,23 +414,46 @@ async function connect(turn) {
     if (op !== 0) return;
     if (t === "READY") {
       gate.session = { id: d.session_id, link: d.resume_gateway_url, seq: s };
+      gate.problem = "";
       console.log("The bot is online as " + d.user.username + ". Type /panel in Discord.");
-      if (!gate.up) server.woke(env).catch((problem) => console.error("Discord: " + (problem.say || problem.message || problem)));
+      if (!gate.up) server.woke(env, after === "crash" ? "The server stopped by itself for a moment and is running again. Nothing was lost." : after.includes(" ") ? after : "").catch((problem) => console.error("Discord: " + (problem.say || problem.message || problem)));
       gate.up = true;
+      after = "";
     }
     if (t === "READY" || t === "RESUMED") setTimeout(() => !over && (gate.tries = 0), 60000);
     if (t === "INTERACTION_CREATE") press(d);
+  };
+  socket.addEventListener("message", (e) => {
+    if (over || turn !== gate.turn) return;
+    try {
+      hear(JSON.parse(e.data));
+    } catch (problem) {
+      console.error("Discord sent something odd: " + (problem.message || problem));
+    }
   });
 }
 
 async function press(ask) {
+  const send = async (body, turns = 1) => {
+    try {
+      const back = await fetch(`https://discord.com/api/v10/interactions/${ask.id}/${ask.token}/callback`, {
+        method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "DiscordBot (https://discord.com, 1)" }, body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
+      });
+      return back.ok ? "" : back.status + " " + (await back.text()).slice(0, 300);
+    } catch (problem) {
+      if (turns > 0) return send(body, turns - 1);
+      throw problem;
+    }
+  };
   try {
     const body = await server.press(ask, env, ctx);
     if (!body) return;
-    const back = await fetch(`https://discord.com/api/v10/interactions/${ask.id}/${ask.token}/callback`, {
-      method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "DiscordBot (https://discord.com, 1)" }, body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
-    });
-    if (!back.ok) console.error("Discord didn't take an answer: " + back.status + " " + (await back.text()).slice(0, 300));
+    for (const one of [body, server.plain(body), server.sorry()]) {
+      const no = await send(one);
+      if (!no || /"code":\s*40060/.test(no)) return;
+      console.error("Discord didn't take an answer: " + no);
+      if (!no.startsWith("400")) return;
+    }
   } catch (problem) {
     console.error(problem);
   }
@@ -261,31 +495,57 @@ const web = http.createServer(async (request, response) => {
     response.writeHead(back.status, out);
     response.end(Buffer.from(await back.arrayBuffer()));
   } catch (problem) {
-    if (problem.message !== "too long") console.error(problem);
+    if (problem && problem.message !== "too long" && problem.code !== "ECONNRESET") console.error(problem);
     if (!response.headersSent) response.writeHead(500);
     response.end();
   }
 });
-web.on("error", (problem) => stop(problem.code === "EADDRINUSE" ? `Port ${port} is taken. Put the port your host gave you in settings.json.` : "The server can't start: " + problem.message));
-web.listen(port, "0.0.0.0", async () => {
+let listening = false, tries = 0;
+web.on("error", (problem) => {
+  if (listening) return console.error(problem);
+  if (problem.code !== "EADDRINUSE") return stop("The server can't start: " + problem.message);
+  const words = `Port ${port} is taken. Put the port your host gave you in settings.json.`;
+  if (++tries > 6) return stop(words);
+  console.error(words + " Trying again in 5 seconds.");
+  setTimeout(() => web.listen(port, "0.0.0.0"), 5000);
+});
+web.once("listening", async () => {
+  listening = true;
+  server.host(gate);
+  restart();
   console.log("Nyx server is running on port " + port + ".");
   if (await server.token(env).catch(() => null)) console.log("Everything is set up already. You don't have to open anything in a browser.");
   else console.log("Open " + (address || "the address your host shows for this server") + " in a browser to set it up. The password is in settings.json.");
 });
+web.listen(port, "0.0.0.0");
 
-server.host(gate);
-restart();
-const clock = () => server.scheduled({}, env, ctx).catch((problem) => console.error(problem));
-setInterval(clock, 900000);
+setInterval(() => {
+  copy();
+  server.scheduled({}, env, ctx).catch((problem) => console.error(problem));
+}, 900000);
 
-for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => {
-    gate.turn++;
+function leave() {
+  gate.turn++;
+  try {
     if (gate.socket) gate.socket.close(1000);
     web.close();
-    try {
-      DB.close();
-    } catch {}
-    process.exit(0);
-  });
+    DB.close();
+  } catch {}
+  process.exit(0);
 }
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, leave);
+
+if (inner) {
+  const beat = () => process.connected && process.send("here", () => {});
+  process.on("message", (word) => word === "stop" && leave());
+  process.on("disconnect", leave);
+  setInterval(beat, 5000);
+  beat();
+}
+
+let odd = 0;
+setInterval(() => (odd = 0), 60000);
+process.on("uncaughtException", (problem) => {
+  console.error(problem);
+  if (++odd > 20) process.exit(1);
+});

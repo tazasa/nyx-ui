@@ -109,6 +109,7 @@ const CARD = { id: "card", name: "Key window", docs: "card", script: [
   { id: "Button", label: "Key button, once a key works", more: true, art: "Key", pick: [["", "Green dot"], ["Check", "Check mark"], ["Quiet", "Nothing on it"], ["Timer", "Time left"], ...["Ring", "Tint", "Medal", "Solid", "Sticker", "Glass", "Neon", "Gold", "Silver", "Bronze", "Ice", "Fire", "Toxic", "Galaxy", "Rainbow", "Dark", "Light", "Minimal"].map((n) => [n, n])] },
   { id: "Tries", label: "Short break after wrong keys", more: true, pick: [["", "After 3"], ["5", "After 5"], ["10", "After 10"], ["off", "Never"]] },
   { id: "Appeal", label: "Where banned people can appeal", hint: "https://discord.gg/yourserver", more: true, test: isLink },
+  { id: "WhenDown", label: "When keys can't be checked", about: "How long people still get in when a server is down. Only with a key that worked before.", more: true, pick: [["", "1 day"], ["off", "Not at all"], ["12h", "12 hours"], ["1d", "1 day"], ["3d", "3 days"], ["7d", "7 days"]] },
   { id: "ShowTime", label: "Show how long a key lasts", more: true, tick: true },
   { id: "Skip", label: "People can skip it, only Premium things stay locked", more: true, tick: true },
 ] };
@@ -152,8 +153,14 @@ export function offered(s, x, f, lists) {
 }
 export const plugOf = (s, x) => Object.fromEntries((x.own || x.bot || []).map((f) => [f.id, value(s, x.id, f.from || f.id)]));
 
+function times(s, f) {
+  const mine = keysOf(s).some((x) => x.server), all = keysOf(s).every((x) => x.server), [, off, half, day, ...more] = f.pick;
+  if (mine && all) return { ...f, pick: [["", "1 day"], off, half, ...more] };
+  return { ...f, pick: mine ? [["", "1 day, only Nyx keys"], off, half, day, ...more] : [["", "Not at all"], half, day, ...more] };
+}
+
 export function fieldsOf(s, x) {
-  const part = (name, list) => (list || []).filter((f) => !f.from).map((f) => ({ ...f, part: name }));
+  const part = (name, list) => (list || []).filter((f) => !f.from).map((f) => ({ ...(f.id === "WhenDown" ? times(s, f) : f), part: name }));
   const script = part("script", x.script).filter((f) => !(x.id === "card" && f.id === "Link" && linked(s).length > 0) && !(x.id === "players" && (f.id === "Online" && s.use.stats || f.id === "Notice" && value(s, "players", "Quiet") !== "")) && (!f.when || f.when.split(" ").includes(value(s, x.id, "Who"))));
   if (isKeys(x) && keysOf(s).length > 1) script.push({ ...BACKUP, part: "script" });
   if (x.id === "trial" && keepOf(s) === "Service") script.splice(0, script.length, ...script.filter((f) => f.id !== "Count" && f.id !== "Auto").flatMap((f) => (f.id === "Time" ? [f, ...part("script", trialFields(s))] : [f])));
@@ -306,6 +313,7 @@ export function lines(s) {
     if (card("ShowTime")) out.push("\tShowTime = true,");
     if (card("Button")) out.push(`\tButton = ${quote(card("Button"))},`);
     if (card("Tries")) out.push(card("Tries") === "off" ? "\tLimit = false," : `\tLimit = { Tries = ${Number(card("Tries"))} },`);
+    if (card("WhenDown")) out.push(card("WhenDown") === "off" ? "\tWhenDown = false," : `\tWhenDown = ${quote(card("WhenDown"))},`);
     if (card("Skip")) out.push("\tRequired = false,");
     if (appeal) out.push("\t" + appeal);
     out.push("},");

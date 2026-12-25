@@ -330,7 +330,7 @@ export async function finishing({ database, folder, out = folder, tell, pause = 
     DB = null;
     const settings = JSON.stringify({ password, port: 0, address: root, proxy: false }, null, 2) + "\n";
     const file = free(out, "upload-this.zip");
-    writeFileSync(file, zip([["data/nyx.db", readFileSync(join(temp, "nyx.db"))], ...program(folder), ["settings.json", Buffer.from(settings)]]), { mode: 0o600 });
+    writeFileSync(file, zip([["data/new.db", readFileSync(join(temp, "nyx.db"))], ...program(folder), ["settings.json", Buffer.from(settings)]]), { mode: 0o600 });
     tell({ name: "Making your file", done: true });
     return { file };
   } finally {

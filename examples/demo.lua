@@ -58,13 +58,14 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.40",
+		Version = "2.41",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"The Discord bot shows everything from Junkie in one panel",
-			"The setup app gets your Junkie services by itself",
-			"Many fixes in the setup app and the bot",
+			"Your server and its bot start again by themselves after a crash",
+			"They keep copies of your data and repair it",
+			"If your server is down, people with a key still get in",
+			"Pick which service your bot makes keys with, or let it ask",
 		},
 	},
 })

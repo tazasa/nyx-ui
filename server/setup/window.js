@@ -168,7 +168,7 @@ function spy() {
   }, 700);
 }
 function taken() {
-  const e = h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("b", {}, "Your server is already running there"), h("small", {}, "A new file would replace its keys, players and password. Keep it instead.")), h("span.row", {},
+  const e = h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("b", {}, "Your server is already running there"), h("small", {}, "A new file would change its password and settings. Keep it instead.")), h("span.row", {},
     h("button.go.small", { type: "button", onclick: async () => { S.fresh = false; made(); if (facts.known) S.password = facts.known; to("where"); if (facts.known) await check("server"); } }, "Keep it"),
     h("button.go.calm.small", { type: "button", onclick: () => renew("", false) }, "Only update it")));
   paints.push(() => { e.hidden = !near(); spy(); });
@@ -577,7 +577,7 @@ function discord(x) {
       S.place.guild && facts.roles.length > 0 && h("div.field.wide", {}, h("span", {}, "Staff who can use it, besides admins", h("i", {}, "optional")), h("div.ticks", {}, facts.roles.map((r) => box(r.name, () => S.place.roles.includes(r.id), (on) => { S.place.roles = on ? [...S.place.roles, r.id] : S.place.roles.filter((y) => y !== r.id); }))), h("small", {}, "They can make and delete keys and block people. Don't tick a role your customers have.")),
       h("div.field.wide", {}, h("div.ticks", {}, box("Add the animated Nyx emojis", () => S.emojis, (v) => { S.emojis = v; }), S.use.stats && box("Post a daily report in the stats channel", () => S.place.report, (v) => { S.place.report = v; })))),
     (() => { const e = h("p.say.left"); paints.push(() => { const left = problems(S).find((p) => p.id === "bot"); e.hidden = !left || !seen.has("bot") || !isChecked(S, "bot"); e.textContent = left ? left.text : ""; }); return e; })(),
-    connected && S.place.guild && h("p.say", {}, "Use channels only your staff can see. Colors, words and everything else: type /settings in Discord."));
+    connected && S.place.guild && h("p.say", {}, "Use channels only your staff can see. Which service new keys come from, colors, words and more: type /settings in Discord."));
 }
 
 const copy = async (button, text) => {
@@ -727,10 +727,10 @@ function finished() {
     result.left?.length > 0 && h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("b", {}, "Before you go on"), ...result.left.map((t) => h("small", {}, t)))),
     fresh && h("section.box", {}, h("header", {}, mark(S.where), h("h3", {}, S.where === "vps" ? "Start it on your machine" : "Put it on your host"), link("Every step", "host")), S.where === "vps" ? h("ol.steps", {}, h("li", {}, "Copy ", h("b", {}, name), " there and unpack it into its own folder."), h("li", {}, "Open a terminal in that folder and type ", h("code", {}, "node index.js"), ". It says which port it uses."), h("li", {}, "To keep it running after you close the terminal, use these two lines instead:", code("npm install -g pm2\npm2 start index.js --name nyx", false)), S.use.bot && h("li", {}, "Type ", h("b", {}, "/panel"), " in Discord."))
       : h("ol.steps", {}, h("li", {}, "Upload ", h("b", {}, name), " to your new Node.js server and unpack it there."), h("li", {}, "Set the start file to ", h("code", {}, "index.js"), " if it asks, and press ", h("b", {}, "Start"), "."), S.use.bot && h("li", {}, "Type ", h("b", {}, "/panel"), " in Discord."))),
-    result.gone && h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => change("done") }, "Make the whole file again"), h("p", {}, "Only for a new server. On one that's running it would replace your keys and players.")),
+    result.gone && h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => change("done") }, "Make the whole file again"), h("p", {}, "For a new server. On one that's running, its password and settings would change.")),
     ask && located(),
     needsServer(S) && (fresh || result.when) && doorway(),
-    running(S) && S.use.bot && lead("Type ", h("b", {}, "/panel"), " in Discord to start, and ", h("b", {}, "/settings"), " to change how the bot looks."),
+    running(S) && S.use.bot && lead("Type ", h("b", {}, "/panel"), " in Discord to start, and ", h("b", {}, "/settings"), " to choose where new keys come from and how the bot looks."),
     any && h("div.tabs", { role: "tablist", "aria-label": "Your script" }, tab("new", "A new script"), tab("mine", "I have a script")),
     codes,
     h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => change("keys") }, "Change something")),
@@ -780,7 +780,7 @@ function pastList() {
       if (x.id === entry && !x.done) { savedAs = JSON.stringify(S); fresh(); }
       pastList();
     };
-    return h("div.kept", {}, h("button.goes", { type: "button", onclick: () => reopen(x.id) }, h("span.bag", {}, x.picks.slice(0, 3).map((id) => mark(id, "tiny")), x.picks.length > 3 && h("span.mark.tiny.plus", {}, "+" + (x.picks.length - 3))), h("span.words", {}, h("b", {}, x.name || x.bot || find0(x)), h("small", {}, h("i", { class: x.stale ? "worn" : x.done ? "good" : "" }, x.stale ? "Out of date" : x.done ? "Finished" : "Not finished"), ` ${when(x.at)}${x.file ? ` · ${x.gone ? "file is gone" : x.file.split(/[\\/]/).pop()}` : ""}`)), glyph("chevron-right", 18)), x.stale && h("button.go.small.newer", { type: "button", title: `Made with version ${x.version}`, onclick: () => renew(x.id, x.where === "cloudflare") }, "Update"), sure);
+    return h("div.kept", {}, h("button.goes", { type: "button", onclick: () => reopen(x.id) }, h("span.bag", {}, x.picks.slice(0, 3).map((id) => mark(id, "tiny")), x.picks.length > 3 && h("span.mark.tiny.plus", {}, "+" + (x.picks.length - 3))), h("span.words", {}, h("b", {}, x.name || x.bot || find0(x)), h("small", {}, h("i", { class: x.stale ? "worn" : x.done ? "good" : "" }, x.stale ? "Out of date" : x.done ? "Finished" : "Not finished"), h("span", {}, when(x.at)), x.file && h("span", {}, x.gone ? "file is gone" : x.file.split(/[\\/]/).pop()))), glyph("chevron-right", 18)), x.stale && h("button.go.small.newer", { type: "button", title: `Made with version ${x.version}`, onclick: () => renew(x.id, x.where === "cloudflare") }, "Update"), sure);
   };
   const find0 = (x) => names(x.picks.map(serviceOf).filter(Boolean));
   const fill = () => {

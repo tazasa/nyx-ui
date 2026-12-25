@@ -114,7 +114,8 @@ The documentation explains [what it saves, what players are told and what it can
 
 - **Your address is public.** Anyone who can read your script can read it, and it contains your account's `workers.dev` name. If that's your own name, change it first: in Cloudflare, open **Workers & Pages** and choose **Change** next to **Your subdomain**. Your password never goes in your script.
 - **The free plan** allows 100,000 requests a day, for your whole Cloudflare account. A key is one request each time your script starts, or two without a saved key when the player log is on. Icons use far more, so the server [slows them down](../DOCS.md#when-your-script-gets-busy) when many people are on, and keeps the rest for keys.
-- **Make a [backup for your keys](../DOCS.md#a-backup-for-your-keys).** Then people with a key still get in when your server can't be reached.
+- **If your server can't be reached,** your scripts still open, and people whose key worked within the last day [still get in](../DOCS.md#when-keys-cant-be-checked). A [backup for your keys](../DOCS.md#a-backup-for-your-keys) helps everyone else who has used theirs before. [What else happens](../DOCS.md#when-something-goes-down) is in the documentation.
+- **On [another host](../DOCS.md#on-another-host)** it starts again by itself after a crash and [keeps copies of your data](../DOCS.md#when-it-crashes).
 - **Limits.** One internet connection can try 20 keys, start your script 20 times and send 60 icon updates a minute. After that it has to wait. Free trials get 20 a minute too.
 
 **About keys**
@@ -149,6 +150,8 @@ The documentation explains [what it saves, what players are told and what it can
 | The button doesn't work | Set it up [by hand](../DOCS.md#setting-it-up-by-hand). |
 | You forgot your password | Give `ADMIN_PASSWORD` a new value: in Cloudflare, open the Worker, then **Settings**, then **Variables and Secrets**. Your keys stay. |
 | People see "Couldn't check the key right now" | Check the address in your script, and open it in a browser to see if it works. |
+| "The server stopped. It starts again in ..." | Nothing, it does that by itself. If you see it all the time, your host may not have enough memory. |
+| "data/nyx.db was damaged" | The newest copy of your data is in place already. Keys you made after that copy are gone, so make those again. |
 | The free trial says "Couldn't start the free trial right now" | Check the address. If it's right, your server is older than 2.23: [update it](../DOCS.md#making-your-server). |
 | "Something is missing" after a Linkvertise link | Turn on **Anti-Bypassing** in your Linkvertise settings, and check that your link's target ends in `/done/linkvertise`. |
 | "This link doesn't work right now" | Linkvertise or LootLabs doesn't accept your token anymore. Copy it again and save it under **Ad links**. |
@@ -166,7 +169,7 @@ The documentation explains [what it saves, what players are told and what it can
 | File | What it is |
 |---|---|
 | `server.js` | The whole server. A few [settings](../DOCS.md#server-settings) are at the top. |
-| `index.js` | Runs `server.js` [on another host](../DOCS.md#on-another-host). Cloudflare doesn't use it. |
+| `index.js` | Runs `server.js` [on another host](../DOCS.md#on-another-host), starts it again after a crash and copies your data. Cloudflare doesn't use it. |
 | `emojis.zip` | The animated emojis for the Discord bot. |
 | `setup/` | [Nyx Setup](../DOCS.md#the-setup-app), the app that sets everything up. It's also in [the download for Windows](https://tazasa.github.io/nyx-ui/bot.html#start). |
 | `wrangler.jsonc`, `package.json`, `.dev.vars.example` | Settings the button needs. You don't have to touch them. |

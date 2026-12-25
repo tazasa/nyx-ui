@@ -1,12 +1,12 @@
 {
-  "version": "2.40.0",
-  "build": 24,
+  "version": "2.41.0",
+  "build": 28,
   "node": "22.13.0",
   "files": {
     "emojis.zip": [2374747, "f6f5f045c97aec5251894d8a37651cee8969380cc529b24442b5cd6c2caa0cd3"],
-    "index.js": [12472, "ce0ec264630ac70c1ce2666f5a1cf213b321cbf1f16348980f534b37cdcba272"],
-    "package.json": [659, "22a4ae65fecbea87449236db2afc0efa03dc009c3ff8dddbaa300c7f8dc717df"],
-    "server.js": [262330, "275508e5d7a6b8a7ac9abd9de7028384bfe67a7ec7347be9538a04cc902002ce"],
+    "index.js": [23119, "f753f2bbacb839deb91e661901cfda2c09bf315791a03272d305609d07546538"],
+    "package.json": [659, "2c0cdc7b34de7db6905771d279b45284d9acdc50241425b2694dfd7a6d3cdd76"],
+    "server.js": [272909, "d5b82e51e1de7d64efc61ed2119e210da445dc1031a552c4e1ca4359005c6db0"],
     "setup/art.js": [6579, "ba2440f48cd3c03cf3a8ffcac86cb899fea752520a6e09fee108149fc5c26ba2"],
     "setup/badge.js": [17441, "a8df0c0bc6ce884b593eabf5680303e4d561c051f4f7a07d186576892302b8b3"],
     "setup/chooser.js": [6554, "239213fbed56f2b29e93f1b4c39d05f7be83ac81b18f019fe760b7df8b6ca8fd"],
@@ -36,13 +36,13 @@
     "setup/logos/polar.webp": [1180, "0bdd10c88728abf949e1d5fdbd5113b4a30e241e50c07030a91398dd5a76d929"],
     "setup/logos/workink.webp": [1434, "3873fb2ba24c152e97621c5d25288ecd7a2763521cebea388d8c42c42785bf0e"],
     "setup/preview.js": [10758, "f2ed3e22975efbba1d305e997be8656bfd74dce60e90f212d40ee1fd73ff8b3c"],
-    "setup/services.js": [36608, "3ee5adc2827063b52162119600a7d42c3f91d02849faa1d1a1590da64fdf349c"],
-    "setup/setup.css": [65019, "4fac142aec6e68e7204306e1455c74dbead7a535022764deda7fe09149e8ac41"],
+    "setup/services.js": [37431, "16d0a5bc1f8c630de23eeb98f6cb5fdd3f2cf14228bc59deb8793a6b4df4d57f"],
+    "setup/setup.css": [65507, "f15df955361b21f23ba9ab68ecddb7c3d926c14efad4f0786090e9d0b3e16ba8"],
     "setup/setup.html": [4130, "d3906a425c54657f6e8bad37d2b5de1eb79ed77fbbdd5b79d015beacbeb87ec7"],
-    "setup/setup.js": [30518, "b9af7df0825c33b29080d3241dadb7744f7e8282763639cd4d3b3c692955ee82"],
+    "setup/setup.js": [30518, "de6c78f836d03c6e7abd8b6a15c27d9af4f1919b88b4594ef286c443cf02f19b"],
     "setup/themes.js": [5262, "2640b270e1d1efec25b003916b8810846f330e2543c6b56864a429dc17a776b3"],
     "setup/update.js": [7589, "0729f48bc50fe8d37e3f3e81d94a0677b64e095d95b6f3b8d14c97321ecc912c"],
-    "setup/window.js": [76711, "5e5eff5d0548b3f512f8fd7dbe71aafb8f6bfd76b1a5a9485b9d14d5fadc54e0"],
+    "setup/window.js": [76763, "d60e69216c9474719faaf970007440e9a084779a2dfd904fb53d0c8678973716"],
     "setup/words.js": [7761, "77447094c1aee7dcbfdfc4c4f052c4e472985bbc317d298bf16f3ab7eb16abd6"]
   }
 }

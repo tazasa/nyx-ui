@@ -62,6 +62,7 @@ let waiter = 0;
 let pulseAt = 0;
 let oneIn = 1;
 let shareAt = 0;
+let missing = false;
 
 function answer(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -1035,6 +1036,23 @@ async function same(a, b) {
   return off === 0;
 }
 
+function parse(text, other) {
+  try {
+    return JSON.parse(text) ?? other;
+  } catch {
+    return other;
+  }
+}
+
+async function quietly(work, other) {
+  try {
+    return await work();
+  } catch (problem) {
+    console.error(problem.say || problem);
+    return other;
+  }
+}
+
 function tidy(key) {
   return typeof key === "string" ? key.replace(/\s/g, "").toUpperCase() : "";
 }
@@ -1054,7 +1072,10 @@ async function tooFast(request, limit, most, what) {
   let who = request.headers.get("CF-Connecting-IP") || "unknown";
   if (who.includes(":")) who = who.split(":").slice(0, 4).join(":");
   who = what + " " + who;
-  if (limit) return !(await limit.limit({ key: who })).success;
+  if (limit) {
+    const back = await quietly(() => limit.limit({ key: who }), null);
+    if (back) return !back.success;
+  }
 
   const now = Math.floor(Date.now() / 60000);
   if (now !== minute || tries.size > 10000) {
@@ -1143,16 +1164,20 @@ async function blocked(db, who) {
   const now = Math.floor(Date.now() / 1000);
   const row = await db.prepare("SELECT what, reason, until FROM blocks WHERE what IN (?, ?) AND (until IS NULL OR until > ?) ORDER BY until IS NULL DESC, until DESC LIMIT 1").bind("u" + who.user, "d" + who.device, now).first();
   if (!row) return null;
-  const hit = await db.prepare("UPDATE blocks SET hit = ? WHERE what = ? AND (hit IS NULL OR hit < ?)").bind(now, row.what, now - 3600).run();
-  if (hit.meta.changes > 0) {
+  await quietly(async () => {
+    const hit = await db.prepare("UPDATE blocks SET hit = ? WHERE what = ? AND (hit IS NULL OR hit < ?)").bind(now, row.what, now - 3600).run();
+    if (hit.meta.changes === 0) return;
     await count(db, { blocked: 1 }).run();
     await note(db, "blocked", who.user, who.name);
-  }
-  return { ok: false, blocked: true, message: row.reason || BLOCKED, reason: row.reason || NO_REASON, left: row.until === null ? 0 : row.until - now, id: who.device ? await deviceId(db, who.device) : undefined };
+  });
+  return { ok: false, blocked: true, message: row.reason || BLOCKED, reason: row.reason || NO_REASON, left: row.until === null ? 0 : row.until - now, id: who.device ? await quietly(() => deviceId(db, who.device), shortId(who.device, 0)) : undefined };
 }
 
-async function remember(db, who, came, key) {
-  if (!who.device) return undefined;
+function remember(db, who, came, key) {
+  return who.device ? quietly(() => record(db, who, came, key), shortId(who.device, 0)) : undefined;
+}
+
+async function record(db, who, came, key) {
   const id = await deviceId(db, who.device);
   const now = Math.floor(Date.now() / 1000);
   const old = await db.prepare("SELECT last, runs, refused FROM players WHERE user = ?").bind(who.user).first();
@@ -1207,9 +1232,11 @@ async function trial(db, ask) {
   }
   if (!row?.began && ask.start === true && (!row?.keyed || ask.after === true)) {
     await db.prepare("INSERT INTO trials (device, began, used, paid) VALUES (?, ?, 0, ?) ON CONFLICT (device) DO UPDATE SET began = excluded.began, paid = excluded.paid WHERE began = 0").bind(who.device, now, now).run();
-    await count(db, { trials: 1 }).run();
-    await note(db, "trial", who.user, who.name);
-    if (!row) await deviceId(db, who.device);
+    await quietly(async () => {
+      await count(db, { trials: 1 }).run();
+      await note(db, "trial", who.user, who.name);
+      if (!row) await deviceId(db, who.device);
+    });
     row = await find();
   }
   const keyed = Boolean(row?.keyed);
@@ -1231,8 +1258,10 @@ async function check(db, ask) {
   const key = tidy(ask.key);
   const { first, ...back } = await judge(db, key, who.user);
   if (first) {
-    await count(db, { keyed: 1 }).run();
-    await note(db, "key", who.user, key.slice(0, KEY_START.length + 6));
+    await quietly(async () => {
+      await count(db, { keyed: 1 }).run();
+      await note(db, "key", who.user, key.slice(0, KEY_START.length + 6));
+    });
   }
   return answer({ ...back, id: await remember(db, who, back.ok, back.ok ? key.slice(0, KEY_START.length + 6) : null) });
 }
@@ -1245,11 +1274,11 @@ async function judge(db, key, user) {
   const find = () => db.prepare(`SELECT account, until, off, ad, ${LENGTH} AS lasts FROM keys WHERE hash = ?`).bind(id).first();
   let row = await find(), first = false;
   if (row && !row.off && row.account === null) {
-    const took = await db.prepare(
+    const took = await quietly(() => db.prepare(
       `UPDATE keys SET account = ?, until = CASE WHEN until IS NULL AND ${LENGTH} > 0 THEN ? + ${LENGTH} ELSE until END WHERE hash = ? AND account IS NULL AND off = 0`
-    ).bind(user, now, id).run();
-    first = took.meta.changes > 0;
-    row = await find();
+    ).bind(user, now, id).run(), null);
+    first = !!took && took.meta.changes > 0;
+    row = took ? await find() : { ...row, account: user, until: row.until === null && row.lasts > 0 ? now + row.lasts : row.until };
   }
 
   if (!row) return { ok: false, message: "That key isn't valid." };
@@ -1322,7 +1351,7 @@ async function give(db, id, lasts) {
     work.push(db.prepare("DELETE FROM passes WHERE made < ?").bind(now - AD_HOURS * 3600));
   }
   await db.batch(work);
-  await note(db, "given", "", name);
+  await quietly(() => note(db, "given", "", name));
   const back = keyPage(key, lasts);
   back.headers.set("Set-Cookie", `nyx_key=${key}; Path=/key; Max-Age=${DAY}; HttpOnly; Secure; SameSite=Lax`);
   return back;
@@ -1571,7 +1600,7 @@ async function share(db, ask) {
   }
   work.push(db.prepare("SELECT me, icon FROM icons WHERE room = ? AND seen >= ? AND icon <> '' LIMIT 200").bind(room, old));
 
-  const done = await db.batch(work);
+  const done = (await quietly(() => db.batch(work), null)) || (await db.batch(work.slice(-1)));
   const users = {};
   for (const row of done[done.length - 1].results) users[row.me] = row.icon;
   return answer({ users, wait });
@@ -1638,20 +1667,45 @@ function signed(message) {
   return { ...message, components: boxed ? [{ ...message.components[0], components: more }] : more };
 }
 
-function discord(token, method, path, body) {
-  if (body && path.includes("/messages")) body = signed(body);
-  return reach(DISCORD + path, {
+function bare(message) {
+  const words = (text) => text.replace(/<a?:nyx_logo:\d+> ?/g, "").replace(/<a?:nyx_(\w+):\d+>/g, (all, spot) => EMOJIS[spot] || "");
+  const walk = (x) => {
+    if (typeof x === "string") return words(x);
+    if (Array.isArray(x)) return x.flatMap((one) => (one && one.type === 9 ? one.components : [one])).map(walk);
+    if (!x || typeof x !== "object") return x;
+    const { emoji, ...rest } = x, out = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, walk(v)]));
+    const face = emoji && (emoji.id ? EMOJIS[String(emoji.name).replace("nyx_", "")] : emoji.name);
+    return face ? { ...out, emoji: { name: face } } : out;
+  };
+  return walk(message);
+}
+
+function sorry(message) {
+  return drawing({ look: { ...LOOK, emojis: "normal" }, emojis: {}, logo: {}, app: {} }).bad(message || "Something went wrong. Try again in a moment.");
+}
+
+async function discord(token, method, path, body) {
+  const send = (what) => reach(DISCORD + path, {
     method,
     headers: { "Content-Type": "application/json", "User-Agent": "DiscordBot (https://discord.com, 1)", ...(token ? { Authorization: "Bot " + token } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: what === undefined ? undefined : JSON.stringify(what),
   }, "Discord");
+  if (!body || !path.includes("/messages")) return send(body);
+  const message = signed(body), back = await send(message);
+  if (back.status !== 400) return back;
+  console.error("Discord didn't take a message: " + JSON.stringify(back.data).slice(0, 300));
+  const plain = bare(message);
+  if (JSON.stringify(plain) === JSON.stringify(message)) return back;
+  missing = true;
+  return send(plain);
 }
 
 async function loadBot(db) {
   const { results } = await db.prepare("SELECT name, value FROM bot").all();
   const rows = Object.fromEntries(results.map((row) => [row.name, row.value]));
-  const read = (name, other) => (rows[name] ? JSON.parse(rows[name]) : other);
-  return { rows, app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), plugs: read("plugs", {}), look: { ...LOOK, ...read("look", {}) } };
+  const read = (name, other) => parse(rows[name], other);
+  const look = Object.entries(read("look", {})).filter(([k, v]) => Object.hasOwn(LOOK, k) && v !== null && typeof v === typeof LOOK[k] && Array.isArray(v) === Array.isArray(LOOK[k]));
+  return { rows, app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), plugs: read("plugs", {}), look: { ...LOOK, ...Object.fromEntries(look) } };
 }
 
 function saveBot(db, name, value) {
@@ -1686,9 +1740,22 @@ async function describe(db, token) {
   await saveBot(db, "about", String(ABOUT));
 }
 
+async function stillThere(db, bot, token) {
+  const { ok, data } = await discord(token, "GET", `/applications/${bot.app.id}/emojis`);
+  if (!ok || !data || !Array.isArray(data.items)) return;
+  const there = new Set(data.items.map((e) => e.id)), left = Object.entries(bot.emojis).filter(([, e]) => there.has(e.id));
+  if (left.length < Object.keys(bot.emojis).length) await saveBot(db, "emojis", (bot.emojis = Object.fromEntries(left)));
+  if (bot.logo.id && !there.has(bot.logo.id)) await saveBot(db, "logo", (bot.logo = {}));
+}
+
 async function credits(db, secret) {
-  const bot = await loadBot(db);
+  const bot = await loadBot(db), today = String(Math.floor(Date.now() / 1000 / DAY));
   if (!bot.app) return;
+  if (missing || bot.rows.checked !== today) {
+    missing = false;
+    await saveBot(db, "checked", today);
+    await quietly(async () => stillThere(db, bot, await unseal(bot.rows.token, secret)));
+  }
   const list = JSON.stringify(commands(bot));
   let sum = list.length;
   for (let i = 0; i < list.length; i++) sum = (sum * 31 + list.charCodeAt(i)) % 2147483647;
@@ -2435,6 +2502,7 @@ const WORDS = {
   gifted: { name: "Text when you send a key", text: "Works for **{time}**, starting when you first use it.", can: ["keys", "time", "bot"] },
 };
 const PAGES = {
+  keys: ["Keys", "Which service the bot uses for keys"],
   look: ["Look", "Colors, cards, titles and emojis"],
   stats: ["Stats", "What the stats show"],
   report: ["Reports", "Every day, every week, and when"],
@@ -2443,7 +2511,7 @@ const PAGES = {
   panel: ["Panel", "The numbers and buttons in /panel"],
   places: ["Channels and staff", "Where the bot posts and who can use it"],
 };
-const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: Object.keys(FACTS), stats: Object.keys(PARTS), top: 5, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), main: "", words: {} };
+const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: Object.keys(FACTS), stats: Object.keys(PARTS), top: 5, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), main: "", among: [], spots: {}, filled: { time: "30d", count: "1", note: "" }, words: {} };
 
 function fill(text, values) {
   return text.replace(/(: |, | )?\{(\w+)\}/g, (all, lead = "", name) => (!Object.hasOwn(values, name) ? all : values[name] === "" ? "" : lead + values[name])).trim();
@@ -2503,9 +2571,31 @@ function plugged(bot) {
   return Object.keys(SERVICES).filter((id) => id === "nyx" || bot.plugs[id]);
 }
 
+function does(bot, id, what) {
+  return !(SERVICES[id].lacks || []).includes(what) && !(bot.plugs[id] && bot.plugs[id].can && !bot.plugs[id].can.includes(what));
+}
+
+function makers(bot) {
+  return plugged(bot).filter((id) => does(bot, id, "make"));
+}
+
+function alwaysOn(bot) {
+  const all = plugged(bot);
+  return all.length > 1 && all.includes(bot.look.main) ? bot.look.main : "";
+}
+
+function asked(bot) {
+  const all = makers(bot), some = all.filter((id) => bot.look.among.includes(id));
+  return some.length > 0 ? some : all;
+}
+
+function spotOf(bot, id) {
+  const spot = bot.look.spots[id];
+  return spot && ((bot.plugs[id] && bot.plugs[id].places) || []).find((p) => p.id === spot) ? spot : "";
+}
+
 function mainOf(bot) {
-  const all = plugged(bot), able = all.filter((id) => id !== "nyx" && !(SERVICES[id].lacks || []).includes("make") && !(bot.plugs[id].can && !bot.plugs[id].can.includes("make")));
-  return all.includes(bot.look.main) ? bot.look.main : able[0] || "nyx";
+  return alwaysOn(bot) || (bot.look.main === "ask" ? asked(bot) : makers(bot)).find((id) => id !== "nyx") || "nyx";
 }
 
 async function opened(db, request, bot, secret, id) {
@@ -2574,7 +2664,7 @@ function elsewhere(bot, { face }, back, base, how) {
   }).filter(Boolean).join(how === "short" ? "\n" : "\n\n");
 }
 function told(bot, draw, back) {
-  const base = bot.rows.base ? JSON.parse(bot.rows.base) : null, all = Object.entries(back), begun = {};
+  const base = parse(bot.rows.base, null), all = Object.entries(back), begun = {};
   for (const [day, runs] of Object.entries((base && base.past) || {})) begun[day] = Object.values(runs).reduce((sum, n) => sum + n, 0);
   const now = all.map(([id, s]) => startsToday(base, id, s.starts)).filter((n) => n !== null);
   if (now.length > 0) begun[base.day] = now.reduce((sum, n) => sum + n, 0);
@@ -2585,8 +2675,9 @@ async function outside(db, request, bot, secret, draw) {
 }
 
 function commands(bot) {
-  const choices = plugged(bot).map((id) => ({ name: SERVICES[id].name, value: id }));
-  const service = choices.length > 1 ? [{ type: 3, name: "service", description: "Only this key service", choices }] : [];
+  const which = (ids, description, more = {}) => (ids.length > 1 ? [{ type: 3, name: "service", description, choices: ids.map((id) => ({ name: SERVICES[id].name, value: id })), ...more }] : []);
+  const service = which(plugged(bot), "Only this key service"), always = alwaysOn(bot), asks = bot.look.main === "ask";
+  const where = always ? [] : which(asks ? asked(bot) : makers(bot), "Where to make them", asks ? { required: true } : {});
   const text = (name, description, more = {}) => ({ type: 3, name, description, max_length: 100, ...more });
   const time = "Like 20m, 3h, 10d, 20mo or lifetime";
   const staff = { contexts: [0], integration_types: [0], default_member_permissions: bot.place && bot.place.roles.length > 0 ? null : "8" };
@@ -2595,9 +2686,9 @@ function commands(bot) {
     {
       name: "key", description: "Make and manage keys", ...staff,
       options: [
-        { type: 1, name: "make", description: "Make new keys", options: [text("time", time, { required: true }), { type: 4, name: "count", description: "How many, 1 if you leave it out", min_value: 1, max_value: MOST_KEYS }, { type: 6, name: "for", description: "Send them to this person in a DM" }, text("note", "Only staff see it", { max_length: 60 }), ...service] },
-        { type: 1, name: "find", description: "Look up a key and change it", options: [text("key", "The key, its note, or who uses it", { required: true, max_length: 200 }), ...service] },
-        { type: 1, name: "list", description: "The newest keys", options: service },
+        { type: 1, name: "make", description: "Make new keys", options: [text("time", time, { required: true }), ...(asks ? where : []), { type: 4, name: "count", description: "How many, 1 if you leave it out", min_value: 1, max_value: MOST_KEYS }, { type: 6, name: "for", description: "Send them to this person in a DM" }, text("note", "Only staff see it", { max_length: 60 }), ...(asks ? [] : where)] },
+        { type: 1, name: "find", description: "Look up a key and change it", options: [text("key", "The key, its note, or who uses it", { required: true, max_length: 200 }), ...(always ? [] : service)] },
+        { type: 1, name: "list", description: "The newest keys", options: always ? [] : service },
       ],
     },
     { name: "players", description: "Who ran your script", ...staff, options: [text("find", "A name, user ID or device ID", { autocomplete: true })] },
@@ -2663,7 +2754,7 @@ function count(db, more, day = Math.floor(Date.now() / 1000 / DAY)) {
 async function feed(db) {
   if (!rules || Date.now() - rulesAt > 60000) {
     const row = await db.prepare("SELECT value FROM bot WHERE name = 'place'").first();
-    rules = row ? JSON.parse(row.value) : {};
+    rules = row ? parse(row.value, {}) : {};
     rulesAt = Date.now();
   }
   return rules;
@@ -2671,7 +2762,7 @@ async function feed(db) {
 
 async function note(db, kind, user, text = "") {
   const { feed: channel, tells } = await feed(db);
-  if (!channel || !tells.includes(kind)) return;
+  if (!channel || !Array.isArray(tells) || !tells.includes(kind)) return;
   await db.prepare("INSERT INTO news (at, kind, user, text) SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM news) < 300").bind(Math.floor(Date.now() / 1000), kind, user, text).run();
   fresh = true;
 }
@@ -2706,7 +2797,7 @@ function happened(bot, { face }, row) {
   const player = open ? "**Someone**" : `**${clean(row.name || (row.kind === "blocked" || row.kind === "trial" ? row.text : "") || row.user, 40)}**`;
   const executor = clean(row.app || "", 40), device = row.phone ? (row.phone === 2 ? "phone" : "PC") : "", game = clean(row.game || "", 60);
   const details = [facts.includes("app") && executor && "with " + executor, facts.includes("kind") && device && "on a " + device, facts.includes("game") && game && "in " + game].filter(Boolean).join(", ");
-  const [title, detail] = row.kind === "event" ? JSON.parse(row.text) : [];
+  const [title, detail] = row.kind === "event" ? parse(row.text, []) : [];
   const words = wording(bot, row.kind, { player, details, executor, device, game, key: `\`${row.text}...\``, service: clean(row.text), count: clean(row.text), event: clean(title, 60), detail: clean(detail, 150) });
   const spot = { new: "new", start: "rocket", key: "key", given: "gift", wrong: "no", blocked: "ban", trial: "trial", event: "bell" }[row.kind];
   return [face(spot), words, time !== "none" && `<t:${row.at}:${{ ago: "R", clock: "t", date: "f" }[time]}>`].filter(Boolean).join(" ");
@@ -2726,15 +2817,21 @@ async function deliver(db, secret) {
     const lines = [];
     let size = 0, last = 0;
     for (const row of results) {
-      const line = happened(bot, draw, row);
+      let line = "";
+      try {
+        line = happened(bot, draw, row).slice(0, 1500);
+      } catch (problem) {
+        console.error(problem);
+      }
       if (size + line.length > 3200) break;
-      size += line.length + 1;
       last = row.id;
+      if (!line) continue;
+      size += line.length + 1;
       lines.push(line);
     }
-    if (lines.length === 0) break;
-    const back = await discord(token, "POST", `/channels/${place.feed}/messages`, { ...draw.card("bell", "Activity", [lines.join("\n")]), flags: 32768 });
-    if (!back.ok && back.status !== 403 && back.status !== 404) break;
+    if (last === 0) break;
+    const back = lines.length > 0 ? await discord(token, "POST", `/channels/${place.feed}/messages`, { ...draw.card("bell", "Activity", [lines.join("\n")]), flags: 32768 }) : { ok: true };
+    if (!back.ok && ![400, 403, 404].includes(back.status)) break;
     await db.prepare("DELETE FROM news WHERE id <= ?").bind(last).run();
     if (lines.length === results.length && results.length < 30) break;
   }
@@ -2808,10 +2905,10 @@ async function board(db, { face, card, button }, look, from, to, title, extra, m
 async function pulse(db, secret, hurry) {
   const now = Math.floor(Date.now() / 1000), today = Math.floor(now / DAY);
   if (!hurry && !(await claim(db, 5, now, STATS_EVERY))) return null;
-  const bot = await loadBot(db), place = bot.place || {}, tick = bot.rows.tick ? JSON.parse(bot.rows.tick) : { at: now, day: today };
+  const bot = await loadBot(db), place = bot.place || {}, tick = parse(bot.rows.tick, { at: now, day: today });
   const pace = await db.prepare("SELECT wait FROM pace WHERE id = 3").first();
   const { n, live: ours } = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(seen >= ?), 0) AS live FROM players").bind(now - Math.ceil(Math.max(ONLINE_EVERY, pace ? pace.wait : 0) * 2.5)).first();
-  const draw = bot.app ? drawing(bot) : null, base = bot.rows.base ? JSON.parse(bot.rows.base) : { day: 0, runs: {} };
+  const draw = bot.app ? drawing(bot) : null, base = parse(bot.rows.base, { day: 0, runs: {} });
   let others = bot.app && (place.stats || base.day !== today) ? await outside(db, null, bot, secret, draw) : {};
   const counted = Object.entries(others.back || {}).filter(([, s]) => s.starts !== null);
   if (counted.length > 0 && base.day !== today) {
@@ -2826,29 +2923,31 @@ async function pulse(db, secret, hurry) {
   if (live > 0) await count(db, { peak: live, minutes: Math.round(ours * Math.min((now - tick.at) / 60, 30)) }).run();
   if (n * 0.2 > STATS_EVERY) await db.prepare("UPDATE pace SET wait = ? WHERE id = 5").bind(now + Math.min(7200, Math.round(n * 0.2))).run();
   tick.at = now;
-  let back = null, early = false;
+  let back = null, done = true;
   if (bot.app && place.stats) {
     const token = await unseal(bot.rows.token, secret), path = `/channels/${place.stats}/messages`;
     const { look } = bot, monday = today - ((today + 3) % 7);
-    if (tick.day < today && Math.floor((now % DAY) / 3600) < look.hour) early = true;
+    if (tick.day < today && Math.floor((now % DAY) / 3600) < look.hour) done = false;
     else if (tick.day < today) {
-      const send = async (from, to, title, words) => {
+      const send = (name, from, to, title, words) => quietly(async () => {
+        if (tick[name] === to) return;
         const some = await db.prepare("SELECT COALESCE(SUM(runs), 0) AS n FROM days WHERE day BETWEEN ? AND ?").bind(from - 1, to).first();
         const runs = {};
         for (const [day, mine] of Object.entries(base.past || {})) if (day >= from && day <= to) for (const [id, n] of Object.entries(mine)) runs[id] = (runs[id] || 0) + n;
         const text = Object.entries(runs).filter(([, n]) => n > 0).map(([id, n]) => `${draw.face("server")} **${SERVICES[id].name}:** **${big(n)}** ${n === 1 ? "start" : "starts"}`).join("\n");
         if (some.n > 0 || text) await discord(token, "POST", path, { ...(await board(db, draw, look, from, to, title, words, { text, short: text, begun: told(bot, draw, {}).begun })), flags: 32768 });
-        tick.message = null;
-      };
-      if (look.weekly && tick.day < monday) await send(monday - 7, monday - 1, wording(bot, "weekly"), `-# <t:${(monday - 7) * DAY + DAY / 2}:D> to <t:${(monday - 1) * DAY + DAY / 2}:D>, compared with the week before`);
-      if (place.report) await send(today - 1, today - 1, wording(bot, "daily"), `-# <t:${(today - 1) * DAY + DAY / 2}:D>, compared with the day before`);
+        [tick[name], tick.message] = [to, null];
+        await saveBot(db, "tick", tick);
+      }, null).then((back) => { if (back === null) done = false; });
+      if (look.weekly && tick.day < monday) await send("week", monday - 7, monday - 1, wording(bot, "weekly"), `-# <t:${(monday - 7) * DAY + DAY / 2}:D> to <t:${(monday - 1) * DAY + DAY / 2}:D>, compared with the week before`);
+      if (place.report) await send("sent", today - 1, today - 1, wording(bot, "daily"), `-# <t:${(today - 1) * DAY + DAY / 2}:D>, compared with the day before`);
     }
     const body = { ...(await board(db, draw, look, today, today, wording(bot, "live"), `-# Updated <t:${now}:R>. Type /stats for more.`, { ...others, online: live })), flags: 32768 };
     back = tick.message && tick.channel === place.stats ? await discord(token, "PATCH", `${path}/${tick.message}`, body) : null;
     if (!back || back.status === 404) back = await discord(token, "POST", path, body);
     if (back.ok && back.data && back.data.id) [tick.message, tick.channel] = [back.data.id, place.stats];
   }
-  if (!early) tick.day = today;
+  if (done) tick.day = today;
   await saveBot(db, "tick", tick);
   return back;
 }
@@ -2859,6 +2958,7 @@ const hex = (color) => "#" + color.toString(16).padStart(6, "0");
 function settingsForm(bot, what) {
   if (what === "colors") return form("set|nyx|colors", "Your own colors", [["color", "Main color"], ["good", "When something worked"], ["bad", "When something went wrong"]].map(([id, label]) => ({ id, label, about: "Like #ff6b4a. Empty is the normal one", most: 7, start: hex(bot.look[id]) })));
   if (what === "line") return form("set|nyx|line", "Your own line", [{ id: "text", label: "At the bottom of every message", about: "Like a link to your Discord. Empty takes it away", most: 200, start: bot.look.line }]);
+  if (what === "filled") return form("set|nyx|filled", "Already filled in", [{ ...TIME_FIELD, about: "20m, 3h, 10d, 20mo or lifetime. Empty is 30d", must: false, start: bot.look.filled.time }, { id: "count", label: "How many", about: `1 to ${MOST_KEYS}`, most: 2, start: bot.look.filled.count }, { id: "note", label: "Note", about: "Only staff see it", most: 60, start: bot.look.filled.note }]);
   const id = Object.hasOwn(WORDS, what) ? what : "new";
   return form("set|nyx|word:" + id, WORDS[id].name, [{ id: "text", label: "Words", about: ("Can have " + WORDS[id].can.map((c) => `{${c}}`).join(" ") + ". Empty is normal").slice(0, 100), most: 300, long: true, start: bot.look.words[id] || WORDS[id].text }]);
 }
@@ -2879,6 +2979,7 @@ async function settings({ db, request, bot, secret, me, chief, later }, key, val
     bot.place = (await loadBot(db)).place;
     return back.warn;
   };
+  const renew = () => later(async () => sendCommands(bot, await unseal(bot.rows.token, secret)));
   let page = "home", said = "Saved.";
 
   if (what === "go") [page, said] = [Object.hasOwn(PAGES, list[0] || arg) ? list[0] || arg : "home", ""];
@@ -2934,8 +3035,29 @@ async function settings({ db, request, bot, secret, me, chief, later }, key, val
     page = "panel";
     if (list.length > 0) await keep({ buttons: some(BUTTONS) }, false);
   } else if (what === "main") {
-    page = "panel";
-    if (plugged(bot).includes(list[0])) await keep({ main: list[0] }, false);
+    page = "keys";
+    const main = list[0] === "auto" ? "" : list[0];
+    if ((main === "" || main === "ask" || plugged(bot).includes(main)) && main !== look.main) {
+      await keep({ main }, false);
+      renew();
+    }
+  } else if (what === "among") {
+    page = "keys";
+    const some = makers(bot).filter((id) => list.includes(id));
+    if (some.length > 0) {
+      await keep({ among: some.length === makers(bot).length ? [] : some }, false);
+      renew();
+    }
+  } else if (what === "spot") {
+    page = "keys";
+    const always = alwaysOn(bot), { [always]: _, ...others } = look.spots;
+    if (always && list.length > 0) await keep({ spots: list[0] === "ask" ? others : { ...others, [always]: list[0] } }, false);
+  } else if (what === "filled") {
+    page = "keys";
+    const time = (values.time || "").trim() || LOOK.filled.time, count = Number((values.count || "").trim() || 1);
+    if (readTime(time) === null) throw trouble(TIME_HELP);
+    if (!Number.isInteger(count) || count < 1 || count > MOST_KEYS) throw trouble(`Make 1 to ${MOST_KEYS} keys at a time.`);
+    await keep({ filled: { time: time.slice(0, 40), count: String(count), note: (values.note || "").trim().slice(0, 60) } }, false);
   } else if (what === "word" || what === "plain") {
     page = Object.hasOwn(WORDS, arg) ? "word:" + arg : "words";
     if (page !== "words") {
@@ -2955,6 +3077,7 @@ async function settings({ db, request, bot, secret, me, chief, later }, key, val
     }
   } else if (what === "ask") [page, said] = ["ask", ""];
   else if (what === "normal") {
+    if (look.main !== "") renew();
     Object.assign(look, LOOK);
     await keep({ words: {} });
     said = "Everything looks normal again. Your channels and staff stayed the same.";
@@ -3005,8 +3128,29 @@ async function settings({ db, request, bot, secret, me, chief, later }, key, val
     const w = WORDS[sub], text = Object.hasOwn(NEWS, sub) ? happened(bot, draw, sample(sub)) : wording(bot, sub, { keys: "a key", time: "30 days" });
     return show("words", w.name, `${text}\n\n**You can use:** ${w.can.map((c) => `\`{${c}}\``).join(" ")}`, [[go("Change the words", "note", "form:" + sub, 1), look.words[sub] && go("Normal words", "reset", "plain:" + sub), go("Other messages", "list", "go:words")]]);
   }
+  if (here === "keys") {
+    const all = plugged(bot), always = alwaysOn(bot), asks = look.main === "ask", name = always && SERVICES[always].name, { filled } = look;
+    const already = `**Already filled in:** ${[clean(filled.time), `${filled.count} ${filled.count === "1" ? "key" : "keys"}`, filled.note && clean(filled.note)].filter(Boolean).join(", ")}`, ends = [go("Change what's filled in", "note", "form:filled"), button("Open the panel", "list", "panel", 1)];
+    if (all.length === 1) return show("keys", "Keys", `Only Nyx is connected, so all keys are on Nyx. Connect Junkie, KeyAuth or another service on your server's page, under **Discord bot**, and you can choose between them here.\n\n${already}`, [ends]);
+    const able = makers(bot), places = (always && bot.plugs[always] && bot.plugs[always].places) || [], makes = always && does(bot, always, "make"), lists = always && does(bot, always, "list");
+    const words = always ? [
+      `**${[makes && "New key", lists && "Keys", "Find a key"].filter(Boolean).join("**, **").replace(/, (?=[^,]*$)/, " and ")}** ${makes || lists ? "use" : "uses"} **${name}**, without asking.`,
+      !makes && `${name} ${SERVICES[always].lacks ? "makes a key by itself when someone buys" : "can't make keys"}, so there's no **New key** button.`,
+      !lists && `It has no list for bots, so there's no **Keys** button.`,
+      "If a key isn't there, **Find a key** looks in the others too.",
+    ] : asks ? ["**New key** has a dropdown with the services you pick here, and **/key make** asks for one too."] : ["**New key** only has a dropdown if there's more than one place to pick from. Nyx is in it once you have Nyx keys."];
+    return show("keys", "Keys", `${words.filter(Boolean).join("\n")}\n\n${already}\n-# This is only for the bot. Your script takes the same keys as before.`, [
+      menu("main", "Pick one", {
+        auto: ["Automatic", "Asks only if there's something to pick from"], ask: ["Ask every time", "A dropdown with the services you pick"],
+        ...Object.fromEntries(all.map((s) => [s, [`Always ${SERVICES[s].name}`, does(bot, s, "make") ? "No dropdown, every new key is made there" : "For finding keys. It can't make them"]])),
+      }, [always || (asks ? "ask" : "auto")]),
+      ...(asks && able.length > 1 ? ["**In the dropdown**", many("among", "Pick some", Object.fromEntries(able.map((s) => [s, SERVICES[s].name])), asked(bot), 1)] : []),
+      ...(makes && places.length > 1 ? ["**Provider**", menu("spot", "Pick one", { ask: ["Ask every time", "A dropdown with your providers"], ...Object.fromEntries(places.slice(0, 24).map((p) => [p.id, [`Always ${p.name}`.slice(0, 100), p.about]])) }, [spotOf(bot, always) || "ask"])] : []),
+      ends,
+    ]);
+  }
   if (here === "panel") return show("panel", "Panel", "What **/panel** shows.", [
-    "**Numbers**", many("numbers", "No numbers", NUMBERS, look.numbers, 0), "**Buttons**", many("buttons", "Buttons", BUTTONS, look.buttons, 1), ...(plugged(bot).length > 1 ? ["**New keys come from**", menu("main", "Pick one", Object.fromEntries(plugged(bot).map((s) => [s, SERVICES[s].name])), [mainOf(bot)])] : []), [button("Open the panel", "list", "panel", 1)],
+    "**Numbers**", many("numbers", "No numbers", NUMBERS, look.numbers, 0), "**Buttons**", many("buttons", "Buttons", BUTTONS, look.buttons, 1), [button("Open the panel", "list", "panel", 1)],
   ]);
   if (here === "places") {
     const spot = (id, placeholder) => [{ type: 8, custom_id: "set|nyx|place:" + id, placeholder, channel_types: [0, 5], min_values: 0, max_values: 1, ...(bot.place[id] ? { default_values: [{ id: bot.place[id], type: "channel" }] } : {}) }];
@@ -3045,7 +3189,7 @@ async function whoIs(db, text) {
 
 async function heldBans(db) {
   const row = await db.prepare("SELECT value FROM bot WHERE name = 'bans'").first();
-  return row ? JSON.parse(row.value) : {};
+  return row ? parse(row.value, {}) : {};
 }
 const heldIds = (held) => new Set(Object.values(held).flatMap((mine) => Object.entries(mine).flatMap(([which, ids]) => ids.map((one) => `${which}:${one}`))));
 
@@ -3085,9 +3229,10 @@ async function suggest({ db, request, bot, secret }, name, typed) {
 async function act({ db, request, bot, secret, me, chief, draw, later }, name, id, values, more = {}) {
   if (name === "settings" || name === "set") return settings({ db, request, bot, secret, me, chief, later }, name === "set" ? String(more.key) : "go:home", values);
   const { face, button, card } = draw;
-  const linked = plugged(bot), main = mainOf(bot);
+  const linked = plugged(bot), main = mainOf(bot), always = alwaysOn(bot);
   let service = id || "nyx";
   if (service === "all" && name === "make") service = main;
+  if (service === "all" && name === "keys" && always) service = always;
   if (service === "all" && linked.length === 1) service = "nyx";
   if (service !== "all" && !linked.includes(service)) throw trouble("This key service isn't connected anymore.");
   const on = (which) => (linked.length > 1 && which !== "all" ? ` on ${SERVICES[which].name}` : ""), label = on(service);
@@ -3124,7 +3269,7 @@ async function act({ db, request, bot, secret, me, chief, draw, later }, name, i
   };
   const home = () => [button("Panel", "list", "panel")];
   const needs = (api, what, which = service) => {
-    if (!can(api, what, which)) throw trouble(`${SERVICES[which].name} doesn't let a bot do that. Use its own dashboard.`);
+    if (!can(api, what, which)) throw trouble(what === "make" && (SERVICES[which].lacks || []).includes("make") ? `${SERVICES[which].name} makes a key by itself when someone buys, so the bot can't make one.` : `${SERVICES[which].name} doesn't let a bot do that. Use its own dashboard.`);
   };
   const time = (text, empty) => {
     const seconds = text ? readTime(text) : empty;
@@ -3177,17 +3322,18 @@ async function act({ db, request, bot, secret, me, chief, draw, later }, name, i
       db.prepare("SELECT COUNT(*) AS n FROM trials WHERE began > 0"),
     ]), online(db), sums(db, request, bot, secret)]);
     const [keys, folk, stops, tests] = ours.map((r) => r.results[0]), rest = Object.values(back), add = (what) => rest.reduce((sum, s) => sum + (s[what] || 0), 0);
-    const total = keys.n + add("keys"), inUse = keys.live + add("used"), live = Math.max(here.total, ...rest.map((s) => s.online || 0)), counts = rest.every((s) => s.used !== null || s.keys === null);
+    const mine = always ? [back[always]].filter(Boolean) : rest, count = (what) => mine.reduce((sum, s) => sum + (s[what] || 0), 0), own = always && always !== "nyx" ? { n: 0, live: 0 } : keys;
+    const total = own.n + count("keys"), inUse = own.live + count("used"), live = Math.max(here.total, ...rest.map((s) => s.online || 0)), counts = mine.every((s) => s.used !== null || s.keys === null), known = own === keys || mine.some((s) => s.keys !== null);
     const held = Object.values(alone ? {} : await links()).reduce((sum, m) => sum + Object.values(m).flat().length, 0), shut = Math.max(stops.n, stops.n + add("blocked") - held);
     const lines = {
-      keys: counts ? `${face("key")} **${big(inUse)}** ${inUse === 1 ? "key" : "keys"} in use, **${big(total)}** in all` : `${face("key")} **${big(total)}** ${total === 1 ? "key" : "keys"}`,
+      keys: !known ? "" : counts ? `${face("key")} **${big(inUse)}** ${inUse === 1 ? "key" : "keys"} in use, **${big(total)}** in all` : `${face("key")} **${big(total)}** ${total === 1 ? "key" : "keys"}`,
       online: `${face("online")} **${big(live)}** online now`,
       players: (alone || folk.n > 0) && `${face("player")} **${folk.today}** ${folk.today === 1 ? "player" : "players"} today, **${folk.n}** this month`,
       blocked: `${face("ban")} **${big(shut)}** blocked`, trials: (alone || tests.n > 0) && `${face("trial")} **${tests.n}** ${tests.n === 1 ? "free trial" : "free trials"}`,
       runs: add("starts") > 0 && `${face("rocket")} **${big(add("starts"))}** starts in all`,
     };
     const all = { new: ["new", alone ? "new|nyx" : "new|all", 3], find: ["search", alone ? "find|nyx" : "find|all"], keys: ["key", alone ? "keys|nyx|0" : "keys|all|0"], online: ["online", alone ? "online|nyx" : "online|all"], stats: ["stats", "stats|nyx|1"], players: ["player", "players||0"], ban: ["ban", "ban", 4], bans: ["off", alone ? "bans|nyx|0" : "bans|all|0"], refresh: ["refresh", "panel|nyx"] };
-    const buttons = Object.keys(BUTTONS).filter((b) => bot.look.buttons.includes(b)).map((b) => button(BUTTONS[b], ...all[b]));
+    const buttons = Object.keys(BUTTONS).filter((b) => bot.look.buttons.includes(b) && !(always && ((b === "new" && !does(bot, always, "make")) || (b === "keys" && !does(bot, always, "list"))))).map((b) => button(BUTTONS[b], ...all[b]));
     if (chief) buttons.push(button("Settings", "gear", "set|nyx|go:home"));
     const names = others.map((s) => `**${SERVICES[s].name}**`);
     return card("nyx", wording(bot, "panel"), [
@@ -3203,7 +3349,7 @@ async function act({ db, request, bot, secret, me, chief, draw, later }, name, i
     if (service === "nyx" || service === "all") return act({ db, request, bot, secret, me, chief, draw, later }, "panel", "nyx", {});
     const { back, missing } = await sums(db, request, bot, secret, service), s = back[service], api = await open();
     if (!s) throw trouble(missing[0].say);
-    const base = bot.rows.base ? JSON.parse(bot.rows.base) : null, some = (list) => list.slice(0, 12);
+    const base = parse(bot.rows.base, null), some = (list) => list.slice(0, 12);
     return card("server", SERVICES[service].name, [
       elsewhere(bot, draw, { [service]: s }, base, "full"),
       s.services && s.services.length > 0 && `**Services**\n` + some(s.services).map((x) => `${clean(x.name, 60)}: **${big(x.starts)}** ${x.starts === 1 ? "start" : "starts"}${x.about ? `, ${clean(x.about)}` : ""}`).join("\n"),
@@ -3218,7 +3364,7 @@ async function act({ db, request, bot, secret, me, chief, draw, later }, name, i
     let place = "";
     if (values.where) {
       [service, place] = split(values.where);
-    }
+    } else place = spotOf(bot, service);
     const label = on(service), count = Number(values.count || 1), lasts = time(values.time);
     if (!Number.isInteger(count) || count < 1 || count > MOST_KEYS) throw trouble(`Make 1 to ${MOST_KEYS} keys at a time.`);
     const api = await open();
@@ -3243,8 +3389,17 @@ async function act({ db, request, bot, secret, me, chief, draw, later }, name, i
     const text = (values.key || "").trim();
     if (text === "") throw trouble("Type a key first.");
     if (service !== "all") needs(await open(), "find");
-    const { got, missing, said } = await each("find", async (api) => api.find(text), service === "all" ? linked : [service]);
-    const hits = got.filter((g) => g.data.length > 0);
+    const look = async (among) => {
+      const { got, missing, said } = await each("find", async (api) => api.find(text), among);
+      return { hits: got.filter((g) => g.data.length > 0), missing, said };
+    };
+    let { hits, missing, said } = await look(service !== "all" ? [service] : always ? [always] : linked);
+    if (service === "all" && always && hits.length === 0) {
+      const more = await look(linked.filter((which) => which !== always));
+      hits = more.hits;
+      missing = [missing, more.missing].filter(Boolean).join("\n");
+      said = said || more.said;
+    }
     if (hits.length === 0) throw trouble(said || `No key like that${label}.`);
     if (hits.length === 1 && hits[0].data.length === 1) return keyCard(await open(hits[0].id), hits[0].data[0], "", hits[0].id);
     return keyList("Found" + label, hits.map((h) => ({ id: h.id, keys: h.data })), { note: missing });
@@ -3491,7 +3646,16 @@ async function hear(request, env, ctx, secret) {
   return Response.json({ ...back, data: signed(back.data) });
 }
 
-async function reply(ask, { request, db, bot, secret, ctx }) {
+async function reply(ask, more) {
+  try {
+    return await respond(ask, more);
+  } catch (problem) {
+    if (!problem.say) console.error(problem);
+    return ask.type === 4 ? { type: 8, data: { choices: [] } } : { type: 4, data: sorry(problem.say) };
+  }
+}
+
+async function respond(ask, { request, db, bot, secret, ctx }) {
   const draw = drawing(bot);
   const say = (data) => ({ type: 4, data });
   const member = ask.member;
@@ -3529,7 +3693,7 @@ async function reply(ask, { request, db, bot, secret, ctx }) {
     }
     if (ask.type === 3) {
       if (name === "set" && key2.startsWith("form:")) return chief ? settingsForm(bot, key2.slice(5)) : say(draw.bad(ONLY_ADMINS));
-      if (name === "new") return form(`make|${service}`, "New key", [...(await whereTo(db, bot, service)), { ...TIME_FIELD, start: "30d" }, { id: "count", label: "How many", start: "1", must: true, most: 2 }, { id: "note", label: "Note", about: "Only staff see it", most: 60 }]);
+      if (name === "new") return form(`make|${service}`, "New key", [...(await whereTo(db, bot, service)), { ...TIME_FIELD, start: bot.look.filled.time }, { id: "count", label: "How many", start: bot.look.filled.count, must: true, most: 2 }, { id: "note", label: "Note", about: "Only staff see it", most: 60, start: bot.look.filled.note }]);
       if (name === "find") return form(`find|${service}`, "Find a key", [{ id: "key", label: service === "nyx" ? "Key, note or Roblox user ID" : "Key, note, or who uses it", ...(service === "nyx" ? {} : { about: "A Roblox name, or a Discord ID, works too" }), must: true, most: 200 }]);
       if (name === "more") return form(`more|${service}|${key2}`, "Add time", [{ ...TIME_FIELD, about: "20m, 3h, 10d, 2w, 20mo or 1y", start: "7d" }]);
       if (name === "edit") return form(`edit|${service}|${key2}`, "Change this key", [{ id: "note", label: "Note", most: 100 }, { id: "devices", label: "Devices", about: "How many it works on, 1 to 100", most: 3 }, { id: "sessions", label: "At the same time", about: "How many can use it at once. 0 is no limit", most: 4 }, { id: "discord", label: "Discord ID of who has it", most: 24 }].map((f) => ({ ...f, hint: "Empty stays the way it is" })));
@@ -3558,21 +3722,25 @@ async function reply(ask, { request, db, bot, secret, ctx }) {
   }
   after(work.then(async (late) => {
     const { flags, ...rest } = late;
-    await discord(null, "PATCH", `/webhooks/${ask.application_id}/${ask.token}/messages/@original`, { ...rest, flags: flags & 32768 });
+    const put = () => discord(null, "PATCH", `/webhooks/${ask.application_id}/${ask.token}/messages/@original`, { ...rest, flags: flags & 32768 });
+    await quietly(() => put().catch(put));
     await finish();
   }).catch((problem) => console.error(problem)));
   return old ? { type: 6 } : { type: 5, data: { flags: 64 } };
 }
 
 async function whereTo(db, bot, service) {
-  const main = mainOf(bot), able = (id) => !(SERVICES[id].lacks || []).includes("make") && !(bot.plugs[id] && bot.plugs[id].can && !bot.plugs[id].can.includes("make"));
-  let from = service === "all" ? plugged(bot).filter(able).sort((a, b) => (a === main ? -1 : b === main ? 1 : 0)) : [service];
-  if (service === "all" && main !== "nyx" && !(await db.prepare("SELECT 1 AS n FROM keys LIMIT 1").first())) from = from.filter((id) => id !== "nyx");
-  const options = from.flatMap((id) => {
+  const main = mainOf(bot), always = alwaysOn(bot);
+  let from = service !== "all" ? [service] : always ? [always] : (bot.look.main === "ask" ? asked(bot) : makers(bot)).sort((a, b) => (a === main ? -1 : b === main ? 1 : 0));
+  if (always && service === "all" && spotOf(bot, always)) return [];
+  if (from.length > 1 && main !== "nyx" && bot.look.main !== "ask" && !(await db.prepare("SELECT 1 AS n FROM keys LIMIT 1").first())) from = from.filter((id) => id !== "nyx");
+  const lists = from.map((id) => {
     const places = (bot.plugs[id] && bot.plugs[id].places) || [], called = SERVICES[id].name;
     return places.length > 0 ? places.map((p) => ({ label: from.length > 1 ? `${called}: ${p.name}` : p.name, value: `${id}:${p.id}`, ...(p.about ? { description: p.about } : {}) })) : [{ label: called, value: `${id}:` }];
-  }).slice(0, 25);
-  return options.length > 1 ? [{ id: "where", label: from.length > 1 ? "Where" : `${SERVICES[from[0]].name} provider`, pick: options.map((o, i) => ({ ...o, default: i === 0 })) }] : [];
+  });
+  while (lists.flat().length > 25) lists.reduce((a, b) => (b.length > a.length ? b : a)).pop();
+  const options = lists.flat(), first = options.find((o) => o.value === `${from[0]}:${spotOf(bot, from[0])}`) || options[0];
+  return options.length > 1 ? [{ id: "where", label: from.length > 1 ? "Where" : `${SERVICES[from[0]].name} provider`, pick: options.map((o) => ({ ...o, default: o === first })) }] : [];
 }
 
 async function isOpen(token, guild, channel) {
@@ -3741,6 +3909,9 @@ async function botAdmin(request, db, ask, secret) {
 
 export default {
   status: "\u2728 Created by Nyx",
+  moves: MOVES,
+  plain: (back) => ({ ...back, data: bare(back.data) }),
+  sorry: () => ({ type: 4, data: sorry() }),
   host(own) {
     gate = own;
     ICONS_PER_DAY *= 20;
@@ -3752,20 +3923,22 @@ export default {
     const bot = await loadBot(env.DB);
     return bot.app ? unseal(bot.rows.token, env.ADMIN_PASSWORD) : null;
   },
-  async woke(env) {
+  async woke(env, news) {
     await prepare(env.DB);
     const bot = await loadBot(env.DB);
     if (!bot.app || !bot.place) return;
+    const tell = (...card) => quietly(async () => bot.place.log && (await discord(await unseal(bot.rows.token, env.ADMIN_PASSWORD), "POST", `/channels/${bot.place.log}/messages`, { ...drawing(bot).card(...card), flags: 32768 })));
     if (bot.rows.soon) {
       await env.DB.prepare("DELETE FROM bot WHERE name = 'soon'").run();
-      if (bot.place.log) await discord(await unseal(bot.rows.token, env.ADMIN_PASSWORD), "POST", `/channels/${bot.place.log}/messages`, { ...drawing(bot).card("rocket", "The bot is running", ["Staff can type **/panel** now. What they change is written down here."], [], GREEN), flags: 32768 });
+      await tell("rocket", "The bot is running", ["Staff can type **/panel** now. What they change is written down here."], [], GREEN);
     }
+    if (news) await tell("warn", "The server had a problem", [news]);
     if (bot.place.stats) await pulse(env.DB, env.ADMIN_PASSWORD, true);
   },
   async press(ask, env, ctx) {
-    const bot = await loadBot(env.DB);
-    if (!bot.app) return null;
-    const back = await reply(ask, { request: new Request("http://localhost/discord"), db: env.DB, bot, secret: env.ADMIN_PASSWORD, ctx });
+    const bot = await quietly(() => loadBot(env.DB), null);
+    if (bot && !bot.app) return null;
+    const back = bot ? await reply(ask, { request: new Request("http://localhost/discord"), db: env.DB, bot, secret: env.ADMIN_PASSWORD, ctx }) : ask.type === 4 ? { type: 8, data: { choices: [] } } : { type: 4, data: sorry() };
     return { ...back, data: signed(back.data) };
   },
   async scheduled(event, env) {
