@@ -1,4 +1,4 @@
-import { SERVICES, GROUPS, blank, chosen, keysOf, needsServer, serves, running, cards, PLACES, ICONS, TONES, keepOf, canManage, lister, offered, value, linked, fieldsOf, names, wrong, tidy, asksAddress, addressWrong, passwordWrong, tokenWrong, toCheck, mark as marked, isChecked, problems, notes, lines, script, find as serviceOf } from "./services.js";
+import { POSTS, SERVICES, GROUPS, blank, chosen, keysOf, needsServer, serves, running, cards, PLACES, ICONS, TONES, keepOf, canManage, lister, offered, value, linked, fieldsOf, names, wrong, tidy, asksAddress, addressWrong, passwordWrong, tokenWrong, toCheck, mark as marked, isChecked, problems, notes, lines, script, find as serviceOf } from "./services.js";
 import { LOGO, LOGOS, h, mark, pic, svg } from "./art.js";
 import { SHAPES, badge, keyButton, smiley, glyph, styleOf } from "./badge.js";
 import { chooser } from "./chooser.js";
@@ -540,7 +540,7 @@ const pages = {
 };
 
 function choices(group) {
-  return h("div.tiles", {}, SERVICES.filter((x) => x.group === group).map((x) => tile(x.id, x.name, x.about, { "aria-pressed": String(!!S.use[x.id]), "data-id": x.id, onclick: () => {
+  return h("div.tiles", {}, SERVICES.filter((x) => x.group === group && (!x.old || S.use[x.id])).map((x) => tile(x.id, x.name, x.about, { "aria-pressed": String(!!S.use[x.id]), "data-id": x.id, onclick: () => {
     S.use[x.id] = !S.use[x.id];
     if (S.use[x.id] && x.with) S.use[x.with] = true;
     if (!S.use[x.id]) for (const y of SERVICES) if (y.with === x.id) S.use[y.id] = false;
@@ -577,7 +577,7 @@ function discord(x) {
     return h("div.field", {}, h("span", {}, name, !need && h("i", {}, "optional")), e);
   };
   const channel = (spot, name) => {
-    const e = picker(name, spots.map((c) => ({ id: c.id, name: "# " + c.name })), () => S.place[spot], (v) => { S.place[spot] = v; }, "No channel"), note = h("small.bad");
+    const e = picker(name, spots.map((c) => ({ id: c.id, name: "# " + c.name })), () => S.place[spot], (v) => { S.place[spot] = v; if (spot === "feed") draw(); }, "No channel"), note = h("small.bad");
     paints.push(() => { const c = closed(spot); note.hidden = !c; note.textContent = c ? `The bot can't write here yet. In Discord, open this channel's settings, then Permissions, and add ${facts.app?.name || "your bot"}.` : ""; });
     e.append(note);
     return e;
@@ -591,11 +591,11 @@ function discord(x) {
     connected && h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => post("/open", { invite: facts.app.id }) }, pic("out"), "Add it to your Discord server"), fetcher()),
     connected && facts.guilds.length > 0 && h("div.fields", {},
       picker("Your Discord server", facts.guilds, () => S.place.guild, async (v) => { S.place.guild = v; S.place.roles = []; if (v) await guild(); draw(); }, "Pick one", true),
-      S.place.guild && channel("log", "Staff log"), S.place.guild && S.use.stats && channel("stats", "Stats channel"), S.place.guild && S.use.stats && channel("feed", "Activity channel"),
+      S.place.guild && channel("log", "Staff log"), S.place.guild && S.use.stats && channel("stats", "Stats channel"), S.place.guild && S.use.stats && channel("feed", "Activity channel"), S.place.guild && S.use.stats && S.place.feed && (() => { const e = h("select", { "aria-label": "What it posts there", onchange: () => { S.place.posts = e.value; paint(); } }, POSTS.map((p) => h("option", { value: p.id }, p.name))); e.value = S.place.posts || "normal"; return h("div.field.wide", {}, h("span", {}, "What it posts there"), e, h("small", {}, "One line per person. Shorter lines, other words and logos: later, under Messages in the dashboard.")); })(),
       S.place.guild && facts.roles.length > 0 && h("div.field.wide", {}, h("span", {}, "Staff who can use it, besides admins", h("i", {}, "optional")), h("div.ticks", {}, facts.roles.map((r) => box(r.name, () => S.place.roles.includes(r.id), (on) => { S.place.roles = on ? [...S.place.roles, r.id] : S.place.roles.filter((y) => y !== r.id); }))), h("small", {}, "They can make and delete keys and block people. Don't tick a role your customers have.")),
       h("div.field.wide", {}, h("div.ticks", {}, box("Add the animated Nyx emojis", () => S.emojis, (v) => { S.emojis = v; }), S.use.stats && box("Post a daily report in the stats channel", () => S.place.report, (v) => { S.place.report = v; })))),
     (() => { const e = h("p.say.left"); paints.push(() => { const left = problems(S).find((p) => p.id === "bot"); e.hidden = !left || !seen.has("bot") || !isChecked(S, "bot"); e.textContent = left ? left.text : ""; }); return e; })(),
-    connected && S.place.guild && h("p.say", {}, "Use channels only your staff can see. Which service new keys come from, colors, words and more: type /settings in Discord."));
+    connected && S.place.guild && h("p.say", {}, "Use channels only your staff can see. Which service new keys come from, colors, words and more: later under Messages in the dashboard, or type /settings in Discord."));
 }
 
 const copy = async (button, text) => {

@@ -1,12 +1,13 @@
 // The dashboard: numbers, keys, players, bans and announcements of every server and key service that's connected.
-import { h, mark, pic, svg } from "./art.js";
+import { appMark, h, mark, pic, svg } from "./art.js";
 import { glyph } from "./badge.js";
 import { chart, date, number, table } from "./chart.js";
 import { chooser } from "./chooser.js";
 import { SERVICES as KNOWN, addressWrong, tidy } from "./services.js";
+import { talk } from "./talk.js";
 import { themes } from "./themes.js";
 
-const TABS = [["start", "Overview", "stats"], ["keys", "Keys", "key"], ["players", "Players", "players"], ["bans", "Blocked", "shield"], ["posts", "Announce", "bell"]];
+const TABS = [["start", "Overview", "stats"], ["keys", "Keys", "key"], ["players", "Players", "players"], ["bans", "Blocked", "shield"], ["posts", "Announce", "bell"], ["talk", "Messages", "talk"]];
 const KINDS = [["all", "All keys"], ["used", "Used"], ["fresh", "Never used"], ["over", "Expired"], ["off", "Turned off"]];
 const FIELDS = [["people", "Players"], ["runs", "Starts"], ["fresh", "New players"], ["keyed", "Keys used for the first time"], ["trials", "Free trials"], ["refused", "Wrong keys"]];
 const EVERY = 30000, KEYS = [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"], ["lifetime", "Lifetime"]], BANS = [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"], ["", "Permanent"]];
@@ -22,7 +23,7 @@ export function ago(t) {
 }
 const clock = (t) => new Date(t * 1000).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 // services answer with Discord's way to write times and people
-const spoken = (v) => String(v).replace(/<t:(\d+):([a-zA-Z])>/g, (all, t, how) => (how === "R" ? ago(Number(t)) : new Date(t * 1000).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" }))).replace(/<@(\d+)>/g, "Discord $1");
+const spoken = (v) => String(v).replace(/<t:(\d+):([a-zA-Z])>/g, (all, t, how) => (how === "R" ? ago(Number(t)) : how === "t" ? new Date(t * 1000).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" }) : new Date(t * 1000).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" }))).replace(/<@(\d+)>/g, "Discord $1");
 const person = (k) => (k.who ? [k.who].flat().map(spoken).join(", ") : "");
 
 function lines(text) {
@@ -51,7 +52,7 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
   const spin = () => { if (!calm) again.firstChild.animate([{ transform: "none" }, { transform: "rotate(1turn)" }], { duration: 700, easing: "cubic-bezier(.3,0,.2,1)" }); };
 
   const tabs = h("ol", { id: "tabs" }, h("i.n-glide", { "aria-hidden": "true" })), spots = TABS.map(([id, name, icon]) => {
-    const e = h("button", { type: "button", onclick: () => go(id) }, icon === "bell" ? glyph("megaphone", 17) : pic(icon, 2.3), h("span", {}, name));
+    const e = h("button", { type: "button", onclick: () => go(id) }, icon === "bell" ? glyph("megaphone", 17) : icon === "talk" ? glyph("message-square", 17) : pic(icon, 2.3), h("span", {}, name));
     tabs.append(h("li", {}, e));
     return { id, e };
   });
@@ -241,6 +242,12 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
       loadPosts(box);
       return [title("Announcements"), box];
     },
+    talk() {
+      if (!info.bot || !info.bot.ready) return [title("Messages"), h("div.n-empty", {}, mark("bot", "big"), h("h2", {}, "This needs your Discord bot"), h("p", {}, "Set up a bot, and you can pick here what it posts, how long its messages are, and which words, colors and emojis they have."), h("button.go", { type: "button", onclick: setup }, "Set up a bot"))];
+      const box = h("div", {}, wait(320));
+      loadTalk(box);
+      return [title("Messages"), box];
+    },
   };
 
   const older = (a, b) => { const [x, y] = [a, b].map((v) => v.split(".").map(Number)); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
@@ -294,16 +301,16 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
   }
   function most() {
     const top2 = stats.back && stats.back.top, list = top2 ? [["Most used features", top2.features], ["Your events", top2.events], ["Executors", top2.executors, "%"], ["Devices", top2.devices, "%"], ["Games", top2.games, "%"]].filter(([, x]) => x.length > 0) : [];
-    return h("div.n-most", {}, list.map(([name, rows, end = ""]) => { const tall = Math.max(...rows.map((r) => r[1])); return h("section.n-card", {}, h("h2", {}, name), h("ul", {}, rows.slice(0, 6).map(([what, n]) => h("li", {}, h("span", {}, what), h("b", {}, number(n) + end), h("i", { style: `--n:${n / tall}` }))))); }));
+    return h("div.n-most", {}, list.map(([name, rows, end = ""]) => { const tall = Math.max(...rows.map((r) => r[1])); return h("section.n-card", {}, h("h2", {}, name), h("ul", {}, rows.slice(0, 6).map(([what, n]) => h("li", {}, h("span" + (name === "Executors" ? ".n-with2" : ""), {}, name === "Executors" && appMark(what), what), h("b", {}, number(n) + end), h("i", { style: `--n:${n / tall}` }))))); }));
   }
   function service(x) {
     const s = x.sum || {}, rows = x.problem ? [] : [s.used !== null && s.used !== undefined ? [number(s.used), `in use of ${number(s.keys)}`] : s.keys !== null && s.keys !== undefined ? [number(s.keys), s.keys === 1 ? "key" : "keys"] : null, s.online !== null && s.online !== undefined && x.can.includes("online") ? [number(s.online), "online"] : null, x.begun !== null && x.begun !== undefined ? [number(x.begun), "starts today"] : s.starts > 0 ? [number(s.starts), "starts"] : null].filter(Boolean);
     return h("button.n-service" + (x.problem ? ".n-bad" : ""), { type: "button", onclick: () => plug(x) }, mark(x.id), h("span", {}, h("b", {}, x.id === "nyx" ? "Nyx, on your server" : x.name), x.problem ? h("small", {}, x.problem) : h("small", {}, rows.length > 0 ? rows.map(([n, words], i) => [i > 0 && ", ", h("strong", {}, n), " " + words]) : "Connected")), pic("more"));
   }
   function plug(x) {
-    const s = x.sum || {}, list = (name, rows) => rows && rows.length > 0 && h("div.n-ids", {}, h("h3", {}, name), rows.slice(0, 30).map((r) => h("div.n-two", {}, h("span", {}, r.name), h("small", {}, [r.starts !== undefined && some(r.starts, "start"), r.about].filter(Boolean).join(", ")))));
+    const s = x.sum || {}, list = (name, rows) => rows && rows.length > 0 && h("div.n-ids", {}, h("h3", {}, name), rows.slice(0, 30).map((r) => h("div.n-two", {}, h("span" + (r.icon ? ".n-with2" : ""), {}, r.icon, r.name), h("small", {}, [r.starts !== undefined && some(r.starts, "start"), r.about].filter(Boolean).join(", ")))));
     sheet(x.id === "nyx" ? "Nyx, on your server" : x.name, x.problem || "", !x.problem && facts(fact("Keys", s.keys !== null && s.keys !== undefined && number(s.keys)), fact("In use", s.used !== null && s.used !== undefined && number(s.used)), fact("Online now", s.online !== null && s.online !== undefined && x.can.includes("online") && number(s.online)), fact("Starts today", x.begun !== null && x.begun !== undefined && number(x.begun)), fact("Starts in all", s.starts > 0 && number(s.starts)), fact("Banned", s.blocked > 0 && some(s.blocked, x.id === "nyx" ? "entry" : "device", x.id === "nyx" ? "entries" : "devices"))),
-      list("Services", s.services), list("Providers", s.providers), list("Executors right now", (s.apps || []).map(([name, n]) => ({ name, about: number(n) }))),
+      list("Services", s.services), list("Providers", s.providers), list("Executors right now", (s.apps || []).map(([name, n]) => ({ name, icon: appMark(name), about: number(n) }))),
       h("div.row", {}, x.can.includes("list") && h("button.go.small", { type: "button", onclick: () => { side.close(); keys.service = x.id; if (tab === "keys") draw(1); else go("keys"); } }, pic("key"), "Its keys"), x.can.includes("make") && h("button.go.small.calm", { type: "button", onclick: () => newKey(x.id) }, pic("fresh"), "New key"),
         x.id !== "nyx" && x.id !== now.service && h("button.go.small.calm", { type: "button", onclick: async (e) => { const b = e.currentTarget; if (!(await sure(`Disconnect ${x.name}?`, "The bot and this app can't see its keys anymore. The keys themselves stay.", "Disconnect", "Keep it"))) return; if (await doing(b, () => get("unplug", { id: x.id }))) { side.close(); toast(`${x.name} is disconnected`); refresh(); } } }, "Disconnect")));
   }
@@ -446,7 +453,7 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
       count = `${some(back.total, "free trial")}, ${number(back.week)} this week.`;
       if (rows.length === 0) rows = [none("No trial like that", "Search a name or a Nyx ID.")];
     } else {
-      rows = [...back.players.map((p) => row([p.name || p.user, `Nyx ID ${p.id}`], [p.app, p.game].filter(Boolean).join(", "), ago(p.last), p.userOff || p.deviceOff ? h("em.pill.bad", {}, "Blocked") : null, () => openOne({ user: p.user, name: p.name }))), ...back.others.map((p) => row([p.name, `Key on ${nameOf(p.at)}`], p.left, "", null, () => openOne({ name: p.name })))];
+      rows = [...back.players.map((p) => row([p.name || p.user, `Nyx ID ${p.id}`], p.app || p.game ? h("span.n-with2", {}, appMark(p.app), [p.app, p.game].filter(Boolean).join(", ")) : "", ago(p.last), p.userOff || p.deviceOff ? h("em.pill.bad", {}, "Blocked") : null, () => openOne({ user: p.user, name: p.name }))), ...back.others.map((p) => row([p.name, `Key on ${nameOf(p.at)}`], p.left, "", null, () => openOne({ name: p.name })))];
       count = find ? `Found ${some(rows.length, "player")}.` : `${some(back.total, "player")}, ${number(back.count.today)} today, ${number(back.count.fresh)} new this week.${back.total > rows.length ? ` The latest ${rows.length} are here.` : ""}`;
       if (rows.length === 0) { count = ""; rows = [none(find ? "Nobody like that" : "Nobody yet", find ? "Search a name, a user ID, a Nyx ID or a HWID." : now.address ? "They show up here once your script has the player log." : "Your key service doesn't tell who uses its keys yet.")]; }
     }
@@ -459,7 +466,7 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     const { player: p, there } = back, id = p ? p.user : (there.find((t) => t.user) || {}).user, live = there.find((t) => t.on);
     const free = (what, words) => h("button.go.small", { type: "button", onclick: async (e) => { if (await doing(e.currentTarget, () => get("unban", { id: "nyx:" + what }))) { toast("Unblocked"); openOne({ user, name }); redo(); } } }, words);
     sheet((p && p.name) || name || user, "", h("p.n-pills", {}, live && h("em.pill.good", {}, "Playing now"), p && (p.userOff || p.deviceOff) && h("em.pill.bad", {}, p.userOff ? "Account blocked" : "Device blocked")),
-      facts(fact("Roblox ID", id), fact("Nyx ID", p && p.id), fact("Last start", p && `${ago(p.last)}, ${clock(p.last)}`), fact("First start", p && clock(p.first)), fact("Starts", p && number(p.runs)), fact("Wrong keys", p && p.refused > 0 && number(p.refused)), fact("Executor", (p && p.app) || (live && live.app)), fact("Plays on", p && p.kind && (p.kind === 2 ? "Phone or tablet" : "PC")), fact("Game", p && p.game), fact("Key", p && p.key && `${p.key}...`)),
+      facts(fact("Roblox ID", id), fact("Nyx ID", p && p.id), fact("Last start", p && `${ago(p.last)}, ${clock(p.last)}`), fact("First start", p && clock(p.first)), fact("Starts", p && number(p.runs)), fact("Wrong keys", p && p.refused > 0 && number(p.refused)), fact("Executor", ((p && p.app) || (live && live.app)) && h("span.n-with2", {}, appMark((p && p.app) || live.app), (p && p.app) || live.app)), fact("Has", p && p.has), fact("Plays on", p && p.kind && (p.kind === 2 ? "Phone or tablet" : "PC")), fact("Game", p && p.game), fact("Key", p && p.key && `${p.key}...`)),
       there.map((t) => [t.key && h("div.n-ids", {}, h("h3", {}, `${nameOf(t.at)} key`), h("button.n-row.n-key.n-inside", { type: "button", onclick: () => openKey(t.at, t.key.id) }, mark(t.at, "tiny"), h("span", {}, h("code", {}, t.key.title), h("small", {}, t.key.off ? "Turned off" : t.key.left)), pic("more"))), devices(nameOf(t.at), t.devices, t.same)]), lost(back.missing),
       h("div.n-acts", {}, p && p.userOff ? free("u" + p.user, "Unblock the account") : (id || name) && h("button.go.small.calm.n-red", { type: "button", onclick: () => ban(id || name, name) }, pic("shield"), "Block"), p && !p.deviceOff && h("button.go.small.calm.n-red", { type: "button", onclick: () => ban(p.id, `the device of ${p.name || p.user}`) }, pic("shield"), "Block the device"), /^\d+$/.test(id || "") && h("button.go.small.calm", { type: "button", onclick: () => post("/open", { player: id }) }, pic("out"), "Roblox profile")));
   }
@@ -488,6 +495,12 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     list.append(...rows);
     box.replaceChildren(...[lost(back.missing), rows.length > 8 && seek(`Search ${rows.length} entries`, "", show), rows.length === 0 && h("div.n-empty.n-small2", {}, h("span.n-round.n-large", {}, pic("shield")), h("h2", {}, "Nobody is blocked"), h("p", {}, "Block by name, user ID, Nyx ID or HWID, for a time or forever.")), list].filter(Boolean));
   }
+
+  // what the bot writes
+  const loadTalk = talk({
+    ask: get, room: () => post("/desk", { do: "ask", id: now.id, body: { do: "bot" } }), written, spoken, sheet, shut: () => side.close(), toast, sure, doing, line, news: () => go("posts"),
+    old: () => h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("refresh-cw", 26)), h("h2", {}, "Your server needs an update"), h("p", {}, "The bot works like always, but it's older than this app. The update keeps your keys, players and settings."), updates()),
+  });
 
   // announcements
   async function loadPosts(box) {

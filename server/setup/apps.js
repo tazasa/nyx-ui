@@ -1,0 +1,2 @@
+// made by private/emojis/apps.py: what's in logos/apps.webp, from left to right
+export const APPS = ["potassium", "volt", "madium", "delta", "arceusx", "wave", "velocity", "xeno", "solara", "synapsez", "real", "lynx", "lucid", "athena", "isaeva", "volcano", "sirhurt", "macsploit", "opiumware", "jjsploit", "matcha", "photon", "severe", "serotonin", "matrixhub", "dx9ware", "axis", "lumen", "executor", "pc", "phone", "api", "web"];

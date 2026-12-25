@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.42.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.43.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -3066,7 +3066,7 @@ Leave `KeySystem` out and there are no keys at all. Add it to `CreateWindow` to 
 | You want | Use |
 |---|---|
 | A key service, like Luarmor, Junkie, Panda, Platoboost, Work.ink or KeyAuth | [`Service`](#key-services) |
-| To sell keys through a shop, like Lemon Squeezy, Gumroad or Polar | [`Service`](#key-services) |
+| To sell keys through a shop, like Gumroad or Polar | [`Service`](#key-services) |
 | A list of keys in a text file online | [`Service = { Name = "List" }`](#a-list-of-keys-online) |
 | Any other server or database | [`Service = { Name = "Web" }`](#any-other-server) or [`Check`](#checking-keys-yourself) |
 | Keys behind your own Linkvertise or LootLabs link | [`Service = { Name = "Linkvertise" }`](#linkvertise-and-lootlabs), after looking at the key services above |
@@ -3105,12 +3105,10 @@ Put the service's name and its options in `Service`. Capitals, spaces and dots i
 | `"Linkvertise"` | **`Server`**: [your server's](#linkvertise-and-lootlabs) address | yes, by Roblox account | made for you |
 | `"LootLabs"` | **`Server`**: [your server's](#linkvertise-and-lootlabs) address | yes, by Roblox account | made for you |
 | `"KeyAuth"` | **`AppName`**, **`OwnerId`**, `Version` (`"1.0"`), `Subscription`: see [KeyAuth](#keyauth) | yes, by device | your `Link` |
-| `"LemonSqueezy"` | **`ProductId`**, `VariantId` | no | your `Link` |
 | `"Gumroad"` | **`ProductId`** | no | your `Link` |
 | `"Polar"` | **`OrganizationId`**, `BenefitId` | no | your `Link` |
 | `"Keygen"` | **`Account`**, `ProductId` | no | your `Link` |
 | `"Keyforge"` | **`ProductId`** | yes, by device | your `Link` |
-| `"LicenseGate"` | **`UserId`**, `Scope`, `Server` (if you host it yourself) | no, but it can limit IPs | your `Link` |
 | `"List"` | **`Url`**: see [below](#a-list-of-keys-online) | if you want | your `Link` |
 | `"Nyx"` | **`Server`**: [your server's](#your-own-server) address | yes, by Roblox account | your `Link` |
 | `"Web"` | **`Url`**: see [below](#any-other-server) | up to your server | your `Link` |
@@ -3140,7 +3138,8 @@ Service = {
 - `Link` can go inside any service, like `{ Name = "Luarmor", ScriptId = "...", Link = "https://..." }`. **Get key** copies the first one it finds. `Link` in `KeySystem` itself is used before all of them.
 - **Luarmor and Junkie:** Nyx loads their official library to check the key. If your script itself is protected by Luarmor, set `script_key = key` in `OnSuccess` before you load it. For Junkie, use [`ScriptId`](#junkie).
 - **Platoboost:** with `Secret`, Nyx also checks that the answer is signed. The secret is inside your script, so obfuscate it.
-- **KeyAuth, Lemon Squeezy, Gumroad, Polar, Keygen, Keyforge, LicenseGate:** nothing secret goes in your script. Never paste a seller key or API token.
+- **KeyAuth, Gumroad, Polar, Keygen, Keyforge:** nothing secret goes in your script. Never paste a seller key or API token.
+- **Lemon Squeezy and LicenseGate** aren't in the list anymore. Lemon Squeezy takes no new sign-ups and closes on March 31, 2027, and LicenseGate hasn't been updated since May 2025. Scripts that already use them keep working, with the same options as before: `"LemonSqueezy"` has **`ProductId`** and `VariantId`, `"LicenseGate"` has **`UserId`**, `Scope` and `Server`.
 - **Ad links** like Linkvertise and LootLabs can't check a key by themselves. The easiest way is through Luarmor, Junkie, Panda or Platoboost. Without those, [your own server](#linkvertise-and-lootlabs) can do it for Linkvertise and LootLabs.
 - **What is sent:** the key, plus this device's ID for services that lock keys to a device, and the Roblox user ID for `"Nyx"`, `"Linkvertise"`, `"LootLabs"` and `"Panda"`.
 - A wrong name or a missing option is explained in the console, and no key works until it's fixed. If a service doesn't answer within 20 seconds, people see "Couldn't check the key right now."
@@ -3592,12 +3591,10 @@ KeySystem = {
 | [Work.ink](#workink) | `LinkId` and `Link` of a second link |
 | Gumroad, Keygen, Keyforge | `ProductId` |
 | Polar | `BenefitId` |
-| Lemon Squeezy | `VariantId` |
-| LicenseGate | `Scope` |
 | A list, your own website or `Check` | Another address or function |
 
 - **It has to be different from your real one.** If both are the same, every real key would count as a trial. Nyx turns the trial off then and tells you in the console.
-- **When it ends:** if the service tells the script when a key ends, that counts. If it doesn't, like Junkie, Platoboost, LicenseGate and Gumroad, `Time` counts from the first use on that device. The key can still end earlier at the service.
+- **When it ends:** if the service tells the script when a key ends, that counts. If it doesn't, like Junkie, Platoboost and Gumroad, `Time` counts from the first use on that device. The key can still end earlier at the service.
 - **One per device:** a second trial key gets "You already have a trial key. Use that one."
 - **At every start** Nyx asks the service again. If it can't be reached, the card says **Continue free trial**, and people try again there.
 - **A trial key is never saved as a key.** `Window.Key` stays `nil`, `Window.KeyInfo.Trial` is `true`, and `Window.KeyInfo.Service` is the name of the service.
@@ -3871,7 +3868,7 @@ ShowTime = {
 | Service | End date | Bar |
 |---|---|---|
 | Luarmor, Panda | yes | no |
-| KeyAuth, Lemon Squeezy, Polar, Keygen | yes | yes |
+| KeyAuth, Polar, Keygen | yes | yes |
 | Work.ink | yes, except with `OneUse` | yes |
 | Keyforge | yes | if it sends the start |
 | `"List"` | yes, with a date behind the key | no |
@@ -3879,7 +3876,7 @@ ShowTime = {
 | `"Web"` | if your server sends `expires` | if it sends `started` |
 | Your own `Check` | if you return `Expires` | if you return `Started` |
 | `Keys` in your script | they never end | no |
-| Junkie, Platoboost, LicenseGate | they don't tell scripts: use `Expires` | with `Expires` |
+| Junkie, Platoboost | they don't tell scripts: use `Expires` | with `Expires` |
 | Gumroad | a purchase has no end date | no |
 
 **When your service doesn't say,** or you know better, use `Expires` in `KeySystem`:
@@ -4085,7 +4082,7 @@ Connect what you already have. You don't need a Discord bot for it, and with a k
 
 | Connect | What you need | What you get |
 |---|---|---|
-| **A key service** | Its API key. Works with Junkie, KeyAuth, Luarmor, Keygen, Keyforge, LicenseGate, Lemon Squeezy, Polar, Gumroad and [your own API](#your-own-api-for-the-bot). | Its keys, straight from the service. With Junkie also who's online, starts and bans. [What each one can do](#other-key-services-in-the-bot) is the same as in the bot. |
+| **A key service** | Its API key. Works with Junkie, KeyAuth, Luarmor, Keygen, Keyforge, Polar, Gumroad and [your own API](#your-own-api-for-the-bot). | Its keys, straight from the service. With Junkie also who's online, starts and bans. [What each one can do](#other-key-services-in-the-bot) is the same as in the bot. |
 | **My Nyx server** | Its address and your password. | Everything below, for your server and every key service that's connected to it. |
 | **One you set up here** | Nothing, it's one click. | The same. |
 
@@ -4098,9 +4095,10 @@ Connect as many as you like, and switch between them with the name at the top le
 | **Players** | Who ran your script, who's playing and who has a free trial. Open one to see their keys, their [Nyx ID and their HWID](#nyx-id-or-hwid), and to block them. |
 | **Blocked** | Everyone who's blocked, on your server and at your key services. |
 | **Announce** | Write an [announcement](#announcements) with a preview next to it, post it now or later, and change or delete old ones. Needs your [Discord bot](#discord-bot). |
+| **Messages** | [What your bot posts and how it looks](#changing-how-the-bot-looks): what, how often, how long, which words, logos and colors, with the bot's real message next to it. Needs your Discord bot too. |
 
 - **The stats need [`Analytics`](#analytics),** and the players need the [player log](#player-log), both in your script.
-- **Your server has to be version 2.42 or newer.** With an older one the app says so and gives you the [update file](#history).
+- **Your server has to be version 2.42 or newer,** and 2.43 for **Messages**. With an older one the app says so and gives you the [update file](#history).
 - **It looks for new numbers every 30 seconds** while it's open.
 - **Your password and API keys stay on your computer,** encrypted in the app's folder like the [history](#history). They only go to your own server, or to the service they belong to.
 - **Luarmor** only answers addresses you allowed in your Luarmor profile, so add the one of your own internet connection there.
@@ -4111,7 +4109,7 @@ Press **Set up a bot** at the top. You pick what you use, paste your keys, and t
 
 | Step | What you do |
 |---|---|
-| **Keys** | Pick where your keys come from: any of the [17 services](#key-services), or several together. No keys? Press **Next**. |
+| **Keys** | Pick where your keys come from: any of the [15 services](#key-services), or several together. No keys? Press **Next**. |
 | **Extras** | The Discord bot, stats, player log, a free trial, icons, or your own API. |
 | **Server** | Cloudflare, a bot host, or your own machine, like a VPS. Skipped if nothing you picked needs a server. |
 | **Details** | Paste your IDs and tokens. **More options** has the rest, like tiers, premium keys or how the key button looks. Long lists have a search bar on top. **Check** asks the real service. |
@@ -4135,7 +4133,7 @@ What you get at the end:
 
 When your server runs, **Open it** on the last page takes you straight to its [dashboard](#the-dashboard).
 
-Without a real key, Luarmor, Platoboost, Work.ink, Lemon Squeezy, Gumroad, Polar and Keyforge don't say if an ID is right. There the app only checks how it looks, and tells you to try a key first. If you also paste a token for the bot, that one is checked for real.
+Without a real key, Luarmor, Platoboost, Work.ink, Gumroad, Polar and Keyforge don't say if an ID is right. There the app only checks how it looks, and tells you to try a key first. If you also paste a token for the bot, that one is checked for real.
 
 **You don't have to do anything with the password for a new server on your own host.** It's already in the file. You only need it to open your server's own page, which is there if you want to see everything in a browser, and the last step has a button that copies it.
 
@@ -4396,7 +4394,7 @@ Nyx then tells your server every 5 minutes that they're still there, and stops w
 
 #### What it saves
 
-The Roblox name and user ID, the Nyx ID, the first and last run, the number of runs, refused keys, and the start of their key. With [`Analytics`](#analytics) also the executor, phone or PC, and the game. Nothing else.
+The Roblox name and user ID, the Nyx ID, the first and last run, the number of runs, refused keys, the start of their key, and whether they have a key or a free trial, with its plan and how long it lasts. With [`Analytics`](#analytics) also the executor, phone or PC, and the game. Nothing else.
 
 - **The real hardware ID never leaves the player's computer.** Nyx scrambles it first, and your server turns that into the short [Nyx ID](#nyx-id-or-hwid).
 - **Players are told,** unless you [turn that off](#telling-players).
@@ -4423,7 +4421,7 @@ PlayerLog = {
 
 - **It can be faked.** The script runs on the player's computer, so someone who edits it can send another name or device, or nothing. Blocking works best together with keys from the same server, because then they still need a key that works.
 - **Some executors can't tell devices apart.** Nyx then uses the ID Roblox gives the device, or the account if there's none either.
-- **It uses one request per start,** and more with [`Online`](#whos-online). With keys from the same server, the check of a saved key counts for both. Before someone sees your key card, it uses one more to ask if they're blocked. That one saves nothing.
+- **It uses one request per start,** and more with [`Online`](#whos-online). With keys from the same server, the check of a saved key counts for both. Before someone sees your key card, it uses one more to ask if they're blocked. That one saves nothing, but the bot can [tell you](#what-the-activity-channel-posts) that someone opened your script without a key.
 - **The start waits for your server's answer.** That's usually well under a second, and never more than 6.
 - **If your server can't be reached,** nobody is logged or blocked. That includes people who get in through your [backup list](#a-backup-for-your-keys).
 - **It only works with your own Nyx server.** Bans from services like Luarmor and Junkie don't need it: they [show the same screen](#banned-players).
@@ -4451,11 +4449,39 @@ You need [your own server](#making-your-server) from version 2.35 or newer. `Ana
 | Channel | What the bot posts there |
 |---|---|
 | **Stats** | One message that keeps itself up to date, about every 15 minutes. With **Post a daily report**, it also posts yesterday's numbers after midnight UTC, compared with the day before. You can have a weekly one too, and [change the time and what's shown](#changing-how-the-bot-looks). |
-| **Activity** | What happens, a few seconds later: new players, first use of a key, keys from ad links, every 5th wrong key, blocked people who try, free trials and [your own events](#your-own-events). **Every start** is there too, but off, because it gets busy fast. |
-
-Things that happen close together go in one message, so a busy script doesn't flood the channel.
+| **Activity** | What happens, a few seconds later: starts, new players, keys, free trials, blocked people and [your own events](#your-own-events). [You pick what](#what-the-activity-channel-posts). |
 
 **If everyone can see the activity channel, the bot leaves out player names.** It checks that when you press **Save**, so press it again after you change who can see the channel.
+
+#### What the activity channel posts
+
+Pick it in `/settings` under **Activity**, or in [the Nyx app](#the-dashboard) under **Messages**:
+
+| Quick pick | What gets posted |
+|---|---|
+| **New people, keys and trials** | The normal one. Someone's first start, first use of a key, keys from ad links, new free trials, and trouble. Starting it again isn't posted. |
+| **Every start** | Everyone, each time they run your script, with the free trial or key they have. No extra lines about keys and trials. |
+| **Every start, keys and trials** | Both. |
+| **Only keys and trials** | Nothing about starts. |
+| **Only trouble** | Every 5th wrong key, and blocked people who try. |
+
+You can also tick exactly what you want. **Opened it, but no key yet** is only there: people who saw your key card and didn't get further within about 25 seconds.
+
+**Every start tells you what people have.** So with a long trial you still see each time someone runs your script, not only the day they got it:
+
+> 🚀 **StarryNoob** started your script, on a free trial (3 hours left), with Wave, on a PC, in Blox Fruits **x2**
+> 🚀 **PixelPia** started your script, using a key from Junkie (30 days left), with Delta, on a phone, in Rivals
+
+It works with every [key service](#key-services), your own keys and [free trials](#free-trial), and says so when someone got in without a key. Your script has to load Nyx 2.43 or newer for that. With an older one the bot only knows about free trials from your own server.
+
+**It doesn't flood the channel:**
+
+- What happens close together goes in one message.
+- Each person gets one line in it. If they started it, used a key and started it again, that's one line with **x2**.
+- **How often** collects everything for 5, 15 or 60 minutes first. On Cloudflare a post can come up to 15 minutes later when nobody is starting your script.
+- **How many lines** stops at 10 or 25 and counts the rest, or shows every single one.
+
+[Changing how the bot looks](#changing-how-the-bot-looks) has the rest: shorter lines, your own words, and logos.
 
 #### What you see
 
@@ -4470,6 +4496,7 @@ Things that happen close together go in one message, so a busy script doesn't fl
 | **Most used** | Your buttons, toggles, sliders and the rest, with how many times people started your script and used them. |
 | **Your events** | What you count with `Window:Track`. |
 | **Executors, devices, games** | What people use, in percent. |
+| **Trial or key** | How many people are on a free trial, have a key, or neither, in percent. |
 
 Players, starts, keys and trials are counted for everyone with the player log. Time, features, executors and games need `Analytics = true`.
 
@@ -4554,17 +4581,30 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 
 Type `/settings`. Everything there is a menu or a button, it's saved right away, and **Preview** shows you the result first. Only admins of your Discord server can use it.
 
+**On your computer:** open **Messages** in [the Nyx app](#the-dashboard). It has the same pages, with the bot's message next to them, and it changes while you click.
+
 | Page | What you can change |
 |---|---|
-| **Keys** | [Which service the bot uses for keys](#which-service-the-bot-uses-for-keys): ask every time, or always the same one. Also what's already filled in when you make a key. |
-| **Look** | The color (eight themes or your own), cards with a color bar, without one, or no cards, the size of titles, animated, normal or no emojis, and a line of your own at the bottom. |
+| **Activity** | [What gets posted](#what-the-activity-channel-posts), how often, and how many lines at most. |
+| **Activity lines** | Whole sentences, short ones, or only the names. What they say about people: trial or key, executor, phone or PC, game, which start it is, and their [Nyx ID](#nyx-id-or-hwid). How the time is written, or no time. One line per person, or a line for everything. |
+| **Words** | Every message in your own words, with its own emoji. Titles and lines you don't want can go completely. |
+| **Logos and emojis** | [Logos](#logos-of-executors-and-key-services) with the name, only the logo, or none. |
+| **Look** | The color (eight themes or your own), cards with a color bar, without one, or no cards, the size of titles, animated, normal or no emojis, the line and the small gray hints at the bottom, and a line of your own. |
 | **Stats** | Which numbers, lists and charts are shown, how long the lists are, and the changes in %. |
 | **Reports** | Daily, weekly, both or none, and at what time. The weekly one comes on Mondays. |
-| **Activity** | What gets posted, whether it names the executor, the device and the game, and how the time is written. |
-| **Words** | Every message, in your own words. |
+| **Keys** | [Which service the bot uses for keys](#which-service-the-bot-uses-for-keys): ask every time, or always the same one. Also what's already filled in when you make a key. |
 | **Panel** | Which numbers and buttons `/panel` has. |
 | **Announcements** | Which channel, ping and kind an [announcement](#announcements) starts with, and who can post them. |
+| **Staff log** | What gets written down: keys, blocks, new free trials, announcements and settings. |
 | **Channels and staff** | Where the bot posts, and who can use it. |
+
+The same start, in each length:
+
+| Length | What it says |
+|---|---|
+| **Whole sentences** | 🚀 **StarryNoob** started your script, on a free trial (3 hours left), with Wave, on a PC, in Blox Fruits |
+| **Short** | 🚀 **StarryNoob** · Trial, 3h left · Wave · PC · Blox Fruits |
+| **Only names** | 🚀 **Started:** StarryNoob, PixelPia, Mango x3 |
 
 In your own words, names in curly brackets are filled in for you. The bot shows which ones each message has:
 
@@ -4575,11 +4615,15 @@ In your own words, names in curly brackets are filled in for you. The bot shows 
 | Name | What it becomes |
 |---|---|
 | `{player}` | The player's name. |
-| `{details}` | Executor, device and game in one go, without the ones you turned off. |
+| `{details}` | Trial or key, executor, device and game in one go, without the ones you turned off. |
 | `{executor}`, `{device}`, `{game}` | One of them. |
+| `{access}`, `{left}`, `{plan}` | A free trial or a key, how long it still lasts, and its plan. |
+| `{runs}`, `{id}` | Which start it is, like 12, and their Nyx ID. |
 | `{key}`, `{count}`, `{service}` | The start of the key, the number of wrong keys, and Linkvertise or LootLabs. |
 | `{event}`, `{detail}` | For [your own events](#your-own-events). |
 | `{bot}`, `{keys}`, `{time}` | Your bot's name, and how many keys you sent and how long they last. |
+
+Write `-` to leave a title or a line out, and a name like `:potassium:` or `:fire:` for one of your bot's emojis.
 
 **Back to normal** undoes all of it, except your channels and staff. **Created by Nyx** at the bottom, with its icon, stays. Every message gets it right before it goes out, and in a copy of the server where its words or link were changed, the bot only answers that the credit was changed. Keys, players and icons go on working there, so nobody who plays is locked out.
 
@@ -4616,13 +4660,11 @@ Your Nyx keys work right away. Under **Key services for the bot** you can plug i
 | **Luarmor** | Your API key. The project's ID only if you have more than one. | Only on [another host](#on-another-host) with a fixed IP address, which you allow in your Luarmor profile. Its times are whole days. |
 | **Keygen** | An admin or product token, and your account. The policy's ID only if you have more than one. | |
 | **Keyforge** | An API key. The product's ID only if you have more than one. | It has no list of keys, so look them up one by one. |
-| **LicenseGate** | An API key, and its address if you host it yourself. | |
-| **Lemon Squeezy** | An API key. The product's ID if you want only that one. | Keys come from sales, so the bot can't make them. It closes on March 31, 2027. |
 | **Polar** | An access token with `license_keys:read` and `license_keys:write`, and your organization's ID. | Keys come from sales, so the bot can't make them. |
 | **Gumroad** | An access token and your product's ID. | Keys come from sales, so the bot can't make or list them. |
 | **Own API** | An address and a password you make up. | For any other database or service. See [below](#your-own-api-for-the-bot). |
 
-The bot hides the buttons a service has nothing for. Panda, Platoboost and Work.ink aren't in the list, so use their own pages. Luarmor doesn't work from a free Cloudflare server, because that has no fixed address. **Remove** forgets a service's token right away.
+The bot hides the buttons a service has nothing for. Panda, Platoboost and Work.ink aren't in the list, so use their own pages. Luarmor doesn't work from a free Cloudflare server, because that has no fixed address. Lemon Squeezy and LicenseGate are only there if you connected them before, because [neither gets updates anymore](#key-services). **Remove** forgets a service's token right away.
 
 #### Which service the bot uses for keys
 
@@ -4635,7 +4677,7 @@ Type `/settings` and open **Keys**. It works with Nyx and every service in the t
 | **Always Junkie**, **Always Nyx**, or any other | No dropdown. **New key**, **Keys** and `/key` use that one, and `/panel` counts its keys. |
 
 - **Services with several providers,** like Junkie, get one more choice under **Always**: ask for the provider, or always use the same one. Then making a key only asks how long, how many and for a note.
-- **Lemon Squeezy, Polar and Gumroad** make a key when someone buys, so with one of them as the only one there's no **New key** button. Keyforge and Gumroad have no list, so there's no **Keys** button.
+- **Polar and Gumroad** make a key when someone buys, so with one of them as the only one there's no **New key** button. Keyforge and Gumroad have no list, so there's no **Keys** button.
 - **Find a key** looks in the service you picked first, then in the others. So you still find older keys.
 - **Change what's filled in** sets the time, the number of keys and the note that are already there when you press **New key**.
 
@@ -4666,6 +4708,21 @@ Paste your Junkie API key once, in the Nyx app or on your server's page. The bot
 - **`/ban` works for people with a Junkie key,** also without the player log. It bans the devices Junkie knows of them, and `/unban` takes that back.
 - **It's up to a minute behind.** Junkie answers 60 questions a minute for each API key, so the bot remembers the answers for a moment. New services and providers can take 5 minutes.
 - **Keep the API key secret.** It can read and delete all your keys, and even the tokens of your ad links. The bot never asks for those, but someone else could. It must never be in your script.
+
+#### Logos of executors and key services
+
+The bot shows the real logo next to a name, in the activity channel, the stats, the lists and the panel. You don't have to upload anything: it adds a logo to its own emojis the first time it needs one. **Add all logos** in `/settings`, under **Logos and emojis**, gets all of them at once.
+
+| | |
+|---|---|
+| **28 executors** | Arceus X, Athena, Axis, Delta, DX9WARE, Isaeva, JJSploit, Lucid, Lumen, Lynx, MacSploit, Madium, Matcha, Matrix Hub, Opiumware, Photon, Potassium, Real, Serotonin, Severe, SirHurt, Solara, Synapse Z, Velocity, Volcano, Volt, Wave, Xeno |
+| **Key services** | Every one in [the list](#key-services) that has a logo |
+| **Anything else** | A normal sign for other executors, phone, PC, your own API and website |
+
+- **Only executors that still get updates are in.** On December 25, 2026 every one of these had an update in the last two months. Others show their name with a normal sign.
+- **Your own logo, or one that's missing:** open your bot on the [Discord Developer Portal](https://discord.com/developers/applications), go to **Emojis** and upload a picture with the executor's name, like `codex`. Then press **Look for new emojis** in `/settings`. Yours is always used before ours.
+- **For somewhere else:** [nyx-logos.zip](https://tazasa.github.io/nyx-ui/nyx-logos.zip) has all of them as pictures, 128 by 128 pixels.
+- **They belong to their makers.** They're only there so you can see what's what, and none of them has anything to do with Nyx.
 
 #### Bot emojis
 
@@ -5965,7 +6022,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.42.0"`. |
+| `Nyx.Version` | string | `"2.43.0"`. |
 
 ### Window
 

@@ -1,4 +1,4 @@
---[[ Nyx UI v2.42.0
+--[[ Nyx UI v2.43.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -31,7 +31,7 @@ do
 end
 
 local Library = {
-	Version = "2.42.0",
+	Version = "2.43.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -6317,11 +6317,24 @@ function Extra.AppealLink(v, where)
 	if type(v) == "string" then discord = low:find("discord.gg/", 1, true) ~= nil or low:find("discord%a*%.com/invite/") ~= nil end
 	return { Discord = discord, Link = link, Short = (link:gsub("^%a+://", ""):gsub("^www%.", ""):gsub("/+$", "")) }
 end
-function Extra.LogAsk(log, look)
+function Extra.LogPass(win)
+	if not win or not win.KeySystem or win.Destroyed then return nil end
+	local info = win.KeyInfo
+	if not info then return { kind = "none" } end
+	if win.KeyFree or info.Keyless then return { kind = "free" } end
+	local state, left = Extra.KeyClock(win)
+	if info.Expires and not win._trial then left = math.max(info.Expires - Extra.Now(), 0) end
+	return {
+		kind = info.Trial and "trial" or "key", left = left > 0 and left < 315360000 and math.ceil(left) or nil, life = state == "Lifetime" or nil,
+		plan = info.Tier and Extra.Cut(info.Tier, 40) or info.Premium and "premium" or nil, service = info.Service and Extra.Cut(tostring(info.Service), 30) or nil,
+	}
+end
+function Extra.LogAsk(log, look, win)
 	if log.Done then return end
 	if not look then log.Done = true end
 	local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
 		user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(), look = look or nil,
+		access = not look and Extra.LogPass(win) or nil,
 	})
 	if not ok or type(back.ok) ~= "boolean" then
 		local why = ok and "Server isn't the address of a Nyx server" or type(back) == "table" and back.Say or back
@@ -6340,6 +6353,7 @@ function Extra.LogSend(log, gone)
 	local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
 		user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(), look = true, still = true,
 		gone = gone or nil, features = #features > 0 and features or nil, events = #events > 0 and events or nil,
+		access = Extra.LogPass(log.Window),
 		about = log.Stats and { app = Extra.Cut(Library.Executor.Name, 40), phone = Library.IsMobile == true, game = log.Game } or nil,
 	})
 	if ok and back.ok ~= nil then return back end
@@ -14791,7 +14805,7 @@ function Library:CreateWindow(o)
 		return p
 	end
 	if log then
-		Extra.LogFirst(log, gated, ks and precheck)
+		Extra.LogFirst(log, ks ~= nil, ks and precheck)
 	elseif ks and Extra.KeyBanNote(ks) and coroutine.isyieldable() then
 		local p = precheck()
 		Extra.Looking = true
@@ -16484,7 +16498,7 @@ function Library:CreateWindow(o)
 		end
 		if log.Done then return end
 		Spawn(function()
-			Extra.LogAsk(log, false)
+			Extra.LogAsk(log, false, self)
 			win:_shut()
 		end)
 	end

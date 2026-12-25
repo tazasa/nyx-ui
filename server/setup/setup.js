@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
-import { LINKS, blank, chosen, find, manages, needsServer, plugOf, problems, running, value } from "./services.js";
+import { POSTS, LINKS, blank, chosen, find, manages, needsServer, plugOf, problems, running, value } from "./services.js";
 import { desks } from "./desks.js";
 import { history } from "./history.js";
 import { themes } from "./themes.js";
@@ -322,8 +322,8 @@ export async function finishing({ database, folder, out = folder, tell, pause = 
       tell({ name: "Adding the animated emojis", done: true, says: lost.length > 0 ? `Discord didn't take ${lost.join(", ")}. The bot uses normal ones there.` : "" });
     }
     if (s.use.bot) {
-      const { guild, roles, log, stats, feed, report } = s.place, on = s.use.stats;
-      await step("Setting up your Discord server", () => send({ do: "bot-set", ...(live ? {} : { soon: true }), ...(themes[s.theme] && s.theme !== "Ember" ? { color: parseInt(themes[s.theme].a, 16) } : {}), guild, roles, log, stats: on ? stats : "", feed: on ? feed : "", report: on && report, tells: on && feed ? ["new", "key", "given", "wrong", "blocked", "trial", "event"] : [] }));
+      const { guild, roles, log, stats, feed, report, posts } = s.place, on = s.use.stats, { tells } = POSTS.find((p) => p.id === posts) || POSTS[0];
+      await step("Setting up your Discord server", () => send({ do: "bot-set", ...(live ? {} : { soon: true }), ...(themes[s.theme] && s.theme !== "Ember" ? { color: parseInt(themes[s.theme].a, 16) } : {}), guild, roles, log, stats: on ? stats : "", feed: on ? feed : "", report: on && report, tells: on && feed ? tells : [] }));
     }
     if (live) return {};
     tell({ name: "Making your file" });
@@ -386,7 +386,7 @@ const KINDS = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8"
 
 export async function setup({ database, folder, out = folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex"), update, past }) {
   const check = await checking({ database });
-  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "home.js", "chart.js", "home.css", "startup.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
+  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "home.js", "chart.js", "talk.js", "apps.js", "home.css", "startup.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
   const faces = existsSync(join(folder, "emojis.zip")) ? new Map(unzip(readFileSync(join(folder, "emojis.zip"))).map(([name, body]) => ["/emoji/" + name, body])) : new Map();
   let made = null, busy = false, windows = 0, leaving = null, moved = false;
   const leave = () => {

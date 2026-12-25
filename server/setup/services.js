@@ -74,11 +74,11 @@ export const SERVICES = [
 
   { id: "gumroad", group: "shops", name: "Gumroad", about: "Sales, memberships", docs: "keys", lua: "Gumroad", script: [{ id: "ProductId", label: "Product ID", hint: "SDGgCnivv6gTTHfVRfUBxQ==", about: "In the license key block on your product's Content tab.", need: true }], bot: [{ id: "token", label: "Access token", secret: true }, PRODUCT] },
   { id: "polar", group: "shops", name: "Polar", about: "Sales, subscriptions", docs: "keys", lua: "Polar", script: [{ id: "OrganizationId", label: "Organization ID", hint: "1a2b3c4d-1a2b-...", need: true, test: isLong }, { id: "BenefitId", label: "Only this benefit", hint: "Its ID", more: true, test: isLong }], bot: [{ id: "token", label: "Access token", about: "It needs license_keys:read and license_keys:write.", secret: true }, { id: "more", from: "OrganizationId" }] },
-  { id: "lemonsqueezy", group: "shops", name: "Lemon Squeezy", about: "Closes in March 2027", docs: "keys", lua: "LemonSqueezy", say: "Lemon Squeezy takes no new sign-ups and closes on March 31, 2027. Plan your move before that.", script: [{ id: "ProductId", label: "Product ID", hint: "123456", need: true, number: true, test: isNumber }, { id: "VariantId", label: "Only this variant", hint: "Its ID", more: true, number: true, test: isNumber }], bot: [API, PRODUCT] },
+  { id: "lemonsqueezy", group: "shops", name: "Lemon Squeezy", old: true, about: "Closes in March 2027", docs: "keys", lua: "LemonSqueezy", say: "Lemon Squeezy takes no new sign-ups and closes on March 31, 2027. Plan your move before that.", script: [{ id: "ProductId", label: "Product ID", hint: "123456", need: true, number: true, test: isNumber }, { id: "VariantId", label: "Only this variant", hint: "Its ID", more: true, number: true, test: isNumber }], bot: [API, PRODUCT] },
 
   { id: "keygen", group: "licenses", name: "Keygen", about: "Keys you can pause", docs: "keys", lua: "Keygen", ask: true, script: [{ id: "Account", label: "Account", hint: "Its ID or name", need: true }, { id: "ProductId", label: "Only this product", hint: "Its ID", more: true, test: isLong }], bot: [{ id: "token", label: "Admin or product token", secret: true }, { id: "account", from: "Account" }, { id: "more", label: "Policy ID, if you have more than one" }] },
   { id: "keyforge", group: "licenses", name: "Keyforge", about: "Keys tied to devices", docs: "keys", lua: "Keyforge", script: [{ id: "ProductId", label: "Product ID", hint: "p_123456", need: true }], bot: [API, PRODUCT] },
-  { id: "licensegate", group: "licenses", name: "LicenseGate", about: "Open source", docs: "keys", lua: "LicenseGate", ask: true, script: [{ id: "UserId", label: "User ID", need: true }, { id: "Scope", label: "Only this scope", hint: "my-script", more: true }, { id: "Server", label: "Its address, if you host it yourself", hint: "https://", more: true, test: isLink }], bot: [API, { id: "link", from: "Server" }] },
+  { id: "licensegate", group: "licenses", name: "LicenseGate", old: true, about: "Not updated anymore", docs: "keys", lua: "LicenseGate", ask: true, script: [{ id: "UserId", label: "User ID", need: true }, { id: "Scope", label: "Only this scope", hint: "my-script", more: true }, { id: "Server", label: "Its address, if you host it yourself", hint: "https://", more: true, test: isLink }], bot: [API, { id: "link", from: "Server" }] },
 
   { id: "nyx", group: "mine", name: "Nyx", about: "Keys you make yourself", server: true },
   { id: "list", group: "mine", name: "A list online", about: "A simple text file", docs: "list", lua: "List", ask: true, script: [{ id: "Url", label: "Address of the raw text", hint: "https://", need: true, test: isLink }] },
@@ -102,6 +102,13 @@ export const PLACES = [
   { id: "Service", mark: "list", name: "With my key service", about: "You make short trial keys there" },
   { id: "Device", mark: "vps", name: "On the player's device", about: "Needs nothing, but deleting a file restarts it" },
 ];
+export const POSTS = [
+  { id: "normal", name: "New people, keys and trials", tells: ["new", "key", "given", "wrong", "blocked", "trial", "event"] },
+  { id: "starts", name: "Every start, with the trial or key they have", tells: ["new", "start", "wrong", "blocked", "event"] },
+  { id: "all", name: "Every start, keys and trials", tells: ["new", "start", "key", "given", "wrong", "blocked", "trial", "event"] },
+  { id: "keys", name: "Only keys and trials", tells: ["key", "given", "trial"] },
+  { id: "trouble", name: "Only wrong keys and blocked people", tells: ["wrong", "blocked"] },
+];
 const BACKUP = { id: "Backup", label: "Only ask it when the others can't be reached", more: true, tick: true };
 const CARD = { id: "card", name: "Key window", docs: "card", script: [
   { id: "Link", label: "Link for Get key", hint: "https://discord.gg/yourserver", about: "Where people go for a key, like your Discord or shop.", test: isLink },
@@ -115,7 +122,7 @@ const CARD = { id: "card", name: "Key window", docs: "card", script: [
 ] };
 export const find = (id) => (id === "card" ? CARD : SERVICES.find((s) => s.id === id));
 
-export const blank = () => ({ name: "", theme: "", use: {}, v: {}, checked: {}, where: "", fresh: true, address: "", password: "", place: { guild: "", roles: [], log: "", stats: "", feed: "", report: true }, sure: false, emojis: true });
+export const blank = () => ({ name: "", theme: "", use: {}, v: {}, checked: {}, where: "", fresh: true, address: "", password: "", place: { guild: "", roles: [], log: "", stats: "", feed: "", posts: "normal", report: true }, sure: false, emojis: true });
 
 export const isKeys = (x) => GROUPS.some((g) => g.id === x.group && g.step === "keys");
 export const chosen = (s) => SERVICES.filter((x) => s.use[x.id]);

@@ -1,4 +1,5 @@
 // Some of the icons are from Lucide (lucide.dev, ISC licence).
+import { APPS } from "./apps.js";
 export function h(tag, more = {}, ...kids) {
   const [name, ...classes] = tag.split("."), e = document.createElement(name);
   if (classes.length > 0) e.className = classes.join(" ");
@@ -40,6 +41,13 @@ export const LOGO = '<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="
 
 // The real logos, cut to size. logos/ABOUT.txt says where each one is from.
 export const LOGOS = ["luarmor", "junkie", "panda", "platoboost", "keyauth", "workink", "linkvertise", "lootlabs", "gumroad", "polar", "lemonsqueezy", "keygen", "keyforge", "licensegate", "discord", "cloudflare"];
+const PLACES = Object.fromEntries(APPS.map((id, i) => [id, i])), ALIAS = { arceus: "arceusx", madius: "madium", matrix: "matrixhub" };
+export function appMark(name) {
+  const words = String(name || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).slice(0, 3);
+  let id = words.length > 0 ? "executor" : "";
+  for (let n = words.length; n > 0 && id === "executor"; n--) { const all = words.slice(0, n).join(""); id = [all, ALIAS[all], all.replace(/v?\d+$/, "")].find((x) => x && Object.hasOwn(PLACES, x)) || "executor"; }
+  return id && h("span.n-app", { "aria-hidden": "true", style: `background-position:${(-20 * PLACES[id])}px 0;background-size:${20 * APPS.length}px 20px` });
+}
 const MARKS = { list: [190, 210], web: [214, 236], stats: [160, 182], players: [200, 222], trial: [36, 20], icons: [48, 30], custom: [280, 304], card: [330, 350], server: [206, 228], host: [206, 228], vps: [262, 286] };
 const AS = { card: "key", server: "host" };
 export function mark(id, size = "") {

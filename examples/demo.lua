@@ -58,14 +58,14 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.42",
+		Version = "2.43",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Nyx Setup is now the Nyx app, with a dashboard for players, keys and stats",
-			"Connect Junkie, KeyAuth and others to it with only an API key",
-			"Your bot can post announcements, now or later",
-			"Nyx IDs and HWIDs from other services have their own names",
+			"Your bot can post every start, with the trial or key people have",
+			"Its messages can be short, long or in your own words",
+			"Real logos for 28 executors and the key services",
+			"The Nyx app has a Messages page for all of it",
 		},
 	},
 })
