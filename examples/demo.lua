@@ -26,7 +26,7 @@ local Window = Nyx:CreateWindow({
 		Appeal = { Discord = "https://discord.gg/yourserver" },
 		Required = false,
 		Note = "This is a demo. The key is NYX-DEMO-KEY",
-		Trial = { Time = "2m", Warn = { "1m" } },
+		Trial = { Time = "2m", Keep = "Device", Warn = { "1m" } },
 		Button = { Plans = { Premium = "Medal", Pro = "Neon", Ultra = "Galaxy" } },
 		ShowTime = true,
 		Expires = function() return KeyEnds, KeyEnds - 30 * 86400 end,
@@ -58,12 +58,12 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.37",
+		Version = "2.38",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"The app that sets up your server and bot is one file now, with a new look",
-			"It gets new versions by itself and shows the logo of every key service",
+			"Free trials can run on your server, with your key service or on the player's device",
+			"Trial keys work with nearly every key service, and the setup app has it too",
 		},
 	},
 })

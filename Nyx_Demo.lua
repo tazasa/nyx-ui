@@ -1,4 +1,4 @@
--- Nyx UI v2.37.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.38.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.37.0
+--[[ Nyx UI v2.38.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.37.0",
+	Version = "2.38.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -6636,7 +6636,7 @@ function Extra.KeySetup()
 	local ELSE, SLOW = "This key is for something else.", "Too many tries. Wait a minute and try again."
 	local PREMIUM, PLAN = "This needs a premium key.", "This key's plan doesn't include this script."
 	local S = {}
-	Extra.KeyServices = S
+	Extra.KeyServices, Extra.KeyElse = S, { [ELSE] = true, [PLAN] = true, [PREMIUM] = true }
 
 	S.nyx = { Name = "Nyx", Needs = { "Server" }, Check = function(o, key)
 		local server, log = Extra.ServerAt(o.Server), Extra.Log
@@ -6686,11 +6686,17 @@ function Extra.KeySetup()
 		return api
 	end
 	local function junkieAsk(o, key)
-		local back = Extra.Within(20, junkie(o).check_key, key)
+		local id = tostring(o.ServiceId) .. "|" .. tostring(o.UserId) .. "|" .. key
+		local seen = Extra._junkie
+		Extra._junkie = nil
+		local back = seen and seen.Id == id and os.clock() - seen.At < 10 and seen.Back or Extra.Within(20, junkie(o).check_key, key)
 		if type(back) ~= "table" then error("no answer", 0) end
 		if back.valid == true then
-			if o.Premium and back.is_premium ~= true then return false, PREMIUM end
-			if not Extra.KeyTier(o.Tier, back.JD_TIER, back.JD_TIER_NAME) then return false, PLAN end
+			local low = o.Premium and back.is_premium ~= true
+			if low or not Extra.KeyTier(o.Tier, back.JD_TIER, back.JD_TIER_NAME) then
+				Extra._junkie = { Id = id, Back = back, At = os.clock() }
+				return false, low and PREMIUM or PLAN
+			end
 			return Extra.KeyGood(nil, back.is_premium, back.JD_TIER, nil, true)
 		end
 		local why = tostring(back.error)
@@ -7311,8 +7317,11 @@ function Extra.KeyRun(ks, key)
 	end
 end
 function Extra.KeyStop(ks)
-	for _, s in ipairs(ks and Extra.KeyEntries(ks) or {}) do
-		if s.Stop then pcall(s.Stop, s.Opt) end
+	local trial = ks and Extra.Trials[ks] or nil
+	for _, from in ipairs({ ks or false, trial and trial.From or false }) do
+		for _, s in ipairs(from and Extra.KeyEntries(from) or {}) do
+			if s.Stop then pcall(s.Stop, s.Opt) end
+		end
 	end
 end
 function Extra.KeyPlan(rule, info, part)
@@ -7488,6 +7497,39 @@ local function forgetKey(ks)
 end
 
 Extra.Trials = setmetatable({}, { __mode = "k" })
+Extra.TrialPlaces = {
+	server = "server", nyx = "server", service = "service", provider = "service", key = "service", keys = "service",
+	device = "device", client = "device", player = "device", file = "device", ["local"] = "device", check = "check",
+}
+function Extra.TrialService(ks, o)
+	if o.Service == nil then
+		Report("KeySystem.Trial", "Keep = \"Service\" needs a Service with your trial keys, like Service = { Name = \"Junkie\", ServiceId = \"my-trial\", UserId = \"1234\" }")
+		return nil
+	end
+	local from = {
+		Service = o.Service, Link = o.Link, Appeal = ks.Appeal, BanReason = ks.BanReason, BanScreen = ks.BanScreen, OnBanned = ks.OnBanned,
+	}
+	local skip = { Name = true, Link = true, Backup = true, Time = true, Provider = true, OneDevice = true, OneUse = true, Keyless = true }
+	local function covers(a, b)
+		for k, v in pairs(a) do
+			if type(k) == "string" and not skip[k] and k:sub(1, 1) ~= "_" and tostring(v) ~= tostring(b[k]) then return false end
+		end
+		return true
+	end
+	local all = Extra.KeyEntries(from)
+	for _, one in ipairs(all) do
+		if one.Name == "WorkInk" and one.Opt.Time == nil then one.Opt.Time = o.Time end
+		for _, main in ipairs(Extra.KeyEntries(ks)) do
+			local same = one.Name == main.Name and covers(one.Opt, main.Opt) and covers(main.Opt, one.Opt)
+			if one.Mine and main.Mine then same = Extra.ServerAt(one.Opt.Server) == Extra.ServerAt(main.Opt.Server) end
+			if same then
+				Report("KeySystem.Trial", "the trial's Service is the same as your key service, so Nyx can't tell trial keys from real ones. Give it its own product, tier or link")
+				return nil
+			end
+		end
+	end
+	return #all > 0 and from or nil
+end
 function Extra.TrialSetup(ks, log)
 	if ks.Trial == nil or ks.Trial == false then return end
 	local o = type(ks.Trial) == "table" and ks.Trial or { Time = ks.Trial }
@@ -7515,10 +7557,31 @@ function Extra.TrialSetup(ks, log)
 		if at > 0 and at < time then alerts[#alerts + 1] = at end
 	end
 	local own = type(o.Check) == "function" and o.Check or nil
+	local keep = o.Keep ~= nil and Extra.TrialPlaces[string.lower(tostring(o.Keep))] or nil
+	if o.Keep ~= nil and not keep then
+		Report("KeySystem.Trial", "Keep = \"" .. tostring(o.Keep) .. "\" isn't one of Server, Service or Device")
+		return
+	end
+	keep = keep or own and "check" or o.Service ~= nil and "service" or server and "server" or "device"
+	if keep == "server" and not server then
+		Report("KeySystem.Trial", "Keep = \"Server\" needs the address of your Nyx server, like Server = \"https://your-worker.your-name.workers.dev\"")
+		return
+	elseif keep == "check" and not own then
+		Report("KeySystem.Trial", "Keep = \"Check\" needs your own Check function")
+		return
+	end
+	local from = nil
+	if keep == "service" then
+		from = Extra.TrialService(ks, o)
+		if not from then return end
+		if o.Auto == true then Report("KeySystem.Trial", "Auto does nothing with a key service, because people need a trial key first") end
+	end
 	Extra.Trials[ks] = {
-		Time = time, Check = own, Server = server and Extra.ServerAt(server) or nil, Path = keyPath(ks):gsub("%.key$", "") .. ".trial",
-		Slice = count == "playing" and not own and math.clamp(math.floor(time / 30), 60, 600) or nil,
-		Premium = o.Premium ~= false, Auto = o.Auto == true, Timer = o.Timer ~= false, Warn = alerts, OnEnd = o.OnEnd,
+		Time = time, Length = time, Check = keep == "check" and own or nil, Server = keep == "server" and Extra.ServerAt(server) or nil,
+		From = from, Linker = from and Extra.KeyLinker(from) or nil, Note = nil, Name = nil, Tier = nil,
+		Path = keyPath(ks):gsub("%.key$", "") .. ".trial",
+		Slice = count == "playing" and (keep == "server" or keep == "device") and math.clamp(math.floor(time / 30), 60, 600) or nil,
+		Premium = o.Premium ~= false, Auto = o.Auto == true and not from, Timer = o.Timer ~= false, Warn = alerts, OnEnd = o.OnEnd,
 		Button = o.Button and tostring(o.Button) or "Try it free for " .. Extra.TimeText(time),
 		Ended = o.Ended and tostring(o.Ended) or "Your free trial is over.",
 		AfterKey = o.AfterKey == true, Mark = nil, Asking = false, State = nil, Say = nil, Ends = 0, Next = nil,
@@ -7590,6 +7653,66 @@ function Extra.TrialFile(t, start, look)
 	end
 	return { started = true, age = now - began, used = used, paid = math.max(paid - now, 0) }
 end
+function Extra.TrialNote(t, key)
+	local function seal(text)
+		return text .. " " .. Extra.Hash("nyx-trial-key|" .. Extra.DeviceHash() .. "|" .. text):sub(1, 16)
+	end
+	if key then
+		local note = { Key = key, Began = os.time(), Kept = false }
+		local hex = key:gsub(".", function(c) return string.format("%02x", string.byte(c)) end)
+		local text = seal(string.format("key %s %.0f", hex, note.Began))
+		local ok, same = pcall(function()
+			Extra.MakeFolder()
+			writefile(t.Path, text)
+			return isfile(t.Path) and readfile(t.Path) == text
+		end)
+		note.Kept = ok and same == true
+		t.Note = note
+	elseif t.Note == nil then
+		local ok, raw = pcall(function() return isfile(t.Path) and readfile(t.Path) or "" end)
+		raw = ok and tostring(raw) or ""
+		t.Note = false
+		if raw ~= "" then
+			local text = raw:match("^(key %x+ %d+) %x+$")
+			local hex, began = tostring(text):match("^key (%x+) (%d+)$")
+			local good = text ~= nil and seal(text) == raw and #hex % 2 == 0
+			t.Note = {
+				Key = good and hex:gsub("%x%x", function(c) return string.char(tonumber(c, 16) or 0) end) or "",
+				Began = good and tonumber(began) or 0, Kept = true,
+			}
+		end
+	end
+	return t.Note or nil
+end
+function Extra.TrialKey(ks, key)
+	local t = Extra.Trials[ks]
+	key = trimKey(key)
+	if not t or not t.From or key == "" then return nil, nil, false end
+	local good, msg, wrong = CheckKey(t.From, key)
+	if Extra.KeyBans[t.From] then
+		Extra.KeyBans[ks] = Extra.KeyBans[t.From]
+		t.State, t.Say = "down", msg
+		return false, msg, false
+	end
+	if not good then return nil, msg, not wrong end
+	if not t.AfterKey and Extra.TrialMark(t) then return false, "The free trial is only for people who never had a key.", false end
+	local note = Extra.TrialNote(t)
+	if note and note.Key ~= key then
+		return false, t.State == "over" and t.Ended .. " You only get one." or "You already have a trial key. Use that one.", false
+	end
+	note = note or Extra.TrialNote(t, key)
+	local info = Extra.KeyFacts[t.From].Info
+	if not info.Expires and not note.Kept then
+		return false, "Your executor can't save files, so the free trial doesn't work on it.", false
+	end
+	local left = info.Expires and info.Expires - Extra.Now() or t.Length - math.max(os.time() - note.Began, 0)
+	t.Name, t.Tier, t.Say = info.Service, info.Tier, nil
+	t.Time = math.max(info.Expires and info.Started and info.Expires - info.Started or t.Length, left)
+	t.State = left > 0 and "on" or "over"
+	t.Ends = os.clock() + math.max(left, 0)
+	if left > 0 then return true, nil, false end
+	return false, t.Ended, false
+end
 function Extra.TrialAsk(ks, start, look)
 	local t = Extra.Trials[ks]
 	local mark = not t.AfterKey and Extra.TrialMark(t) or nil
@@ -7597,6 +7720,16 @@ function Extra.TrialAsk(ks, start, look)
 	if mark and not far then
 		t.State, t.Say = "used", nil
 		return false
+	end
+	if t.From then
+		local note = Extra.TrialNote(t)
+		if not note or note.Key == "" then
+			t.State, t.Say = note and "over" or "new", nil
+			return false
+		end
+		local on, say, down = Extra.TrialKey(ks, note.Key)
+		if on == nil then t.State, t.Say = down and "down" or "over", down and say or nil end
+		return on == true
 	end
 	start = start and not mark
 	local ok, back = pcall(function()
@@ -8795,8 +8928,10 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	local okBtn, okLbl = KeyButton(row, active and "Done" or "Unlock", true, secondText and half or whole, 2)
 
 	local tryBtn, tryLbl
-	if trial and not win._trial and trial.State ~= "over" and trial.State ~= "used" then
-		tryBtn, tryLbl = KeyButton(card, trial.State == "on" and "Continue free trial" or trial.Button, false, UDim2.new(1, 0, 0, 38), 8)
+	local again = trial and (trial.State == "on" or trial.From and trial.State == "down")
+	local fetch = trial and trial.From and not again and trial.Linker or nil
+	if trial and not win._trial and trial.State ~= "over" and trial.State ~= "used" and (fetch or again or not trial.From) then
+		tryBtn, tryLbl = KeyButton(card, again and "Continue free trial" or trial.Button, false, UDim2.new(1, 0, 0, 38), 8)
 	end
 
 	if onSkip then
@@ -8845,7 +8980,18 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		okLbl.Text = "Checking..."
 		local typed = box.Text
 		Spawn(function()
-			local ok, msg, wrong = CheckKey(ks, typed)
+			local try, say, down = Extra.TrialKey(ks, typed)
+			local ok, msg, wrong = try == true and not win._trial, say, false
+			if try == true then
+				msg = ok and "Your free trial is on. Have fun!" or "Your free trial is already on. Enter a real key here."
+			elseif try == nil then
+				ok, msg, wrong = CheckKey(ks, typed)
+				if not ok and wrong and down then
+					msg, wrong = say, false
+				elseif not ok and say and msg == "That key isn't valid." and not Extra.KeyElse[say] then
+					msg = say
+				end
+			end
 			local free = not ok and trimKey(typed) == "" and (Extra.KeyAllowed(ks) or Extra.KeyKeyless(ks))
 			if free then ok, msg = true, nil end
 			busy = false
@@ -8857,7 +9003,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 				paintTile()
 				Snap(tileScale, { Scale = 1.14 })
 				Spring(tileScale, { Scale = 1 }, Presets.Pop)
-				win:_acceptKey(not free and trimKey(typed) or nil)
+				if try then win:_acceptKey(nil, false, trial) else win:_acceptKey(not free and trimKey(typed) or nil) end
 			elseif not win:_shut() then
 				okLbl.Text = "Unlock"
 				setStatus(msg, "bad")
@@ -8870,9 +9016,33 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		end)
 	end
 
+	local function copyLink(get, plain, done)
+		linking = true
+		if not plain then setStatus("Getting your link...") end
+		local ok, link = pcall(get)
+		linking = false
+		if not card.Parent or active then return end
+		if not ok or type(link) ~= "string" then
+			if type(link) == "table" and link.Say then
+				setStatus(link.Say, "bad")
+			else
+				Report("KeySystem.Link", link)
+				setStatus("Couldn't get the link right now. Try again.", "bad")
+			end
+		elseif copyText(link) then
+			setStatus(done, "good")
+		else
+			setStatus(link)
+		end
+	end
+
 	if tryBtn then
 		tryBtn.MouseButton1Click:Connect(Tap(Guard(function()
 			if busy or active then return end
+			if fetch then
+				if not linking then copyLink(fetch, false, "Link copied. Get your trial key there and paste it here.") end
+				return
+			end
 			busy = true
 			local was = tryLbl.Text
 			tryLbl.Text = "Starting..."
@@ -8917,23 +9087,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 			if active then
 				win:ForgetKey()
 			elseif linker and not linking then
-				linking = true
-				if type(ks.Link) ~= "string" then setStatus("Getting your link...") end
-				local ok, link = pcall(linker)
-				linking = false
-				if not card.Parent or active then return end
-				if not ok or type(link) ~= "string" then
-					if type(link) == "table" and link.Say then
-						setStatus(link.Say, "bad")
-					else
-						Report("KeySystem.Link", link)
-						setStatus("Couldn't get the link right now. Try again.", "bad")
-					end
-				elseif copyText(link) then
-					setStatus("Key link copied to your clipboard.", "good")
-				else
-					setStatus(link)
-				end
+				copyLink(linker, type(ks.Link) == "string", "Key link copied to your clipboard.")
 			end
 		end)))
 	end
@@ -16183,7 +16337,7 @@ function Library:CreateWindow(o)
 		self.Key = key
 		self.KeyFree = key == nil and not trial
 		if trial then
-			self.KeyInfo = Extra.KeyFact(nil, { Expires = math.floor(Extra.Now()) + math.ceil(trial.Ends - os.clock()) }, false, true)
+			self.KeyInfo = Extra.KeyFact(trial.Name, { Expires = math.floor(Extra.Now()) + math.ceil(trial.Ends - os.clock()), Tier = trial.Tier }, false, true)
 		else
 			self.KeyInfo = info
 		end
@@ -16417,7 +16571,7 @@ function Library:CreateWindow(o)
 			Report("Window:ResetTrial", why)
 			return false, why
 		end
-		t.State, t.Ends, t.Next = "new", 0, nil
+		t.State, t.Ends, t.Next, t.Note = "new", 0, nil, nil
 		if self._trial then
 			self:_lockAgain(nil)
 		elseif gatePanel then
@@ -21682,7 +21836,7 @@ local Window = Nyx:CreateWindow({
 		Appeal = { Discord = "https://discord.gg/yourserver" },
 		Required = false,
 		Note = "This is a demo. The key is NYX-DEMO-KEY",
-		Trial = { Time = "2m", Warn = { "1m" } },
+		Trial = { Time = "2m", Keep = "Device", Warn = { "1m" } },
 		Button = { Plans = { Premium = "Medal", Pro = "Neon", Ultra = "Galaxy" } },
 		ShowTime = true,
 		Expires = function() return KeyEnds, KeyEnds - 30 * 86400 end,
@@ -21714,12 +21868,12 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.37",
+		Version = "2.38",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"The app that sets up your server and bot is one file now, with a new look",
-			"It gets new versions by itself and shows the logo of every key service",
+			"Free trials can run on your server, with your key service or on the player's device",
+			"Trial keys work with nearly every key service, and the setup app has it too",
 		},
 	},
 })

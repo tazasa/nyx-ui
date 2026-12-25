@@ -1,5 +1,5 @@
 import { h, mark, pic, LOGO } from "./art.js";
-import { keysOf, linkOf, linked, names, needsServer, noteOf, value } from "./services.js";
+import { keepOf, keysOf, linkOf, linked, names, needsServer, noteOf, trialButton, trialFrom, value } from "./services.js";
 import { themes } from "./themes.js";
 
 const light = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -35,7 +35,7 @@ export function preview(S, facts) {
   const el = h("aside.side", { "aria-label": "Preview" }, h("div.yours", {}, h("div.line", {}, h("label", { for: "hub" }, "Script name"), box), h("div.line", {}, h("span", {}, "Theme"), called), tones), tabs, stage);
 
   function card() {
-    const s = S, trial = s.use.trial && !value(s, "trial", "Auto"), time = long(value(s, "trial", "Time")), link = linked(s).length > 0 || linkOf(s);
+    const s = S, trial = trialButton(s), time = long(value(s, "trial", "Time")), link = linked(s).length > 0 || linkOf(s);
     return h("div.key", {}, h("div.head", {}, h("i.dot"), h("b", {}, hub()), pic("x")), h("div.rule"), h("div.lock", {}, pic("key", 1.8)), h("h4", {}, "Key required"), h("p", {}, noteOf(s)), h("div.type", {}, "Paste your key here"),
       h("div.pair", {}, link && h("span.b", {}, "Get key"), h("button.b.on", { type: "button", onclick: () => { open = true; draw(); } }, "Unlock")), trial && h("button.b.wide", { type: "button", onclick: () => { open = true; draw(); } }, time ? `Try it free for ${time}` : "Try it free"));
   }
@@ -49,14 +49,14 @@ export function preview(S, facts) {
   function discord() {
     const s = S, name = facts.app?.name || hub(), row = (icon, ...kids) => h("p", {}, face(icon), h("span", {}, ...kids)), b = (n) => h("b", {}, n);
     return h("div.chat", {}, h("div.who", {}, h("span.face", {}, name.slice(0, 1).toUpperCase()), h("div", {}, h("b", {}, name), h("i", {}, "APP"), h("small", {}, "used /panel"))),
-      h("div.embed", {}, h("h4", {}, face("nyx"), name), row("key", b(0), " keys in use, ", b(0), " in all"), (s.use.players || s.use.stats) && [row("online", b(0), " online now"), row("player", b(0), " players today")], row("ban", b(0), " blocked"), s.use.trial && row("trial", b(0), " free trials"),
+      h("div.embed", {}, h("h4", {}, face("nyx"), name), row("key", b(0), " keys in use, ", b(0), " in all"), (s.use.players || s.use.stats) && [row("online", b(0), " online now"), row("player", b(0), " players today")], row("ban", b(0), " blocked"), s.use.trial && keepOf(s) === "" && row("trial", b(0), " free trials"),
         h("div.buttons", {}, h("span.go2", {}, face("new"), "New key"), h("span", {}, face("search"), "Find a key"), (s.use.players || s.use.stats) && h("span", {}, face("player"), "Players"), s.use.stats && h("span", {}, face("stats"), "Stats"), h("span", {}, face("ban"), "Ban")), h("div.by", {}, h("span", { html: LOGO.replace("#g)", "#gn)") }), "Created by ", b("Nyx"))));
   }
   function plan() {
     const keys = keysOf(S).filter((x) => !x.server), mine = needsServer(S), own = keysOf(S).filter((x) => x.server), some = keys.slice(0, 3), lines = [];
     const spot = (at, id, name, about) => h("div.spot", { "data-at": at }, mark(id), h("b", {}, name), about && h("small", {}, about));
     if (keys.length > 0) lines.push(`Your script asks ${keys.length > 3 ? "each service" : names(keys)} if a key is right.`);
-    if (mine) lines.push(`Your server ${[own.length > 0 && "checks its own keys", (S.use.players || S.use.stats) && "remembers who plays", S.use.trial && "times the free trials", S.use.icons && "shares the icons"].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1") || "is where the bot lives"}.`);
+    if (mine) lines.push(`Your server ${[own.length > 0 && "checks its own keys", (S.use.players || S.use.stats) && "remembers who plays", S.use.trial && keepOf(S) === "" && "times the free trials", S.use.icons && "shares the icons"].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1") || "is where the bot lives"}.`);
     if (S.use.bot) lines.push("The bot shows it all in Discord and makes keys there.");
     if (lines.length === 0) lines.push("Pick something, and this shows how it fits together.");
     const wide = keys.length > 0 && mine;

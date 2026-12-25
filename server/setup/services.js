@@ -70,6 +70,16 @@ export const SERVICES = [
   { id: "custom", group: "more", name: "My own API", about: "Let the bot use your own database", server: true, with: "bot", docs: "api", bot: [{ id: "link", label: "Address", hint: "https://", need: true, test: isLink }, { id: "token", label: "Password it expects", secret: true, need: true }] },
 ];
 
+const TRIAL_KEYS = {
+  luarmor: [["ScriptId", "Script ID your trial keys are for"]], junkie: [["ServiceId", "Service with your trial keys", "hub-trial"], ["Provider", "Provider that gives out trial keys", "hub-trial"]], panda: [["ServiceId", "Identifier for trial keys", "myhub-trial"]], platoboost: [["ServiceId", "Service ID for trial keys"]],
+  keyauth: [["Subscription", "Subscription of your trial keys", "trial"]], workink: [["Link", "Link for trial keys"], ["LinkId", "ID of that link"]], gumroad: [["ProductId", "Product ID for trial keys"]], polar: [["BenefitId", "Benefit of your trial keys"]], lemonsqueezy: [["VariantId", "Variant of your trial keys"]],
+  keygen: [["ProductId", "Product of your trial keys"]], keyforge: [["ProductId", "Product ID for trial keys"]], licensegate: [["Scope", "Scope of your trial keys", "trial"]], list: [["Url", "Address of the list with trial keys"]], web: [["Url", "Address that checks a trial key"]],
+};
+export const PLACES = [
+  { id: "", mark: "server", name: "On my own server", about: "Safest. Deleting files doesn't restart it" },
+  { id: "Service", mark: "list", name: "With my key service", about: "You make short trial keys there" },
+  { id: "Device", mark: "vps", name: "On the player's device", about: "Needs nothing, but deleting a file restarts it" },
+];
 const BACKUP = { id: "Backup", label: "Only ask it when the others can't be reached", more: true, tick: true };
 const CARD = { id: "card", name: "Key window", docs: "card", script: [
   { id: "Link", label: "Link for Get key", hint: "https://discord.gg/yourserver", about: "Where people go for a key, like your Discord or shop.", test: isLink },
@@ -87,7 +97,24 @@ export const blank = () => ({ name: "", theme: "", use: {}, v: {}, checked: {}, 
 export const isKeys = (x) => GROUPS.some((g) => g.id === x.group && g.step === "keys");
 export const chosen = (s) => SERVICES.filter((x) => s.use[x.id]);
 export const keysOf = (s) => chosen(s).filter(isKeys);
-export const needsServer = (s) => chosen(s).some((x) => x.server);
+export const keepOf = (s) => value(s, "trial", "Keep");
+export const serves = (s, x) => !!x.server && (x.id !== "trial" || keepOf(s) === "");
+export const needsServer = (s) => chosen(s).some((x) => serves(s, x));
+const trialServices = (s) => keysOf(s).filter((x) => TRIAL_KEYS[x.id]);
+export const trialFrom = (s) => (s.use.trial && keepOf(s) === "Service" ? trialServices(s).find((x) => x.id === value(s, "trial", "From")) || trialServices(s)[0] : undefined);
+export const trialButton = (s) => {
+  const from = trialFrom(s);
+  if (!s.use.trial || keepOf(s) !== "Service") return !!s.use.trial && !value(s, "trial", "Auto");
+  return !!from && (!!from.gives || value(s, "trial", "T_Link") !== "" || value(s, "trial", "T_Provider") !== "");
+};
+function trialFields(s) {
+  const from = trialFrom(s), all = trialServices(s);
+  if (!from) return [];
+  const which = { id: "From", label: "Which one has your trial keys", redraw: true, pick: all.map((x, i) => [i === 0 ? "" : x.id, x.name]) };
+  const marks = TRIAL_KEYS[from.id].map(([id, label, hint]) => ({ ...from.script.find((f) => f.id === id), id: "T_" + id, label, more: false, need: id !== "Provider", about: "", ...(hint ? { hint } : {}), of: [from.id, id] }));
+  const link = { id: "T_Link", label: "Where people get a trial key", hint: "https://discord.gg/yourserver", about: from.id === "junkie" ? "Leave it empty if you filled in the provider." : "Without a link there's no trial button. People can still type a trial key.", test: isLink };
+  return [...(all.length > 1 ? [which] : []), ...marks, ...(from.gives ? [] : [link])];
+}
 export const running = (s) => needsServer(s) && (s.where === "cloudflare" || !s.fresh);
 export const value = (s, id, field) => String((s.v[id] || {})[field] ?? "").trim();
 export const canManage = (s, x) => !!x.bot && !(x.fixed && s.where === "cloudflare");
@@ -98,6 +125,7 @@ export function fieldsOf(s, x) {
   const part = (name, list) => (list || []).filter((f) => !f.from).map((f) => ({ ...f, part: name }));
   const script = part("script", x.script).filter((f) => !(x.id === "card" && f.id === "Link" && linked(s).length > 0) && !(x.id === "players" && f.id === "Online" && s.use.stats));
   if (isKeys(x) && keysOf(s).length > 1) script.push({ ...BACKUP, part: "script" });
+  if (x.id === "trial" && keepOf(s) === "Service") script.splice(0, script.length, ...script.filter((f) => f.id !== "Count" && f.id !== "Auto").flatMap((f) => (f.id === "Time" ? [f, ...part("script", trialFields(s))] : [f])));
   return [...part("own", x.own), ...script, ...(s.use.bot && canManage(s, x) ? part("bot", x.bot) : [])];
 }
 export const cards = (s) => [...chosen(s).filter((x) => x.id === "bot" || fieldsOf(s, x).length > 0), ...(keysOf(s).length > 0 || s.use.trial ? [CARD] : [])];
@@ -109,6 +137,7 @@ export function wrong(s, x, f) {
   if (TOKEN.test(v)) return "That's a Discord bot token. It only goes in the Discord bot card.";
   if (/^(your|my)[ -]?(api|key|id|token|script id|service id)\b/i.test(v)) return "Put in your own one here.";
   const said = f.test ? f.test(v) : true;
+  if (said === true && f.of && f.of[1] !== "Provider" && v === value(s, ...f.of)) return "Your real keys use this one already. Trial keys need their own.";
   return said === true ? "" : said;
 }
 
@@ -136,6 +165,7 @@ export function problems(s) {
   const out = [], add = (step, id, text) => out.push({ step, id, text });
   if (chosen(s).length === 0) add("extras", "", "Pick at least one thing, here or under Keys.");
   if (s.use.trial && keysOf(s).length === 0) add("keys", "trial", "A free trial needs keys for when it's over. Pick where they come from.");
+  if (s.use.trial && keepOf(s) === "Service" && keysOf(s).length > 0 && !trialFrom(s)) add("extras", "trial", `${names(keysOf(s))} can't keep trial keys apart from real ones. Pick another place for the free trial.`);
   for (const x of chosen(s)) if (x.with && !s.use[x.with]) add("extras", x.id, `${x.name} needs the ${find(x.with).name}.`);
   if (needsServer(s)) {
     if (!s.where) add("where", "server", "Pick where your server runs.");
@@ -173,6 +203,8 @@ export function notes(s) {
     if (cant.length > 0) out.push(`The bot can't manage keys from ${names(cant)}. Use ${cant.length > 1 ? "their own pages" : "its own page"} for that.`);
     if (s.use.luarmor && s.where === "cloudflare") out.push("The bot can't manage Luarmor keys from Cloudflare. Luarmor only answers a server with a fixed IP address.");
   }
+  if (s.use.trial && keepOf(s) === "Device") out.push("The free trial is a file on the player's device. Whoever deletes it can start again.");
+  if (trialFrom(s)) out.push(`Make your trial keys at ${trialFrom(s).name} last as long as your free trial, and lock them to one device if you can.`);
   const blind = keys.filter((x) => !x.server && !toCheck(s).includes(x.id));
   if (blind.length > 0) out.push(`${names(blind)} can't be asked without a real key. Try one in your script before you share it.`);
   if (keys.length > 1) out.push(`They're asked one by one until one says yes. ${s.use.nyx || keys.some((x) => x.ad) ? "Your own Nyx server comes after the others." : ""}`.trim());
@@ -189,6 +221,16 @@ function write(s, x, f) {
   if (f.tick) return [`${f.id} = ${f.tick === "false" ? "false" : "true"}`];
   const one = (part) => (f.number ? part : quote(part)), all = f.list ? v.split(",").map((p) => p.trim()).filter(Boolean) : [v];
   return [`${f.id} = ${all.length > 1 ? `{ ${all.map(one).join(", ")} }` : one(all[0] ?? v)}`];
+}
+function trialLines(s, at) {
+  const x = find("trial"), from = trialFrom(s), parts = fieldsOf(s, x).filter((f) => f.part === "script" && f.id !== "From" && !f.id.startsWith("T_")).flatMap((f) => write(s, x, f));
+  if (keepOf(s) === "") return `Trial = { ${[...parts, `Server = ${quote(at)}`].join(", ")} },`;
+  if (!from) return `Trial = { ${[...parts, 'Keep = "Device"'].join(", ")} },`;
+  const own = TRIAL_KEYS[from.id].map(([id]) => id), rest = ["Version", "Server", "Field", "Method"];
+  const same = from.script.filter((f) => (f.need || rest.includes(f.id)) && !own.includes(f.id) && !(from.id === "workink" && f.id === "Time")).flatMap((f) => write(s, from, f));
+  const theirs = trialFields(s).filter((f) => f.of).flatMap((f) => write(s, x, f).map((l) => l.slice(2)));
+  const link = value(s, "trial", "T_Link");
+  return ["Trial = {", ...parts.map((l) => `\t${l},`), '\tKeep = "Service",', `\tService = { ${[`Name = ${quote(from.lua)}`, ...same, ...theirs].join(", ")} },`, ...(link && !from.gives ? [`\tLink = ${quote(link)},`] : []), "},"].join("\n");
 }
 export function lines(s) {
   const at = s.address.trim().replace(/\/+$/, "") || "https://PUT-YOUR-SERVERS-ADDRESS-HERE", keys = keysOf(s);
@@ -207,7 +249,7 @@ export function lines(s) {
       for (const x of keys) push(out, one(x) + ",", 2);
       out.push("\t},");
     }
-    if (s.use.trial) push(out, `Trial = { ${[...of(find("trial")), `Server = ${quote(at)}`].join(", ")} },`, 1);
+    if (s.use.trial) push(out, trialLines(s, at), 1);
     out.push(`\tNote = ${quote(noteOf(s))},`);
     if (card("Link")) out.push(`\tLink = ${quote(card("Link"))},`);
     if (card("ShowTime")) out.push("\tShowTime = true,");

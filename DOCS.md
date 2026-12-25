@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.37.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.38.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -306,7 +306,7 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:GetKeyTime()` | number or nil | The seconds left on the key, `math.huge` if it never ends, or `nil` without a key or an end date. |
 | `Window:SetKeyTime(options)` | boolean | Changes or turns off [the display of how long the key lasts](#showing-how-long-a-key-lasts). Returns `false` if the window has no key system or the options make no sense. |
 | `Window:SetKeyButton(options)` | boolean | Changes [the key button](#the-key-button). Returns `false` if there is none, or the options aren't text or a table. |
-| `Window:ResetTrial()` | `ok, reason` | Lets this device start its [free trial](#giving-someone-a-new-trial) again. Only for trials kept in a file, and only if you choose to call it. |
+| `Window:ResetTrial()` | `ok, reason` | Lets this device start its [free trial](#giving-someone-a-new-trial) again. Not for trials kept on your server, and only if you choose to call it. |
 | `Window:SetPlan(name)` | boolean | Changes the user's [plan](#plans). The name isn't case sensitive. Returns `false` (and prints a warning) if there's no plan with that name, or no plans at all. |
 | `Window:SetUpgradeLink(url)` | - | Changes the link the Upgrade button copies. |
 | `Window:OpenPlans()` | - | Opens the plans pop-up. Only with [plans](#plans). |
@@ -3441,13 +3441,18 @@ KeySystem = {
 
 The key card gets a **Try it free for 1 hour** button. During the trial, the time left counts down next to your menu's title.
 
+You choose [where the trial is kept](#where-the-time-is-kept): on your own server, with your key service, or on the player's device.
+
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `Time` | string | needed | How long it lasts: a [time](#times) like `"30m"`, `"2h"` or `"3d"`, at least 1 minute. `Trial = "1h"` is short for `Trial = { Time = "1h" }`. |
-| `Server` | string | the server from `Service = { Name = "Nyx" }` or `PlayerLog` | [Your own server](#your-own-server), which remembers who had a trial. Without one, it's [a file on their computer](#where-the-time-is-kept). |
-| `Count` | string | `"Always"` | `"Always"`: the clock keeps running, also when they leave. `"Playing"`: only the time your script is running counts. |
+| `Keep` | string | by itself | [Where the trial is kept](#where-the-time-is-kept): `"Server"`, `"Service"` or `"Device"`. Without it, Nyx takes `Check`, then `Service`, then your server, and the device if there's none of them. |
+| `Server` | string | the server from `Service = { Name = "Nyx" }` or `PlayerLog` | For `Keep = "Server"`: [your own server](#your-own-server), which remembers who had a trial. |
+| `Service` | table | - | For `Keep = "Service"`: [the key service with your trial keys](#trial-keys-from-your-key-service). Written like `KeySystem.Service`. |
+| `Link` | string or function | the service's own link | For `Keep = "Service"`: where people get a trial key. |
+| `Count` | string | `"Always"` | `"Always"`: the clock keeps running, also when they leave. `"Playing"`: only the time your script is running counts. Does nothing with `Keep = "Service"`. |
 | `Premium` | boolean | `true` | `false` keeps [`Premium`](#locks) things locked during the trial, so people try the normal part only. |
-| `Auto` | boolean | `false` | `true` starts the trial by itself the first time, without a key card. |
+| `Auto` | boolean | `false` | `true` starts the trial by itself the first time, without a key card. Does nothing with `Keep = "Service"`, because people need a trial key first. |
 | `Timer` | boolean | `true` | Shows the time left in the menu's header. |
 | `Warn` | list or `false` | `{ "5m", "1m" }` | When to show a notification that it's almost over. `false` shows none. |
 | `Button` | string | `"Try it free for 1 hour"` | The text on the button. |
@@ -3495,7 +3500,8 @@ With `Required = false`, people can already use the normal part without a key. T
 |---|---|
 | Any free trial | Nyx 2.23 or newer, and `Time`. |
 | The time on your own server | [Your own server](#making-your-server), version 2.23 or newer, with its database connected. The executor has to have `request`. |
-| The time in a file | An executor with `isfile`, `readfile` and `writefile`. Without them the button says "Your executor can't save files, so the free trial doesn't work on it." |
+| The time on their device | An executor with `isfile`, `readfile` and `writefile`. Without them the button says "Your executor can't save files, so the free trial doesn't work on it." |
+| Trial keys from your key service | Nyx 2.38 or newer, and a product, tier or link there that's only for trial keys. |
 | Your own `Check` | A place to keep the time, like your own website. |
 | To give someone a new trial | See [Giving someone a new trial](#giving-someone-a-new-trial). |
 
@@ -3503,15 +3509,77 @@ You don't need the [player log](#player-log), [plans](#plans) or a saved key for
 
 #### Where the time is kept
 
-| | How safe it is |
-|---|---|
-| **On your own server** | Reinstalling the executor, deleting files or switching accounts doesn't give a new trial, as long as the device stays the same. **Use this if you can.** |
-| **In a file**, without a server | Copying or editing the file ends the trial. But **deleting the file starts a new one**, so anyone who finds it can go on forever. Fine for a test. On executors that can't save files, the trial doesn't start. |
-| **`Check`**, your own code | As safe as you make it. |
+Pick one with `Keep`:
 
-It works with every [key service](#key-services): the server only keeps the trial, and your keys stay where they are. It has to be version 2.23 or newer. [Update yours](#making-your-server) if you already have one.
+| `Keep` | What you need | How safe it is |
+|---|---|---|
+| **`"Server"`**, your own server | [A free server](#your-own-server) | Reinstalling the executor, deleting files or switching accounts doesn't give a new trial, as long as the device stays the same. **Use this if you can.** |
+| **`"Service"`**, your key service | Trial keys you make there | A key ends when the service says so. Nyx takes one trial key per device, but that's remembered in a file. Someone who deletes the file and gets another trial key can go on, so **the service has to limit who gets one**. |
+| **`"Device"`**, the player's own device | Nothing | Copying or editing the file ends the trial. But **deleting the file starts a new one**, so anyone who finds it can go on forever. Fine for a test. On executors that can't save files, the trial doesn't start. |
+| **`"Check"`**, your own code | A place to keep the time | As safe as you make it. |
+
+```lua
+Trial = { Time = "1h", Keep = "Server", Server = "https://your-worker.your-name.workers.dev" },
+```
+
+```lua
+Trial = { Time = "1h", Keep = "Device" },
+```
+
+- **`"Device"` stays on the device,** also when your script uses a Nyx server for keys or the [player log](#player-log).
+- **`"Server"` without an address** turns the trial off and tells you in the console. It never falls back to a file without you knowing.
+- If you switch from one to another later, people can get one more trial, because the new place doesn't know them yet.
+
+##### On your own server
+
+It works next to every [key service](#key-services): the server only keeps the trial, and your keys stay where they are. It has to be version 2.23 or newer. [Update yours](#making-your-server) if you already have one.
 
 Your server's page has a **Free trials** part with who started one, when, and who had a real key. **Give a new trial** lets a device start again: see [Giving someone a new trial](#giving-someone-a-new-trial). With the [player log](#player-log) on, you also see names. People you blocked there don't get a trial.
+
+##### Trial keys from your key service
+
+No key service lets a script start a trial by itself, because that would need your secret token inside the script. What works with nearly all of them is **trial keys**: short keys you make there, which Nyx treats as the free trial and not as a real key.
+
+```lua
+KeySystem = {
+	Service = { Name = "Junkie", ServiceId = "my-hub", UserId = "1234", Provider = "my-hub" },
+	Trial = {
+		Time = "1h",
+		Keep = "Service",
+		Service = { Name = "Junkie", ServiceId = "my-hub-trial", UserId = "1234", Provider = "my-hub-trial" },
+	},
+},
+```
+
+1. Make a second product at your service that's only for trial keys. The table below says what that is.
+2. Let those keys last as long as your trial, starting **on first use** if the service can do that. Lock them to one device too.
+3. Put it in `Trial.Service`, written the same way as your normal [`Service`](#key-services). It can also be a different service than the one for your real keys.
+
+**What people see:** **Try it free** copies the link for a trial key. They paste the key in the same box as any other, and the trial starts. Without a link there's no button, but a trial key still works when someone types it in.
+
+| Service | What to change for trial keys |
+|---|---|
+| [Luarmor](#key-services) | `ScriptId` of a second script |
+| [Junkie](#junkie) | `ServiceId` and `Provider`, or `Tier = "Trial"` |
+| [Panda](#panda) | `ServiceId` |
+| [Platoboost](#key-services) | `ServiceId` |
+| [KeyAuth](#keyauth) | `Subscription = "trial"` |
+| [Work.ink](#workink) | `LinkId` and `Link` of a second link |
+| Gumroad, Keygen, Keyforge | `ProductId` |
+| Polar | `BenefitId` |
+| Lemon Squeezy | `VariantId` |
+| LicenseGate | `Scope` |
+| A list, your own website or `Check` | Another address or function |
+
+- **It has to be different from your real one.** If both are the same, every real key would count as a trial. Nyx turns the trial off then and tells you in the console.
+- **When it ends:** if the service tells the script when a key ends, that counts. If it doesn't, like Junkie, Platoboost, LicenseGate and Gumroad, `Time` counts from the first use on that device. The key can still end earlier at the service.
+- **One per device:** a second trial key gets "You already have a trial key. Use that one."
+- **At every start** Nyx asks the service again. If it can't be reached, the card says **Continue free trial**, and people try again there.
+- **A trial key is never saved as a key.** `Window.Key` stays `nil`, `Window.KeyInfo.Trial` is `true`, and `Window.KeyInfo.Service` is the name of the service.
+- **Someone the service banned** sees the [blocked screen](#banned-players), with a trial key too.
+- With Nyx's own server, use `Keep = "Server"` instead. It needs no trial keys.
+
+##### Your own code
 
 With `Check`, you keep the time yourself. `start` is `true` when someone presses the button, and `false` when Nyx only wants to know. `device` is a scrambled code that stays the same for that device. Return the seconds left, `0` when it's over, or `nil` when they haven't started:
 
@@ -3539,7 +3607,8 @@ How it works depends on [where the time is kept](#where-the-time-is-kept):
 | The time is kept | How you reset it | What you need |
 |---|---|---|
 | **On your own server** | Press **Give a new trial** on your server's page. | Server version 2.23 or newer, and your admin password. To find people by name or device ID, turn on the [player log](#player-log) as well. |
-| **In a file** | Call [`Window:ResetTrial()`](#reset-it-from-your-script) in your script, on that player's own device. | Nyx 2.23 or newer, and an executor with `isfile` and `delfile`. |
+| **On their device** | Call [`Window:ResetTrial()`](#reset-it-from-your-script) in your script, on that player's own device. | Nyx 2.23 or newer, and an executor with `isfile` and `delfile`. |
+| **With your key service** | Give them a new trial key, and call [`Window:ResetTrial()`](#reset-it-from-your-script) on their device, so it takes a second one. | The same |
 | **By your own `Check`** | Change it wherever you keep the time. | Whatever your code needs. |
 
 ##### Reset it on your server
@@ -3556,7 +3625,7 @@ How it works depends on [where the time is kept](#where-the-time-is-kept):
 
 ##### Reset it from your script
 
-`Window:ResetTrial()` only works when the time is kept in a file. It gives back `true`, or `false` and the reason:
+`Window:ResetTrial()` works when the trial is kept on the device or with your key service. It gives back `true`, or `false` and the reason:
 
 ```lua
 local ok, why = Window:ResetTrial()
@@ -3576,6 +3645,7 @@ What happens when it works:
 - **The key card is open because the trial was over:** the **Try it free** button comes back on it.
 - **They have a real key:** nothing changes for them, and their key stays. If they log out before the next start, the trial button is there again.
 - They can start the new trial right away. They don't have to run the script again.
+- **With a key service,** Nyx only forgets which trial key they used. A key that ended there stays ended, so they need a new one.
 
 > **Don't give this button to everyone.** Whoever can press it can use your script for free, forever. Use it while you're testing, or show it only to yourself:
 
@@ -3602,7 +3672,7 @@ This resets the trial on the device that runs it, not somebody else's. When the 
 - **It can't be perfect.** Someone who edits your script can take the trial check out, or pretend to be another device. Keep your script obfuscated.
 - **Changing `Time` counts for everyone,** also for people who already started. Make it longer, and people whose trial was over can go on.
 - **`"Playing"` counts in small parts,** paid ahead. Someone who leaves loses at most what's left of that part: 2 minutes with a 1 hour trial, and never more than 10. It asks your server once per part. `"Always"` only asks at the start.
-- **If your server can't be reached,** nobody can start a trial, and people have to wait to go on with theirs. A trial that's already running isn't interrupted.
+- **If your server or key service can't be reached,** nobody can start a trial, and people have to wait to go on with theirs. A trial that's already running isn't interrupted.
 - **It saves** a scrambled device ID, the start time and whether the device used a real key, and keeps them, because otherwise people could start again later. **Give a new trial** deletes them.
 
 ### Keys inside your script
@@ -5496,7 +5566,7 @@ Press the toggle key (`RightShift` by default) on PC, or tap the floating button
 `ToggleKey = "F4"` (or any key name) in `CreateWindow`, or `Window:SetToggleKey("F4")` later. To let people pick their own, add `Tab:AddSettings()`: its **Menu key** row does it, and saves with configs.
 
 **How do I give someone a second free trial?**
-Press **Give a new trial** on your server's page. Without a server, call `Window:ResetTrial()` in your script. Players never get a button for it unless you add one. See [Giving someone a new trial](#giving-someone-a-new-trial).
+Press **Give a new trial** on your server's page. If the trial is kept on their device or with your key service, call `Window:ResetTrial()` in your script. Players never get a button for it unless you add one. See [Giving someone a new trial](#giving-someone-a-new-trial).
 
 **How do I ask people to confirm something?**
 `Window:Dialog({ Title = "Are you sure?", Buttons = { "Cancel", { Name = "Yes", Callback = doIt } } })`. See [Dialogs](#dialogs).
@@ -5640,7 +5710,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.37.0"`. |
+| `Nyx.Version` | string | `"2.38.0"`. |
 
 ### Window
 

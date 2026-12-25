@@ -1,11 +1,11 @@
 {
-  "version": "2.37.0",
-  "build": 13,
+  "version": "2.38.0",
+  "build": 14,
   "node": "22.13.0",
   "files": {
     "emojis.zip": [2374747, "f6f5f045c97aec5251894d8a37651cee8969380cc529b24442b5cd6c2caa0cd3"],
     "index.js": [12018, "2b4430836606aaf6cfcea26e572319b8eb631b2d5209e47cb7bca7696306e6f4"],
-    "package.json": [659, "e9605f8035e4fc5a66c730a4b6a8e670d068906ecb8733996510222b88b9900d"],
+    "package.json": [659, "2cdfabbd843fa2ff12bf462b33984501e28c4ff343f1b32786d14ad9ad043512"],
     "server.js": [201155, "773fcb86c875479b473be59bc3b6f36742561444065dc03827fb61bfd5f8bf7d"],
     "setup/art.js": [6579, "ba2440f48cd3c03cf3a8ffcac86cb899fea752520a6e09fee108149fc5c26ba2"],
     "setup/fonts/Anybody.woff2": [56888, "041c675622919a7a380210851ecb00be81458a886441dab13269e1339b492354"],
@@ -30,13 +30,13 @@
     "setup/logos/platoboost.webp": [1672, "9f2a8eaf8fa41e89df0b14c920f24a933472a69c2d6d687697af3791e994ec2e"],
     "setup/logos/polar.webp": [1180, "0bdd10c88728abf949e1d5fdbd5113b4a30e241e50c07030a91398dd5a76d929"],
     "setup/logos/workink.webp": [1434, "3873fb2ba24c152e97621c5d25288ecd7a2763521cebea388d8c42c42785bf0e"],
-    "setup/preview.js": [8919, "05a141aa913f5dcd99e5d53d01fd523c414bae0d96568e0891079f541ecff0d9"],
-    "setup/services.js": [24581, "52bcf80b861e92af760a73627f93b74ed60f01589f9ac3a5ba4042f634d674c6"],
+    "setup/preview.js": [8964, "4c186a33f0198c2cb1bfc628b4d23c6d15d79f63649045dd0245d8e639cc60c2"],
+    "setup/services.js": [29318, "21743c1b17f68975445fd91836852ee2191cfe1f3cc8384c25c48b96a58d79cb"],
     "setup/setup.css": [52131, "6c4bd4ccc838cf331626ca1880b78f126aa3ae3eff90026bbd6e1e826a917312"],
     "setup/setup.html": [3964, "5658d5cccfa013fa87705b71c230ddcc49c9a3bf088534bc05b371ad3b574741"],
     "setup/setup.js": [24600, "ad5637d8d06059a02358c4ad73b6eb488baa718dc2a909ce593799d15e14d698"],
     "setup/themes.js": [5262, "2640b270e1d1efec25b003916b8810846f330e2543c6b56864a429dc17a776b3"],
     "setup/update.js": [7562, "04f070a7238c0ab10f40b31e375979144e0fb16047fa816983fa28589ec2e763"],
-    "setup/window.js": [42852, "77fedfdb283f23a59a3f2267e9d8be55bdf85f29a252b56b2d7fa47ae7a6afc8"]
+    "setup/window.js": [43617, "ff6da9e6fda17a0c71a02f8561b1e68e6070285c33e04aa492c14d9a1d35d220"]
   }
 }

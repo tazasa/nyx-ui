@@ -1,4 +1,4 @@
-import { SERVICES, GROUPS, blank, chosen, keysOf, needsServer, running, cards, canManage, linked, fieldsOf, names, wrong, addressWrong, passwordWrong, tokenWrong, toCheck, mark as marked, isChecked, problems, notes, lines, script, find } from "./services.js";
+import { SERVICES, GROUPS, blank, chosen, keysOf, needsServer, serves, running, cards, PLACES, keepOf, canManage, linked, fieldsOf, names, wrong, addressWrong, passwordWrong, tokenWrong, toCheck, mark as marked, isChecked, problems, notes, lines, script, find } from "./services.js";
 import { LOGO, LOGOS, h, mark, pic, svg } from "./art.js";
 import { preview, wear } from "./preview.js";
 
@@ -87,7 +87,7 @@ function foot() {
     return;
   }
   const picks = chosen(S), some = picks.slice(0, 7);
-  const why = step === "keys" || step === "extras" ? (picks.length > 0 ? "" : step === "keys" ? (S.use.trial ? left[0].text : "No keys? Just press Next.") : "Pick at least one thing, here or under Keys.") : left.length > 0 ? `${left.length} still to do here.` : "";
+  const why = step === "keys" || step === "extras" ? (picks.length > 0 ? (step === "extras" && left.length > 0 ? left[0].text : "") : step === "keys" ? (S.use.trial ? left[0].text : "No keys? Just press Next.") : "Pick at least one thing, here or under Keys.") : left.length > 0 ? `${left.length} still to do here.` : "";
   const bag = !why && (step === "keys" || step === "extras") && h("div.bag", { role: "img", "aria-label": "Picked: " + names(picks), title: names(picks) }, some.map((x) => mark(x.id, "tiny")), picks.length > 7 && h("span.mark.tiny.plus", {}, "+" + (picks.length - 7)), h("span", {}, `${picks.length} picked`));
   const same = at.dataset.bag === names(picks) && bag;
   at.dataset.bag = names(picks);
@@ -142,7 +142,7 @@ function field(f, { get, set, check, wide, part }) {
     return h("div.field.wide", {}, h("label.tick", {}, i, f.label));
   }
   if (f.pick) {
-    const e = h("select", { "aria-label": f.label, onchange: () => { set(e.value); paint(); } }, f.pick.map(([id, name]) => h("option", { value: id }, name)));
+    const e = h("select", { "aria-label": f.label, onchange: () => { set(e.value); if (f.redraw) draw(); else paint(); } }, f.pick.map(([id, name]) => h("option", { value: id }, name)));
     e.value = get();
     return h("div.field" + (wide ? ".wide" : ""), {}, h("span", {}, f.label), e);
   }
@@ -167,7 +167,7 @@ function field(f, { get, set, check, wide, part }) {
   look();
   return e;
 }
-const big = (f) => !!f.tick || ["link", "Link", "Url"].includes(f.id);
+const big = (f) => !!f.tick || ["link", "Link", "Url", "T_Link", "T_Url"].includes(f.id);
 const own = (x) => (f, i, list) => field(f, { part: x.id, wide: big(f) || (i === list.length - 1 && list.filter((o) => !big(o)).length % 2 === 1), get: () => (S.v[x.id] || {})[f.id] ?? "", set: (v) => { (S.v[x.id] ||= {})[f.id] = v; }, check: () => wrong(S, x, f) });
 
 async function check(id) {
@@ -236,7 +236,12 @@ const pages = {
     h("p.owners", {}, "The logos belong to these companies. Nyx isn't connected to any of them."),
   ],
 
-  extras: () => [title("What else do you want?"), lead("All of it is optional and runs on a small server of your own."), h("section.kind", {}, choices("more"))],
+  extras: () => {
+    const spots = PLACES.map((p) => tile(p.mark, p.name, p.about, { role: "radio", "data-keep": p.id, onclick: () => { (S.v.trial ||= {}).Keep = p.id; paint(); } }));
+    const where = h("section.kind", { id: "keep" }, h("h2", {}, "Where is the free trial kept?", h("span", {}, "It decides how hard it is to get a second one")), h("div.three", { role: "radiogroup", "aria-label": "Where the free trial is kept" }, spots));
+    paints.push(() => { where.hidden = !S.use.trial; for (const t of spots) t.setAttribute("aria-checked", String(t.dataset.keep === keepOf(S))); });
+    return [title("What else do you want?"), lead("All of it is optional and runs on a small server of your own. A free trial also works without one."), h("section.kind", {}, choices("more")), where];
+  },
 
   where: () => {
     const pick = (id, name, about) => tile(id, name, about, { role: "radio", "aria-checked": String(S.where === id), onclick: () => { S.where = id; made(); draw(); } }, true);
@@ -245,7 +250,7 @@ const pages = {
     const address = () => field({ label: "Address of your server", hint: S.where === "cloudflare" ? "https://nyx-server.your-name.workers.dev" : vps ? "http://203.0.113.5:8080" : "http://node1.example.com:25565", need: needed, about: live ? "" : `${needed ? `${names(ads)} ${ads.length > 1 ? "need" : "needs"} it. ` : ""}${vps ? "Its IP address or domain, with the port behind it." : "Your host shows it when you make the server there."}${needed ? "" : " You can also add it later."}` }, { part: "server", wide: true, get: () => S.address, set: (v) => { S.address = v; }, check: () => addressWrong(S) });
     const word = (about) => field({ label: "Admin password", secret: true, need: true, about }, { part: "server", wide: true, get: () => S.password, set: (v) => { S.password = v; }, check: () => passwordWrong(S) });
     const ask = () => checker("server", () => !addressWrong(S) && !passwordWrong(S));
-    const need = chosen(S).filter((x) => x.server);
+    const need = chosen(S).filter((x) => serves(S, x));
     return [
       title("Where does your server run?"), lead(`${need.length > 3 ? "Most of what you picked" : names(need)} ${need.length > 1 && need.length < 4 ? "need" : "needs"} a small server of your own. One is enough for everything.`),
       h("div.three", { role: "radiogroup", "aria-label": "Where your server runs" }, pick("cloudflare", "Cloudflare", "Free and always on"), pick("host", "A bot host", "Like Wispbyte"), pick("vps", "My own machine", "A VPS or a PC")),
