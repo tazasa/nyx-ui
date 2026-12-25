@@ -18,11 +18,14 @@
 <header class="top">
   <div id="brand"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="28" fill="url(#g)"/><path d="M33.5 66.8V33.2M66.5 66.8V33.2M33.5 33.2l33 33.6" stroke="#fff" stroke-width="12.5" stroke-linecap="round" fill="none"/><path d="M83 8q1.2 9.3 10 10.5q-8.8 1.2-10 10.5q-1.2-9.3-10-10.5q8.8-1.2 10-10.5z" fill="#fff"/></svg><div>Nyx Setup<small id="version"></small></div></div>
   <nav aria-label="Steps"><ol id="steps"><i id="glide" aria-hidden="true"></i></ol></nav>
+  <div class="ends">
+  <button type="button" id="before" hidden><span>History</span><i hidden></i></button>
   <button type="button" id="peek" aria-expanded="false">Preview</button>
   <div id="frame">
     <button type="button" tabindex="-1" data-do="min" aria-label="Minimize"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 6h9"/></svg></button>
     <button type="button" tabindex="-1" data-do="max" aria-label="Maximize"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" rx="2"/><path class="again" d="M4 1.5h4.5a2 2 0 0 1 2 2V8"/></svg></button>
     <button type="button" tabindex="-1" data-do="close" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m1.8 1.8 8.4 8.4M10.2 1.8l-8.4 8.4"/></svg></button>
+  </div>
   </div>
 </header>
 <i id="grip" aria-hidden="true"></i>
@@ -39,6 +42,7 @@
   <button type="button" id="skip" class="link" hidden>Skip the update for now</button>
 </div>
 <dialog id="ask"></dialog>
+<dialog id="past" aria-label="History"></dialog>
 <div id="toast" role="status"></div>
 <script type="module" src="window.js"></script>
 </body>

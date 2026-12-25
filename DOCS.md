@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.38.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.39.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -1838,7 +1838,7 @@ Options for a piece of text:
 | `Size` | number | `15` for the main text in row 1, `13` elsewhere | Text size. |
 | `Bold` | boolean | see below | Bold text. |
 | `Font` | string, `Enum.Font` or `Font` | the card's `Font` | `"Regular"`, `"Medium"`, `"Bold"`, `"Heavy"`, `"Mono"`, or any Roblox font. |
-| `Icon` | string or number | - | An [icon name](#icons) or image id, before the text. |
+| `Icon` | string or number | - | An [icon name](#icons), image id or [Discord emoji](#discord-emojis), before the text. |
 | `Image` | string or number | - | Like `Icon`, but keeps its own colors. `"Avatar"` is the player's face. |
 | `IconSize` | number | a bit over the text size | Size of the icon or image. |
 | `IconColor` | [color](#colors-in-billboards) | the text color | A different color for the icon. |
@@ -1923,7 +1923,7 @@ Nyx:AddPlayerBillboards({
 | `Font` | string, `Enum.Font` or `Font` | the menu's font | For all text on the card. |
 | `TextOutline` | boolean or `Color3` | only with no background | A dark edge around the text, or one in your color. |
 | `Scale` | number | `1`, or `0.88` on phones | The size of everything up close, from `0.3` to `5`. Far away it [changes](#size-and-distance). |
-| `Image` | string, number or function | - | A picture beside the rows: `"Avatar"`, an [icon name](#icons) or an image id. |
+| `Image` | string, number or function | - | A picture beside the rows: `"Avatar"`, an [icon name](#icons), an image id or a [Discord emoji](#discord-emojis). |
 | `ImageSide` | string | `"Left"` | `"Left"` or `"Right"`. |
 | `ImageSize` | number | the height of the rows, 24 to 64 | Pixels. |
 | `ImageCorner` | number | `7` | Corner radius. |
@@ -2164,9 +2164,33 @@ Every icon is a [billboard](#billboards), so billboard options work too, like `S
 | A name from the [library's icons](#icons) | `"crown"` |
 | A Roblox image ID | `1234567890` |
 | Your own name for an image | `Fire = 1234567890` |
+| A [Discord emoji](#discord-emojis) | `"<:fire:123456789012345678>"` |
 | A table with a name, a color or a [whole look](#how-icons-look) | `{ Name = "Vip", Icon = "gem", Look = "Galaxy" }` |
 
 The names are what gets shared, so everyone needs the same list. If someone still runs an older version of your script without an icon, they don't see that one.
+
+### Discord emojis
+
+Your own emojis from Discord work as pictures in the game: the ones of your bot and the ones of your Discord server.
+
+```lua
+Nyx:AddUserIcons({
+	Id = "my-script",
+	Server = "https://your-worker.your-name.workers.dev",
+	Icon = "<:fire:123456789012345678>",
+	Icons = { "<:fire:123456789012345678>", "<a:crown:234567890123456789>", "star" },
+})
+```
+
+**To get an emoji's code,** type a backslash in front of it in Discord, like `\:fire:`, and send it. Copy what appears. A link to the emoji works too. For your bot's emojis, open your bot on the Discord Developer Portal, go to **Emojis** and copy the code there. [The setup app](#the-setup-app) lists your bot's and your server's emojis for you.
+
+They work in [user icons](#user-icons), the [icon picker](#icon-picker), and as `Icon` or `Image` on [billboards](#billboards) over players and objects, panels, lists and bars.
+
+- **They don't move.** Roblox shows the first picture of an animated emoji. The badge around it can still [move](#how-icons-look).
+- **The executor has to be able to show its own files** (`writefile` and `getcustomasset`). On others, people see a smiley instead.
+- **Each player's device gets the picture from Discord once** and keeps it in the script's `emojis` folder. Discord sees their IP address then, like when they open Discord.
+- **People can only wear emojis from your list.** `Custom = true` lets them paste Roblox images, which Roblox checks, but not any emoji from anywhere.
+- **If you delete the emoji on Discord,** new players see the smiley.
 
 ### How icons look
 
@@ -4002,7 +4026,7 @@ local Icons = Nyx:AddUserIcons({
 
 [`server/README.md`](server/README.md) explains the page and what to do when something is wrong. [`examples/keys.lua`](examples/keys.lua) and [`examples/icons.lua`](examples/icons.lua) are full scripts.
 
-**To update a server [on another host](#on-another-host),** replace its `index.js` and `server.js` with the ones from the newest download and restart. Keep `settings.json` and `data`.
+**To update a server [on another host](#on-another-host),** open **History** in [the setup app](#the-setup-app) and press **Update**, or **Get the update file** if your server isn't in the list. You get `update-this.zip`. Stop your server, unpack the file over the old ones and start it again. Your keys, players and settings stay, because they're in `settings.json` and `data`, and neither is in that file.
 
 **To update a server on Cloudflare,** replace everything in its `server.js` with the newest [`server/server.js`](server/server.js). If you used the button, do that in the copy on your GitHub, and Cloudflare updates it by itself. If you set it up by hand, choose **Edit code** on your Worker, paste it in and deploy. If you changed settings at the top, change them again. Your keys, blocks, trials, bot, password and address stay. An older server keeps working with a newer Nyx, but without what's new.
 
@@ -4020,10 +4044,14 @@ A small program that sets everything up for you. You pick what you use, paste yo
 | **Keys** | Pick where your keys come from: any of the [17 services](#key-services), or several together. No keys? Press **Next**. |
 | **Extras** | The Discord bot, stats, player log, a free trial, icons, or your own API. |
 | **Server** | Cloudflare, a bot host, or your own machine, like a VPS. Skipped if nothing you picked needs a server. |
-| **Details** | Paste your IDs and tokens. **More options** has the rest, like tiers, premium keys or how the key button looks. **Check** asks the real service. |
+| **Details** | Paste your IDs and tokens. **More options** has the rest, like tiers, premium keys or how the key button looks. Long lists have a search bar on top. **Check** asks the real service. |
 | **Finish** | Shows what's still missing. You can only finish when there's nothing left. |
 
 On the right you see what it will look like: the key window and the menu in your game, the bot in Discord, and how the parts work together. The name and the [theme](#themes) you pick there go into your script. A theme other than Ember colors your new bot too.
+
+**Icons over heads:** pick from all 812 icons, or paste the ID of a Roblox image, with every look, shape, color, glow and animation from [How icons look](#how-icons-look). Once your bot is connected, its emojis and the ones of your Discord server are in the list too. You also choose who picks: you for everyone, or each person in your menu. **Over heads** on the right shows it while you change things. Only options that are functions, like `Filter` and `Each`, have to be added to the script yourself.
+
+**Made a new channel in Discord?** Press **Refresh channels** and it's in the list. What you already picked stays.
 
 What you get at the end:
 
@@ -4035,11 +4063,23 @@ Without a real key, Luarmor, Platoboost, Work.ink, Lemon Squeezy, Gumroad, Polar
 
 **Never share `upload-this.zip`.** Your password and your tokens are in it. Only use it for a new server: on one that's running already, it would replace your keys and players.
 
-The app only runs on your computer. Your tokens go to the services they belong to and to your own server, nowhere else, and nothing is saved until you finish.
+The app only runs on your computer. Your tokens go to the services they belong to and to your own server, nowhere else.
+
+#### History
+
+**History** at the top has everything you made or started, so nothing gets lost when you close the app.
+
+- **Open one** to see its script, password and file again, or to change something and make it again. One you didn't finish goes on where you stopped.
+- **Out of date** means there's a newer version of the server it uses. **Update** makes `update-this.zip`, with everything new and without your keys and settings, so a server that's running keeps them. On Cloudflare it copies the new code for you and says where it goes. The mark goes away when you get the update, the app can't see if you put it on your server.
+- **Scripts are never out of date.** They load the newest Nyx by themselves.
+- **Made your bot before there was a history?** Press **Get the update file**.
+- **Delete** one with the bin next to it, or all of them with **Delete all**. That only clears the list: your files and servers stay.
+
+It's only on your computer, in the app's folder, and it's encrypted. The key for that is in the same folder, so it keeps out a quick look, not someone who uses your computer. If you share the computer, turn off **Keep a history**. The app keeps the last 60.
 
 **It updates itself.** Each time you open it, it looks in [Nyx's repo](https://github.com/tazasa/nyx-ui/tree/main/server) for a newer version, gets only the files that changed, checks them and goes on with them. Without internet it opens the version you have. If a new version doesn't start, it goes back to the one before. GitHub sees your IP address when the app looks, like when you open a website. Nothing you type is sent there.
 
-**On Windows** it needs a 64-bit Windows 10 or 11. It keeps about 120 MB in `%LOCALAPPDATA%\Nyx Setup`. To remove it, delete the program and that folder. `upload-this.zip` ends up in your Downloads.
+**On Windows** it needs a 64-bit Windows 10 or 11. It keeps about 120 MB in `%LOCALAPPDATA%\Nyx Setup`. To remove it, delete the program and that folder. Your history is in there too. `upload-this.zip` ends up in your Downloads.
 
 If you'd rather build the program yourself: `python tools/app/build.py` makes it from the files in this repo, on Windows with Python. It gets Node and Microsoft's WebView2 files first.
 
@@ -4066,7 +4106,7 @@ Hosts for Discord bots, like Wispbyte, are worth a look. Free plans change often
 4. Open the new file `settings.json`. It has your password. You can change it to one of your own with at least 12 characters, then restart.
 5. Open the address your host shows for your server, with `http://` in front and the port behind it. Type your password. The page works like the one [above](#making-your-server), and the lines for your script have your address in them.
 
-**The bot shows as online here,** because it stays connected to Discord. Under its name it says `Created by Nyx | /panel`. [Setting it up](#setting-up-the-bot) is the same, and it works without `https://`.
+**The bot shows as online here,** because it stays connected to Discord. Under its name it says `✨ Created by Nyx`. [Setting it up](#setting-up-the-bot) is the same, and it works without `https://`.
 
 **Never share `settings.json` or the `data` folder.** Your password, keys and players are in there. Download a copy of `data` now and then while the server is stopped, because a free host can disappear.
 
@@ -4150,15 +4190,14 @@ local Window = Nyx:CreateWindow({
 
 If your keys already come from this server, you can leave `Server` out. You need [your own server](#making-your-server), from version 2.18 or newer. Reasons, times and sorting need 2.19.
 
-Open your server's address, type your password and scroll to **Players**:
+Open your server's address, type your password and open **Players**:
 
 | On the page | What it is |
 |---|---|
-| **Name**, **User ID** | Their Roblox account. |
-| **Device** | A code like `K7QM-3XWD`. Every device gets its own, and no two are the same. It stays the same when someone switches accounts. |
-| **Key** | The start of the last key that worked, if they used one from this server. |
-| **Last run**, **First run**, **Runs** | When they started your script and how often, in your own time zone. |
-| **Refused keys** | How many keys the server turned down. A high number can mean someone is guessing. |
+| **Player** | Their Roblox name, with the user ID below. |
+| **Device** | A code like `K7QM-3XWD`. Every device gets its own, and no two are the same. It stays the same when someone switches accounts. Below it is the start of the last key that worked, if they used one from this server. |
+| **Last run** | When they last started your script, with the first time below, in your own time zone. |
+| **Runs** | How often they started it. If the server turned keys down, it says how many. A high number can mean someone is guessing. |
 
 Above the table are your totals: people in the last 24 hours, in the last 7 days, how many of those are new, and in the last 30 days. Use **Find** to look up a name, user ID, device or key start. The same device next to many names is one person with many accounts.
 
@@ -4167,7 +4206,7 @@ Above the table are your totals: people in the last 24 hours, in the last 7 days
 - **Reason:** they see this, so write it to them. Leave it empty and it says "No reason given."
 - **How long:** a [time](#times) like `20m`, `3h`, `10d` or `20mo`, or `permanent`. The block ends by itself.
 
-Blocking someone again changes both. **Unblock** ends it right away. **Sort blocks by** puts the ones that end first, or last, at the top.
+Blocking someone again changes both. **Unblock** ends it right away. **Sort by** puts the ones that end first, or last, at the top.
 
 #### What a blocked player sees
 
@@ -4193,7 +4232,7 @@ Roblox can't open links, so the button copies it. The link is also written on th
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `Server` | string | your `Nyx` key server | Your server's address. |
-| `Notice` | string | a short line about what's saved | The line players see. You can change the words, but you can't leave it out. |
+| `Notice` | string | a short line about what's saved | The line players see. Write your own words, or use `false` to [show nothing](#telling-players). |
 | `Appeal` | table or string | the one in `KeySystem` | `{ Discord = link }` or `{ Web = link }`. See [the appeal link](#the-appeal-link). |
 | `OnBlocked` | function | - | `function(reason, deviceId)`, called when someone is blocked. |
 | `Online` | boolean | `false` | Also sees who's on right now, and blocks people while they play. See [who's online](#whos-online). |
@@ -4249,8 +4288,23 @@ Nyx then tells your server every 5 minutes that they're still there, and stops w
 The Roblox name and user ID, the device ID, the first and last run, the number of runs, refused keys, and the start of their key. With [`Analytics`](#analytics) also the executor, phone or PC, and the game. Nothing else.
 
 - **The real hardware ID never leaves the player's computer.** Nyx scrambles it first, and your server turns that into the short code.
-- **Players are told.** The key card shows the line. Without a key card, it's a notification the first time.
+- **Players are told,** unless you [turn that off](#telling-players).
 - **It's deleted after 30 days** without a run, except for the [free trials](#free-trial). The server cleans up once a day when someone starts your script, and when you open the list. Blocks stay until they end or you remove them. **Forget** deletes someone right away, for when they ask you to.
+
+#### Telling players
+
+By default, the key card has a small line that says what's saved. Without a key card, it's a notification the first time. It's your choice whether to show it:
+
+```lua
+PlayerLog = {
+	Server = "https://your-worker.your-name.workers.dev",
+	Notice = false,
+},
+```
+
+`Notice = "Your own words"` keeps the line and changes the text. In [the setup app](#the-setup-app) it's under **More options** of the player log.
+
+**If you turn it off, say it somewhere else,** like in your Discord or where people get your script. `Notice = false` only hides the line, the same things are still saved. In many countries people have to be told what's saved about them, also when it's only a name and an ID.
 
 **Use it for statistics and stopping abuse, not for ads.** Many Roblox players are children, and privacy laws like COPPA in the US and GDPR in Europe have strict rules about their data, above all for advertising. Don't sell the list, share it or post it where others can see it. You run the server, so following those laws is up to you.
 
@@ -4337,7 +4391,7 @@ A webhook's link has to be in your script. Anyone who finds it can post in your 
 #### Good to know about analytics
 
 - **What is sent:** the executor's name, phone or PC, the game's name, the names of the features they used and your events. Never what someone typed or picked.
-- **Players are told.** The line about what's saved then also names the executor, the game and the features.
+- **Players are told,** unless you [turned that off](#telling-players). The line about what's saved then also names the executor, the game and the features.
 - **How long it's kept:** the executor and game go with the rest of the player after 30 days. Features and events are only numbers, without names, and are deleted after 60 days. The totals of each day stay for 400 days.
 - **It can be faked.** Someone who edits your script can send made-up numbers. One internet connection can't send much, and links and pings don't work in the messages.
 - **On busy days it counts a sample,** on Cloudflare. Cloudflare's free database allows 100,000 changes a day. From 2,000 starts a day on, your server only counts some of the features and events and multiplies them, so those numbers are close but not exact.
@@ -4354,7 +4408,7 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications), press **New Application** and give your bot a name. That name and its picture are what people see.
 2. Open **Bot** on the left, press **Reset Token** and copy the token. Leave the rest of that site alone, your server fills it in.
 3. Open your server's address, type your password and go to **Discord bot**. Paste the token and press **Connect**.
-4. Press **Add it to your Discord server**, choose the server, then go back and press **Refresh**.
+4. Press **Add it to your Discord server**, choose the server, then go back and press **Refresh channels**.
 5. Pick your Discord server, who may use the bot and a channel for the staff log, and press **Save**. You can add channels for [analytics](#analytics) there too.
 6. Type `/panel` in your Discord server.
 
@@ -5710,7 +5764,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.38.0"`. |
+| `Nyx.Version` | string | `"2.39.0"`. |
 
 ### Window
 

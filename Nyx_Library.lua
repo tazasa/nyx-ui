@@ -1,4 +1,4 @@
---[[ Nyx UI v2.38.0
+--[[ Nyx UI v2.39.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -31,7 +31,7 @@ do
 end
 
 local Library = {
-	Version = "2.38.0",
+	Version = "2.39.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -5405,8 +5405,64 @@ function Extra.Moves(v, where)
 	return out
 end
 
+Extra.Emojis = {}
+
+function Extra.EmojiOf(v)
+	if type(v) ~= "string" then return nil end
+	local name, id = v:match("^%s*<a?:([%w_]+):(%d+)>%s*$")
+	if not id then id = v:match("^%s*https?://%w+%.discordapp%.%a+/emojis/(%d+)") end
+	if not id or #id < 15 or #id > 22 then return nil end
+	return id, name or id
+end
+
+function Extra.EmojiFile(id)
+	local load = getcustomasset or getsynasset
+	if type(load) ~= "function" or type(writefile) ~= "function" then error("this executor can't show pictures from files", 0) end
+	local folder = Library.ConfigFolder .. "/emojis"
+	local path = folder .. "/" .. id .. ".png"
+	if type(isfile) == "function" and isfile(path) then
+		local ok, image = pcall(load, path)
+		if ok and type(image) == "string" and image ~= "" then return image end
+	end
+	local url = "https://cdn.discordapp.com/emojis/" .. id .. ".png?size=128"
+	local web, body = Extra.Web(), nil
+	if web then
+		local res = Extra.Within(20, web, { Url = url, Method = "GET" })
+		body = type(res) == "table" and res.Body
+	else
+		body = Extra.Within(20, function() return game:HttpGet(url) end)
+	end
+	if type(body) ~= "string" or body:sub(2, 4) ~= "PNG" or #body > 1000000 then error("Discord didn't send this emoji. Was it deleted?", 0) end
+	Extra.MakeFolder(folder)
+	writefile(path, body)
+	return load(path)
+end
+
+function Extra.EmojiImage(id, ready)
+	local e = Extra.Emojis[id]
+	if not e then
+		e = { Image = "", Done = false, Good = false, Wait = {} }
+		Extra.Emojis[id] = e
+		task.spawn(function()
+			local ok, image = pcall(Extra.EmojiFile, id)
+			e.Good = ok and type(image) == "string" and image ~= ""
+			if not e.Good then Report("Emoji " .. id, ok and "this executor gave no picture" or image) end
+			e.Image, e.Done = e.Good and image or "rbxassetid://" .. IconData["smile"], true
+			for _, f in ipairs(e.Wait) do
+				local fine, err = pcall(f, e.Image, e.Good)
+				if not fine then Report("Emoji", err) end
+			end
+			e.Wait = {}
+		end)
+	end
+	if ready then
+		if e.Done then ready(e.Image, e.Good) else e.Wait[#e.Wait + 1] = ready end
+	end
+	return e.Image
+end
+
 function Extra.IconEntry(key, spec)
-	local e = { Key = "", Name = nil, Image = nil, Color = nil, Glyph = false, Style = nil }
+	local e = { Key = "", Name = nil, Image = nil, Color = nil, Glyph = false, Style = nil, Emoji = nil }
 	local src = spec
 	if type(spec) == "table" then
 		src = spec.Image or spec.Icon or spec[1]
@@ -5414,7 +5470,11 @@ function Extra.IconEntry(key, spec)
 	end
 	if type(src) == "number" then src = string.format("%.0f", src) end
 	if type(src) == "string" then
-		if IconData[src] then
+		local id, name = Extra.EmojiOf(src)
+		if id then
+			e.Emoji, e.Image, src = id, "", ":" .. name .. ":"
+			Extra.EmojiImage(id, function(image, good) e.Image, e.Glyph = image, not good end)
+		elseif IconData[src] then
 			e.Image, e.Glyph = "rbxassetid://" .. IconData[src], true
 		elseif src:match("^%d+$") then
 			e.Image = "rbxassetid://" .. src
@@ -5431,7 +5491,7 @@ function Extra.IconList(raw)
 	local function add(key, spec)
 		local e = Extra.IconEntry(key, spec)
 		if not e.Image then
-			Report("Icons", "'" .. e.Key .. "' isn't an icon name or an image id, so it's left out")
+			Report("Icons", "'" .. e.Key .. "' isn't an icon name, an image id or a Discord emoji, so it's left out")
 		elseif #e.Key > 60 or e.Key:find("^#") then
 			Report("Icons", "'" .. e.Key:sub(1, 20) .. "...' needs a name of up to 60 letters that doesn't start with #")
 		elseif not seen[e.Key] then
@@ -5451,15 +5511,16 @@ end
 
 function Extra.IconLook(v, list, custom)
 	if type(v) == "string" then
+		local id = Extra.EmojiOf(v)
 		for _, e in ipairs(list) do
-			if e.Key == v then return e end
+			if e.Key == v or id and e.Emoji == id then return e end
 		end
 		if IconData[v] then return Extra.IconEntry(nil, v) end
 		if v:match("^%d+$") then v = tonumber(v) end
 	end
 	if type(v) ~= "number" or not custom or v < 1 or v > 2 ^ 53 then return nil end
 	local id = string.format("%.0f", v)
-	return { Key = id, Name = "Custom", Image = "rbxthumb://type=Asset&id=" .. id .. "&w=150&h=150", Color = nil, Glyph = false, Style = nil }
+	return { Key = id, Name = "Custom", Image = "rbxthumb://type=Asset&id=" .. id .. "&w=150&h=150", Color = nil, Glyph = false, Style = nil, Emoji = nil }
 end
 
 function SectionAPI:AddIconPicker(o)
@@ -5511,6 +5572,7 @@ function SectionAPI:AddIconPicker(o)
 		local look = Extra.IconLook(value, list, custom)
 		local text = look and tostring(look.Name or look.Key) or "None"
 		if look and not look.Name then
+			if look.Emoji then text = text:gsub(":", ""):gsub("_", " ") end
 			text = text:match("^%d+$") and "Image" or (text:gsub("%-", " "):gsub("^%l", string.upper))
 		end
 		nameLbl.Text = text
@@ -5545,7 +5607,7 @@ function SectionAPI:AddIconPicker(o)
 		tiles = {}
 		built = true
 		local at = 0
-		local function tile(v, image, glyph, color)
+		local function tile(v, image, glyph, color, emoji)
 			local col, row = at % cols, math.floor(at / cols)
 			at = at + 1
 			local btn = New("TextButton", {
@@ -5563,10 +5625,19 @@ function SectionAPI:AddIconPicker(o)
 			OnHover(btn, function() Spring(btn, { BackgroundColor3 = Theme.Hover }, Presets.Smooth) end,
 				function() Spring(btn, { BackgroundColor3 = Theme.Element }, Presets.Gentle) end)
 			btn.MouseButton1Click:Connect(Tap(Guard(function() choose(v) end)))
-			tiles[#tiles + 1] = { btn = btn, line = line, pic = pic, value = v, glyph = glyph, color = color }
+			local t = { btn = btn, line = line, pic = pic, value = v, glyph = glyph, color = color }
+			tiles[#tiles + 1] = t
+			if emoji and image == "" then
+				Extra.EmojiImage(emoji, function(now, good)
+					if not btn.Parent then return end
+					pic.Image, pic.ImageTransparency, t.glyph = now, 1, not good
+					Spring(pic, { ImageTransparency = 0 }, Presets.Smooth)
+					paint(true)
+				end)
+			end
 		end
 		if o.None ~= false then tile(false, "rbxassetid://" .. IconData["x"], true, "Muted") end
-		for _, e in ipairs(list) do tile(e.Key, e.Image, e.Glyph, e.Color) end
+		for _, e in ipairs(list) do tile(e.Key, e.Image, e.Glyph, e.Color, e.Emoji) end
 		grid.Size = UDim2.new(1, 0, 0, gridHeight())
 		grid.CanvasSize = UDim2.fromOffset(0, math.ceil(at / cols) * (TILE + GAP) + GAP)
 		paint(true)
@@ -5610,6 +5681,7 @@ function SectionAPI:AddIconPicker(o)
 	end
 	function obj:Set(v, silent)
 		local look = Extra.IconLook(v, list, custom)
+		if look and look.Emoji then v = look.Key end
 		if look then value = type(v) == "string" and v:match("^%d+$") and look.Name == "Custom" and tonumber(v) or v else value = false end
 		self.Value = value
 		setFlag(o, value)
@@ -5640,10 +5712,18 @@ function SectionAPI:AddIconPicker(o)
 	end
 	if o.Default ~= nil and Extra.IconLook(o.Default, list, custom) then
 		value = o.Default
+		if Extra.EmojiOf(value) then value = Extra.IconLook(value, list, custom).Key end
 		if hub then hub:SetIcon(value) end
 	end
 	obj.Value = value
 	paint(true)
+	for _, e in ipairs(list) do
+		if e.Emoji and e.Image == "" then
+			Extra.EmojiImage(e.Emoji, function()
+				if holder.Parent then paint(true) end
+			end)
+		end
+	end
 	react(holder, function() paint(true) end)
 	register(o, obj, value)
 	return obj
@@ -6350,6 +6430,7 @@ function Extra.LogSetup(rule, ks)
 		Server = Extra.ServerAt(server), OnBlocked = o.OnBlocked, Done = false, Told = false, Id = nil, Blocked = nil,
 		Heard = false, Ends = nil, Window = nil, Online = o.Online == true or o.Analytics == true, Still = false,
 		Stats = o.Analytics == true, Game = nil, Seen = {}, Features = {}, Events = {}, Hurry = false, Appeal = Extra.AppealLink(o.Appeal) or ks and Extra.AppealLink(ks.Appeal, "KeySystem") or nil,
+		Quiet = o.Notice == false,
 		Notice = type(o.Notice) == "string" and o.Notice:find("%S") and o.Notice
 			or o.Analytics == true and "This script saves your Roblox name and ID, a device ID, your executor, the game and which features you use, to see how it's used and stop abuse."
 			or "This script saves your Roblox name and ID, a device ID and when you " .. (o.Online == true and "use" or "run") .. " it, to see how it's used and stop abuse.",
@@ -6358,6 +6439,7 @@ function Extra.LogSetup(rule, ks)
 	return log
 end
 function Extra.LogTell(win, log)
+	if log.Quiet then return end
 	local path = Library.ConfigFolder .. "/told.txt"
 	local ok, told = pcall(function() return isfile(path) and readfile(path) == log.Notice end)
 	if ok and told then return end
@@ -8815,7 +8897,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		end)))
 	end
 
-	if win._log and not active then
+	if win._log and not win._log.Quiet and not active then
 		win._log.Told = true
 		New("TextLabel", {
 			Text = win._log.Notice, TextSize = 11, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
@@ -17135,6 +17217,8 @@ function Extra.Overlays()
 		if type(v) ~= "string" then return nil end
 		if IconData[v] then return "rbxassetid://" .. IconData[v] end
 		if v:match("^%d+$") then return "rbxassetid://" .. v end
+		local emoji = Extra.EmojiOf(v)
+		if emoji then return Extra.EmojiImage(emoji) end
 		return v:find("://") and v or nil
 	end
 
@@ -18935,12 +19019,13 @@ function Extra.Overlays()
 			hub.Icons = Extra.IconList(raw)
 			if o.Icon and not Extra.IconLook(o.Icon, hub.Icons, false) then
 				local e = Extra.IconEntry(nil, o.Icon)
-				if e.Image then hub.Icons[#hub.Icons + 1] = e else Report("UserIcons", "Icon '" .. e.Key .. "' isn't an icon name or an image id") end
+				if e.Image then hub.Icons[#hub.Icons + 1] = e else Report("UserIcons", "Icon '" .. e.Key .. "' isn't an icon name, an image id or a Discord emoji") end
 			end
 		end
 		local function known(v)
 			if type(v) == "number" and Extra.IconLook(string.format("%.0f", v), hub.Icons, false) then v = string.format("%.0f", v) end
-			return Extra.IconLook(v, hub.Icons, hub.Custom) and v or false
+			local look = Extra.IconLook(v, hub.Icons, hub.Custom)
+			return look and (look.Emoji and look.Key or v) or false
 		end
 		relist()
 		if type(o.Icon) == "table" then mine = known(Extra.IconEntry(nil, o.Icon).Key) else mine = known(o.Icon) end

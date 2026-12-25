@@ -1,5 +1,10 @@
-import { SERVICES, GROUPS, blank, chosen, keysOf, needsServer, serves, running, cards, PLACES, keepOf, canManage, linked, fieldsOf, names, wrong, addressWrong, passwordWrong, tokenWrong, toCheck, mark as marked, isChecked, problems, notes, lines, script, find } from "./services.js";
+import { SERVICES, GROUPS, blank, chosen, keysOf, needsServer, serves, running, cards, PLACES, ICONS, TONES, keepOf, canManage, linked, fieldsOf, names, wrong, addressWrong, passwordWrong, tokenWrong, toCheck, mark as marked, isChecked, problems, notes, lines, script, find as find1 } from "./services.js";
 import { LOGO, LOGOS, h, mark, pic, svg } from "./art.js";
+import { SHAPES, badge, smiley, glyph, styleOf } from "./badge.js";
+import { chooser } from "./chooser.js";
+import { also, emoji, names as GLYPHS } from "./icons.js";
+import { themes } from "./themes.js";
+import { iconsLike } from "./words.js";
 import { preview, wear } from "./preview.js";
 
 const $ = (q, at = document) => at.querySelector(q), pass = location.hash.slice(1), asked = new URLSearchParams(location.search);
@@ -30,7 +35,7 @@ const CHECK = svg("check", 3.4), ARROW = svg("next", 2.4);
 const link = (words, what) => h("button.link", { type: "button", onclick: () => post("/open", { what }) }, words);
 
 const S = blank(), seen = new Set(), said = {}, busy = new Set();
-const facts = { app: null, guilds: [], roles: [], channels: [] };
+const facts = { app: null, guilds: [], roles: [], channels: [], faces: [], theirs: [] };
 const STEPS = [["keys", "Keys", "key"], ["extras", "Extras", "icons"], ["where", "Server", "host"], ["fill", "Details", "list"], ["done", "Finish", "check"]];
 let step = "keys", result = null, working = null, been = new Set(["keys"]), kind = "new", unsaved = false;
 const show = preview(S, facts);
@@ -44,10 +49,29 @@ const paint = () => {
   rail();
   foot();
   show.draw();
-  const now = chosen(S).length > 0 && !result;
+  later();
+  const now = chosen(S).length > 0 && !result && (!past?.on || dirty());
   if (now !== unsaved) tell(now ? "unsaved" : "saved");
   unsaved = now;
 };
+let past = null, entry = "", saving = 0, savedAs = "";
+const fresh = () => { entry = Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) => n.toString(16).padStart(2, "0")).join(""); };
+const worth = () => !!past?.on && !result && !working && chosen(S).length > 0 && (S.name.trim() !== "" || Object.values(S.v).some((all) => Object.values(all).some((v) => v !== "")));
+const dirty = () => worth() && JSON.stringify(S) !== savedAs;
+async function store() {
+  clearTimeout(saving);
+  saving = 0;
+  if (!dirty()) return;
+  const all = JSON.stringify(S), back = await post("/past", { do: "save", id: entry, state: S });
+  if (!back.ok) return;
+  savedAs = all;
+  if (!dirty() && unsaved) { unsaved = false; tell("saved"); }
+}
+function later() {
+  if (!dirty()) return;
+  clearTimeout(saving);
+  saving = setTimeout(store, 500);
+}
 const bad = (id) => problems(S).filter((p) => p.step === id);
 const refused = (id) => !!said[id] && !said[id].ok;
 const told = (p) => (p.text.startsWith("Not checked") && refused(p.id) ? said[p.id].says : p.text);
@@ -121,7 +145,7 @@ function to(id) {
   been.add(id);
   skip[id] = false;
   show.free();
-  show.look(id === "where" || id === "done" ? "plan" : id === "fill" && S.use.bot && keysOf(S).length === 0 ? "discord" : "game");
+  show.look(id === "where" || id === "done" ? "plan" : id === "fill" && keysOf(S).length === 0 && S.use.icons ? "icons" : id === "fill" && S.use.bot && keysOf(S).length === 0 ? "discord" : "game");
   draw(true, way);
 }
 
@@ -141,6 +165,11 @@ function field(f, { get, set, check, wide, part }) {
     i.checked = get() !== "";
     return h("div.field.wide", {}, h("label.tick", {}, i, f.label));
   }
+  if (f.icon) return iconField(f, get, set, wide, check, part);
+  if (f.tone) return toneField(f, get, set);
+  if (f.slide) return slideField(f, get, set);
+  if (f.chips) return chipField(f, get, set);
+  if (f.pick && (f.pick.length > 7 || f.art)) return pickField(f, get, set, wide);
   if (f.pick) {
     const e = h("select", { "aria-label": f.label, onchange: () => { set(e.value); if (f.redraw) draw(); else paint(); } }, f.pick.map(([id, name]) => h("option", { value: id }, name)));
     e.value = get();
@@ -167,8 +196,65 @@ function field(f, { get, set, check, wide, part }) {
   look();
   return e;
 }
-const big = (f) => !!f.tick || ["link", "Link", "Url", "T_Link", "T_Url"].includes(f.id);
-const own = (x) => (f, i, list) => field(f, { part: x.id, wide: big(f) || (i === list.length - 1 && list.filter((o) => !big(o)).length % 2 === 1), get: () => (S.v[x.id] || {})[f.id] ?? "", set: (v) => { (S.v[x.id] ||= {})[f.id] = v; }, check: () => wrong(S, x, f) });
+const mineNow = () => S.v.icons || {}, worn = () => themes[S.theme] || themes.Ember;
+const small = (more) => () => badge({ Icon: "star", ...mineNow(), Glow: "none", Shadow: "", Size: 13, Padding: 5, Corner: "", ...more }, worn(), 1, true);
+const labelled = (f, wide, ...kids) => h("div.field" + (wide ? ".wide" : ""), {}, h("span", {}, f.label), ...kids);
+const image = (text) => (/^\d{5,16}$/.test(text) ? { id: text, name: `Roblox image ${text}`, art: () => glyph("image", 20) } : null);
+function pickField(f, get, set, wide) {
+  const own = { Look: (id) => small({ Look: id, Outline: "", Background: "", Ring: "", IconColor: "" }), Shape: (id) => small({ Shape: id }) }[f.art];
+  const list = f.pick.map(([id, name]) => ({ id, name, art: own?.(id) }));
+  const e = chooser({ label: f.label, options: () => list, get, set: (v) => { set(v); if (f.redraw) draw(); else paint(); }, tiles: !!f.art, wide: f.art ? 420 : 0, extra: f.image ? image : null, show: () => (f.image ? image(get()) : null), hint: f.image ? "Search shapes, or paste an image ID" : `Search ${list.length} ${f.art ? "looks" : "choices"}` });
+  if (f.art) paints.push(e.look);
+  return labelled(f, wide, e);
+}
+const smile = (text) => { const e = emoji(text); return e && { id: `${e.name}:${e.id}`, name: `:${e.name}:`, art: () => smiley(e.id, 24) }; };
+const smiles = () => [...facts.faces, ...facts.theirs].map((e) => smile(`${e.name}:${e.id}`)).filter((e, i, all) => all.findIndex((x) => x.id === e.id) === i);
+const allIcons = [...GLYPHS, ...Object.keys(also)].sort().map((id) => ({ id, name: id, art: () => glyph(id, 24) }));
+function iconField(f, get, set, wide, check, part) {
+  const now = () => get().split(",").filter(Boolean), one = (id) => image(id) || smile(id) || { id, name: id, art: () => glyph(id, 20) }, note = h("small.bad");
+  const picks = h("div.picks"), put = (v) => { set(v.join(",")); if (f.many) show2(); paint(); };
+  const e = chooser({ label: f.label, options: () => [...smiles(), ...allIcons], tiles: true, wide: 470, many: f.many, seek: (text) => [...smiles().filter((x) => x.name.toLowerCase().includes(text) || "emoji".startsWith(text)).map((x) => x.id), ...Object.keys(also).filter((x) => x.startsWith(text)), ...(iconsLike(text) || [])], extra: (text) => image(text) || (smile(text) && (smiles().find((x) => x.id.endsWith(":" + emoji(text).id)) || smile(text))), hint: `Search ${GLYPHS.length} icons, paste an image ID or emoji`,
+    get: () => (f.many ? now() : get() || "star"), set: (v) => put(f.many ? v : [v === "star" ? "" : v]), show: () => (f.many ? { name: now().length ? `${now().length} icons` : "Pick some" } : one(get() || "star")) });
+  const show2 = () => { picks.hidden = now().length === 0; picks.replaceChildren(...now().map((id) => h("button.gone", { type: "button", title: `Take ${id} out`, "aria-label": `Take ${id} out`, onclick: () => { put(now().filter((x) => x !== id)); e.look(); } }, one(id).art(), h("span", {}, one(id).name), pic("x")))); };
+  const box = labelled(f, wide || f.many, e, f.many && picks, note);
+  paints.push(() => { const w = check(); note.textContent = w && seen.has(part) ? w : ""; note.hidden = !note.textContent; box.classList.toggle("bad", !note.hidden); });
+  if (f.many) { if (now().length === 0) set(ICONS.join(",")); show2(); e.look(); }
+  return box;
+}
+function toneField(f, get, set) {
+  const kinds = [["", f.id === "Color" ? "The theme's color" : "From the look"], ...(f.none ? [["none", "None"]] : []), ...(f.on ? [["on", "The icon's own color"]] : []), ...TONES.filter(([id]) => !(f.id === "Color" && id === "Accent") && !(f.single && id.includes(","))), ["one", "A color of my own"], ...(f.single ? [] : [["mix", "My own color fade"]])];
+  const kindOf = (v) => (v.includes("#") ? (v.includes(",") ? "mix" : "one") : v), spots = h("span.spots"), hexes = () => get().split(",").filter((c) => c[0] === "#"), start = () => ["#" + worn().a, "#" + worn().b];
+  const e = h("select", { "aria-label": f.label, onchange: () => { set(e.value === "one" ? start()[0] : e.value === "mix" ? start().join(",") : e.value); dots(); paint(); } }, kinds.map(([id, name]) => h("option", { value: id }, name)));
+  const dots = () => {
+    const all = hexes(), put = (v) => { set(v.join(",")); paint(); };
+    spots.hidden = all.length === 0;
+    spots.replaceChildren(...all.map((c, i) => h("span.hue", {}, h("input", { type: "color", value: c, "aria-label": `${f.label}, color ${i + 1}`, oninput: (x) => { const v = hexes(); v[i] = x.target.value; put(v); } }), all.length > 2 && h("button", { type: "button", title: "Take this color out", "aria-label": `Take color ${i + 1} out`, onclick: () => { put(hexes().filter((_, k) => k !== i)); dots(); } }, pic("x")))), ...(all.length > 1 && all.length < 6 ? [h("button.addhue", { type: "button", title: "One more color", "aria-label": `One more color for ${f.label}`, onclick: () => { put([...hexes(), all[0]]); dots(); } }, pic("fresh"))] : []));
+  };
+  e.value = kindOf(get());
+  dots();
+  return labelled(f, false, h("span.toned", {}, e, spots));
+}
+function slideField(f, get, set) {
+  const [low, high, step] = f.slide, now = h("b"), back = h("button.link", { type: "button", onclick: () => { set(""); paint(); } }, "Reset"), base = () => { const v = f.start ?? styleOf(mineNow(), worn())[f.id]; return typeof v === "number" ? v : null; };
+  const input = h("input", { type: "range", min: low, max: high, step, "aria-label": f.label, oninput: () => { set(String(+input.value)); paint(); } });
+  paints.push(() => {
+    const mine = get() !== "", v = mine ? Number(get()) : base();
+    if (document.activeElement !== input || !mine) input.value = v ?? high;
+    input.style.setProperty("--at", `${((Number(input.value) - low) / (high - low)) * 100}%`);
+    const not = f.plain && !!mineNow().Shape && SHAPES[mineNow().Shape]?.Parts.length !== 1;
+    input.disabled = not;
+    now.textContent = not ? "Not for this shape" : v === null || (v === 0 && f.off === "Never") ? f.off || "" : `${+v.toFixed(2)}${v === 1 ? (f.unit || "").replace("studs", "stud") : f.unit || ""}`;
+    back.hidden = !mine;
+  });
+  return h("div.field.slide", {}, h("span", {}, f.label, h("span.now", {}, back, now)), input);
+}
+function chipField(f, get, set) {
+  const now = () => get().split(",").filter(Boolean), chips = f.chips.map((n) => h("button.chip", { type: "button", onclick: () => { const v = now(); set((v.includes(n) ? v.filter((x) => x !== n) : n === "None" ? ["None"] : [...v.filter((x) => x !== "None"), n]).join(",")); paint(); } }, n));
+  paints.push(() => { const v = now(); f.chips.forEach((n, i) => chips[i].setAttribute("aria-pressed", String(v.includes(n)))); });
+  return labelled(f, true, h("div.chips", {}, chips));
+}
+const big = (f) => !!f.tick || !!f.chips || !!f.many || ["link", "Link", "Url", "T_Link", "T_Url"].includes(f.id);
+const own = (x) => (f, i, list) => field(f, { part: x.id, wide: big(f) || (i === list.length - 1 && list.filter((o) => !big(o)).length % 2 === 1), get: () => (S.v[x.id] || {})[f.id] ?? "", set: (v) => { (S.v[x.id] ||= {})[f.id] = v; if (x.id === "icons" && f.id !== "Id") show.look("icons"); }, check: () => wrong(S, x, f) });
 
 async function check(id) {
   if (busy.has(id)) return;
@@ -182,7 +268,9 @@ async function check(id) {
     S.checked[id] = key;
     said[id] = { ok: true, says: back.says };
     if (id === "bot") {
-      Object.assign(facts, { app: back.app, guilds: back.guilds });
+      Object.assign(facts, { app: back.app, guilds: back.guilds, faces: back.faces || [] });
+      delete said.fetch;
+      S.bot = back.app.name;
       S.takes = back.takes;
       S.sure = false;
       if (!back.guilds.some((g) => g.id === S.place.guild)) S.place.guild = back.guilds.length === 1 ? back.guilds[0].id : "";
@@ -196,11 +284,40 @@ async function check(id) {
 }
 async function guild() {
   const back = await post("/check", { id: "guild", state: S });
-  if (back.ok) Object.assign(facts, { roles: back.roles, channels: back.channels });
-  else { Object.assign(facts, { roles: [], channels: [] }); said.bot = { ok: false, says: back.message }; }
+  if (!back.ok) { said.fetch = { ok: false, says: back.message }; return; }
+  Object.assign(facts, { roles: back.roles, channels: back.channels, theirs: back.faces || [] });
   const has = (id) => facts.channels.some((c) => c.id === id);
   S.place.roles = S.place.roles.filter((id) => facts.roles.some((r) => r.id === id));
   for (const spot of ["log", "stats", "feed"]) if (!has(S.place[spot])) S.place[spot] = "";
+}
+async function fetchAgain() {
+  if (busy.has("fetch")) return;
+  busy.add("fetch");
+  delete said.fetch;
+  paint();
+  const was = new Set([...facts.guilds, ...facts.channels, ...facts.roles].map((x) => x.id)), smiles = facts.faces.length + facts.theirs.length, before = S.place.guild;
+  const [back] = await Promise.all([post("/check", { id: "bot", state: S }), sleep(calm ? 0 : 600)]);
+  if (back.ok) {
+    Object.assign(facts, { app: back.app, guilds: back.guilds, faces: back.faces || [] });
+    if (!back.guilds.some((g) => g.id === S.place.guild)) S.place.guild = back.guilds.length === 1 ? back.guilds[0].id : "";
+    if (S.place.guild) await guild();
+    const news = [...facts.guilds.filter((g) => !was.has(g.id)).map((g) => g.name), ...(before === S.place.guild ? facts.channels.filter((c) => !was.has(c.id)).map((c) => "#" + c.name) : [])], more = facts.faces.length + facts.theirs.length - smiles;
+    said.fetch ||= { ok: true, says: news.length ? `New: ${news.slice(0, 4).join(", ")}${news.length > 4 ? ` and ${news.length - 4} more` : ""}.` : more > 0 ? `${more} new ${more === 1 ? "emoji" : "emojis"}.` : facts.guilds.length ? "Up to date. Nothing new on Discord." : "The bot still isn't in any server." };
+  } else said.fetch = { ok: false, says: back.message };
+  busy.delete("fetch");
+  draw();
+}
+function fetcher() {
+  const words = h("span", {}, "Refresh"), button = h("button.go.calm.small.fetch", { type: "button", onclick: fetchAgain }, glyph("refresh-cw", 16), words), note = h("p", { role: "status" });
+  paints.push(() => {
+    const on = busy.has("fetch"), now = said.fetch;
+    button.disabled = on;
+    button.classList.toggle("turning", on);
+    words.textContent = on ? "Refreshing" : facts.guilds.length ? "Refresh channels" : "Refresh";
+    note.className = !on && now ? (now.ok ? "good" : "bad") : "";
+    note.textContent = on ? "Asking Discord..." : now ? now.says : facts.guilds.length ? "Added a channel in Discord? Refresh to see it here." : "The bot isn't in any server yet. Add it, then press Refresh.";
+  });
+  return [button, note];
 }
 function checker(id, can) {
   const button = h("button.go.small.ask", { type: "button", onclick: () => { seen.add(id); paint(); if (can()) check(id); } }), words = h("p", { role: "status" });
@@ -231,7 +348,7 @@ const tile = (id, name, about, more, tall) => h("button.tile" + (tall ? ".tall" 
 
 const pages = {
   keys: () => [
-    title("Where do your keys come from?"), lead("Pick one, or several to use together. Not sure? Junkie and Panda are quick to start with."),
+    title("Where do your keys come from?"), lead("Pick one, or several to use together. Not sure? Junkie and Panda are quick to start with."), carryOn(),
     ...GROUPS.filter((g) => g.step === "keys").map((g) => h("section.kind", {}, h("h2", {}, g.name, h("span", {}, g.about)), choices(g.id))),
     h("p.owners", {}, "The logos belong to these companies. Nyx isn't connected to any of them."),
   ],
@@ -297,9 +414,10 @@ function choices(group) {
   } })));
 }
 
+const groups = (list) => list.reduce((all, f) => { if (f.head || all.length === 0) all.push([]); all[all.length - 1].push(f); return all; }, []);
 function service(x) {
   const all = fieldsOf(S, x), of = (part) => all.filter((f) => f.part === part && !f.more).map(own(x)), more = all.filter((f) => f.more), script = of("script"), bot = of("bot"), free = linked(S);
-  const about = x.id === "card" ? (free.length > 0 ? `What people see when they need a key. Get key already opens ${free[0].name}, so it needs no link.` : "What people see when they need a key.") : x.say && (!x.fixed || (S.use.bot && canManage(S, x))) ? x.say : "";
+  const about = x.id === "card" ? (free.length > 0 ? `What people see when they need a key. Get key already opens ${free[0].name}, so it needs no link.` : "What people see when they need a key.") : x.id === "icons" ? (facts.app ? "" : S.use.bot ? "Connect your bot above and its emojis are in the icon list too." : "Any Discord emoji works too: type \\ before it in Discord, send it, and paste what you get into the icon list.") : x.say && (!x.fixed || (S.use.bot && canManage(S, x))) ? x.say : "";
   const goal = (S.address.trim().replace(/\/+$/, "") || "your server's address") + x.ad;
   const row = checker(x.id, () => all.every((f) => !wrong(S, x, f)));
   paints.push(() => { row.hidden = !toCheck(S).includes(x.id); });
@@ -307,12 +425,13 @@ function service(x) {
     about && h("p.say", {}, about),
     x.ad && h("p.say", {}, "Your link has to lead to ", h("code", {}, goal), ". ", S.address.trim() && h("button.link", { type: "button", onclick: (e) => copy(e.currentTarget, goal) }, "Copy")),
     of("own").length + script.length + bot.length > 0 && h("div.fields", {}, of("own"), script, bot.length > 0 && x.group !== "more" && h("h4", {}, "So your bot can manage these keys. It never goes in your script"), bot),
-    more.length > 0 && fold(more.map(own(x)), () => more.filter((f) => (S.v[x.id] || {})[f.id]).length), row);
+    more.length > 0 && fold(groups(more).flatMap((g) => [g[0].head && h("h4", {}, g[0].head), ...g.map(own(x))]).filter(Boolean), () => more.filter((f) => (S.v[x.id] || {})[f.id]).length), row);
 }
 
 function discord(x) {
   const f = { id: "token", label: "Bot token", secret: true, need: true }, connected = isChecked(S, "bot"), spots = facts.channels;
   const picker = (name, options, get, set, empty, need) => {
+    if (options.length > 7) return h("div.field", {}, h("span", {}, name, !need && h("i", {}, "optional")), chooser({ label: name, options: () => [{ id: "", name: empty }, ...options], get, set: async (v) => { await set(v); paint(); }, hint: `Search ${options.length} ${/server/i.test(name) ? "servers" : "channels"}` }));
     const e = h("select", { "aria-label": name }, h("option", { value: "" }, empty), options.map((o) => h("option", { value: o.id }, o.name)));
     e.value = get();
     e.addEventListener("change", async () => { await set(e.value); paint(); });
@@ -325,7 +444,7 @@ function discord(x) {
     h("div.fields", {}, field(f, { part: "bot", wide: true, get: () => (S.v.bot || {}).token ?? "", set: (v) => { const was = isChecked(S, "bot"); (S.v.bot ||= {}).token = v; if (was) draw(); }, check: () => tokenWrong(S) })),
     checker("bot", () => !tokenWrong(S)),
     connected && S.takes && h("label.sure", {}, (() => { const i = h("input", { type: "checkbox", onchange: () => { S.sure = i.checked; paint(); } }); i.checked = S.sure; return i; })(), h("span", {}, "This bot already answers at ", h("code", {}, S.takes), ". It will stop working there. Use it here anyway.")),
-    connected && h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => post("/open", { invite: facts.app.id }) }, pic("out"), "Add it to your Discord server"), h("p", {}, facts.guilds.length ? "" : "The bot isn't in any server yet. Add it, then press Check again.")),
+    connected && h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => post("/open", { invite: facts.app.id }) }, pic("out"), "Add it to your Discord server"), fetcher()),
     connected && facts.guilds.length > 0 && h("div.fields", {},
       picker("Your Discord server", facts.guilds, () => S.place.guild, async (v) => { S.place.guild = v; S.place.roles = []; if (v) await guild(); draw(); }, "Pick one", true),
       S.place.guild && channel("log", "Staff log"), S.place.guild && S.use.stats && channel("stats", "Stats channel"), S.place.guild && S.use.stats && channel("feed", "Activity channel"),
@@ -378,13 +497,14 @@ async function finish() {
   draw(true, 1);
   let last = null;
   try {
-    for await (const line of stream("/finish", { state: S })) if ("ok" in line) last = line; else progress(line);
+    for await (const line of stream("/finish", { state: S, id: entry })) if ("ok" in line) last = line; else progress(line);
   } catch {}
   working = null;
   if (last && last.ok) {
     if (needsServer(S)) $(".meter b").style.transform = "none";
     await sleep(calm || !needsServer(S) ? 0 : 700);
     result = last;
+    savedAs = JSON.stringify(S);
     been.add("done");
     draw(true, 1);
     burst();
@@ -399,21 +519,122 @@ async function finish() {
   $("#page").append(h("div.row", {}, h("button.go", { type: "button", onclick: finish }, "Try again"), h("button.go.calm", { type: "button", onclick: () => to("done") }, "Go back")));
   rail();
 }
+async function renew(id, cloud) {
+  if (id && (entry !== id || !result)) await reopen(id);
+  if (id && entry !== id) return;
+  $("#past").close();
+  const back = await post("/past", { do: "renew", id: cloud ? "" : id, file: !cloud });
+  if (!back.ok) return toast(back.message);
+  past = { ...past, on: back.on, list: back.list };
+  counted();
+  if (result) result.stale = cloud && result.stale;
+  result = { ok: true, file: back.file, renewed: true, cloud, id, was: [result, step] };
+  step = "done";
+  draw(true, 1);
+}
+function renewed() {
+  const name = result.file.split(/[\\/]/).pop(), folder = result.file.split(/[\\/]/).slice(-2, -1)[0], leave = h("button.go.calm.small", { type: "button", onclick: () => { [result, step] = result.was; draw(true, -1); } }, "Done");
+  const stays = h("p.say", {}, "Your keys, players, bans and settings stay exactly as they are", result.cloud ? "." : ": they're in the data folder and in settings.json, and this file has neither.");
+  if (result.cloud) return [title("Update your Cloudflare server"), lead("It gets everything new and keeps what it has."), h("section.box", {}, h("header", {}, mark("cloudflare"), h("h3", {}, "Three steps"), link("Help", "server")), h("ol.steps", {},
+    h("li", {}, h("button.link", { type: "button", onclick: async (e) => { const at = e.currentTarget, back = await post("/past", { do: "code" }); if (!back.ok) return toast(back.message); await copy(at, back.code); if (result.id) { past = { ...past, ...await post("/past", { do: "renew", id: result.id }) }; if (result.was[0]) result.was[0].stale = false; counted(); } } }, "Copy the new server.js"), "."),
+    h("li", {}, "Open your Worker on Cloudflare and press ", h("b", {}, "Edit code"), ". Made it with the button? Then open ", h("b", {}, "server.js"), " in the copy on your GitHub."), h("li", {}, "Replace everything in ", h("b", {}, "server.js"), " with what you copied, and press ", h("b", {}, "Deploy"), " or ", h("b", {}, "Commit"), ".")), stays), h("div.row", {}, leave)];
+  return [title("Your update is ready"), lead("The same bot and server you have, with everything new in it."),
+    h("div.file", {}, h("span.zip", {}, "ZIP"), h("div", {}, h("b", {}, name), h("small", {}, folder ? `In your ${folder} folder` : "")), h("button.go.small", { type: "button", onclick: () => post("/show") }, pic("folder"), "Show the file")),
+    h("section.box", {}, h("header", {}, mark("host"), h("h3", {}, "Put it on your host"), link("Help", "host")), h("ol.steps", {}, h("li", {}, "Stop the bot on your host."), h("li", {}, "Upload ", h("b", {}, name), " to the folder where the bot is, unpack it there and let it replace the old files."), h("li", {}, "Start it again.")), stays), h("div.row", {}, leave)];
+}
+const counted = () => { const n = past ? past.list.filter((x) => x.stale).length : 0, e = $("#before i"); e.hidden = !n; e.textContent = n; $("#before").title = n ? `${n} ${n === 1 ? "server has" : "servers have"} an update` : ""; };
 function finished() {
-  const { window: inside, icons } = lines(S), fresh = !!result.file, any = inside || icons, tab = (id, name) => h("button", { type: "button", role: "tab", "aria-selected": String(kind === id), onclick: () => { kind = id; draw(); } }, name);
+  if (result.renewed) return renewed();
+  const { window: inside, icons, picker } = lines(S), fresh = !!result.file, any = inside || icons, tab = (id, name) => h("button", { type: "button", role: "tab", "aria-selected": String(kind === id), onclick: () => { kind = id; draw(); } }, name);
   const name = fresh ? result.file.split(/[\\/]/).pop() : "", folder = fresh ? result.file.split(/[\\/]/).slice(-2, -1)[0] : "";
   return [
-    h("div.won", {}, h("span", { html: '<svg class="yes" viewBox="0 0 62 62" fill="none" stroke="url(#g)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="31" cy="31" r="27"/><path d="m20 32 8 8 15-17"/></svg>' }), h("div", {}, title(fresh ? "Your file is ready" : "All done"), lead(fresh ? "Everything you filled in is inside. Never share this file: your password and keys are in it." : running(S) ? "Your server has everything now." : "Your script is ready to paste."))),
+    result.when && h("p.dated", {}, glyph("history", 16), `From your history, ${when(result.when)}`),
+    h("div.won", {}, h("span", { html: '<svg class="yes" viewBox="0 0 62 62" fill="none" stroke="url(#g)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="31" cy="31" r="27"/><path d="m20 32 8 8 15-17"/></svg>' }), h("div", {}, title(fresh ? "Your file is ready" : result.when ? S.name.trim() || "All done" : "All done"), lead(result.gone ? "The file it made was moved or deleted." : fresh ? "Everything you filled in is inside. Never share this file: your password and keys are in it." : running(S) ? "Your server has everything now." : "Your script is ready to paste."))),
+    result.when && needsServer(S) && (result.stale || result.gone) && h("div.item.carry", {}, glyph("refresh-cw", 20), h("div", {}, h("b", {}, result.stale ? "There's an update for this server" : "Is it running already?"), h("small", {}, "The update has everything new and keeps your keys, players and settings.")), h("button.go.small", { type: "button", onclick: () => renew(entry, S.where === "cloudflare") }, "Update")),
     fresh && h("div.file", {}, h("span.zip", {}, "ZIP"), h("div", {}, h("b", {}, name), h("small", {}, folder ? `In your ${folder} folder` : "")), h("button.go.small", { type: "button", onclick: () => post("/show") }, pic("folder"), "Show the file"), copier()),
     fresh && h("section.box", {}, h("header", {}, mark(S.where), h("h3", {}, S.where === "vps" ? "Start it on your machine" : "Put it on your host"), link("Every step", "host")), S.where === "vps" ? h("ol.steps", {}, h("li", {}, "Copy ", h("b", {}, name), " there and unpack it into its own folder."), h("li", {}, "Open a terminal in that folder and type ", h("code", {}, "node index.js"), ". It says which port it uses."), h("li", {}, "To keep it running after you close the terminal, use these two lines instead:", code("npm install -g pm2\npm2 start index.js --name nyx", false)), S.use.bot && h("li", {}, "Type ", h("b", {}, "/panel"), " in Discord."))
       : h("ol.steps", {}, h("li", {}, "Upload ", h("b", {}, name), " to your new Node.js server and unpack it there."), h("li", {}, "Set the start file to ", h("code", {}, "index.js"), " if it asks, and press ", h("b", {}, "Start"), "."), S.use.bot && h("li", {}, "Type ", h("b", {}, "/panel"), " in Discord."))),
+    result.gone && h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => change("done") }, "Make the whole file again"), h("p", {}, "Only for a new server. On one that's running it would replace your keys and players.")),
+    result.when && !fresh && needsServer(S) && h("div.row", {}, copier()),
     running(S) && S.use.bot && lead("Type ", h("b", {}, "/panel"), " in Discord to start, and ", h("b", {}, "/settings"), " to change how the bot looks."),
     any && h("div.tabs", { role: "tablist", "aria-label": "Your script" }, tab("new", "A new script"), tab("mine", "I have a script")),
     any && kind === "new" && [lead("A whole script to start with. Paste it into your executor and add your own features."), code(script(S))],
-    any && kind === "mine" && [inside && [lead("Put this inside ", h("code", {}, "Nyx:CreateWindow({ ... })"), "."), code(inside)], icons && [lead("And this below the line that loads Nyx."), code(icons)]],
-    h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => { result = null; to("keys"); } }, "Change something")),
+    any && kind === "mine" && [inside && [lead("Put this inside ", h("code", {}, "Nyx:CreateWindow({ ... })"), "."), code(inside)], icons && [lead("And this below the line that loads Nyx."), code(icons)], picker && [lead("And this in one of your sections, so people can pick their icon."), code(`Section:${picker}`)]],
+    h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => change("keys") }, "Change something")),
   ];
 }
+async function change(where) {
+  result = null;
+  fresh();
+  to(where);
+  if (S.use.bot && !facts.app && !tokenWrong(S)) { delete S.checked.bot; await check("bot"); }
+}
+
+const when = (time) => {
+  const t = new Date(time), now = new Date(), days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000);
+  return `${days === 0 ? "today" : days === 1 ? "yesterday" : t.toLocaleDateString("en", { day: "numeric", month: "long", ...(t.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}, ${t.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+};
+async function reopen(id) {
+  await store();
+  const back = await post("/past", { do: "open", id });
+  if (!back.ok) return toast(back.message);
+  $("#past").close();
+  for (const key of Object.keys(S)) delete S[key];
+  Object.assign(S, blank(), back.state);
+  Object.assign(facts, { app: null, guilds: [], roles: [], channels: [], faces: [], theirs: [] });
+  for (const key of Object.keys(said)) delete said[key];
+  for (const key of Object.keys(skip)) delete skip[key];
+  seen.clear();
+  mine = S.password;
+  savedAs = JSON.stringify(S);
+  entry = id;
+  result = back.done ? { ok: true, file: back.file, gone: back.gone, when: back.at, stale: back.stale } : null;
+  been = new Set(STEPS.map(([name]) => name));
+  wear(S.theme || "Ember");
+  $("#hub").value = S.name;
+  step = back.done ? "done" : "fill";
+  draw(true, 1);
+  if (!back.done && S.use.bot && !tokenWrong(S)) { delete S.checked.bot; await check("bot"); }
+}
+function pastList() {
+  counted();
+  const at = $("#past"), all = past.list, find = h("input", { type: "text", placeholder: `Search ${all.length} entries`, "aria-label": "Search your history", autocomplete: "off", spellcheck: "false" }), list = h("div.entries"), none = h("p.nothing");
+  const row = (x) => {
+    const sure = h("button.wipes", { type: "button", "aria-label": `Delete ${x.name || "this one"}`, title: "Delete" }, glyph("trash-2", 17));
+    sure.onclick = async () => {
+      if (!sure.classList.contains("sure2")) { sure.classList.add("sure2"); sure.replaceChildren("Delete?"); setTimeout(() => { if (sure.isConnected) { sure.classList.remove("sure2"); sure.replaceChildren(glyph("trash-2", 17)); } }, 3000); return; }
+      past = { ...past, ...await post("/past", { do: "drop", id: x.id }) };
+      if (x.id === entry && !x.done) { savedAs = JSON.stringify(S); fresh(); }
+      pastList();
+    };
+    return h("div.kept", {}, h("button.goes", { type: "button", onclick: () => reopen(x.id) }, h("span.bag", {}, x.picks.slice(0, 3).map((id) => mark(id, "tiny")), x.picks.length > 3 && h("span.mark.tiny.plus", {}, "+" + (x.picks.length - 3))), h("span.words", {}, h("b", {}, x.name || x.bot || find0(x)), h("small", {}, h("i", { class: x.stale ? "worn" : x.done ? "good" : "" }, x.stale ? "Out of date" : x.done ? "Finished" : "Not finished"), ` ${when(x.at)}${x.file ? ` · ${x.gone ? "file is gone" : x.file.split(/[\\/]/).pop()}` : ""}`)), glyph("chevron-right", 18)), x.stale && h("button.go.small.newer", { type: "button", title: `Made with version ${x.version}`, onclick: () => renew(x.id, x.where === "cloudflare") }, "Update"), sure);
+  };
+  const find0 = (x) => names(x.picks.map(find1).filter(Boolean));
+  const fill = () => {
+    const low = find.value.trim().toLowerCase(), left = all.filter((x) => low.split(/\s+/).every((w) => `${x.name} ${x.bot} ${find0(x)} ${when(x.at)} ${x.stale ? "out of date update" : x.done ? "finished" : "not finished"}`.toLowerCase().includes(w)));
+    list.replaceChildren(...left.map(row));
+    none.hidden = left.length > 0;
+    none.textContent = all.length ? `Nothing called "${find.value.trim()}".` : past.on ? "Nothing here yet. It fills up by itself while you use Nyx Setup." : "Nothing is kept while this is off.";
+  };
+  find.addEventListener("input", fill);
+  const tick = h("input", { type: "checkbox", onchange: async () => { past = { ...past, ...await post("/past", { do: "keep", on: tick.checked }) }; savedAs = ""; paint(); pastList(); } });
+  tick.checked = past.on;
+  const clear = h("button.link", { type: "button", onclick: async () => { if (clear.dataset.sure) { past = { ...past, ...await post("/past", { do: "clear" }) }; savedAs = JSON.stringify(S); fresh(); pastList(); } else { clear.dataset.sure = "1"; clear.textContent = "Really delete all of it?"; } } }, "Delete all");
+  at.replaceChildren(...[h("header", {}, h("h2", {}, "History"), h("button.wipes", { type: "button", "aria-label": "Close", onclick: () => at.close() }, pic("x"))), h("p", {}, "Everything you made or started here, with its password and keys. It's only on this computer."), all.length > 5 && h("label.find", {}, h("span", {}, glyph("search", 20)), find), list, none, h("p.older", {}, "Made your bot before there was a history? ", h("button.link", { type: "button", onclick: () => renew("", false) }, "Get the update file")), h("footer", {}, h("label.tick", {}, tick, "Keep a history"), all.length > 0 && clear)].filter(Boolean));
+  fill();
+}
+async function openPast() {
+  await store();
+  past = { ...past, ...await post("/past", { do: "list" }) };
+  pastList();
+  $("#past").showModal();
+}
+function carryOn() {
+  const x = past?.list.find((one) => !one.done);
+  if (!x || chosen(S).length > 0 || Date.now() - x.at > 14 * 86400000) return null;
+  return h("div.item.carry", {}, glyph("history", 20), h("div", {}, h("b", {}, `Carry on with ${x.name || x.bot || names(x.picks.map(find1).filter(Boolean))}?`), h("small", {}, `You started it ${when(x.at)}.`)), h("button.go.calm.small", { type: "button", onclick: () => reopen(x.id) }, "Open it"));
+}
+
 function burst() {
   const from = $(".won svg");
   if (calm || !from) return;
@@ -457,10 +678,11 @@ if (shell) {
   for (const b of document.querySelectorAll("#frame button")) b.addEventListener("click", () => tell(b.dataset.do));
   $("#grip").addEventListener("pointerdown", (e) => { if (e.button === 0) tell("top"); });
   shell.addEventListener("message", async (e) => {
+    if (e.data === "closing" && !working && past?.on) { await store(); if (!unsaved) return tell("leave"); }
     if (e.data === "closing" && await ask(working ? "Stop now?" : "Close Nyx Setup?", working ? "It's still setting things up. Your server would only have half of it." : "What you filled in isn't saved anywhere.", "Close it", "Stay here")) tell("leave");
     document.documentElement.classList.toggle("big", e.data === "big" || (e.data !== "normal" && document.documentElement.classList.contains("big")));
   });
-} else addEventListener("beforeunload", (e) => { if (chosen(S).length > 0 && !result && !testing) e.preventDefault(); });
+} else addEventListener("beforeunload", (e) => { if (unsaved && !testing) e.preventDefault(); });
 
 document.addEventListener("pointermove", (e) => {
   const t = e.target.closest?.(".tile");
@@ -582,6 +804,12 @@ awake();
 const hello = await post("/hello"), updated = asked.has("new");
 new EventSource("/alive?pass=" + encodeURIComponent(pass));
 S.password = mine = hello.password || "";
+past = hello.past || null;
+fresh();
+$("#before").hidden = !past;
+$("#before").onclick = openPast;
+$("#before").prepend(glyph("history", 17));
+if (past) counted();
 $("#version").textContent = hello.version ? "Version " + hello.version : "";
 draw();
 let go = true;
@@ -594,4 +822,4 @@ else {
   if (updated) setTimeout(() => toast(`Updated to version ${hello.version}`), calm ? 0 : 900);
   if (!hello.ok) $("#page").prepend(h("div.item.bad", {}, h("span.sign.bad", {}, "!"), h("div", {}, h("b", {}, "This window is from an older start"), h("small", {}, "Close it and open Nyx Setup again."))));
 }
-if (testing) window.setup = { S, to, draw, facts, show, toast, ask };
+if (testing) window.setup = { store, reopen, openPast, fetchAgain, get past() { return past; }, S, to, draw, facts, show, toast, ask };

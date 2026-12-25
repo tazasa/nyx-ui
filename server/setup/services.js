@@ -1,3 +1,5 @@
+import { LOOKS, SHAPES } from "./badge.js";
+import { also, emoji, names as GLYPHS } from "./icons.js";
 const DOCS = "https://tazasa.github.io/nyx-ui/docs.html#";
 export const LINKS = {
   deploy: "https://deploy.workers.cloudflare.com/?url=https://github.com/tazasa/nyx-ui/tree/main/server",
@@ -27,6 +29,27 @@ export const GROUPS = [
 
 const API = { id: "token", label: "API key", secret: true };
 const PRODUCT = { id: "more", from: "ProductId" };
+const same = (list) => list.map((n, i) => [i === 0 ? "" : n, n]);
+const slide = (id, label, low, high, step, more = {}) => ({ id, label, more: true, number: true, slide: [low, high, step], ...more });
+const tone = (id, label, more = {}) => ({ id, label, more: true, tone: true, ...more });
+// Everything Nyx:AddUserIcons can do, except the options that are functions.
+const ICON_FIELDS = [
+  { id: "Icon", label: "Icon", icon: true }, { id: "Look", label: "Look", art: "Look", pick: same(LOOKS) }, { id: "Shape", label: "Shape", art: "Shape", image: true, pick: same(Object.keys(SHAPES)) }, tone("Color", "Color", { more: false }),
+  slide("Size", "Size", 10, 64, 1, { more: false, unit: " px" }),
+  { id: "Who", label: "Who picks the icon", redraw: true, skip: true, pick: [["", "You: everyone wears this one"], ["Twelve", "They do, from 12 icons"], ["Mine", "They do, from icons you choose"]] },
+  { id: "Icons", label: "Icons they can choose from", icon: true, many: true, list: true, need: true, when: "Mine" }, { id: "Custom", label: "They can also use any Roblox image by its ID", tick: true, when: "Twelve Mine" },
+  tone("IconColor", "Color of the icon itself", { head: "Inside" }), tone("Background", "Background", { none: true }), slide("GradientRotation", "Direction of its colors", 0, 360, 5, { unit: "°" }), slide("Transparency", "See-through", 0, 1, 0.05, { plain: true }), slide("Padding", "Space around the icon", 0, 24, 1, { unit: " px" }), slide("Corner", "Round corners", 0, 40, 1, { unit: " px", off: "From the shape", plain: true }),
+  tone("Outline", "Outline", { none: true, head: "Edge" }), slide("OutlineThickness", "Outline thickness", 0, 10, 0.5, { unit: " px" }), slide("OutlineRotation", "Direction of the outline's colors", 0, 360, 5, { unit: "°" }), slide("OutlineTransparency", "Outline see-through", 0, 1, 0.05, { plain: true }), tone("Ring", "Thin line inside it", { none: true }), slide("RingThickness", "Thin line's thickness", 0, 6, 0.5, { unit: " px" }),
+  tone("Glow", "Glow", { none: true, on: true, single: true, head: "Light and shadow" }), slide("GlowStrength", "Glow strength", 0, 1, 0.05), slide("GlowSize", "Glow size", 0.1, 4, 0.1, { unit: "x" }), slide("Shine", "Shine on top", 0, 1, 0.05), slide("Shadow", "Shadow under the badge", 0, 1, 0.05), slide("IconShadow", "Shadow under the icon", 0, 1, 0.05),
+  { id: "Animate", label: "Animation", more: true, list: true, chips: ["Spin", "Pulse", "Float", "Shimmer", "None"], head: "Movement" }, slide("Speed", "Animation speed", 0.1, 5, 0.1, { unit: "x" }),
+  { id: "Side", label: "Where it sits", more: true, head: "Over the head", pick: [["", "Above the head"], ["Bottom", "Below the feet"], ["Left", "Left"], ["Right", "Right"], ["Center", "In the middle"]] }, { id: "Overlap", label: "When two get in each other's way", more: true, pick: [["", "Move them apart"], ["Hide", "Hide the one behind"], ["false", "Let them cover each other"]] },
+  slide("Offset", "Distance from the head", -3, 8, 0.25, { unit: " studs", start: 1 }), slide("MaxDistance", "Hide it further away than", 25, 2000, 25, { unit: " studs", off: "Never" }), slide("MinDistance", "Hide it closer than", 0, 200, 5, { unit: " studs", start: 0, off: "Never" }), slide("MinScale", "Smallest it gets far away", 0.1, 1, 0.05, { unit: "x", start: 0.45 }),
+  { id: "AlwaysOnTop", label: "Walls hide it", more: true, tick: "false" }, { id: "Fill", label: "Keep Roblox images small instead of filling the badge", more: true, tick: "false" },
+  slide("Update", "Ask for new icons every", 10, 120, 5, { unit: " s", start: 30, head: "Sharing" }), { id: "ShowSelf", label: "Don't show people their own icon", more: true, tick: "false" }, { id: "Sharing", label: "Start with their icon kept to themselves", more: true, tick: "false" }, { id: "Show", label: "Nothing over heads, only in my own cards", more: true, tick: "false" },
+];
+export const ICONS = ["crown", "star", "heart", "flame", "zap", "gem", "shield", "ghost", "skull", "swords", "moon", "rocket"];
+export const TONES = [["Accent", "The theme's color"], ["Accent2", "The theme's second color"], ["Accent,Accent2", "Both theme colors"]];
+export const isTone = (v) => /^(none|on|(Accent2?|#[0-9a-f]{6})(,(Accent2?|#[0-9a-f]{6})){0,5})$/i.test(v);
 export const SERVICES = [
   { id: "luarmor", group: "systems", name: "Luarmor", about: "Script whitelist", docs: "keys", lua: "Luarmor", fixed: true,
     script: [{ id: "ScriptId", label: "Script ID", hint: "f42f3746fb3eb60f837d3673581c14a6", need: true, test: (v) => /^[0-9a-f]{32}$/i.test(v) || "A Luarmor script ID has 32 letters and numbers." }],
@@ -63,10 +86,9 @@ export const SERVICES = [
 
   { id: "bot", group: "more", name: "Discord bot", about: "Make keys and block people from Discord", server: true, live: true },
   { id: "stats", group: "more", name: "Stats and activity", about: "Who plays and what they use", server: true, with: "bot", docs: "stats" },
-  { id: "players", group: "more", name: "Player log", about: "See and block who runs your script", server: true, docs: "log", script: [{ id: "Online", label: "Also show who's playing right now", more: true, tick: true }, { id: "Notice", label: "What players are told about it", hint: "A short line is there already", more: true }] },
+  { id: "players", group: "more", name: "Player log", about: "See and block who runs your script", server: true, docs: "log", script: [{ id: "Online", label: "Also show who's playing right now", more: true, tick: true }, { id: "Notice", label: "What players are told about it", hint: "A short line is there already", more: true }, { id: "Quiet", as: "Notice", label: "Don't show players what's saved", more: true, tick: "false" }] },
   { id: "trial", group: "more", name: "Free trial", about: "Let people try it before they need a key", server: true, docs: "trial", script: [{ id: "Time", label: "How long", hint: "1h", need: true, test: isTime }, { id: "Count", label: "What counts", more: true, pick: [["", "All the time that passes"], ["Playing", "Only the time they play"]] }, { id: "Auto", label: "Start it by itself, without a key card", more: true, tick: true }, { id: "Premium", label: "Keep Premium things locked during it", more: true, tick: "false" }, { id: "AfterKey", label: "Also for people who had a real key", more: true, tick: true }] },
-  { id: "icons", group: "more", name: "Icons over heads", about: "Your users see each other's icons", server: true, docs: "icons", script: [{ id: "Id", label: "Your script's name", hint: "my-script", need: true, test: (v) => /^[\w .-]{1,60}$/.test(v) || "Only letters, numbers, spaces, dots and lines." },
-    { id: "Icon", label: "Icon", pick: ["star", "crown", "heart", "flame", "zap", "gem", "shield", "ghost", "skull", "swords", "moon", "rocket"].map((n) => [n === "star" ? "" : n, n[0].toUpperCase() + n.slice(1)]) }, { id: "Look", label: "Look", more: true, pick: [["", "Medal"], ...["Solid", "Sticker", "Glass", "Neon", "Gold", "Silver", "Bronze", "Ice", "Fire", "Toxic", "Galaxy", "Rainbow", "Dark", "Light", "Minimal"].map((n) => [n, n])] }, { id: "Shape", label: "Shape", more: true, pick: [["", "Circle"], ...["Rounded", "Square", "Diamond", "Hexagon", "Octagon", "Shield", "Star", "Seal", "Heart"].map((n) => [n, n])] }] },
+  { id: "icons", group: "more", name: "Icons over heads", about: "Your users see each other's icons", server: true, docs: "icons", script: [{ id: "Id", label: "Your script's name", hint: "my-script", need: true, test: (v) => /^[\w .-]{1,60}$/.test(v) || "Only letters, numbers, spaces, dots and lines." }, ...ICON_FIELDS] },
   { id: "custom", group: "more", name: "My own API", about: "Let the bot use your own database", server: true, with: "bot", docs: "api", bot: [{ id: "link", label: "Address", hint: "https://", need: true, test: isLink }, { id: "token", label: "Password it expects", secret: true, need: true }] },
 ];
 
@@ -123,7 +145,7 @@ export const plugOf = (s, x) => Object.fromEntries((x.own || x.bot || []).map((f
 
 export function fieldsOf(s, x) {
   const part = (name, list) => (list || []).filter((f) => !f.from).map((f) => ({ ...f, part: name }));
-  const script = part("script", x.script).filter((f) => !(x.id === "card" && f.id === "Link" && linked(s).length > 0) && !(x.id === "players" && f.id === "Online" && s.use.stats));
+  const script = part("script", x.script).filter((f) => !(x.id === "card" && f.id === "Link" && linked(s).length > 0) && !(x.id === "players" && (f.id === "Online" && s.use.stats || f.id === "Notice" && value(s, "players", "Quiet") !== "")) && (!f.when || f.when.split(" ").includes(value(s, x.id, "Who"))));
   if (isKeys(x) && keysOf(s).length > 1) script.push({ ...BACKUP, part: "script" });
   if (x.id === "trial" && keepOf(s) === "Service") script.splice(0, script.length, ...script.filter((f) => f.id !== "Count" && f.id !== "Auto").flatMap((f) => (f.id === "Time" ? [f, ...part("script", trialFields(s))] : [f])));
   return [...part("own", x.own), ...script, ...(s.use.bot && canManage(s, x) ? part("bot", x.bot) : [])];
@@ -133,7 +155,10 @@ export const cards = (s) => [...chosen(s).filter((x) => x.id === "bot" || fields
 export function wrong(s, x, f) {
   const v = value(s, x.id, f.id);
   if (v === "") return f.need ? "Fill this in." : "";
-  if (f.tick || f.pick) return "";
+  if (f.tone) return isTone(v) ? "" : "Pick a color.";
+  if (f.icon) return v.split(",").every((one) => /^\d{3,16}$/.test(one) || emoji(one) || GLYPHS.includes(also[one] || one)) ? "" : "Pick an icon from the list.";
+  if (f.slide) return Number(v) >= f.slide[0] && Number(v) <= f.slide[1] ? "" : `Between ${f.slide[0]} and ${f.slide[1]}.`;
+  if (f.tick || f.pick || f.chips) return "";
   if (TOKEN.test(v)) return "That's a Discord bot token. It only goes in the Discord bot card.";
   if (/^(your|my)[ -]?(api|key|id|token|script id|service id)\b/i.test(v)) return "Put in your own one here.";
   const said = f.test ? f.test(v) : true;
@@ -215,10 +240,19 @@ export const quote = (v) => '"' + String(v).replace(/[\\"]/g, "\\$&").replace(/[
 const isDiscord = (v) => /^https:\/\/(www\.)?(discord\.gg|discord(app)?\.com)\//i.test(v);
 export const noteOf = (s) => value(s, "card", "Note") || (linkOf(s) || linked(s).length > 0 ? "Press Get key to get one." : "Get a key in our Discord.");
 export const linkOf = (s) => (linked(s).length > 0 ? "" : value(s, "card", "Link"));
+const asIcon = (v) => (/^\d+$/.test(v) ? v : emoji(v) ? `"<:${emoji(v).name}:${emoji(v).id}>"` : quote(v));
+function color(v) {
+  if (v === "none" || v === "on") return String(v === "on");
+  const all = v.split(",").map((c) => (c[0] === "#" ? `Color3.fromRGB(${[1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)).join(", ")})` : quote(c)));
+  return all.length > 1 ? `{ ${all.join(", ")} }` : all[0];
+}
 function write(s, x, f) {
   const v = value(s, x.id, f.id);
-  if (v === "") return [];
-  if (f.tick) return [`${f.id} = ${f.tick === "false" ? "false" : "true"}`];
+  if (v === "" || f.skip) return [];
+  if (f.tone) return [`${f.id} = ${color(v)}`];
+  if (v === "false" && f.pick) return [`${f.id} = false`];
+  if (f.icon || f.image) return [`${f.id} = ${f.many ? `{ ${v.split(",").map(asIcon).join(", ")} }` : asIcon(v)}`];
+  if (f.tick) return [`${f.as || f.id} = ${f.tick === "false" ? "false" : "true"}`];
   const one = (part) => (f.number ? part : quote(part)), all = f.list ? v.split(",").map((p) => p.trim()).filter(Boolean) : [v];
   return [`${f.id} = ${all.length > 1 ? `{ ${all.map(one).join(", ")} }` : one(all[0] ?? v)}`];
 }
@@ -261,17 +295,19 @@ export function lines(s) {
   }
   if (s.use.players || s.use.stats) out.push("PlayerLog = {", `\tServer = ${quote(at)},`, ...(s.use.stats ? ["\tAnalytics = true,"] : []), ...(s.use.players ? of(find("players")).map((l) => `\t${l},`) : []), "},");
   const icons = s.use.icons ? ["local Icons = Nyx:AddUserIcons({", `\tServer = ${quote(at)},`, ...of(find("icons")).map((l) => `\t${l},`), ...(value(s, "icons", "Icon") ? [] : ['\tIcon = "star",']), "})"].join("\n") : "";
-  return { window: out.join("\n"), icons };
+  const picker = icons && value(s, "icons", "Who") ? 'AddIconPicker({ Name = "Your icon", For = Icons, Flag = "MyIcon" })' : "";
+  return { window: out.join("\n"), icons, picker };
 }
 
 export function script(s, title) {
-  const { window: inside, icons } = lines(s);
+  const { window: inside, icons, picker } = lines(s);
   return [
     'local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()', "",
     "local Window = Nyx:CreateWindow({", `\tTitle = ${quote(title || s.name.trim() || "My Script")},`, '\tCredit = "Both",', ...inside.split("\n").filter(Boolean).map((l) => "\t" + l), "})", "",
     ...(icons ? [icons, ""] : []),
     'local Main = Window:AddTab({ Name = "Main", Icon = "home" })', 'local Player = Main:AddSection({ Name = "Player", Icon = "user" })', "",
     'Player:AddToggle({ Name = "Example toggle", Flag = "ExampleToggle", Callback = function(on)', "\tprint(on)", "end })", "",
+    ...(picker ? [`Player:${picker}`, ""] : []),
     'local Settings = Window:AddTab({ Name = "Settings", Icon = "settings" })', "Settings:AddConfigManager()", "Settings:AddSettings()",
   ].join("\n");
 }

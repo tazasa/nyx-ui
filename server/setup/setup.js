@@ -1,17 +1,19 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { LINKS, blank, chosen, find, manages, needsServer, plugOf, problems, running, value } from "./services.js";
+import { history } from "./history.js";
 import { themes } from "./themes.js";
 import { own, shell } from "./update.js";
 
 const AGENT = "DiscordBot (https://discord.com, 1)";
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const faces = (list, from) => (Array.isArray(list) ? list : []).filter((e) => /^\w{2,32}$/.test(e.name) && /^\d{15,22}$/.test(e.id)).map((e) => ({ id: e.id, name: e.name, from }));
 const trouble = (say) => Object.assign(new Error(say), { say });
 
 export function zip(files) {
@@ -184,12 +186,14 @@ export async function checking({ database }) {
     if (id === "bot") {
       const app = await discord(token(s), "/applications/@me"), guilds = await discord(token(s), "/users/@me/guilds");
       const now = app.interactions_endpoint_url || "", here = running(s) ? root(s) + "/discord" : "";
-      return { says: `Connected to ${app.name}.`, app: { id: app.id, name: app.name }, guilds: guilds.map((g) => ({ id: g.id, name: g.name })), takes: now && now !== here ? now.slice(0, 150) : "" };
+      const own = await discord(token(s), `/applications/${app.id}/emojis`).catch(() => null);
+      return { says: `Connected to ${app.name}.`, faces: faces(own?.items, "bot"), app: { id: app.id, name: app.name }, guilds: guilds.map((g) => ({ id: g.id, name: g.name })), takes: now && now !== here ? now.slice(0, 150) : "" };
     }
     if (id === "guild") {
       if (!/^\d{5,25}$/.test(s.place.guild)) throw trouble("Pick your Discord server.");
-      const [roles, channels] = await Promise.all([discord(token(s), `/guilds/${s.place.guild}/roles`), discord(token(s), `/guilds/${s.place.guild}/channels`)]);
+      const [roles, channels, theirs] = await Promise.all([discord(token(s), `/guilds/${s.place.guild}/roles`), discord(token(s), `/guilds/${s.place.guild}/channels`), discord(token(s), `/guilds/${s.place.guild}/emojis`).catch(() => [])]);
       return {
+        faces: faces(theirs, "server"),
         roles: roles.filter((r) => r.id !== s.place.guild && !r.managed).sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, name: r.name })),
         channels: channels.filter((c) => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, name: c.name })),
       };
@@ -214,6 +218,17 @@ function free(folder, name) {
     const file = join(folder, i === 1 ? name : `${first} (${i})${end}`);
     if (!existsSync(file)) return file;
   }
+}
+
+const program = (folder) => {
+  const read = (name) => readFileSync(join(folder, name)), { version } = JSON.parse(read("package.json"));
+  const about = JSON.stringify({ name: "nyx-server", version, private: true, type: "module", main: "index.js", scripts: { start: "node index.js" }, engines: { node: ">=22.13" } }, null, 2) + "\n";
+  return [["emojis.zip", read("emojis.zip")], ["index.js", read("index.js")], ["package.json", Buffer.from(about)], ["server.js", read("server.js")]];
+};
+function renewing({ folder, out = folder }) {
+  const file = free(out, "update-this.zip");
+  writeFileSync(file, zip(program(folder)));
+  return file;
 }
 
 export async function finishing({ database, folder, out = folder, tell, pause = 10000 }, s) {
@@ -270,12 +285,9 @@ export async function finishing({ database, folder, out = folder, tell, pause = 
     tell({ name: "Making your file" });
     DB.close();
     DB = null;
-    const read = (name) => readFileSync(join(folder, name));
-    const { version } = JSON.parse(read("package.json"));
-    const about = JSON.stringify({ name: "nyx-server", version, private: true, type: "module", main: "index.js", scripts: { start: "node index.js" }, engines: { node: ">=22.13" } }, null, 2) + "\n";
     const settings = JSON.stringify({ password, port: 0, address: root, proxy: false }, null, 2) + "\n";
     const file = free(out, "upload-this.zip");
-    writeFileSync(file, zip([["data/nyx.db", readFileSync(join(temp, "nyx.db"))], ["emojis.zip", read("emojis.zip")], ["index.js", read("index.js")], ["package.json", Buffer.from(about)], ["server.js", read("server.js")], ["settings.json", Buffer.from(settings)]]), { mode: 0o600 });
+    writeFileSync(file, zip([["data/nyx.db", readFileSync(join(temp, "nyx.db"))], ...program(folder), ["settings.json", Buffer.from(settings)]]), { mode: 0o600 });
     tell({ name: "Making your file", done: true });
     return { file };
   } finally {
@@ -328,9 +340,9 @@ export function present(link) {
 
 const KINDS = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", webp: "image/webp", woff2: "font/woff2" };
 
-export async function setup({ database, folder, out = folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex"), update }) {
+export async function setup({ database, folder, out = folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex"), update, past }) {
   const check = await checking({ database });
-  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "services.js", "preview.js", "art.js", "themes.js", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
+  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
   const faces = existsSync(join(folder, "emojis.zip")) ? new Map(unzip(readFileSync(join(folder, "emojis.zip"))).map(([name, body]) => ["/emoji/" + name, body])) : new Map();
   let made = null, busy = false, windows = 0, leaving = null, moved = false;
   const leave = () => {
@@ -338,6 +350,8 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
     if (!quiet && !moved) leaving = setTimeout(() => windows < 1 && !busy && !moved && process.exit(0), Number(process.env.NYX_LEAVE) || 4000);
   };
   const { version } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
+  const stamp = createHash("sha256").update(readFileSync(join(folder, "server.js"))).update(readFileSync(join(folder, "index.js"))).digest("hex").slice(0, 16);
+  const kept = past ? history(past, { version, stamp }) : null;
   const web = http.createServer(async (request, response) => {
     const at = web.address().port, { pathname, searchParams } = new URL(request.url, "http://x");
     const say = (status, data) => {
@@ -347,7 +361,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
     if (![`127.0.0.1:${at}`, `localhost:${at}`].includes(request.headers.host)) return say(403, { ok: false });
     if (request.method === "GET" && Object.hasOwn(files, pathname)) {
       const [name, type] = files[pathname];
-      response.writeHead(200, { "Content-Type": type, "Cache-Control": /webp|woff2/.test(type) ? "max-age=3600" : "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'" });
+      response.writeHead(200, { "Content-Type": type, "Cache-Control": /webp|woff2/.test(type) ? "max-age=3600" : "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'" });
       return response.end(readFileSync(fileURLToPath(new URL(name, import.meta.url))));
     }
     if (request.method === "GET" && faces.has(pathname)) {
@@ -376,7 +390,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
       }
       const ask = JSON.parse(Buffer.concat(parts).toString() || "{}");
       const given = ask.state || {}, s = { ...blank(), ...given, place: { ...blank().place, ...given.place } };
-      if (pathname === "/hello") return say(200, { ok: true, version, password: randomBytes(15).toString("base64url") });
+      if (pathname === "/hello") return say(200, { ok: true, version, password: randomBytes(15).toString("base64url"), past: kept ? { on: kept.on(), list: kept.list() } : null });
       if (pathname === "/open") {
         const link = Object.hasOwn(LINKS, ask.what) ? LINKS[ask.what] : /^\d{5,25}$/.test(ask.invite) ? `https://discord.com/oauth2/authorize?client_id=${ask.invite}&scope=bot+applications.commands&permissions=19456` : null;
         if (link && !quiet) open(link);
@@ -385,6 +399,25 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
       if (pathname === "/show") {
         if (made && !quiet) show(made);
         return say(200, { ok: !!made });
+      }
+      if (pathname === "/past" && kept) {
+        if (ask.do === "save") return say(200, { ok: kept.save(String(ask.id), s) });
+        if (ask.do === "drop") kept.drop(String(ask.id));
+        if (ask.do === "clear") kept.clear();
+        if (ask.do === "keep") kept.keep(ask.on === true);
+        if (ask.do === "code") return say(200, { ok: true, code: readFileSync(join(folder, "server.js"), "utf8") });
+        if (ask.do === "renew") {
+          if (ask.file) made = renewing({ folder, out });
+          if (ask.id) kept.renewed(String(ask.id));
+          return say(200, { ok: true, on: kept.on(), list: kept.list(), file: ask.file ? made : "" });
+        }
+        if (ask.do === "open") {
+          const one = kept.read(String(ask.id));
+          if (!one) throw trouble("This one can't be opened anymore.");
+          made = one.file && existsSync(one.file) ? one.file : null;
+          return say(200, { ok: true, ...one, file: made || "", gone: !!one.file && !made, stale: !!kept.list().find((x) => x.id === one.id)?.stale });
+        }
+        return say(200, { ok: true, on: kept.on(), list: kept.list() });
       }
       if (pathname === "/check") return say(200, { ok: true, ...(await check(String(ask.id), s)) });
       if (pathname === "/finish") {
@@ -395,6 +428,9 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
         try {
           const { file } = await finishing({ database, folder, out, tell }, s);
           made = file || null;
+          try {
+            kept?.save(String(ask.id), s, { done: true, file: file || "" });
+          } catch {}
           tell({ ok: true, file });
         } catch (problem) {
           if (!problem.say) console.error(problem);

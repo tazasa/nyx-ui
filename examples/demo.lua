@@ -58,12 +58,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.38",
+		Version = "2.39",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Free trials can run on your server, with your key service or on the player's device",
-			"Trial keys work with nearly every key service, and the setup app has it too",
+			"Discord emojis work as icons over players and objects",
+			"Script owners choose if players see the line about saved data",
+			"Your server has a new page, and the setup app keeps a history",
 		},
 	},
 })

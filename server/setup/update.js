@@ -173,7 +173,7 @@ export async function begin({ database, folder }) {
     const link = newest ? await hand(at, newest) : null;
     if (link) return present(link);
   }
-  const { link } = await setup({ database, folder, out: env.NYX_OUT, update: (tell) => update({ folder, tell }) });
+  const { link } = await setup({ database, folder, out: env.NYX_OUT, past: join(at, "history"), update: (tell) => update({ folder, tell }) });
   if (child) process.send({ link });
   else present(link);
   setTimeout(() => renew(), 8000).unref();

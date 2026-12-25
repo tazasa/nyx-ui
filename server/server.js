@@ -97,46 +97,111 @@ function sayTime(seconds) {
   return [...count(Math.floor(minutes / 1440), "day"), ...count(Math.floor(minutes / 60) % 24, "hour"), ...count(minutes % 60, "minute")].join(" ");
 }
 
-function page(title, body, status = 200) {
+const LOOKS = "https://tazasa.github.io/nyx-ui/server/";
+const nyx = (id) => `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff7a52"/><stop offset=".5" stop-color="#ff606f"/><stop offset="1" stop-color="#ff468c"/></linearGradient></defs><rect width="100" height="100" rx="30" fill="url(#${id})"/><path d="M33.5 66.8V33.2M66.5 66.8V33.2M33.5 33.2l33 33.6" stroke="#fff" stroke-width="12.5" stroke-linecap="round" fill="none"/><path d="M83 8q1.2 9.3 10 10.5q-8.8 1.2-10 10.5q-1.2-9.3-10-10.5q8.8-1.2 10-10.5z" fill="#fff"/></svg>`;
+const DOC = "https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#";
+
+const PICTURES = {
+  start: `<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-8h6v8"/>`,
+  keys: `<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>`,
+  players: `<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>`,
+  bot: `<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>`,
+  trials: `<path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/>`,
+  ads: `<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>`,
+  icons: `<path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>`,
+  backup: `<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"/>`,
+  lock: `<rect x="3" y="11" width="18" height="11" rx="3"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>`,
+  next: `<path d="m9 18 6-6-6-6"/>`,
+};
+const draw = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${PICTURES[name]}</svg>`;
+
+function page(title, body, status = 200, more = "") {
   const nonce = crypto.randomUUID();
   const html = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#100b0e">
 <title>${title}</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,${LOGO}">
 <style>
-  body { margin: 0; padding: 48px 20px; background: #0d0b10; color: #ece8f0; font: 16px/1.6 system-ui, sans-serif; }
-  main { max-width: 860px; margin: 0 auto; }
-  h1 { margin: 0 0 8px; font-size: 26px; }
-  h2 { margin: 36px 0 8px; font-size: 18px; }
-  h3 { margin: 24px 0 8px; font-size: 15px; }
-  p, li { color: #b9b2c3; }
-  b { color: #ece8f0; }
-  pre { padding: 16px; overflow-x: auto; border: 1px solid #2c2633; border-radius: 10px; background: #15121a; color: #ffb48a; font: 14px/1.6 ui-monospace, monospace; }
-  form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-  form h3, form p { flex-basis: 100%; margin-bottom: 0; }
-  label { display: grid; gap: 4px; color: #b9b2c3; font-size: 13px; }
-  input, select { padding: 8px 10px; border: 1px solid #2c2633; border-radius: 8px; background: #15121a; color: #ece8f0; font: 14px system-ui, sans-serif; }
-  button { padding: 9px 16px; border: 0; border-radius: 8px; background: #ff6b4a; color: #1a0d09; font: 600 14px system-ui, sans-serif; cursor: pointer; }
-  td button { margin: 2px 4px 2px 0; padding: 4px 10px; background: #2c2633; color: #ece8f0; font-size: 12px; }
-  fieldset { margin: 0; padding: 8px 12px; border: 1px solid #2c2633; border-radius: 8px; font-size: 13px; }
-  legend { color: #b9b2c3; }
-  fieldset div { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 120px; overflow-y: auto; color: #b9b2c3; }
-  fieldset label { display: flex; align-items: center; }
-  #plug-fields { display: contents; }
+  @font-face { font-family: Anybody; src: url(${LOOKS}Anybody.woff2) format("woff2"); font-weight: 400 900; font-stretch: 50% 150%; font-display: swap; }
+  @font-face { font-family: Figtree; src: url(${LOOKS}Figtree.woff2) format("woff2"); font-weight: 300 900; font-display: swap; }
+  :root { color-scheme: dark; --a: #ff7a52; --m: #ff606f; --b: #ff468c; --bg: #100b0e; --card: #181217e0; --field: #281f27; --text: #f0f0f8; --soft: #cbc2cd; --quiet: #a193a3; --line: #ffffff17; --good: #58dc9c; --bad: #ff8b93; --grad: linear-gradient(100deg, var(--a), var(--m) 50%, var(--b)); --out: cubic-bezier(.2, .8, .2, 1); }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scrollbar-color: #543f4a transparent; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 400 16px/1.55 Figtree, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(180deg, #0d090c, #26121c 55%, #1c1012 76%, #0d090c); }
+  .sky::before { content: ""; position: absolute; inset: 0; background: radial-gradient(1.2px 1.2px at 24px 38px, #fff, transparent), radial-gradient(1px 1px at 118px 92px, #fffc, transparent), radial-gradient(1.6px 1.6px at 202px 28px, #fffd, transparent), radial-gradient(1px 1px at 268px 146px, #fff9, transparent), radial-gradient(1.3px 1.3px at 66px 186px, #fffb, transparent); background-size: 300px 220px; opacity: .45; -webkit-mask: linear-gradient(#000, transparent 60%); mask: linear-gradient(#000, transparent 60%); }
+  .sky::after { content: ""; position: absolute; right: -60px; bottom: -34px; width: 720px; height: 540px; max-width: 130vw; background: linear-gradient(110deg, #c93a70, #e06a4c 60%, #ff9f85), url(${LOOKS}isle.webp) center / 100% 100%; background-blend-mode: color; opacity: .75; -webkit-mask: linear-gradient(90deg, transparent, #000 40%) intersect, linear-gradient(transparent, #000 40%); mask: linear-gradient(90deg, transparent, #000 40%) intersect, linear-gradient(transparent, #000 40%); }
+  h1, h2, h3, p, ul, ol, pre, fieldset { margin: 0; padding: 0; }
+  h1 { font: 800 30px/1.15 Anybody, Figtree, system-ui, sans-serif; font-stretch: 116%; text-wrap: balance; }
+  h2 { font-size: 18px; line-height: 1.3; font-weight: 700; }
+  p, li { color: var(--soft); }
+  b { color: var(--text); font-weight: 650; }
+  a { color: var(--text); text-decoration-color: var(--m); text-underline-offset: 3px; }
+  a:hover { color: #ffb3a0; }
+  :focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+  svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .logo { width: 38px; height: 38px; stroke: none; filter: drop-shadow(0 4px 12px #ff606f66); }
+  button, .go { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 13px; background: var(--grad); color: #14090f; font: 700 16px/1.2 Figtree, system-ui, sans-serif; text-decoration: none; cursor: pointer; transition: filter .2s, transform .25s var(--out), background .2s, box-shadow .2s; box-shadow: 0 8px 24px -14px var(--m); }
+  button:hover, .go:hover { filter: brightness(1.1); color: #14090f; }
+  button:active, .go:active { transform: scale(.97); }
   button:disabled { opacity: .5; cursor: default; }
-  .wide { overflow-x: auto; }
-  table { width: 100%; min-width: 660px; border-collapse: collapse; font-size: 14px; }
-  th, td { padding: 8px 10px 8px 0; border-bottom: 1px solid #2c2633; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  th { color: #8d8698; font-weight: 500; overflow-wrap: normal; }
-  td:first-child, #folk td:nth-child(3), #folk td:nth-child(4) { white-space: nowrap; }
-  a { color: #ff8f6b; }
-  .go { display: inline-block; margin: 0 8px 8px 0; padding: 11px 22px; border-radius: 8px; background: #ff6b4a; color: #1a0d09; font-weight: 600; text-decoration: none; }
-  #note:not(:empty) { position: sticky; top: 0; padding: 10px 0; background: #0d0b10; color: #ffb48a; }
-  [hidden] { display: none; }
+  .calm, td button, .times button { background: #ffffff12; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .calm:hover, td button:hover, .times button:hover { background: #ffffff20; color: var(--text); filter: none; }
+  td button { min-height: 34px; margin: 2px 6px 2px 0; white-space: nowrap; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+  .risky { color: var(--bad); }
+  .risky:hover { background: #ff8b9326; color: var(--bad); }
+  label { display: grid; gap: 7px; align-content: start; color: var(--soft); font-size: 15px; font-weight: 600; }
+  input, select { width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 13px; background: var(--field); color: var(--text); font: 500 16px Figtree, system-ui, sans-serif; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .2s, background .2s; }
+  input:hover, select:hover { background: #30252e; }
+  input:focus, select:focus { outline: 0; box-shadow: inset 0 0 0 1.5px var(--a), 0 0 0 4px #ff7a5226; }
+  input::placeholder { color: #8d7f8e; }
+  select { appearance: none; padding-right: 40px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cbc2cd' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; background-size: 18px; text-overflow: ellipsis; }
+  option { background: #1f181e; color: var(--text); }
+  input[type="checkbox"] { appearance: none; flex: none; width: 22px; height: 22px; padding: 0; border-radius: 7px; display: grid; place-items: center; cursor: pointer; }
+  input[type="checkbox"]:checked { background: var(--grad); }
+  input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid #14090f; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+  input[type="file"] { height: auto; padding: 8px; color: var(--soft); }
+  input::file-selector-button { min-height: 32px; margin-right: 12px; padding: 0 13px; border: 0; border-radius: 9px; background: #ffffff1c; color: var(--text); font: 600 14px Figtree, system-ui, sans-serif; cursor: pointer; }
+  form { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
+  form > label, #plug-fields > label { flex: 1 1 190px; min-width: 0; }
+  form > .all { flex: 1 0 100%; }
+  fieldset { min-width: 0; border: 0; }
+  legend { margin-bottom: 9px; padding: 0; color: var(--soft); font-size: 15px; font-weight: 600; }
+  fieldset div { display: flex; flex-wrap: wrap; gap: 8px; color: var(--quiet); }
+  fieldset label { display: flex; align-items: center; gap: 9px; padding: 8px 13px 8px 9px; border-radius: 12px; background: #ffffff0c; color: var(--text); font-weight: 500; cursor: pointer; }
+  .times { display: flex; flex-wrap: wrap; gap: 7px; }
+  .times button { min-height: 34px; padding: 0 13px; border-radius: 10px; font-size: 14.5px; font-weight: 600; }
+  .times button.on { color: #ffb09c; background: #ff7a5226; box-shadow: inset 0 0 0 1px #ff7a5288; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .code { position: relative; }
+  pre { padding: 17px 19px; overflow-x: auto; border-radius: 15px; background: #0c080ab8; box-shadow: inset 0 0 0 1px var(--line); color: #ffc0a6; font: 14.5px/1.65 "Cascadia Code", ui-monospace, Consolas, monospace; tab-size: 4; }
+  .code button { position: absolute; top: 9px; right: 9px; min-height: 36px; padding: 0 13px; border-radius: 10px; background: #2b2129; font-size: 14px; }
+  .code button:hover { background: #3a2d37; }
+  .code pre { padding-right: 104px; }
+  ol { display: grid; gap: 13px; list-style: none; counter-reset: n; }
+  ol li { position: relative; padding-left: 40px; counter-increment: n; }
+  ol li::before { content: counter(n); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 9px; background: #ff7a5229; color: #ff9f80; font: 700 14px/26px Figtree, system-ui, sans-serif; text-align: center; }
+  .alone { width: min(100%, 540px); min-height: 100vh; margin: 0 auto; padding: 32px 18px; display: grid; align-content: center; gap: 20px; }
+  .alone.more { width: min(100%, 700px); }
+  .paper { padding: 34px; border-radius: 26px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line), 0 30px 80px -30px #000; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); display: grid; gap: 18px; animation: rise .6s var(--out) both; }
+  .paper > .logo { width: 58px; height: 58px; }
+  .paper > .go { width: 100%; }
+  .paper h2 { margin-top: 10px; }
+  .paper #key { padding: 24px 14px; overflow-wrap: anywhere; white-space: pre-wrap; text-align: center; font-size: 20px; font-weight: 700; color: var(--text); background: linear-gradient(100deg, #ff7a5226, #ff468c26); box-shadow: inset 0 0 0 1.5px #ff606f88; user-select: all; }
+  .by { justify-self: center; padding: 7px 16px; border-radius: 99px; background: #140d11b8; font-size: 15px; }
+  .by a { font-weight: 600; }
+  .hint { font-size: 15px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+  @media (max-width: 520px) { .paper { padding: 26px 20px; border-radius: 22px; } h1 { font-size: 26px; } .paper #key { font-size: 17px; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }${more}
 </style>
-<main>${body.replaceAll("<script>", `<script nonce="${nonce}">`)}</main>
+<div class="sky" aria-hidden="true"></div>
+${body.replaceAll("<script>", `<script nonce="${nonce}">`)}
 </html>`;
   return new Response(html, {
     status,
@@ -145,40 +210,42 @@ function page(title, body, status = 200) {
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${LOOKS}; font-src ${LOOKS}; script-src 'nonce-${nonce}'; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     },
   });
+}
+
+function card(title, body, status, more = "") {
+  return page(title, `<main class="alone${more}"><section class="paper">${nyx("mark")}${body}</section><p class="by">Made with <a href="https://tazasa.github.io/nyx-ui/" target="_blank" rel="noopener">Nyx</a></p></main>`, status);
 }
 
 function snippets(request) {
   const address = new URL(request.url).origin.replace(/[^\w:/.\-[\]]/g, "");
   const id = ONLY_THESE_IDS.length > 0 ? String(ONLY_THESE_IDS[0]).replace(/[^\w .-]/g, "") : "my-script";
+  const code = (name, text) => `<div class="code"><pre id="code-${name}">${text}</pre><button type="button" class="calm" data-copy="code-${name}">Copy</button></div>`;
   return {
-    keys: `<pre id="keys">KeySystem = {
+    address,
+    id,
+    where: code("where", address),
+    linkvertise: code("linkvertise", address + "/done/linkvertise"),
+    lootlabs: code("lootlabs", address + "/get"),
+    keys: code("keys", `KeySystem = {
 	Service = { Name = "Nyx", Server = "${address}" },
 	Note = "Get a key in our Discord.",
 	Link = "https://discord.gg/yourserver",
-},</pre>
-<button data-copy="keys">Copy</button>`,
-    ads: `<pre id="ads">Service = { Name = "Linkvertise", Server = "${address}" },</pre>
-<button data-copy="ads">Copy</button>`,
-    address,
-    trials: `<pre id="trials">Trial = { Time = "1h", Server = "${address}" },</pre>
-<button data-copy="trials">Copy</button>`,
-    players: `<pre id="players">PlayerLog = {
+},`),
+    ads: code("ads", `Service = { Name = "Linkvertise", Server = "${address}" },`),
+    trials: code("trials", `Trial = { Time = "1h", Server = "${address}" },`),
+    players: code("players", `PlayerLog = {
 	Server = "${address}",
 	Appeal = { Discord = "https://discord.gg/yourserver" },
-},</pre>
-<button data-copy="players">Copy</button>`,
-    icons: `<pre id="icons">local Icons = Nyx:AddUserIcons({
+},`),
+    icons: code("icons", `local Icons = Nyx:AddUserIcons({
 	Id = "${id}",
 	Server = "${address}",
 	Icon = "star",
-})</pre>
-<button data-copy="icons">Copy</button>
-<p>To let people pick their own icon, add this to any section of your menu:</p>
-<pre>Section:AddIconPicker({ Name = "Your icon", For = Icons, Flag = "MyIcon" })</pre>`,
-    id,
+})`),
+    picker: code("picker", `Section:AddIconPicker({ Name = "Your icon", For = Icons, Flag = "MyIcon" })`),
   };
 }
 
@@ -195,11 +262,12 @@ for (const b of document.querySelectorAll("[data-copy]")) {
   b.onclick = async () => {
     await copyText(document.getElementById(b.dataset.copy).textContent);
     b.textContent = "Copied";
+    setTimeout(() => { b.textContent = "Copy"; }, 2000);
   };
 }`;
 
 function noDatabase() {
-  return page("Nyx server", `
+  return card("Nyx server", `
 <h1>Almost done</h1>
 <p>The server runs, but it has no database yet.</p>
 <ol>
@@ -208,12 +276,12 @@ function noDatabase() {
 <li>Choose <b>Add binding</b>, then <b>D1 database</b>.</li>
 <li>Type <b>DB</b> as the variable name, in capitals, and pick your database.</li>
 <li>Save, wait a few seconds and reload this page.</li>
-</ol>`, 500);
+</ol>`, 500, " more");
 }
 
 function noPassword(request) {
   const show = snippets(request);
-  return page("Nyx server", `
+  return card("Nyx server", `
 <h1>One step left</h1>
 <p>The server needs a password, so only you can make keys. Use at least 12 characters, and not a password you use anywhere else.</p>
 <ol>
@@ -225,7 +293,7 @@ function noPassword(request) {
 <h2>Only want icons?</h2>
 <p>They already work, without a password. Paste this below the line that loads Nyx, and change <b>${show.id}</b> to your script's name:</p>
 ${show.icons}
-<script>${copying}</script>`, 500);
+<script>${copying}</script>`, 500, " more");
 }
 
 function open(request) {
@@ -233,177 +301,380 @@ function open(request) {
   return protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(hostname);
 }
 
+const HOME_STYLE = `
+  #app { display: grid; grid-template-columns: 250px minmax(0, 1fr); max-width: 1320px; margin: 0 auto; animation: rise .6s var(--out) both; }
+  #side { position: sticky; top: 0; height: 100vh; padding: 26px 14px 20px 20px; display: flex; flex-direction: column; gap: 26px; overflow-y: auto; }
+  #brand { display: flex; align-items: center; gap: 12px; padding-left: 6px; font: 800 18px/1.15 Anybody, Figtree, system-ui, sans-serif; font-stretch: 112%; }
+  #brand small { display: block; margin-top: 3px; font: 500 14px/1.2 Figtree, system-ui, sans-serif; color: var(--good); }
+  #nav { display: grid; gap: 4px; }
+  #nav a, #leave { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border-radius: 13px; background: none; box-shadow: none; color: var(--soft); font: 600 16px/1.2 Figtree, system-ui, sans-serif; text-decoration: none; white-space: nowrap; transition: background .2s, color .2s, box-shadow .2s; }
+  #nav a:hover, #leave:hover { background: #ffffff0d; color: var(--text); }
+  #nav a[aria-current] { color: var(--text); background: linear-gradient(100deg, #ff7a5238, #ff468c2b); box-shadow: inset 0 0 0 1px #ff606f70; }
+  #nav a[aria-current] svg { color: #ff9f80; }
+  #leave { margin-top: auto; justify-content: flex-start; }
+  #views { min-width: 0; padding: 34px 24px 90px 14px; }
+  .view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; animation: rise .45s var(--out) both; }
+  .view > header { display: grid; gap: 8px; margin-bottom: 4px; }
+  .view > header p { max-width: 68ch; }
+  .box { padding: 24px; border-radius: 22px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 17px; }
+  .box > .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+  .count { color: var(--quiet); font-size: 15px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 14px; }
+  .tiles a { padding: 20px 22px; border-radius: 20px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--soft); font-size: 15px; text-decoration: none; transition: transform .3s var(--out), box-shadow .2s; }
+  .tiles a:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px #ff606f70; color: var(--text); }
+  .tiles strong { display: block; margin-bottom: 3px; font: 800 32px/1.1 Anybody, Figtree, system-ui, sans-serif; color: var(--text); }
+  .parts { display: grid; gap: 4px; margin: 0 -10px -8px; }
+  .parts a { display: flex; align-items: center; gap: 15px; padding: 12px 10px; border-radius: 15px; color: var(--text); text-decoration: none; transition: background .2s; }
+  .parts a:hover { background: #ffffff0c; color: var(--text); }
+  .parts span { flex: 1; min-width: 0; font-weight: 650; }
+  .parts small { display: block; font-size: 15px; font-weight: 400; color: var(--quiet); overflow-wrap: anywhere; }
+  .parts small.good { color: var(--good); }
+  .parts i { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; background: linear-gradient(135deg, #ff7a5233, #ff468c33); color: #ff9f80; }
+  .parts > a > svg { width: 18px; color: var(--quiet); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  .wide { container-type: inline-size; overflow-x: auto; margin: 0 -24px -10px; padding: 0 24px 4px; }
+  th, td { padding: 11px 16px 11px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--quiet); font-size: 14px; font-weight: 600; white-space: nowrap; }
+  td { color: var(--soft); max-width: 260px; overflow-wrap: anywhere; }
+  td small { display: block; margin-top: 1px; font-size: 14px; font-weight: 400; color: var(--quiet); }
+  td:first-child { color: var(--text); font-weight: 650; }
+  td:last-child { padding-right: 0; max-width: none; white-space: nowrap; text-align: right; }
+  td.none { white-space: normal; }
+  td.none { padding: 26px 0; text-align: center; color: var(--quiet); font-weight: 400; max-width: none; }
+  .off { color: var(--bad); font-weight: 600; margin-right: 8px; }
+  #fresh { padding: 18px; border-radius: 18px; background: #58dc9c14; box-shadow: inset 0 0 0 1px #58dc9c55; display: grid; gap: 13px; animation: rise .4s var(--out) both; }
+  #fresh pre { max-height: 260px; color: var(--text); }
+  #bot-says { padding: 13px 16px; border-radius: 14px; background: #ffffff0c; }
+  #bot-in, #bot-out { display: grid; grid-template-columns: minmax(0, 1fr); gap: 17px; }
+  #plug-fields { display: contents; }
+  #bot-roles { max-height: 230px; overflow-y: auto; }
+  #note { position: fixed; left: 50%; bottom: 26px; z-index: 20; width: max-content; max-width: min(620px, calc(100vw - 36px)); padding: 14px 20px; border-radius: 16px; background: #2b2129; color: var(--text); box-shadow: inset 0 0 0 1px #58dc9c77, 0 18px 50px -14px #000; transform: translate(-50%, 0); transition: opacity .3s, transform .45s var(--out); overflow-wrap: anywhere; }
+  #note.bad { box-shadow: inset 0 0 0 1px #ff8b93aa, 0 18px 50px -14px #000; }
+  #note.gone { opacity: 0; transform: translate(-50%, 26px); pointer-events: none; }
+  dialog { width: min(440px, calc(100vw - 32px)); padding: 26px; border: 0; border-radius: 22px; background: #1f181e; color: var(--text); box-shadow: inset 0 0 0 1px var(--line), 0 40px 100px -20px #000; }
+  dialog[open] { display: grid; gap: 20px; animation: rise .3s var(--out) both; }
+  dialog::backdrop { background: #0a0608b0; }
+  dialog p { font-size: 17px; color: var(--text); overflow-wrap: anywhere; }
+  dialog .row { justify-content: flex-end; }
+  @media (max-width: 900px) {
+    #app { grid-template-columns: minmax(0, 1fr); }
+    #side { position: sticky; z-index: 10; height: auto; padding: 12px 0 10px; gap: 10px; overflow: visible; background: #150e12f2; box-shadow: 0 1px 0 var(--line); }
+    #brand { padding: 0 16px; } #brand .logo { width: 32px; height: 32px; }
+    #nav { display: flex; overflow-x: auto; padding: 2px 16px 4px; scrollbar-width: none; }
+    #leave { position: absolute; top: 9px; right: 12px; margin: 0; }
+    #views { padding: 24px 16px 90px; }
+  }
+  @media (max-width: 760px) { .box { padding: 20px 17px; } .wide { margin: 0; padding: 0; } }
+  @container (max-width: 760px) {
+    table, tbody { display: block; }
+    thead { display: none; }
+    tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 6px 26px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+    tr:last-child { border-bottom: 0; padding-bottom: 0; }
+    td, td:last-child { min-width: 0; max-width: none; padding: 0; border: 0; white-space: normal; text-align: left; }
+    td.none { text-align: center; padding: 14px 0; }
+    td:last-child { grid-column: 1 / -1; }
+    td:empty { display: none; }
+    td[data-name]:not(:empty) { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: start; }
+    td[data-name]::before { content: attr(data-name); color: var(--quiet); font-weight: 500; }
+    td:last-child:not(.none) { padding-top: 5px; }
+  }`;
+
+const VIEWS = { start: "Overview", keys: "Keys", players: "Players", bot: "Discord bot", trials: "Free trials", ads: "Ad links", icons: "Icons", backup: "Backup" };
+
+const times = (id, list) => `<div class="times all" data-for="${id}">${list.map((x) => `<button type="button">${x}</button>`).join("")}</div>`;
+const help = (at, words) => `<a href="${DOC}${at}" target="_blank" rel="noopener">${words}</a>`;
+const part = (id, name) => `<a href="#${id}"><i>${draw(id)}</i><span>${name}<small id="is-${id}"></small></span>${draw("next")}</a>`;
+
 function home(request) {
   const show = snippets(request);
   return page("Nyx server", `
+<main id="door" class="alone">
+<section class="paper">
+${nyx("mark")}
 <h1>Your server works</h1>
-<p>It checks keys, gives out keys for ad links, runs your Discord bot, times free trials, logs who runs your script and shares icons. Use what you need.</p>
-${open(request) ? `<p><b>This address isn't encrypted.</b> Someone on the same network could read your password. Use an address that starts with https:// if your host has one. <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#a-safe-address" target="_blank" rel="noopener">How</a></p>` : ""}
-<div id="door">
-<p>Type your admin password to manage keys and players.</p>
-<form id="enter"><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button>Open</button></form>
+<p>Type your admin password to see your keys, players and bot.</p>
+<form id="enter"><label class="all">Password<input id="password" type="password" autocomplete="current-password" required autofocus></label><button class="all">Open</button></form>
+<p class="hint">Lost it? On your own host it's in <b>settings.json</b>. On Cloudflare you can set a new one under <b>Variables and Secrets</b>.</p>
+${open(request) ? `<p class="hint"><b>This address isn't encrypted.</b> Someone on the same network could read your password. Use an address that starts with https:// if your host has one. ${help("a-safe-address", "How")}</p>` : ""}
+</section>
+<p class="by">Made with <a href="https://tazasa.github.io/nyx-ui/" target="_blank" rel="noopener">Nyx</a></p>
+</main>
+<div id="app" hidden>
+<aside id="side">
+<div id="brand">${nyx("small")}<div>Nyx server<small>Running</small></div></div>
+<nav id="nav" aria-label="Parts of your server">${Object.entries(VIEWS).map(([id, name]) => `<a href="#${id}">${draw(id)}${name}</a>`).join("")}</nav>
+<button id="leave" type="button">${draw("lock")}Lock</button>
+</aside>
+<main id="views">
+
+<section class="view" data-view="start">
+<header><h1>Overview</h1><p>Everything your scripts use, in one place.</p></header>
+<div class="tiles">
+<a href="#keys"><strong id="n-keys">0</strong>keys you made</a>
+<a href="#players"><strong id="n-today">0</strong>players in 24 hours</a>
+<a href="#players"><strong id="n-week">0</strong>players in 7 days</a>
+<a href="#trials"><strong id="n-trials">0</strong>free trials</a>
 </div>
-<p id="note" role="status"></p>
-<h2>Keys</h2>
-<div id="room" hidden>
-<h3>Make keys</h3>
+<div class="box"><h2>What's in use</h2><div class="parts">${part("bot", "Discord bot")}${part("players", "Player log")}${part("ads", "Ad links")}${part("trials", "Free trials")}${part("icons", "Icons over heads")}</div></div>
+<div class="box"><h2>Your server's address</h2><p>Your script and Nyx Setup ask for this.</p>${show.where}</div>
+</section>
+
+<section class="view" data-view="keys" hidden>
+<header><h1>Keys</h1><p>Make keys, give them to people and see who uses them.</p></header>
+<div class="box"><h2>Make keys</h2>
 <form id="make">
 <label>How many<input id="count" type="number" min="1" max="100" value="1" required></label>
-<label>How long they last<input id="lasts" list="times" maxlength="40" value="30d" required></label>
+<label>How long they last<input id="lasts" maxlength="40" value="30d" required></label>
 <label>Note, only for you<input id="about" maxlength="60" placeholder="Who it's for"></label>
-<button>Make</button>
+${times("lasts", ["3h", "1d", "7d", "30d", "3mo", "1y", "lifetime"])}
+<button>Make keys</button>
 </form>
-<p>Times work like <b>20m</b> (minutes), <b>3h</b>, <b>10d</b>, <b>2w</b>, <b>20mo</b> (months), <b>1y</b>, <b>1d 12h</b> or <b>lifetime</b>. A key's time starts when someone first uses it.</p>
-<datalist id="times"><option value="20m"><option value="3h"><option value="1d"><option value="10d"><option value="30d"><option value="3mo"><option value="1y"><option value="lifetime"></datalist>
+<p class="hint">You can type any time, like <b>20m</b> (minutes), <b>20mo</b> (months) or <b>1d 12h</b>. It starts when someone first uses the key.</p>
 <div id="fresh" hidden>
 <p><b>Copy these now.</b> The server only keeps a scrambled version, so it can't show them again.</p>
-<pre id="new"></pre>
-<button id="copy" data-copy="new">Copy</button>
+<div class="code"><pre id="new"></pre><button id="copy" type="button" class="calm" data-copy="new">Copy</button></div>
 </div>
-<h3>Your keys</h3>
-<form id="search"><label>Find a key, note or Roblox user ID<input id="find" maxlength="80"></label><label>Show<select id="kind">
+</div>
+<div class="box"><div class="head"><h2>Your keys</h2><span class="count" id="total"></span></div>
+<form id="search"><label>Find<input id="find" maxlength="80" placeholder="Key, note or user ID"></label><label>Show<select id="kind">
 <option value="mine">Keys you made</option><option value="ads">Keys from ad links</option><option value="all">All keys</option>
 </select></label><label>Sort by<select id="order">
 <option value="new">Newest first</option><option value="old">Oldest first</option><option value="least">Least time left</option><option value="most">Most time left</option><option value="short">Shortest length</option><option value="long">Longest length</option>
-</select></label><button>Find</button></form>
-<p id="total"></p>
+</select></label><button class="calm">Find</button></form>
 <div class="wide"><table><thead><tr><th>Starts with</th><th>Note</th><th>Account</th><th>Lasts</th><th>Time left</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
 </div>
-<div id="spare" hidden>
-<h3>Backup list</h3>
-<p>So your keys still work when this server can't be reached. Copy it into a text file online, like a GitHub gist, and copy it again now and then. <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#a-backup-for-your-keys">How to use it</a></p>
-<button id="backup">Copy backup list</button>
-<h3>Move to another server</h3>
-<p>Save everything here in one file, then open the other server's page and load it there. That's your keys, players, blocks, trials and stats. Your bot and ad links have to be connected again. Keep the file to yourself.</p>
-<p><button id="save">Save to a file</button></p>
-<form id="load"><label>A file from another Nyx server<input id="load-file" type="file" accept=".json,application/json" required></label><button>Load it</button></form>
-</div>
-<h3>Use them in your script</h3>
+<div class="box"><h2>Use them in your script</h2>
 <p>Put this inside <b>Nyx:CreateWindow</b>. Change the note and the link to yours:</p>
 ${show.keys}
-<p>Already use Luarmor, Junkie or another key service? Keep it for your keys and bans. <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#key-services">List both</a>, and this server is only asked when the other one doesn't say yes.</p>
-<h2>Ad links</h2>
-<p>People finish your Linkvertise or LootLabs link and get a key by themselves. <b>Junkie, Panda, Platoboost, Luarmor and Work.ink do this too, with less to set up.</b> Use this if you want it without them. <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#linkvertise-and-lootlabs">Every step, explained</a></p>
-<div id="money" hidden>
-<p id="given"></p>
-<form id="ad">
-<label>Service<select id="which-ad"><option value="linkvertise">Linkvertise</option><option value="lootlabs">LootLabs</option></select></label>
-<label>Your link<input id="ad-link" type="url" maxlength="300" placeholder="https://" required></label>
-<label>Token<input id="ad-token" type="password" maxlength="200" autocomplete="off"></label>
-<label>How long a key lasts<input id="ad-lasts" list="times" maxlength="40" value="1d" required></label>
-<button>Save</button>
-</form>
-<p><b>Linkvertise:</b> make a link with <b>${show.address}/done/linkvertise</b> as its target. Then turn on <b>Anti-Bypassing</b> in your Linkvertise settings and copy the token from there. It counts for all your Linkvertise links.</p>
-<p><b>LootLabs:</b> make a link with <b>${show.address}/get</b> as its destination, and copy your API key from the panel.</p>
-<p>The token stays on this server. This page never shows it again, and it doesn't belong in your script.</p>
-<div class="wide"><table><thead><tr><th>Service</th><th>Your link</th><th>A key lasts</th><th></th></tr></thead><tbody id="ad-rows"></tbody></table></div>
+<p class="hint">Already use Luarmor, Junkie or another key service? Keep it for your keys and bans. ${help("key-services", "List both")}, and this server is only asked when the other one doesn't say yes.</p>
 </div>
-<p>Then put this inside your <b>KeySystem</b>, with <b>Linkvertise</b> or <b>LootLabs</b> as the name. The <b>Get key</b> button is made for you:</p>
-${show.ads}
-<h2>Free trials</h2>
-<div id="tests" hidden>
-<p id="tried"></p>
-<form id="hunt"><label>Find a device ID or name<input id="which" maxlength="80"></label><button>Find</button></form>
-<div class="wide"><table><thead><tr><th>Device</th><th>Name</th><th>Started</th><th>Time played</th><th>Had a key</th><th></th></tr></thead><tbody id="trying"></tbody></table></div>
-<p>Everyone gets one trial per device, and none after using a real key. <b>Give a new trial</b> lets a device start again from zero. Names need the player log below, and the time played needs <b>Count = "Playing"</b>.</p>
-</div>
-<p>Let people use your script for a while before they need a key. Put this inside your <b>KeySystem</b>, next to any key service, and change the time to what you like:</p>
-${show.trials}
-<h2>Players</h2>
-<div id="crowd" hidden>
+</section>
+
+<section class="view" data-view="players" hidden>
+<header><h1>Players</h1><p>See who runs your script, and block people who abuse it.</p></header>
+<div class="box"><div class="head"><h2>Who runs your script</h2><span class="count" id="many"></span></div>
 <p id="sums"></p>
-<form id="seek"><label>Find a name, user ID, device ID or key start<input id="whom" maxlength="80"></label><button>Find</button></form>
-<p id="many"></p>
-<div class="wide"><table><thead><tr><th>Name</th><th>User ID</th><th>Device</th><th>Key</th><th>Last run</th><th>First run</th><th>Runs</th><th>Refused keys</th><th></th></tr></thead><tbody id="folk"></tbody></table></div>
-<h3>Block someone</h3>
+<form id="seek"><label>Find<input id="whom" maxlength="80" placeholder="Name, user ID, device ID or key"></label><button class="calm">Find</button></form>
+<div class="wide"><table><thead><tr><th>Player</th><th>Device</th><th>Last run</th><th>Runs</th><th></th></tr></thead><tbody id="folk"></tbody></table></div>
+</div>
+<div class="box"><h2>Block someone</h2>
 <form id="stop">
 <label>User ID or device ID<input id="target" maxlength="20" placeholder="K7QM-3XWD" required></label>
 <label>Reason, they see this<input id="reason" maxlength="200" placeholder="${NO_REASON}"></label>
-<label>How long<input id="term" list="times" maxlength="40" value="permanent" required></label>
+<label>How long<input id="term" maxlength="40" value="permanent" required></label>
+${times("term", ["1h", "1d", "7d", "30d", "permanent"])}
 <button>Block</button>
 </form>
-<p>The reason and the time also count for the buttons in the list above. Blocking someone again changes both.</p>
-<div id="stopped">
-<form><label>Sort blocks by<select id="rank">
+<p class="hint">The reason and the time also count for the buttons in the list above. Blocking someone again changes both.</p>
+</div>
+<div class="box" id="stopped"><div class="head"><h2>Blocked</h2></div>
+<form><label>Sort by<select id="rank">
 <option value="new">Newest first</option><option value="old">Oldest first</option><option value="least">Least time left</option><option value="most">Most time left</option>
 </select></label></form>
 <div class="wide"><table><thead><tr><th>Blocked</th><th>Reason</th><th>Time left</th><th>Since</th><th></th></tr></thead><tbody id="stops"></tbody></table></div>
 </div>
-</div>
-<h3>Turn it on in your script</h3>
-<p>See who runs your script, and block people. Put this inside <b>Nyx:CreateWindow</b>. It works with or without keys, and players see a short line about what is saved.</p>
+<div class="box"><h2>Turn it on in your script</h2>
+<p>Put this inside <b>Nyx:CreateWindow</b>. It works with or without keys. Players see a short line about what is saved, and you can ${help("telling-players", "turn that off")}.</p>
 ${show.players}
-<h2>Discord bot</h2>
-<p>Your own bot for making keys, blocking people and seeing who's online, right from Discord. It runs on this server, so there's nothing else to host. <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#discord-bot">Every step, explained</a></p>
-<div id="bot" hidden>
+</div>
+</section>
+
+<section class="view" data-view="bot" hidden>
+<header><h1>Discord bot</h1><p>Your own bot for making keys, blocking people and seeing who's online. It runs on this server, so there's nothing else to host. ${help("discord-bot", "Every step, explained")}</p></header>
+<div class="box">
 <div id="bot-out">
+<h2>Connect your bot</h2>
 <ol>
 <li>Open the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord Developer Portal</a>, press <b>New Application</b> and give your bot a name.</li>
 <li>Open <b>Bot</b> on the left, press <b>Reset Token</b> and copy it.</li>
 <li>Paste it here. This server sets up the rest.</li>
 </ol>
-<form id="bot-on"><label>Bot token<input id="bot-token" type="password" maxlength="200" autocomplete="off" required></label><button>Connect</button></form>
-<p>Make a new bot for this. A bot that already runs somewhere else would stop answering there.</p>
+<form id="bot-on"><label class="all">Bot token<input id="bot-token" type="password" maxlength="200" autocomplete="off" required></label><button>Connect</button></form>
+<p class="hint">Make a new bot for this. A bot that already runs somewhere else would stop answering there.</p>
 </div>
 <div id="bot-in" hidden>
-<p>Connected as <b id="bot-name"></b>. <a id="bot-add" target="_blank" rel="noopener">Add it to your Discord server</a>, then press <b>Refresh</b>. <button id="bot-again">Refresh</button> <button id="bot-off">Disconnect</button></p>
+<h2>Connected as <span id="bot-name"></span></h2>
+<p id="bot-says"></p>
+<div class="row"><a class="go" id="bot-add" target="_blank" rel="noopener">Add it to your Discord server</a><button id="bot-again" type="button" class="calm">Refresh channels</button><button id="bot-off" type="button" class="calm risky">Disconnect</button></div>
 <form id="bot-set">
 <label>Discord server<select id="bot-guild"></select></label>
 <label>Staff log<select id="bot-log"></select></label>
-<fieldset><legend>Who can use it, besides admins</legend><div id="bot-roles"></div></fieldset>
-<h3>Analytics in Discord</h3>
-<p><b>Stats</b> is one message that keeps itself up to date. <b>Activity</b> tells you what happens, a few seconds later. Use a channel only your staff can see, and a different one for each.</p>
+<fieldset class="all"><legend>Who can use it, besides admins</legend><div id="bot-roles"></div></fieldset>
+<p class="all"><b>Stats</b> is one message that keeps itself up to date. <b>Activity</b> tells you what happens, a few seconds later. Use a channel only your staff can see, and a different one for each.</p>
 <label>Stats channel<select id="bot-stats"></select></label>
 <label>Activity channel<select id="bot-feed"></select></label>
-<fieldset><legend>Post these in the activity channel</legend><div id="bot-tells"></div></fieldset>
-<fieldset><legend>Every day</legend><div><label><input id="bot-report" type="checkbox"> Post a daily report in the stats channel</label></div></fieldset>
-<p>Turn it on in your script with <b>PlayerLog</b> from this page, and add <b>Analytics = true</b> to it. <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#analytics" target="_blank" rel="noopener">What it shows</a></p>
+<fieldset class="all"><legend>Post these in the activity channel</legend><div id="bot-tells"></div></fieldset>
+<fieldset class="all"><legend>Every day</legend><div><label><input id="bot-report" type="checkbox"> Post a daily report in the stats channel</label></div></fieldset>
+<p class="all hint">Turn it on in your script with <b>PlayerLog</b> from the <a href="#players">Players</a> page, and add <b>Analytics = true</b> to it. ${help("analytics", "What it shows")}</p>
 <button>Save</button>
 </form>
-<p id="bot-says"></p>
-<h3>Animated emojis</h3>
-<p id="bot-emojis"></p>
-<p><button id="bot-pack">Add the Nyx emojis</button></p>
-<form id="bot-zip"><label>Or your own, a zip with GIF, WebP or PNG files<input id="bot-file" type="file" accept=".zip,application/zip" required></label><button>Add them</button></form>
 </div>
-<h3>Key services for the bot</h3>
+</div>
+<div class="box" id="bot-art" hidden><h2>Animated emojis</h2>
+<p id="bot-emojis"></p>
+<div class="row"><button id="bot-pack" type="button">Add the Nyx emojis</button></div>
+<form id="bot-zip"><label>Or your own, a zip with GIF, WebP or PNG files<input id="bot-file" type="file" accept=".zip,application/zip" required></label><button class="calm">Add them</button></form>
+</div>
+<div class="box"><h2>Key services for the bot</h2>
 <p>Your Nyx keys always work. Add others here and the bot can manage those too. Tokens are stored encrypted, and this page never shows them again.</p>
 <form id="plug"><label>Service<select id="plug-id"></select></label><div id="plug-fields"></div><button>Connect</button></form>
-<div class="wide"><table><thead><tr><th>Connected</th><th></th><th></th></tr></thead><tbody id="plugs"></tbody></table></div>
+<div class="wide"><table><thead><tr><th>Connected</th><th>Status</th><th></th></tr></thead><tbody id="plugs"></tbody></table></div>
 </div>
-<h2>Icons over heads</h2>
-<p>Everyone who uses your script sees each other's icons. Paste this below the line that loads Nyx, and change <b>${show.id}</b> to your script's name:</p>
+</section>
+
+<section class="view" data-view="trials" hidden>
+<header><h1>Free trials</h1><p>Let people use your script for a while before they need a key. Everyone gets one trial per device, and none after using a real key.</p></header>
+<div class="box"><div class="head"><h2>Who started one</h2></div>
+<p id="tried"></p>
+<form id="hunt"><label>Find<input id="which" maxlength="80" placeholder="Device ID or name"></label><button class="calm">Find</button></form>
+<div class="wide"><table><thead><tr><th>Device</th><th>Name</th><th>Started</th><th>Time played</th><th>Had a key</th><th></th></tr></thead><tbody id="trying"></tbody></table></div>
+<p class="hint"><b>Give a new trial</b> lets a device start again from zero. Names need the <a href="#players">player log</a>, and the time played needs <b>Count = "Playing"</b>.</p>
+</div>
+<div class="box"><h2>Turn it on in your script</h2>
+<p>Put this inside your <b>KeySystem</b>, next to any key service, and change the time to what you like. ${help("free-trial", "How it works")}</p>
+${show.trials}
+</div>
+</section>
+
+<section class="view" data-view="ads" hidden>
+<header><h1>Ad links</h1><p>People finish your Linkvertise or LootLabs link and get a key by themselves. <b>Junkie, Panda, Platoboost, Luarmor and Work.ink do this too, with less to set up.</b> ${help("linkvertise-and-lootlabs", "Every step, explained")}</p></header>
+<div class="box"><h2>1. Make your link</h2>
+<p><b>Linkvertise:</b> make a link with this as its target. Then turn on <b>Anti-Bypassing</b> in your Linkvertise settings and copy the token from there. It counts for all your Linkvertise links.</p>
+${show.linkvertise}
+<p><b>LootLabs:</b> make a link with this as its destination, and copy your API key from the panel.</p>
+${show.lootlabs}
+</div>
+<div class="box"><div class="head"><h2>2. Connect it</h2><span class="count" id="given"></span></div>
+<form id="ad">
+<label>Service<select id="which-ad"><option value="linkvertise">Linkvertise</option><option value="lootlabs">LootLabs</option></select></label>
+<label>Your link<input id="ad-link" type="url" maxlength="300" placeholder="https://" required></label>
+<label>Token<input id="ad-token" type="password" maxlength="200" autocomplete="off"></label>
+<label>How long a key lasts<input id="ad-lasts" maxlength="40" value="1d" required></label>
+${times("ad-lasts", ["6h", "12h", "1d", "3d", "7d"])}
+<button>Save</button>
+</form>
+<p class="hint">The token stays on this server. This page never shows it again, and it doesn't belong in your script.</p>
+<div class="wide"><table><thead><tr><th>Service</th><th>Your link</th><th>A key lasts</th><th></th></tr></thead><tbody id="ad-rows"></tbody></table></div>
+</div>
+<div class="box"><h2>3. Add it to your script</h2>
+<p>Put this inside your <b>KeySystem</b>, with <b>Linkvertise</b> or <b>LootLabs</b> as the name. The <b>Get key</b> button is made for you:</p>
+${show.ads}
+</div>
+</section>
+
+<section class="view" data-view="icons" hidden>
+<header><h1>Icons over heads</h1><p>Everyone who uses your script sees each other's icons. ${help("user-icons", "Looks, shapes and colors")}</p></header>
+<div class="box"><h2>Turn it on in your script</h2>
+<p>Paste this below the line that loads Nyx, and change <b>${show.id}</b> to your script's name:</p>
 ${show.icons}
-<p>Everything else it can do is in the Nyx documentation: <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#key-system">keys</a>, <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#player-log">players</a> and <a href="https://github.com/tazasa/nyx-ui/blob/main/DOCS.md#user-icons">icons</a>.</p>
+</div>
+<div class="box"><h2>Let people pick their own</h2>
+<p>Add this to any section of your menu:</p>
+${show.picker}
+</div>
+</section>
+
+<section class="view" data-view="backup" hidden>
+<header><h1>Backup</h1><p>Keep a copy of your keys, or take everything to another server.</p></header>
+<div class="box"><h2>Backup list</h2>
+<p>So your keys still work when this server can't be reached. Copy it into a text file online, like a GitHub gist, and copy it again now and then. ${help("a-backup-for-your-keys", "How to use it")}</p>
+<div class="row"><button id="backup" type="button">Copy backup list</button></div>
+</div>
+<div class="box"><h2>Move to another server</h2>
+<p>Save everything here in one file, then open the other server's page and load it there. That's your keys, players, blocks, trials and stats. Your bot and ad links have to be connected again. Keep the file to yourself.</p>
+<div class="row"><button id="save" type="button">Save to a file</button></div>
+<form id="load"><label>A file from another Nyx server<input id="load-file" type="file" accept=".json,application/json" required></label><button class="calm">Load it</button></form>
+</div>
+</section>
+</main>
+</div>
+<p id="note" class="gone" role="status"></p>
+<dialog id="sure" aria-labelledby="sure-text"><p id="sure-text"></p><div class="row"><button id="sure-no" type="button" class="calm">Cancel</button><button id="sure-yes" type="button">Yes</button></div></dialog>
 <script>
 const $ = (id) => document.getElementById(id);
-let password = "", doubt = "";
+let password = "", doubt = "", hush = 0;
+function say(text, bad) {
+  $("note").textContent = text;
+  $("note").className = bad ? "bad" : "";
+  clearTimeout(hush);
+  hush = setTimeout(() => $("note").classList.add("gone"), bad ? 9000 : 5000);
+}
+function certain(text, yes) {
+  $("sure-text").textContent = text;
+  $("sure-yes").textContent = yes;
+  $("sure").showModal();
+  return new Promise((done) => {
+    const end = (yes) => { $("sure").onclose = null; $("sure").close(); done(yes); };
+    $("sure-yes").onclick = () => end(true);
+    $("sure-no").onclick = () => end(false);
+    $("sure").onclose = () => end(false);
+  });
+}
+function fill(id, rows, none) {
+  const names = [...$(id).closest("table").querySelectorAll("th")].map((x) => x.textContent);
+  $(id).closest("table").tHead.hidden = rows.length === 0;
+  if (rows.length === 0) {
+    const tr = document.createElement("tr");
+    tr.append(Object.assign(document.createElement("td"), { className: "none", colSpan: names.length, textContent: none }));
+    rows = [tr];
+  } else for (const tr of rows) [...tr.children].forEach((td, i) => { if (names[i]) td.dataset.name = names[i]; });
+  $(id).replaceChildren(...rows);
+}
+function state(id, text, good) {
+  $("is-" + id).textContent = text;
+  $("is-" + id).className = good ? "good" : "";
+}
+function turn() {
+  const all = [...document.querySelectorAll("[data-view]")], id = all.some((v) => v.dataset.view === location.hash.slice(1)) ? location.hash.slice(1) : "start";
+  for (const v of all) v.hidden = v.dataset.view !== id;
+  for (const a of $("nav").children) {
+    if (a.hash !== "#" + id) { a.removeAttribute("aria-current"); continue; }
+    a.setAttribute("aria-current", "page");
+    $("nav").scrollTo({ left: a.offsetLeft - 40, behavior: "smooth" });
+  }
+  scrollTo(0, 0);
+}
 const pause = () => new Promise((done) => setTimeout(done, 1100));
 async function ask(body) {
-  $("note").textContent = doubt = "";
+  doubt = "";
+  $("note").classList.add("gone");
   try {
     const res = await fetch("/admin", { method: "POST", body: JSON.stringify({ password, ...body }) });
     const back = await res.json();
     if (back.ok) return back;
-    $("note").textContent = back.message;
+    say(back.message, true);
     doubt = back.sure || "";
   } catch {
-    $("note").textContent = "The server didn't answer. Try again.";
+    say("The server didn't answer. Try again.", true);
   }
   return null;
 }
 function button(text, body, sure, after) {
   const b = document.createElement("button");
+  b.type = "button";
+  if (/^(Delete|Block|Remove|Forget)/.test(text)) b.className = "risky";
   b.textContent = text;
   b.onclick = async () => {
-    if (sure && !confirm(sure)) return;
+    if (sure && !(await certain(sure, text))) return;
     if (await ask(typeof body === "function" ? body() : body)) after();
   };
   return b;
 }
+const off = (text) => Object.assign(document.createElement("span"), { className: "off", textContent: text });
+function two(big, small) {
+  const box = document.createElement("div");
+  box.append(String(big));
+  if (small) box.append(Object.assign(document.createElement("small"), { textContent: small }));
+  return box;
+}
 function line(cells, buttons) {
   const tr = document.createElement("tr");
-  for (const text of cells) tr.append(Object.assign(document.createElement("td"), { textContent: text }));
+  for (const cell of cells) {
+    const td = document.createElement("td");
+    td.append(cell);
+    tr.append(td);
+  }
   const last = document.createElement("td");
   last.append(...buttons);
   tr.append(last);
@@ -419,50 +690,59 @@ async function meet() {
   const back = await ask({ do: "players", find: $("whom").value, sort: $("rank").value });
   if (!back) return;
   const n = back.sums;
-  $("sums").textContent = "Last 24 hours: " + n.today + ". Last 7 days: " + n.week + ", " + n.fresh + " of them new. Last ${KEEP_DAYS} days: " + n.everyone + ".";
+  $("sums").textContent = n.everyone === 0 ? "Nobody yet. Add the lines at the bottom of this page to your script and people show up here." : "Last 24 hours: " + n.today + ". Last 7 days: " + n.week + ", " + n.fresh + " of them new. Last ${KEEP_DAYS} days: " + n.everyone + ".";
+  $("n-today").textContent = n.today;
+  $("n-week").textContent = n.week;
+  state("players", n.everyone > 0 ? "On, " + n.fresh + " new this week" : "No players yet", n.everyone > 0);
   $("many").textContent = back.players.length < back.total ? "Showing " + back.players.length + " of " + back.total : back.total + (back.total === 1 ? " player" : " players");
-  $("folk").replaceChildren(...back.players.map((p) => line(
-    [p.name || "?", p.user, p.id, p.key ? p.key + "..." : "", when(p.last), when(p.first), p.runs, p.refused],
+  fill("folk", back.players.map((p) => line(
+    [two(p.name || "?", p.user), two(p.id, p.key ? p.key + "..." : ""), two(when(p.last), "First " + when(p.first)), two(p.runs, p.refused ? p.refused + (p.refused === 1 ? " refused key" : " refused keys") : "")],
     [
-      p.userOff ? "Account blocked. " : button("Block account", () => stop(p.user), "Block the account " + (p.name || p.user) + "?", meet),
-      p.deviceOff ? "Device blocked. " : button("Block device", () => stop(p.id), "Block the device " + p.id + "? That stops every account on it.", meet),
+      p.userOff ? off("Account blocked") : button("Block account", () => stop(p.user), "Block the account " + (p.name || p.user) + "?", meet),
+      p.deviceOff ? off("Device blocked") : button("Block device", () => stop(p.id), "Block the device " + p.id + "? That stops every account on it.", meet),
       button("Forget", { do: "forget", id: p.user }, "Delete what is saved about " + (p.name || p.user) + "?", meet),
     ],
-  )));
+  )), $("whom").value ? "Nobody found." : "No players yet.");
   $("stopped").hidden = back.blocks.length === 0;
-  $("stops").replaceChildren(...back.blocks.map((k) => line(
+  fill("stops", back.blocks.map((k) => line(
     [(k.what[0] === "u" ? "Account " : "Device ") + k.name, k.reason || "${NO_REASON}", k.left, when(k.made)],
     [button("Unblock", { do: "unblock", id: k.what }, "", meet)],
-  )));
+  )), "Nobody is blocked.");
 }
 async function tested() {
   const back = await ask({ do: "trials", find: $("which").value });
   if (!back) return;
+  if (!$("which").value) {
+    $("n-trials").textContent = back.total;
+    state("trials", back.total > 0 ? "On, " + back.week + " in the last 7 days" : "No trials yet", back.total > 0);
+  }
   $("tried").textContent = back.total + (back.total === 1 ? " device" : " devices") + " started a trial, " + back.week + " in the last 7 days." + (back.trials.length === 200 ? " Showing the newest 200." : "");
-  $("trying").replaceChildren(...back.trials.map((t) => line(
+  fill("trying", back.trials.map((t) => line(
     [t.id || "?", t.names || "", t.began ? when(t.began) : "Never", t.played, t.keyed ? "Yes" : ""],
     [button("Give a new trial", { do: "again", id: t.device }, "Let " + (t.names || t.id || "this device") + " start a new trial?", tested)],
-  )));
+  )), $("which").value ? "No device found." : "Nobody started a trial yet.");
 }
 async function earn() {
   const back = await ask({ do: "ads" });
   if (!back) return;
-  $("given").textContent = "Keys given out: " + back.today + " in the last 24 hours, " + back.week + " in the last 7 days.";
-  $("ad-rows").replaceChildren(...back.ads.map((a) => line([a.name, a.link, a.lasts], [
+  $("given").textContent = back.today + " keys in 24 hours, " + back.week + " in 7 days";
+  state("ads", back.ads.length ? back.ads.map((a) => a.name).join(" and ") + ", " + back.week + " keys this week" : "Not in use", back.ads.length > 0);
+  fill("ad-rows", back.ads.map((a) => line([a.name, a.link, a.lasts], [
     button("Remove", { do: "noad", id: a.id }, "Stop giving out keys for " + a.name + "? Keys people already have keep working.", earn),
-  ])));
+  ])), "No link connected yet.");
 }
 async function show() {
   const back = await ask({ do: "list", find: $("find").value, kind: $("kind").value, sort: $("order").value });
   if (!back) return false;
   $("total").textContent = back.keys.length < back.total ? "Showing " + back.keys.length + " of " + back.total : back.total + (back.total === 1 ? " key" : " keys");
-  $("rows").replaceChildren(...back.keys.map((k) => {
+  if (!$("find").value && $("kind").value === "mine") $("n-keys").textContent = back.total;
+  fill("rows", back.keys.map((k) => {
     const act = (text, action, sure) => button(text, { do: action, id: k.hash }, sure, show);
     const buttons = [k.off ? act("Turn on", "on") : act("Turn off", "off")];
     if (k.account) buttons.push(act("Free from account", "free", "Let another Roblox account use this key?"));
     buttons.push(act("Delete", "delete", "Delete this key for good?"));
-    return line([k.hint + "...", k.note, k.account || "Not used yet", k.lasts, k.left], buttons);
-  }));
+    return line([k.hint + "...", k.note, k.account || "Not used yet", k.lasts, k.off ? off(k.left) : k.left], buttons);
+  }), $("find").value ? "No key found." : "No keys here yet.");
   return true;
 }
 let services = [], spots = [];
@@ -489,15 +769,18 @@ async function robot(guild) {
   $("bot-in").hidden = !on;
   options($("plug-id"), services, "", $("plug-id").value);
   fields();
-  $("plugs").replaceChildren(...services.filter((s) => s.on).map((s) => line([s.name, s.says], [button("Remove", { do: "unplug", id: s.id }, "Disconnect " + s.name + " from the bot? Its keys stay as they are.", robot)])));
+  state("bot", on ? "Connected as " + back.app.name : "Not connected", on);
+  $("bot-art").hidden = !on;
+  fill("plugs", services.filter((s) => s.on).map((s) => line([s.name, s.says], [button("Remove", { do: "unplug", id: s.id }, "Disconnect " + s.name + " from the bot? Its keys stay as they are.", () => robot())])), "Only your Nyx keys for now.");
   if (!on) return;
   const place = back.place || { roles: [] };
   $("bot-name").textContent = back.app.name;
   $("bot-add").href = "https://discord.com/oauth2/authorize?client_id=" + back.app.id + "&scope=bot+applications.commands&permissions=19456";
   options($("bot-guild"), back.guilds, back.guilds.length ? "" : "Add the bot first", guild || place.guild);
-  options($("bot-log"), back.channels, "No log", place.log);
-  options($("bot-stats"), back.channels, "No stats", place.stats);
-  options($("bot-feed"), back.channels, "No activity", place.feed);
+  const channels = back.channels.map((c) => ({ id: c.id, name: "# " + c.name }));
+  options($("bot-log"), channels, "No log", place.log);
+  options($("bot-stats"), channels, "No stats", place.stats);
+  options($("bot-feed"), channels, "No activity", place.feed);
   $("bot-report").checked = back.place ? place.report === true : true;
   $("bot-tells").replaceChildren(...Object.entries(back.news).map(([id, name]) => {
     const label = document.createElement("label");
@@ -564,10 +847,10 @@ async function dress(zip) {
       else done++;
     }
     await robot($("bot-guild").value);
-    $("note").textContent = "Added " + done + "." + (unused.length ? " The bot has no place for: " + unused.join(", ") + "." : "") + (wrong.length ? " Didn't work: " + wrong.join("; ") + "." : "");
+    say("Added " + done + "." + (unused.length ? " The bot has no place for: " + unused.join(", ") + "." : "") + (wrong.length ? " Didn't work: " + wrong.join("; ") + "." : ""));
   } catch (problem) {
     await robot($("bot-guild").value);
-    $("note").textContent = problem.message;
+    say(problem.message);
   }
   for (const b of both) b.disabled = false;
 }
@@ -582,7 +865,7 @@ $("bot-on").onsubmit = async (e) => {
   e.preventDefault();
   const body = { do: "bot-on", token: $("bot-token").value };
   let back = await ask(body);
-  if (!back && doubt && confirm(doubt)) back = await ask({ ...body, sure: true });
+  if (!back && doubt && (await certain(doubt, "Connect it anyway"))) back = await ask({ ...body, sure: true });
   if (!back) return;
   $("bot-token").value = "";
   robot();
@@ -592,7 +875,7 @@ $("bot-set").onsubmit = async (e) => {
   const back = await ask({ do: "bot-set", guild: $("bot-guild").value, log: $("bot-log").value, stats: $("bot-stats").value, feed: $("bot-feed").value, report: $("bot-report").checked, tells: [...$("bot-tells").querySelectorAll("input:checked")].map((x) => x.value), roles: [...$("bot-roles").querySelectorAll("input:checked")].map((x) => x.value) });
   if (!back) return;
   await robot();
-  $("note").textContent = back.warn || "Saved. Type /panel in your Discord server, or /settings to change how it looks.";
+  say(back.warn || "Saved. Type /panel in your Discord server, or /settings to change how it looks.");
 };
 $("plug").onsubmit = async (e) => {
   e.preventDefault();
@@ -600,18 +883,29 @@ $("plug").onsubmit = async (e) => {
   for (const x of $("plug-fields").querySelectorAll("input")) body[x.name] = x.value;
   if (!(await ask(body))) return;
   await robot();
-  $("note").textContent = "Connected.";
+  say("Connected.");
 };
 $("plug-id").onchange = fields;
 $("bot-guild").onchange = () => robot($("bot-guild").value);
 $("bot-again").onclick = () => robot();
 $("bot-off").onclick = async () => {
-  if (confirm("Disconnect the bot? Its commands disappear from Discord. Your keys stay.") && await ask({ do: "bot-off" })) robot();
+  if ((await certain("Disconnect the bot? Its commands disappear from Discord. Your keys stay.", "Disconnect")) && await ask({ do: "bot-off" })) robot();
 };
 $("enter").onsubmit = async (e) => {
   e.preventDefault();
   password = $("password").value;
-  if (await show()) { $("door").hidden = true; $("room").hidden = false; $("spare").hidden = false; $("crowd").hidden = false; $("tests").hidden = false; $("money").hidden = false; $("bot").hidden = false; meet(); tested(); earn(); robot(); }
+  const go = e.target.querySelector("button");
+  go.disabled = true;
+  const good = await show();
+  go.disabled = false;
+  if (!good) return $("password").select();
+  $("door").hidden = true;
+  $("app").hidden = false;
+  turn();
+  meet();
+  tested();
+  earn();
+  robot();
 };
 $("make").onsubmit = async (e) => {
   e.preventDefault();
@@ -619,7 +913,6 @@ $("make").onsubmit = async (e) => {
   if (!back) return;
   $("new").textContent = back.made.join("\\n");
   $("fresh").hidden = false;
-  $("copy").textContent = "Copy";
   show();
 };
 $("ad").onsubmit = async (e) => {
@@ -628,7 +921,7 @@ $("ad").onsubmit = async (e) => {
   if (!back) return;
   $("ad-link").value = $("ad-token").value = "";
   await earn();
-  $("note").textContent = "Saved.";
+  say("Saved.");
 };
 const moves = ${JSON.stringify(Object.keys(MOVES))};
 $("save").onclick = async () => {
@@ -644,7 +937,7 @@ $("save").onclick = async () => {
       out.tables[table].push(...back.rows);
       n += back.rows.length;
       more = back.rows.length === 500;
-      $("note").textContent = "Saving, " + n + " so far.";
+      say("Saving, " + n + " so far.");
       await pause();
     }
   }
@@ -652,7 +945,7 @@ $("save").onclick = async () => {
   if (!fine) return;
   const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([JSON.stringify(out)], { type: "application/json" })), download: "nyx-server.json" });
   link.click();
-  $("note").textContent = "Saved " + n + " rows.";
+  say("Saved " + n + " rows.");
 };
 $("load").onsubmit = async (e) => {
   e.preventDefault();
@@ -661,7 +954,7 @@ $("load").onsubmit = async (e) => {
   try {
     file = JSON.parse(await $("load-file").files[0].text());
   } catch {}
-  if (!file || file.nyx !== "server" || !file.tables) { $("note").textContent = "This file isn't from a Nyx server."; return; }
+  if (!file || file.nyx !== "server" || !file.tables) { say("This file isn't from a Nyx server."); return; }
   go.disabled = true;
   for (const table of moves) {
     const rows = Array.isArray(file.tables[table]) ? file.tables[table] : [];
@@ -669,13 +962,13 @@ $("load").onsubmit = async (e) => {
       const back = await ask({ do: "load", table, rows: rows.slice(i, i + 400) });
       if (!back) { go.disabled = false; return; }
       n += back.added;
-      $("note").textContent = "Loading, " + n + " so far.";
+      say("Loading, " + n + " so far.");
       await pause();
     }
   }
   go.disabled = false;
   await show();
-  $("note").textContent = "Loaded " + n + " rows. What was already here stayed as it was.";
+  say("Loaded " + n + " rows. What was already here stayed as it was.");
 };
 $("backup").onclick = async () => {
   const back = await ask({ do: "backup" });
@@ -694,8 +987,17 @@ $("stop").onsubmit = async (e) => {
 $("order").onchange = $("kind").onchange = show;
 $("rank").onchange = meet;
 $("search").onsubmit = (e) => { e.preventDefault(); show(); };
+state("icons", "Ready, no setup needed", true);
+addEventListener("hashchange", turn);
+$("leave").onclick = () => location.reload();
+for (const row of document.querySelectorAll("[data-for]")) {
+  const input = $(row.dataset.for), mark = () => { for (const b of row.children) b.classList.toggle("on", b.textContent === input.value.trim()); };
+  for (const b of row.children) b.onclick = () => { input.value = b.textContent; mark(); };
+  input.addEventListener("input", mark);
+  mark();
+}
 ${copying}
-</script>`);
+</script>`, 200, HOME_STYLE);
 }
 
 async function hash(text) {
@@ -968,16 +1270,20 @@ function move(address) {
 }
 
 function again(title, words, id, status) {
-  return page(title, `<h1>${title}</h1><p>${words}</p>${id ? `<p><a class="go" href="/get/${id}">Start again</a></p>` : ""}`, status);
+  return card(title, `<h1>${title}</h1><p>${words}</p>${id ? `<a class="go" href="/get/${id}">Start again</a>` : ""}`, status);
 }
 
 function keyPage(key, lasts) {
-  const time = lasts === undefined ? "" : lasts > 0 ? `<p>It works for <b>${sayTime(lasts)}</b>, starting when you first use it. Use it within ${AD_DAYS} days.</p>` : `<p>Use it within ${AD_DAYS} days.</p>`;
-  return page("Your key", `
+  const time = lasts === undefined ? "" : lasts > 0 ? `<p class="hint">It works for <b>${sayTime(lasts)}</b>, starting when you first use it. Use it within ${AD_DAYS} days.</p>` : `<p class="hint">Use it within ${AD_DAYS} days.</p>`;
+  return card("Your key", `
 <h1>Your key</h1>
 <pre id="key">${key}</pre>
-<button data-copy="key">Copy</button>
-<p>Go back to the game, paste it in and press <b>Unlock</b>. It only works for the first Roblox account that uses it.</p>
+<button class="go" data-copy="key">Copy</button>
+<ol>
+<li>Go back to the game.</li>
+<li>Paste the key into the menu and press <b>Unlock</b>.</li>
+</ol>
+<p class="hint">It only works for the first Roblox account that uses it.</p>
 ${time}
 <script>${copying}
 history.replaceState(null, "", "/key");</script>`);
@@ -1009,7 +1315,7 @@ async function earn(request, db, url) {
   if (step === "get" && !id) {
     if (results.length === 0) return again("No keys here yet", "The owner of this script hasn't set up a link. Ask them where to get a key.", "", 404);
     if (results.length === 1) return move("/get/" + results[0].id);
-    return page("Get a key", `<h1>Get a key</h1><p>Pick one. Finish its steps and you get your key.</p><p>${results.map((a) => `<a class="go" href="/get/${a.id}">${ADS[a.id].name}</a>`).join("")}</p>`);
+    return card("Get a key", `<h1>Get a key</h1><p>Pick one. Finish its steps and you get your key.</p>${results.map((a) => `<a class="go" href="/get/${a.id}">${ADS[a.id].name}</a>`).join("")}`);
   }
   const ad = results.find((a) => a.id === id);
   if (!ad) return again("Nothing here", "The owner of this script doesn't use this link. Ask them where to get a key.", "", 404);
@@ -1338,9 +1644,38 @@ async function addLogo(db, bot, token, again) {
   await saveBot(db, "logo", bot.logo);
 }
 
+const ABOUT = 1;
+function introduce(theirs, logo) {
+  const own = theirs.replace(/(Powered by Nyx UI|Created by Nyx): https:\/\/tazasa\.github\.io\/nyx-ui\/?/g, "").trim();
+  if (own.includes(SITE)) return own;
+  const sign = logo && logo.id ? `<:${logo.name}:${logo.id}>` : "\u2728", credit = `${sign} **Created by Nyx**\n${SITE}`;
+  const whole = `**Keys, players and bans, right in Discord**\n\n\u{1F511} Make and manage keys\n\u{1F465} See who's online\n\u{1F6E1}\uFE0F Ban, unban and give trials\n\u{1F4CA} Live stats and daily reports\n\n${credit}`;
+  if (!own) return whole;
+  return own.length + whole.length + 2 <= 400 ? `${own}\n\n${whole}` : `${own.slice(0, 398 - credit.length)}\n\n${credit}`;
+}
+
+async function describe(db, token) {
+  const { logo } = await loadBot(db), { ok, data } = await discord(token, "GET", "/applications/@me");
+  if (!ok || !data) return;
+  const was = data.description || "", now = introduce(was, logo);
+  if (now !== was && !(await discord(token, "PATCH", "/applications/@me", { description: now })).ok) return;
+  await saveBot(db, "about", String(ABOUT));
+}
+
 async function credits(db, secret) {
   const bot = await loadBot(db);
-  if (bot.app && !bot.logo.id) await addLogo(db, bot, await unseal(bot.rows.token, secret));
+  if (!bot.app) return;
+  const list = JSON.stringify(commands(bot));
+  let sum = list.length;
+  for (let i = 0; i < list.length; i++) sum = (sum * 31 + list.charCodeAt(i)) % 2147483647;
+  const old = !!bot.place && bot.rows.commands !== String(sum);
+  if (bot.logo.id && Number(bot.rows.about) === ABOUT && !old) return;
+  const token = await unseal(bot.rows.token, secret);
+  await addLogo(db, bot, token);
+  if (Number(bot.rows.about) !== ABOUT) await describe(db, token);
+  if (!old) return;
+  await saveBot(db, "commands", String(sum));
+  await sendCommands(bot, token);
 }
 
 function sayLeft(until, now) {
@@ -2877,15 +3212,19 @@ async function botAdmin(request, db, ask, secret) {
     if (before && before !== here && ask.sure !== true) return no("This bot already answers somewhere else.", { sure: "This bot already answers at " + before.slice(0, 150) + ". It will stop working there. Use it here anyway?" });
     await saveBot(db, "app", { id: data.id, name: data.name, verify: data.verify_key });
     await saveBot(db, "token", await seal(typed, secret));
-    if (bot.app && bot.app.id !== data.id) await db.prepare("DELETE FROM bot WHERE name IN ('place', 'emojis', 'logo', 'tick')").run();
-    const credit = "Created by Nyx: " + SITE, about = (data.description || "").trim().replace("Powered by Nyx UI: " + SITE, credit);
-    const set = await discord(typed, "PATCH", "/applications/@me", { interactions_endpoint_url: here, ...(about.includes(SITE) ? { description: about } : { description: about ? about.slice(0, 398 - credit.length) + "\n\n" + credit : credit }) });
+    if (bot.app && bot.app.id !== data.id) await db.prepare("DELETE FROM bot WHERE name IN ('place', 'emojis', 'logo', 'about', 'commands', 'tick')").run();
+    const set = await discord(typed, "PATCH", "/applications/@me", { interactions_endpoint_url: here });
     if (!set.ok) {
       await db.prepare("DELETE FROM bot WHERE name IN ('app', 'token', 'place')").run();
       if (gate) return no("Discord didn't take that. Try again in a moment.");
       return no("Discord couldn't reach this server at " + here + ". The address has to start with https:// and be open to everyone.");
     }
-    await addLogo(db, { app: data, logo: {} }, typed, true).catch((problem) => console.error(problem.say || problem));
+    try {
+      await addLogo(db, { app: data, logo: {} }, typed, true);
+      await describe(db, typed);
+    } catch (problem) {
+      console.error(problem.say || problem);
+    }
     if (gate) gate.restart();
     return answer({ ok: true });
   }
@@ -2975,7 +3314,7 @@ async function botAdmin(request, db, ask, secret) {
 }
 
 export default {
-  status: "Created by Nyx | /panel",
+  status: "\u2728 Created by Nyx",
   host(own) {
     gate = own;
     ICONS_PER_DAY *= 20;
@@ -3016,7 +3355,7 @@ export default {
       }
     }
     if (request.method !== "POST") {
-      if (path !== "/") return page("Nyx server", "<h1>Nothing here</h1>", 404);
+      if (path !== "/") return card("Nyx server", "<h1>Nothing here</h1><p>This page doesn't exist. Check the address.</p>", 404);
       if (!env.DB) return noDatabase();
       return secret.length < 12 ? noPassword(request) : home(request);
     }

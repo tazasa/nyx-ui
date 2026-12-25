@@ -27,7 +27,7 @@ You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a 
 
 **3. Open your server's address.** It ends in `.workers.dev`. The page says **Your server works**.
 
-**4. Copy the code from that page into your script.** There's one piece each for keys, trials, players and icons. [`examples/keys.lua`](../examples/keys.lua) and [`examples/icons.lua`](../examples/icons.lua) are full scripts.
+**4. Type your password and copy the code from that page into your script.** **Keys**, **Players**, **Free trials** and **Icons** in its menu each have their own piece. [`examples/keys.lua`](../examples/keys.lua) and [`examples/icons.lua`](../examples/icons.lua) are full scripts.
 
 Setting it up without the button is explained [in the documentation](../DOCS.md#setting-it-up-by-hand).
 

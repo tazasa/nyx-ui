@@ -1,5 +1,6 @@
 import { h, mark, pic, LOGO } from "./art.js";
 import { keepOf, keysOf, linkOf, linked, names, needsServer, noteOf, trialButton, trialFrom, value } from "./services.js";
+import { badge } from "./badge.js";
 import { themes } from "./themes.js";
 
 const light = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -66,24 +67,34 @@ export function preview(S, facts) {
       S.use.bot && h("div.wire.w3"), S.use.bot && spot("bot", "bot", facts.app?.name || "Your bot", "In Discord")), h("p", {}, lines.map((l) => h("span", {}, l))));
   }
 
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || new URLSearchParams(location.search).has("calm");
+  const wears = (k) => badge(S.v.icons || {}, themes[S.theme] || themes.Ember, k, calm);
+  const person = (k, words) => h("div.person" + (k > 1 ? ".near" : ""), { "data-side": value(S, "icons", "Side") || "Top" }, h("div.body2", {}, h("i.hd"), h("i.bd")), h("div.over", { style: `--gap:${(Number(value(S, "icons", "Offset") || 1) - 1) * 9}px` }, wears(k)), h("small", {}, words));
+  function icons() {
+    const who = value(S, "icons", "Who"), hidden = value(S, "icons", "Show");
+    const real = parseFloat(wears(1).style.width) || 40, beside = ["Left", "Right"].includes(value(S, "icons", "Side")), near = Math.min(2.6, ((beside ? 170 : 280) - real) / real);
+    return h("div.heads", {}, h("div.pair2", {}, near > 1.2 && person(near, "Up close"), person(1, "Real size"), h("p", {}, hidden ? "Nothing shows over heads. Only your own cards use the icons." : who ? "Everyone starts with this one and can pick another in your menu." : "Everyone who uses your script wears this.")));
+  }
+
   let was = "";
   function draw() {
-    const views = [["game", "In game"], S.use.bot && ["discord", "In Discord"], ["plan", "How it fits"]].filter(Boolean);
+    const views = [["game", "In game"], S.use.icons && ["icons", "Over heads"], S.use.bot && ["discord", "In Discord"], ["plan", "How it fits"]].filter(Boolean);
     if (!views.some(([id]) => id === view)) view = "game";
     called.textContent = S.theme || "Ember";
     for (const b of tones.children) b.setAttribute("aria-checked", String(b.dataset.name === (S.theme || "Ember")));
     tabs.replaceChildren(...views.map(([id, name]) => h("button", { type: "button", role: "tab", "aria-selected": String(id === view), onclick: () => { view = id; held = true; draw(); } }, name)));
-    const locked = keysOf(S).length > 0 || S.use.trial, now = view === "game" ? (locked && !open ? "card" : "menu") : view, icon = value(S, "icons", "Icon") || "star";
-    const next = h("div.show", {}, { card, menu, discord, plan }[now](), view === "game" && S.use.icons && h("div.someone", {}, h("span.medal", {}, pic(icon, 2.2)), h("i.hd"), h("i.bd")));
+    const locked = keysOf(S).length > 0 || S.use.trial, now = view === "game" ? (locked && !open ? "card" : "menu") : view;
+    const next = h("div.show", {}, { card, menu, discord, plan, icons }[now](), view === "game" && S.use.icons && h("div.someone", {}, h("span.medal", {}, wears(1)), h("i.hd"), h("i.bd")));
     const same = now === was;
-    if (same && stage.firstChild?.innerHTML === next.innerHTML) return;
+    const plain = (e) => e?.innerHTML.replace(/\bb\d+(?=[ghcs])/g, "b");
+    if (same && plain(stage.firstChild) === plain(next)) return;
     stage.replaceChildren(next);
     if (!same) next.classList.add("in");
     was = now;
   }
   return {
     el, draw,
-    look(id) { if (!held || id === "discord") { view = id; } draw(); },
+    look(id) { if (!held || id === "discord" || (id === "icons" && S.use.icons)) { view = id; } draw(); },
     free() { held = false; },
   };
 }
