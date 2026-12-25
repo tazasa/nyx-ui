@@ -2,7 +2,7 @@ import hashlib, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVER = os.path.join(ROOT, "server")
-SKIP = {"setup/app.json", "setup/exe.json", "setup/Open Nyx Setup.command"}
+SKIP = {"setup/app.json", "setup/exe.json", "setup/Open Nyx App.command"}
 
 
 def files():

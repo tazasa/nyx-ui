@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { LINKS, blank, chosen, find, manages, needsServer, plugOf, problems, running, value } from "./services.js";
+import { desks } from "./desks.js";
 import { history } from "./history.js";
 import { themes } from "./themes.js";
 import { own, shell } from "./update.js";
@@ -71,8 +72,8 @@ async function copy(DB, password) {
   return async (ask, origin) => (await server.fetch(new Request((origin || "http://localhost") + "/admin", { method: "POST", body: JSON.stringify({ password, ...ask }) }), env, { waitUntil: (work) => void Promise.resolve(work).catch(() => {}) })).json();
 }
 
-async function far(address, ask) {
-  for (let turn = 0; turn < 5; turn++) {
+async function far(address, ask, turns = 5) {
+  for (let turn = 0; turn < turns; turn++) {
     let back;
     try {
       back = await fetch(address + "/admin", { method: "POST", body: JSON.stringify(ask), redirect: "manual", signal: AbortSignal.timeout(20000) });
@@ -80,7 +81,7 @@ async function far(address, ask) {
       throw trouble("Nothing answers at this address. Open it in your browser to see if it works.");
     }
     if (back.status === 429) {
-      await wait(15000);
+      if (turn < turns - 1) await wait(15000);
       continue;
     }
     if (back.status >= 300 && back.status < 400) throw trouble("This address leads somewhere else. Use the one that starts with https://");
@@ -367,7 +368,7 @@ function browser() {
 
 export function present(link) {
   if (own) return console.log("NYX OPEN " + link);
-  console.log(shell ? "NYX BROWSER 1" : "Nyx Setup is open. It ends by itself when you close its window.");
+  console.log(shell ? "NYX BROWSER 1" : "The Nyx app is open. It ends by itself when you close its window.");
   const app = browser();
   if (app) {
     const home = mkdtempSync(join(tmpdir(), "nyx-window-"));
@@ -385,7 +386,7 @@ const KINDS = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8"
 
 export async function setup({ database, folder, out = folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex"), update, past }) {
   const check = await checking({ database });
-  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
+  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "home.js", "chart.js", "home.css", "startup.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
   const faces = existsSync(join(folder, "emojis.zip")) ? new Map(unzip(readFileSync(join(folder, "emojis.zip"))).map(([name, body]) => ["/emoji/" + name, body])) : new Map();
   let made = null, busy = false, windows = 0, leaving = null, moved = false;
   const leave = () => {
@@ -395,6 +396,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
   const { version } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
   const stamp = createHash("sha256").update(readFileSync(join(folder, "server.js"))).update(readFileSync(join(folder, "index.js"))).digest("hex").slice(0, 16);
   const kept = past ? history(past, { version, stamp }) : null;
+  const board = past ? desks({ at: join(past, "..", "desk"), database, copy, far, kept }) : null;
   const web = http.createServer(async (request, response) => {
     const at = web.address().port, { pathname, searchParams } = new URL(request.url, "http://x");
     const say = (status, data) => {
@@ -405,7 +407,8 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
     if (request.method === "GET" && Object.hasOwn(files, pathname)) {
       const [name, type] = files[pathname];
       response.writeHead(200, { "Content-Type": type, "Cache-Control": /webp|woff2/.test(type) ? "max-age=3600" : "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'" });
-      return response.end(readFileSync(fileURLToPath(new URL(name, import.meta.url))));
+      const body = readFileSync(fileURLToPath(new URL(name, import.meta.url)));
+      return response.end(name === "setup.html" && searchParams.has("new") ? body.toString().replace("<html ", '<html class="begun news" ') : body);
     }
     if (request.method === "GET" && faces.has(pathname)) {
       response.writeHead(200, { "Content-Type": "image/gif", "Cache-Control": "max-age=3600" });
@@ -433,9 +436,9 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
       }
       const ask = JSON.parse(Buffer.concat(parts).toString() || "{}");
       const given = ask.state || {}, s = { ...blank(), ...given, place: { ...blank().place, ...given.place } };
-      if (pathname === "/hello") return say(200, { ok: true, version, password: randomBytes(15).toString("base64url"), past: kept ? { on: kept.on(), list: kept.list() } : null });
+      if (pathname === "/hello") return say(200, { ok: true, version, password: randomBytes(15).toString("base64url"), past: kept ? { on: kept.on(), list: kept.list() } : null, desk: board ? board.list() : null });
       if (pathname === "/open") {
-        const link = Object.hasOwn(LINKS, ask.what) ? LINKS[ask.what] : /^\d{5,25}$/.test(ask.invite) ? `https://discord.com/oauth2/authorize?client_id=${ask.invite}&scope=bot+applications.commands&permissions=19456` : null;
+        const link = Object.hasOwn(LINKS, ask.what) ? LINKS[ask.what] : /^\d{5,25}$/.test(ask.invite) ? `https://discord.com/oauth2/authorize?client_id=${ask.invite}&scope=bot+applications.commands&permissions=150528` : /^\d{1,16}$/.test(ask.player) ? `https://www.roblox.com/users/${ask.player}/profile` : /^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(ask.message) ? ask.message : null;
         if (link && !quiet) open(link);
         return say(200, { ok: !!link, link });
       }
@@ -462,6 +465,21 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
           return say(200, { ok: true, ...one, file: made || "", gone: !!one.file && !made, stale: !!kept.list().find((x) => x.id === one.id)?.stale });
         }
         return say(200, { ok: true, on: kept.on(), list: kept.list() });
+      }
+      if (pathname === "/desk" && board) {
+        const all = (more) => say(200, { ok: true, ...board.list(), ...more });
+        if (ask.do === "list") return all();
+        if (ask.do === "kinds") return say(200, { ok: true, kinds: await board.kinds() });
+        if (ask.do === "add") return all({ id: await board.add(ask) });
+        if (ask.do === "from") return all({ id: await board.from(ask.id) });
+        if (ask.do === "start") return all({ id: await board.start(ask) });
+        if (ask.do === "change") return all(board.change(ask.id, ask));
+        if (ask.do === "drop") return all(await board.drop(String(ask.id)));
+        if (ask.do === "ask") {
+          const { password, ...body } = ask.body || {};
+          return say(200, await board.ask(String(ask.id), body));
+        }
+        return say(400, { ok: false });
       }
       if (pathname === "/check") {
         const back = await check(String(ask.id), s);

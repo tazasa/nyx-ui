@@ -5,28 +5,37 @@ import { chosen, needsServer, running } from "./services.js";
 
 const MOST = 60, ID = /^[a-z0-9]{12,32}$/;
 
-export function history(at, now) {
-  const spot = (id) => join(at, id + ".nyx"), off = join(at, "off");
-  const write = (file, body) => {
+// files only this app can read: the key lies next to them, so it's against a look at the file, not against someone with the whole computer
+export function vault(at) {
+  const put = (file, body) => {
     writeFileSync(file + ".part", body, { mode: 0o600 });
     renameSync(file + ".part", file);
   };
   const key = () => {
     const file = join(at, "key");
     mkdirSync(at, { recursive: true, mode: 0o700 });
-    if (!existsSync(file)) write(file, randomBytes(32));
+    if (!existsSync(file)) put(file, randomBytes(32));
     return readFileSync(file);
   };
-  const read = (id) => {
-    if (!ID.test(id)) return null;
+  const read = (file) => {
     try {
-      const all = readFileSync(spot(id)), lock = createDecipheriv("aes-256-gcm", key(), all.subarray(0, 12));
+      const all = readFileSync(file), lock = createDecipheriv("aes-256-gcm", key(), all.subarray(0, 12));
       lock.setAuthTag(all.subarray(12, 28));
       return JSON.parse(Buffer.concat([lock.update(all.subarray(28)), lock.final()]).toString());
     } catch {
       return null;
     }
   };
+  const write = (file, data) => {
+    const body = Buffer.from(JSON.stringify(data)), start = randomBytes(12), lock = createCipheriv("aes-256-gcm", key(), start), hidden = Buffer.concat([lock.update(body), lock.final()]);
+    put(file, Buffer.concat([start, lock.getAuthTag(), hidden]));
+  };
+  return { put, read, write };
+}
+
+export function history(at, now) {
+  const box = vault(at), spot = (id) => join(at, id + ".nyx"), off = join(at, "off");
+  const read = (id) => (ID.test(id) ? box.read(spot(id)) : null);
   const ids = () => {
     try {
       return readdirSync(at).filter((name) => name.endsWith(".nyx")).map((name) => name.slice(0, -4)).filter((id) => ID.test(id));
@@ -41,7 +50,7 @@ export function history(at, now) {
     keep(on) {
       mkdirSync(at, { recursive: true, mode: 0o700 });
       if (on) rmSync(off, { force: true });
-      else write(off, "");
+      else box.put(off, "");
     },
     list, read, drop,
     passwordFor(address) {
@@ -62,9 +71,7 @@ export function history(at, now) {
     },
     save(id, state, more = {}) {
       if (!ID.test(id) || existsSync(off) || chosen(state).length === 0) return false;
-      const body = Buffer.from(JSON.stringify({ id, at: Date.now(), done: false, file: "", ...now, ...more, state })), start = randomBytes(12);
-      const lock = createCipheriv("aes-256-gcm", key(), start), hidden = Buffer.concat([lock.update(body), lock.final()]);
-      write(spot(id), Buffer.concat([start, lock.getAuthTag(), hidden]));
+      box.write(spot(id), { id, at: Date.now(), done: false, file: "", ...now, ...more, state });
       const all = ids();
       if (all.length > MOST) for (const one of all.map((name) => ({ name, at: read(name)?.at || 0 })).sort((a, b) => b.at - a.at).slice(MOST)) drop(one.name);
       return true;

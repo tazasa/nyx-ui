@@ -13,7 +13,7 @@ One small server for your script that does six things:
 
 Use what you need. What you don't use does nothing. Every script maker runs their own server. It's free to start, and you don't have to write any code. This page is about Cloudflare, the easiest way. It also runs [on another host](../DOCS.md#on-another-host), like the ones for Discord bots: [download it here](https://tazasa.github.io/nyx-ui/nyx-server.zip).
 
-**The easiest way is [Nyx Setup](https://tazasa.github.io/nyx-ui/bot.html#start),** a small program for Windows that asks for your keys, checks them and sets everything up for you. [It works on a Mac and Linux too](../DOCS.md#the-setup-app).
+**The easiest way is [the Nyx app](https://tazasa.github.io/nyx-ui/bot.html#start),** a program for Windows that asks for your keys, checks them and sets everything up for you. Afterwards it shows your players, keys and stats. [It works on a Mac and Linux too](../DOCS.md#the-nyx-app).
 
 ## Set it up
 
@@ -87,7 +87,7 @@ Copy the `Trial` line from the page into your `KeySystem`, and change the time. 
 
 | On the page | What it does |
 |---|---|
-| **Find** | Looks for a device ID or a name. Names need the player log. |
+| **Find** | Looks for a [Nyx ID](../DOCS.md#nyx-id-or-hwid) or a name. Names need the player log. |
 | **Give a new trial** | Lets that device start again from zero. Tell them to start your script again. |
 
 Only you can do this, because it takes your password. Players never see a reset button, and your script can't reset a trial that's kept here. To find people by name, the [player log](../DOCS.md#player-log) has to be on. [Giving someone a new trial](../DOCS.md#giving-someone-a-new-trial) has every step.
@@ -100,10 +100,10 @@ Copy the `PlayerLog` code from the page into your menu, and change the Discord l
 
 | On the page | What it does |
 |---|---|
-| **Find** | Looks for a name, user ID, device ID or key start. |
+| **Find** | Looks for a name, user ID, [Nyx ID](../DOCS.md#nyx-id-or-hwid) or key start. |
 | **Block account** | Stops that Roblox account. |
 | **Block device** | Stops every account on that device. |
-| **Block someone** | Blocks a user ID or device ID you type in. **Reason** is what they see. **How long** takes [times](../DOCS.md#times) like `20m`, `10d` or `permanent`. Both also count for the two buttons above. |
+| **Block someone** | Blocks a name, user ID, [Nyx ID or HWID](../DOCS.md#nyx-id-or-hwid) you type in. **Reason** is what they see. **How long** takes [times](../DOCS.md#times) like `20m`, `10d` or `permanent`. Both also count for the two buttons above. |
 | **Sort blocks by** | Newest, oldest, least or most time left. |
 | **Unblock** | Lets them back in. |
 | **Forget** | Deletes what's saved about someone. |
@@ -171,5 +171,5 @@ The documentation explains [what it saves, what players are told and what it can
 | `server.js` | The whole server. A few [settings](../DOCS.md#server-settings) are at the top. |
 | `index.js` | Runs `server.js` [on another host](../DOCS.md#on-another-host), starts it again after a crash and copies your data. Cloudflare doesn't use it. |
 | `emojis.zip` | The animated emojis for the Discord bot. |
-| `setup/` | [Nyx Setup](../DOCS.md#the-setup-app), the app that sets everything up. It's also in [the download for Windows](https://tazasa.github.io/nyx-ui/bot.html#start). |
+| `setup/` | [The Nyx app](../DOCS.md#the-nyx-app), with the dashboard and the steps that set everything up. It's also in [the download for Windows](https://tazasa.github.io/nyx-ui/bot.html#start). |
 | `wrangler.jsonc`, `package.json`, `.dev.vars.example` | Settings the button needs. You don't have to touch them. |

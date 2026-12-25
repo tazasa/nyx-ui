@@ -267,7 +267,7 @@ function open() {
       console.error(`data/nyx.db ${what}, so the copy from ${new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC is in place now. Keys made after that are gone.${how === "missing" ? " To start over, delete the whole data folder." : ""}`);
     } else if (how === "damaged") {
       checked = true;
-      after = "Your server's data is damaged and there's no copy of it yet, so some things may not work. Upload a new file from Nyx Setup to repair it.";
+      after = "Your server's data is damaged and there's no copy of it yet, so some things may not work. Upload a new file from the Nyx app to repair it.";
       console.error(after.replace("Your server's data", "data/nyx.db"));
     }
   }
@@ -314,7 +314,7 @@ const ctx = { waitUntil: (work) => void Promise.resolve(work).catch((problem) =>
 
 const gate = { problem: "", socket: null, turn: 0, session: null, tries: 0, up: false, restart };
 const FINAL = {
-  4004: "Discord doesn't accept the bot's token anymore. Copy the new one from Discord's page for your bot and put it in with Nyx Setup, or on this server's page.",
+  4004: "Discord doesn't accept the bot's token anymore. Copy the new one from Discord's page for your bot and put it in with the Nyx app, or on this server's page.",
   4013: "Discord refused the connection. Download the newest version.",
   4014: "Discord refused the connection. Download the newest version.",
 };
@@ -523,6 +523,7 @@ setInterval(() => {
   copy();
   server.scheduled({}, env, ctx).catch((problem) => console.error(problem));
 }, 900000);
+setInterval(() => server.minute(env).catch((problem) => console.error(problem)), 60000);
 
 function leave() {
   gate.turn++;

@@ -1,4 +1,4 @@
---[[ Nyx UI v2.41.0
+--[[ Nyx UI v2.42.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -31,7 +31,7 @@ do
 end
 
 local Library = {
-	Version = "2.41.0",
+	Version = "2.42.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -9841,7 +9841,7 @@ function Extra.BlockedPanel(parent, win, log, onClose)
 		end
 	end
 	if log.Id then
-		local row, label = fact(log.Key and "Your key" or "Your ID", log.Key and maskKey(log.Key) or log.Id, 2)
+		local row, label = fact(log.Key and "Your key" or "Nyx ID", log.Key and maskKey(log.Key) or log.Id, 2)
 		label.Position = UDim2.new(1, -60, 0, 0)
 		label.FontFace = Fonts.Mono
 		local copy, word = KeyButton(row, "Copy", false, UDim2.fromOffset(52, 24), 1)

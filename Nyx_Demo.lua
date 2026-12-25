@@ -1,4 +1,4 @@
--- Nyx UI v2.41.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.42.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.41.0
+--[[ Nyx UI v2.42.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.41.0",
+	Version = "2.42.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -9972,7 +9972,7 @@ function Extra.BlockedPanel(parent, win, log, onClose)
 		end
 	end
 	if log.Id then
-		local row, label = fact(log.Key and "Your key" or "Your ID", log.Key and maskKey(log.Key) or log.Id, 2)
+		local row, label = fact(log.Key and "Your key" or "Nyx ID", log.Key and maskKey(log.Key) or log.Id, 2)
 		label.Position = UDim2.new(1, -60, 0, 0)
 		label.FontFace = Fonts.Mono
 		local copy, word = KeyButton(row, "Copy", false, UDim2.fromOffset(52, 24), 1)
@@ -22031,14 +22031,14 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.41",
+		Version = "2.42",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Your server and its bot start again by themselves after a crash",
-			"They keep copies of your data and repair it",
-			"If your server is down, people with a key still get in",
-			"Pick which service your bot makes keys with, or let it ask",
+			"Nyx Setup is now the Nyx app, with a dashboard for players, keys and stats",
+			"Connect Junkie, KeyAuth and others to it with only an API key",
+			"Your bot can post announcements, now or later",
+			"Nyx IDs and HWIDs from other services have their own names",
 		},
 	},
 })

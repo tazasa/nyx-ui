@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.41.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.42.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -2182,7 +2182,7 @@ Nyx:AddUserIcons({
 })
 ```
 
-**To get an emoji's code,** type a backslash in front of it in Discord, like `\:fire:`, and send it. Copy what appears. A link to the emoji works too. For your bot's emojis, open your bot on the Discord Developer Portal, go to **Emojis** and copy the code there. [The setup app](#the-setup-app) lists your bot's and your server's emojis for you.
+**To get an emoji's code,** type a backslash in front of it in Discord, like `\:fire:`, and send it. Copy what appears. A link to the emoji works too. For your bot's emojis, open your bot on the Discord Developer Portal, go to **Emojis** and copy the code there. [The Nyx app](#the-nyx-app) lists your bot's and your server's emojis for you.
 
 They work in [user icons](#user-icons), the [icon picker](#icon-picker), and as `Icon` or `Image` on [billboards](#billboards) over players and objects, panels, lists and bars.
 
@@ -3402,7 +3402,7 @@ Service = {
 | `Field` | string | - | Where the answer's `true` is, like `"data.valid"`. |
 | `Good` | function | - | `function(answer, code, key) return ok, message end`. Decide yourself. `answer` is the JSON as a table, or `nil`. |
 
-- `{key}`, `{user}` (Roblox user ID), `{name}` (Roblox name), `{hwid}` (this device) and `{place}` (place ID) are filled in, in the address, headers and body.
+- `{key}`, `{user}` (Roblox user ID), `{name}` (Roblox name), `{hwid}` (this device's [HWID](#nyx-id-or-hwid)) and `{place}` (place ID) are filled in, in the address, headers and body.
 - Without `Field` or `Good`, a key works when the answer is just `true`, or JSON with `ok`, `valid` or `success` set to `true`. A `message` in the JSON is shown on the card.
 - `premium`, `tier`, `expires` and `started` (dates or Unix times) and `lifetime` (`true` for a key that never ends) in the JSON end up in [`Window.KeyInfo`](#what-a-key-tells-you).
 - `"banned": true` in the JSON shows [the blocked screen](#banned-players). `reason` and `until` (a date like `"2027-01-31"` or a Unix time) are optional.
@@ -3631,7 +3631,7 @@ How it works depends on [where the time is kept](#where-the-time-is-kept):
 
 | The time is kept | How you reset it | What you need |
 |---|---|---|
-| **On your own server** | Press **Give a new trial** on your server's page. | Server version 2.23 or newer, and your admin password. To find people by name or device ID, turn on the [player log](#player-log) as well. |
+| **On your own server** | Press **Give a new trial** on your server's page. | Server version 2.23 or newer, and your admin password. To find people by name or Nyx ID, turn on the [player log](#player-log) as well. |
 | **On their device** | Call [`Window:ResetTrial()`](#reset-it-from-your-script) in your script, on that player's own device. | Nyx 2.23 or newer, and an executor with `isfile` and `delfile`. |
 | **With your key service** | Give them a new trial key, and call [`Window:ResetTrial()`](#reset-it-from-your-script) on their device, so it takes a second one. | The same |
 | **By your own `Check`** | Change it wherever you keep the time. | Whatever your code needs. |
@@ -3643,7 +3643,7 @@ How it works depends on [where the time is kept](#where-the-time-is-kept):
 3. Press **Give a new trial** in their row, and confirm.
 4. Tell them to start your script again. The **Try it free** button is back, with the full time.
 
-- **To find the right person,** the [player log](#player-log) has to be on. Then you can search by Roblox name. You can also search by device ID, if you give people a button that copies `Nyx:GetDeviceId()`. Without the player log, the list only has device IDs and start times, and `GetDeviceId()` gives a different code than the one on the page.
+- **To find the right person,** the [player log](#player-log) has to be on. Then you can search by Roblox name. You can also search by [Nyx ID](#nyx-id-or-hwid), if you give people a button that copies `Nyx:GetDeviceId()`. Without the player log, the list only has Nyx IDs and start times, and `GetDeviceId()` gives a different code than the one on the page.
 - **If their trial is still running,** nothing changes until they start the script again. With `Count = "Playing"`, their timer goes back to the full time within a few minutes.
 - **It only counts for that device.** There's no button for everyone at once. To give everyone more time, make `Time` longer.
 - **Someone who is blocked** still doesn't get a trial. Unblock them first.
@@ -4059,18 +4059,55 @@ local Icons = Nyx:AddUserIcons({
 
 [`server/README.md`](server/README.md) explains the page and what to do when something is wrong. [`examples/keys.lua`](examples/keys.lua) and [`examples/icons.lua`](examples/icons.lua) are full scripts.
 
-**To update a server [on another host](#on-another-host),** open **History** in [the setup app](#the-setup-app) and press **Update**, or **Get the update file** if your server isn't in the list. You get `update-this.zip`. Stop your server, unpack the file over the old ones and start it again. Your keys, players and settings stay, because they're in `settings.json` and `data`, and neither is in that file.
+**To update a server [on another host](#on-another-host),** open **History** in [the Nyx app](#the-nyx-app) and press **Update**, or **Get the update file** if your server isn't in the list. You get `update-this.zip`. Stop your server, unpack the file over the old ones and start it again. Your keys, players and settings stay, because they're in `settings.json` and `data`, and neither is in that file.
 
 **To update a server on Cloudflare,** replace everything in its `server.js` with the newest [`server/server.js`](server/server.js). If you used the button, do that in the copy on your GitHub, and Cloudflare updates it by itself. If you set it up by hand, choose **Edit code** on your Worker, paste it in and deploy. If you changed settings at the top, change them again. Your keys, blocks, trials, bot, password and address stay. An older server keeps working with a newer Nyx, but without what's new.
 
 > Until December 2026 these were two servers, one for keys and one for icons. If you already have one of those, it keeps working and you don't have to change anything.
 
-### The setup app
+### The Nyx app
 
-A small program that sets everything up for you. You pick what you use, paste your keys, and it checks each one with the real service, so you see right away if something is wrong or missing. It works for Cloudflare and for [any other host](#on-another-host).
+A program for your computer with two parts:
 
-- **Windows:** get **[Nyx Setup](https://tazasa.github.io/nyx-ui/bot.html#start)** and open it. It's one file with everything in it, so there's nothing to install or unpack. Windows may stop you the first time, because the program isn't signed with a paid certificate: press **More info**, then **Run anyway**.
-- **Mac and Linux:** get [nyx-server.zip](https://tazasa.github.io/nyx-ui/nyx-server.zip) and unpack it. Install [Node](https://nodejs.org) 22.13 or newer, open a terminal in the folder and type `npm run setup`. The app opens in your browser.
+- **The [dashboard](#the-dashboard)** shows your players, keys, bans and stats, and posts announcements. It opens first.
+- **[Set up a bot](#setting-up-a-bot-with-the-app)** makes a server and a Discord bot for you, step by step. You only see it when you press the button.
+
+To get it:
+
+- **Windows:** download **[the Nyx app](https://tazasa.github.io/nyx-ui/bot.html#start)** and open it. It's one file with everything in it, so there's nothing to install or unpack. Windows may stop you the first time, because the program isn't signed with a paid certificate: press **More info**, then **Run anyway**.
+- **Mac and Linux:** get [nyx-server.zip](https://tazasa.github.io/nyx-ui/nyx-server.zip) and unpack it. Install [Node](https://nodejs.org) 22.13 or newer, open a terminal in the folder and type `npm run app`. The app opens in your browser.
+
+Until version 2.42 it was called Nyx Setup. If you have that one, it turns into the Nyx app by itself, and your history stays.
+
+#### The dashboard
+
+Connect what you already have. You don't need a Discord bot for it, and with a key service you don't need a server either:
+
+| Connect | What you need | What you get |
+|---|---|---|
+| **A key service** | Its API key. Works with Junkie, KeyAuth, Luarmor, Keygen, Keyforge, LicenseGate, Lemon Squeezy, Polar, Gumroad and [your own API](#your-own-api-for-the-bot). | Its keys, straight from the service. With Junkie also who's online, starts and bans. [What each one can do](#other-key-services-in-the-bot) is the same as in the bot. |
+| **My Nyx server** | Its address and your password. | Everything below, for your server and every key service that's connected to it. |
+| **One you set up here** | Nothing, it's one click. | The same. |
+
+Connect as many as you like, and switch between them with the name at the top left. That's also where you give one its own name and color, or disconnect it. Disconnecting only takes it out of the app.
+
+| Page | What's on it |
+|---|---|
+| **Overview** | Who's online, players, starts, keys and blocks. A chart of the last 7, 30 or 90 days, also as a table. The most used features, executors and games. Each key service with its own numbers. |
+| **Keys** | Every key from every service, with a search and filters. Make new ones, add time, change the note, turn them off, free them from their device or delete them. |
+| **Players** | Who ran your script, who's playing and who has a free trial. Open one to see their keys, their [Nyx ID and their HWID](#nyx-id-or-hwid), and to block them. |
+| **Blocked** | Everyone who's blocked, on your server and at your key services. |
+| **Announce** | Write an [announcement](#announcements) with a preview next to it, post it now or later, and change or delete old ones. Needs your [Discord bot](#discord-bot). |
+
+- **The stats need [`Analytics`](#analytics),** and the players need the [player log](#player-log), both in your script.
+- **Your server has to be version 2.42 or newer.** With an older one the app says so and gives you the [update file](#history).
+- **It looks for new numbers every 30 seconds** while it's open.
+- **Your password and API keys stay on your computer,** encrypted in the app's folder like the [history](#history). They only go to your own server, or to the service they belong to.
+- **Luarmor** only answers addresses you allowed in your Luarmor profile, so add the one of your own internet connection there.
+
+#### Setting up a bot with the app
+
+Press **Set up a bot** at the top. You pick what you use, paste your keys, and the app checks each one with the real service, so you see right away if something is wrong or missing. It works for Cloudflare and for [any other host](#on-another-host), and you can also set up a server without a bot.
 
 | Step | What you do |
 |---|---|
@@ -4095,6 +4132,8 @@ What you get at the end:
 - **A new server on your own host:** one file, `upload-this.zip`, with the bot, your keys and your channels already set up. Upload it, unpack it there and press **Start**. Then paste the address your host shows into the last page of the app: it puts it in your script and can check if your server runs.
 - **Cloudflare, or a server that's running already:** everything is sent to it.
 - **Always:** a whole script to start with, or only the lines for the one you have.
+
+When your server runs, **Open it** on the last page takes you straight to its [dashboard](#the-dashboard).
 
 Without a real key, Luarmor, Platoboost, Work.ink, Lemon Squeezy, Gumroad, Polar and Keyforge don't say if an ID is right. There the app only checks how it looks, and tells you to try a key first. If you also paste a token for the bot, that one is checked for real.
 
@@ -4139,7 +4178,7 @@ Your host needs:
 
 Hosts for Discord bots, like Wispbyte, are worth a look. Free plans change often and can stop your server, so check these four things and their rules first.
 
-**The easiest way is [the setup app](#the-setup-app).** It makes one file with everything set up in it. Without the app:
+**The easiest way is [the Nyx app](#the-nyx-app).** It makes one file with everything set up in it. Without the app:
 
 1. Make a server for **Node.js** at your host.
 2. Upload `nyx-server.zip` to its files and unpack it there. `index.js` has to be at the top, not inside another folder.
@@ -4256,7 +4295,7 @@ Open your server's address, type your password and open **Players**:
 
 Above the table are your totals: people in the last 24 hours, in the last 7 days, how many of those are new, and in the last 30 days. Use **Find** to look up a name, user ID, device or key start. The same device next to many names is one person with many accounts.
 
-**To block someone,** press **Block account** or **Block device** in their row, or type a user ID or device ID under **Block someone**. Blocking the device also stops their other accounts. Fill these in first:
+**To block someone,** press **Block account** or **Block device** in their row, or type a name, user ID, [Nyx ID or HWID](#nyx-id-or-hwid) under **Block someone**. Blocking the device also stops their other accounts. Fill these in first:
 
 - **Reason:** they see this, so write it to them. Leave it empty and it says "No reason given."
 - **How long:** a [time](#times) like `20m`, `3h`, `10d` or `20mo`, or `permanent`. The block ends by itself.
@@ -4265,7 +4304,7 @@ Blocking someone again changes both. **Unblock** ends it right away. **Sort by**
 
 #### What a blocked player sees
 
-Two doors slam shut, and then a card shows the reason, the time that's left, their device ID and your appeal link. Nothing else:
+Two doors slam shut, and then a card shows the reason, the time that's left, their Nyx ID and your appeal link. Nothing else:
 
 - **Nyx asks your server before it shows anything.** If they're blocked, there's no startup, key card, welcome message, menu, notification, keybind or action bar.
 - **Your script stops at `CreateWindow`.** Nothing below that line runs, so make the window first and put the rest of your script under it. Code above it has already run.
@@ -4318,7 +4357,24 @@ Window:PreviewBlocked({ Reason = "Sharing your key.", Time = "3d", Appeal = { Di
 
 It plays the whole thing and brings your menu back when you press **Close**. Nobody gets blocked. Everything is optional: without `Time` it's permanent, and without `Appeal` it uses the one from `PlayerLog`. It returns `false` if something else is in front of the menu.
 
-`Nyx:GetDeviceId()` gives you the player's device ID, for a "Copy my ID" button for example.
+`Nyx:GetDeviceId()` gives you the player's [Nyx ID](#nyx-id-or-hwid), for a "Copy my ID" button for example.
+
+#### Nyx ID or HWID
+
+Two different codes can stand for the same device. Everywhere in Nyx, the name tells you which one it is:
+
+| | Nyx ID | HWID |
+|---|---|---|
+| **Looks like** | `K7QM-3XWD` | Longer, like `9f2c41d07b...` |
+| **Who makes it** | Your Nyx server, one for each device | Junkie, Luarmor, KeyAuth or another key service |
+| **You see it** | In the player log, with free trials, and on the card blocked players get | On the keys of that service, with its name in front, like **Junkie HWID** |
+| **Blocking it** | Your server blocks the device, for every account on it | The service bans the device, for every script that asks that service |
+
+- **You can type either one.** `/ban`, `/players`, the app and your server's page all take a Roblox name, a user ID, a Nyx ID or a HWID, and work out which one it is.
+- **Is it the same device?** Often your server can tell, and says so: "The same device as the Nyx ID `K7QM-3XWD`". Blocking the HWID then blocks both. The device has to have started your script with the [player log](#player-log) on.
+- **Sometimes it can't tell.** Some services make a HWID in their own way, and then it matches nothing on your server. The service can still ban it.
+- **A Nyx ID can't be turned back into a HWID.** That's on purpose, so your list never has anyone's real hardware ID in it.
+- **A player who sends you a code** from the blocked card is sending you their Nyx ID. A code from the service's own window or bot is its HWID.
 
 #### Who's online
 
@@ -4340,9 +4396,9 @@ Nyx then tells your server every 5 minutes that they're still there, and stops w
 
 #### What it saves
 
-The Roblox name and user ID, the device ID, the first and last run, the number of runs, refused keys, and the start of their key. With [`Analytics`](#analytics) also the executor, phone or PC, and the game. Nothing else.
+The Roblox name and user ID, the Nyx ID, the first and last run, the number of runs, refused keys, and the start of their key. With [`Analytics`](#analytics) also the executor, phone or PC, and the game. Nothing else.
 
-- **The real hardware ID never leaves the player's computer.** Nyx scrambles it first, and your server turns that into the short code.
+- **The real hardware ID never leaves the player's computer.** Nyx scrambles it first, and your server turns that into the short [Nyx ID](#nyx-id-or-hwid).
 - **Players are told,** unless you [turn that off](#telling-players).
 - **It's deleted after 30 days** without a run, except for the [free trials](#free-trial). The server cleans up once a day when someone starts your script, and when you open the list. Blocks stay until they end or you remove them. **Forget** deletes someone right away, for when they ask you to.
 
@@ -4357,7 +4413,7 @@ PlayerLog = {
 },
 ```
 
-`Notice = "Your own words"` keeps the line and changes the text. In [the setup app](#the-setup-app) it's under **More options** of the player log.
+`Notice = "Your own words"` keeps the line and changes the text. In [the Nyx app](#the-nyx-app) it's under **More options** of the player log.
 
 **If you turn it off, say it somewhere else,** like in your Discord or where people get your script. `Notice = false` only hides the line, the same things are still saved. In many countries people have to be told what's saved about them, also when it's only a name and an ID.
 
@@ -4366,7 +4422,7 @@ PlayerLog = {
 #### Good to know
 
 - **It can be faked.** The script runs on the player's computer, so someone who edits it can send another name or device, or nothing. Blocking works best together with keys from the same server, because then they still need a key that works.
-- **Some executors can't tell devices apart.** Nyx then uses the device ID Roblox gives, or the account if there's none either.
+- **Some executors can't tell devices apart.** Nyx then uses the ID Roblox gives the device, or the account if there's none either.
 - **It uses one request per start,** and more with [`Online`](#whos-online). With keys from the same server, the check of a saved key counts for both. Before someone sees your key card, it uses one more to ask if they're blocked. That one saves nothing.
 - **The start waits for your server's answer.** That's usually well under a second, and never more than 6.
 - **If your server can't be reached,** nobody is logged or blocked. That includes people who get in through your [backup list](#a-backup-for-your-keys).
@@ -4458,7 +4514,7 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 
 #### Setting up the bot
 
-[The setup app](#the-setup-app) can do steps 3 to 5 for you. By hand:
+[The Nyx app](#setting-up-a-bot-with-the-app) can do steps 3 to 5 for you. By hand:
 
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications), press **New Application** and give your bot a name. That name and its picture are what people see.
 2. Open **Bot** on the left, press **Reset Token** and copy the token. Leave the rest of that site alone, your server fills it in.
@@ -4482,7 +4538,8 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 | `/stats` | Players, time played, most used features, executors and games, for today, 7 or 30 days. See [Analytics](#analytics). |
 | `/players` | Who ran your script, with buttons to block them. Needs the [player log](#player-log). |
 | `/online` | Who's using your script right now. See [who's online](#whos-online). |
-| `/ban`, `/unban`, `/bans` | Blocks people by Roblox name, user ID or device ID, with a time and a reason, and lets them back in. With Junkie, their devices are banned there too. |
+| `/ban`, `/unban`, `/bans` | Blocks people by Roblox name, user ID, [Nyx ID or HWID](#nyx-id-or-hwid), with a time and a reason, and lets them back in. With Junkie, their devices are banned there too. |
+| `/announce` | Posts [announcements](#announcements) in one of your channels, now or later. |
 | `/trial` | Gives a device a [new free trial](#giving-someone-a-new-trial). |
 | `/settings` | Changes [how the bot looks and what it says](#changing-how-the-bot-looks). Only for admins. |
 
@@ -4506,6 +4563,7 @@ Type `/settings`. Everything there is a menu or a button, it's saved right away,
 | **Activity** | What gets posted, whether it names the executor, the device and the game, and how the time is written. |
 | **Words** | Every message, in your own words. |
 | **Panel** | Which numbers and buttons `/panel` has. |
+| **Announcements** | Which channel, ping and kind an [announcement](#announcements) starts with, and who can post them. |
 | **Channels and staff** | Where the bot posts, and who can use it. |
 
 In your own words, names in curly brackets are filled in for you. The bot shows which ones each message has:
@@ -4524,6 +4582,28 @@ In your own words, names in curly brackets are filled in for you. The bot shows 
 | `{bot}`, `{keys}`, `{time}` | Your bot's name, and how many keys you sent and how long they last. |
 
 **Back to normal** undoes all of it, except your channels and staff. **Created by Nyx** at the bottom, with its icon, stays. Every message gets it right before it goes out, and in a copy of the server where its words or link were changed, the bot only answers that the credit was changed. Keys, players and icons go on working there, so nobody who plays is locked out.
+
+#### Announcements
+
+News, updates, giveaways or "it's down right now", posted by your bot in the same style as everything else. Type `/announce new`, press **Announce** in `/panel`, or use **Announce** in [the Nyx app](#the-dashboard).
+
+1. Write a title or some text, or both. A picture and a button with a link are optional. Discord's formatting works, like `**bold**` and lists.
+2. You see it first, and only you. There you pick the channel, who gets pinged and what kind it is.
+3. Press **Post it**, or **Post it later** with a [time](#times) like `3h` or `2d`.
+
+| Choice | What's in it |
+|---|---|
+| **Kind** | News, Update, Not working, Works again, Event, Giveaway, Reminder, or only your words. It sets the emoji and the color. |
+| **Ping** | Nobody, @here, @everyone or a role. |
+| **Channel** | Any channel the bot can write in. In an announcement channel you can also share it with the servers that follow it. |
+
+- **`/announce list`** has the last ones. Change one and it changes in Discord too, without a new ping. Delete it and it's gone there as well.
+- **Pings need a permission.** Bots invited with 2.42 or newer have it. For an older one, open **Server Settings**, **Roles** and the bot's role in Discord, and turn on **Mention @everyone, @here and All Roles**. Without it the bot says so and posts it without a notification.
+- **Staff can't ping more than they may themselves.** Someone who can't use @everyone in that Discord server can't do it through the bot either.
+- **Who can post** is all your staff, or only admins. That and what a new one starts with is under **Announcements** in `/settings`.
+- **Later means up to 15 minutes late** on Cloudflare, because its timer runs every 15 minutes. On [another host](#on-another-host) it's a minute at most.
+
+This posts in Discord. To tell people inside your script, use a [notification](#notifications) or the changelog.
 
 #### Other key services in the bot
 
@@ -4571,7 +4651,7 @@ This only changes the bot. Which keys your script takes is up to [`Service` in y
 
 #### Junkie in the bot
 
-Paste your Junkie API key once, in the setup app or on your server's page. The bot gets all of this by itself:
+Paste your Junkie API key once, in the Nyx app or on your server's page. The bot gets all of this by itself:
 
 | | What you see |
 |---|---|
@@ -5857,7 +5937,7 @@ Every public function and value. Links go to the full description.
 | `Nyx:ListConfigs()` | list | [Configs](#configs) |
 | `Nyx:DeleteConfig(name)` | `ok, reason` | [Configs](#configs) |
 | `Nyx:SetAutoload(name)` | `ok, reason` | [Configs](#configs) |
-| `Nyx:GetDeviceId()` | string | The player's device ID, like `K7QM-3XWD`. See [Player log](#player-log). |
+| `Nyx:GetDeviceId()` | string | The player's [Nyx ID](#nyx-id-or-hwid), like `K7QM-3XWD`. See [Player log](#player-log). |
 | `Nyx:HashKey(key)` | string | [A scrambled key](#a-list-of-keys-online) |
 | `Nyx:GetAutoload()` | string or nil | [Configs](#configs) |
 | `Nyx:CheckFeatures(list)` | `ok, missing, rows` | [Script requirements](#script-requirements) |
@@ -5885,7 +5965,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.41.0"`. |
+| `Nyx.Version` | string | `"2.42.0"`. |
 
 ### Window
 

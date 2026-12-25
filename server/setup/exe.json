@@ -1,7 +1,7 @@
 {
-  "shell": 1,
-  "version": "2.37.0",
-  "url": "https://github.com/tazasa/nyx-ui/releases/download/v2.37.0/NyxSetup.exe",
-  "size": 34303488,
-  "sha256": "b66cdfc10f9a9553cac7755481cf9a35d1b45f3059197dffa44bf834bade81f4"
+  "shell": 2,
+  "version": "2.42.0",
+  "url": "https://github.com/tazasa/nyx-ui/releases/download/v2.42.0/NyxApp.exe",
+  "size": 34524160,
+  "sha256": "cf0f0cb2c8f3843e3f2e6dc04d39b411fc312a389b6d7af4bdc82922a10796ed"
 }

@@ -20,8 +20,8 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: AssemblyTitle("Nyx Setup")]
-[assembly: AssemblyProduct("Nyx Setup")]
+[assembly: AssemblyTitle("Nyx App")]
+[assembly: AssemblyProduct("Nyx App")]
 [assembly: AssemblyCompany("Nyx UI")]
 [assembly: AssemblyCopyright("MIT licence, github.com/tazasa/nyx-ui")]
 [assembly: ComVisible(false)]
@@ -241,7 +241,7 @@ sealed class Window : Form
 
     public Window()
     {
-        Text = "Nyx Setup";
+        Text = "Nyx App";
         BackColor = Dark;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode = AutoScaleMode.None;
@@ -324,7 +324,7 @@ sealed class Window : Form
         }
         catch (Exception problem)
         {
-            Stop("Nyx Setup couldn't start.\n\n" + problem.Message);
+            Stop("The Nyx app couldn't start.\n\n" + problem.Message);
         }
     }
 
@@ -350,7 +350,7 @@ sealed class Window : Form
         view.CoreWebView2.ProcessFailed += (s, e) =>
         {
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) Later(() => view.Reload());
-            else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Later(() => Stop("The window stopped working. Open Nyx Setup again."));
+            else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Later(() => Stop("The window stopped working. Open the Nyx app again."));
         };
     }
 
@@ -495,14 +495,14 @@ sealed class Window : Form
             Finish();
             return;
         }
-        Stop("Nyx Setup stopped. Open it again." + (why == "" ? "" : "\n\n" + why));
+        Stop("The Nyx app stopped. Open it again." + (why == "" ? "" : "\n\n" + why));
     }
 
     void Stop(string words)
     {
         if (leaving) return;
         leaving = true;
-        MessageBox.Show(this, words, "Nyx Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        MessageBox.Show(this, words, "Nyx App", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         Finish();
     }
 

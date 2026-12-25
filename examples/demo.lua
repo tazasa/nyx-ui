@@ -58,14 +58,14 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.41",
+		Version = "2.42",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Your server and its bot start again by themselves after a crash",
-			"They keep copies of your data and repair it",
-			"If your server is down, people with a key still get in",
-			"Pick which service your bot makes keys with, or let it ask",
+			"Nyx Setup is now the Nyx app, with a dashboard for players, keys and stats",
+			"Connect Junkie, KeyAuth and others to it with only an API key",
+			"Your bot can post announcements, now or later",
+			"Nyx IDs and HWIDs from other services have their own names",
 		},
 	},
 })

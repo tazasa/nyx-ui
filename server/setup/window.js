@@ -5,7 +5,9 @@ import { chooser } from "./chooser.js";
 import { also, emoji, names as GLYPHS } from "./icons.js";
 import { themes } from "./themes.js";
 import { iconsLike } from "./words.js";
+import { home } from "./home.js";
 import { preview, wear } from "./preview.js";
+import { plain, startup } from "./startup.js";
 
 const $ = (q, at = document) => at.querySelector(q), pass = location.hash.slice(1), asked = new URLSearchParams(location.search);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || asked.has("calm"), testing = asked.has("test");
@@ -15,7 +17,7 @@ const post = async (path, body = {}) => {
   try {
     return await (await fetch(path, { method: "POST", headers: { "x-pass": pass }, body: JSON.stringify(body) })).json();
   } catch {
-    return { ok: false, message: "Nyx Setup isn't running anymore. Close this window and open it again." };
+    return { ok: false, message: "The Nyx app isn't running anymore. Close this window and open it again." };
   }
 };
 async function* stream(path, body = {}, signal) {
@@ -175,8 +177,24 @@ function taken() {
   e.hidden = !near();
   return e;
 }
+let place = "home";
+function goto(where, id) {
+  const root = document.documentElement, moved = place !== where;
+  place = where;
+  root.classList.toggle("at-home", where === "home");
+  root.classList.remove("peek");
+  $("#other").replaceChildren(...(where === "home" ? [glyph("bot", 17), h("span", {}, "Set up a bot")] : [pic("stats", 2.3), h("span", {}, "Dashboard")]));
+  $("#other").title = where === "home" ? "Set up a bot" : "Dashboard";
+  if (where === "home") board.show(id);
+  else {
+    board.hide();
+    if (moved) { wear(S.theme || "Ember"); draw(true, 1); }
+  }
+}
+$("#other").onclick = () => goto(place === "home" ? "setup" : "home");
 function to(id) {
-  const place = (x) => STEPS.findIndex(([y]) => y === x), way = Math.sign(place(id) - place(step));
+  if (place === "home") goto("setup");
+  const place2 = (x) => STEPS.findIndex(([y]) => y === x), way = Math.sign(place2(id) - place2(step));
   step = id;
   been.add(id);
   skip[id] = false;
@@ -637,7 +655,7 @@ async function finish() {
     burst();
     return;
   }
-  const row = rows.find((r) => !r.done), message = (last && last.message) || "Nyx Setup stopped. Open it again.";
+  const row = rows.find((r) => !r.done), message = (last && last.message) || "The Nyx app stopped. Open it again.";
   if (row) { row.sign.className = "sign bad"; row.sign.textContent = "!"; row.e.classList.add("bad"); row.small.textContent = message; }
   else $("#rows").append(h("div.item.bad", {}, h("span.sign.bad", {}, "!"), h("div", {}, message)));
   $("#page h1").textContent = "That didn't work";
@@ -657,12 +675,13 @@ async function renew(id, cloud) {
   past = { ...past, on: back.on, list: back.list };
   counted();
   if (result) result.stale = cloud && result.stale;
-  result = { ok: true, file: back.file, renewed: true, cloud, id, was: [result, step] };
+  result = { ok: true, file: back.file, renewed: true, cloud, id, was: [result, step, place] };
   step = "done";
+  goto("setup");
   draw(true, 1);
 }
 function renewed() {
-  const name = result.file.split(/[\\/]/).pop(), folder = result.file.split(/[\\/]/).slice(-2, -1)[0], leave = h("button.go.calm.small", { type: "button", onclick: () => { [result, step] = result.was; draw(true, -1); } }, "Done");
+  const name = result.file.split(/[\\/]/).pop(), folder = result.file.split(/[\\/]/).slice(-2, -1)[0], leave = h("button.go.calm.small", { type: "button", onclick: () => { const [was, at, from] = result.was; [result, step] = [was, at]; draw(true, -1); if (from === "home") goto("home"); } }, "Done");
   const stays = h("p.say", {}, "Your keys, players, bans and settings stay exactly as they are", result.cloud ? "." : ": they're in the data folder and in settings.json, and this file has neither.");
   if (result.cloud) return [title("Update your Cloudflare server"), lead("It gets everything new and keeps what it has."), h("section.box", {}, h("header", {}, mark("cloudflare"), h("h3", {}, "Three steps"), link("Help", "server")), h("ol.steps", {},
     h("li", {}, h("button.link", { type: "button", onclick: async (e) => { const at = e.currentTarget, back = await post("/past", { do: "code" }); if (!back.ok) return toast(back.message); await copy(at, back.code); if (result.id) { past = { ...past, ...await post("/past", { do: "renew", id: result.id }) }; if (result.was[0]) result.was[0].stale = false; counted(); } } }, "Copy the new server.js"), "."),
@@ -729,12 +748,28 @@ function finished() {
       : h("ol.steps", {}, h("li", {}, "Upload ", h("b", {}, name), " to your new Node.js server and unpack it there."), h("li", {}, "Set the start file to ", h("code", {}, "index.js"), " if it asks, and press ", h("b", {}, "Start"), "."), S.use.bot && h("li", {}, "Type ", h("b", {}, "/panel"), " in Discord."))),
     result.gone && h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => change("done") }, "Make the whole file again"), h("p", {}, "For a new server. On one that's running, its password and settings would change.")),
     ask && located(),
+    dashboard(),
     needsServer(S) && (fresh || result.when) && doorway(),
     running(S) && S.use.bot && lead("Type ", h("b", {}, "/panel"), " in Discord to start, and ", h("b", {}, "/settings"), " to choose where new keys come from and how the bot looks."),
     any && h("div.tabs", { role: "tablist", "aria-label": "Your script" }, tab("new", "A new script"), tab("mine", "I have a script")),
     codes,
     h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => change("keys") }, "Change something")),
   ];
+}
+function dashboard() {
+  if (!needsServer(S) || !hello.desk) return null;
+  const b = h("button.go.small", { type: "button", onclick: async () => {
+    b.disabled = true;
+    b.classList.add("busy");
+    const back = await post("/desk", { do: "add", ...S, name: S.name.trim() });
+    b.disabled = false;
+    b.classList.remove("busy");
+    if (!back.ok) return toast(back.message);
+    board.take(back);
+    goto("home", back.id);
+  } }, "Open it"), e = h("div.item.n-door", {}, glyph("layout-dashboard", 20), h("div", {}, h("b", {}, "See it all in the dashboard"), h("small", {}, "Players, keys, bans and announcements, right in this app. Your server has to be running.")), b);
+  paints.push(() => { e.hidden = !S.address.trim() || !!addressWrong(S); });
+  return e;
 }
 async function change(where) {
   result = null;
@@ -766,6 +801,7 @@ async function reopen(id) {
   wear(S.theme || "Ember");
   $("#hub").value = S.name;
   step = back.done ? "done" : "fill";
+  goto("setup");
   draw(true, 1);
   if (!back.done && S.use.bot && !tokenWrong(S)) { delete S.checked.bot; await check("bot"); }
 }
@@ -787,7 +823,7 @@ function pastList() {
     const low = find.value.trim().toLowerCase(), left = all.filter((x) => low.split(/\s+/).every((w) => `${x.name} ${x.bot} ${find0(x)} ${when(x.at)} ${x.stale ? "out of date update" : x.done ? "finished" : "not finished"}`.toLowerCase().includes(w)));
     list.replaceChildren(...left.map(row));
     none.hidden = left.length > 0;
-    none.textContent = all.length ? `Nothing called "${find.value.trim()}".` : past.on ? "Nothing here yet. It fills up by itself while you use Nyx Setup." : "Nothing is kept while this is off.";
+    none.textContent = all.length ? `Nothing called "${find.value.trim()}".` : past.on ? "Nothing here yet. It fills up by itself when you set something up." : "Nothing is kept while this is off.";
   };
   find.addEventListener("input", fill);
   const tick = h("input", { type: "checkbox", onchange: async () => { past = { ...past, ...await post("/past", { do: "keep", on: tick.checked }) }; savedAs = ""; paint(); pastList(); } });
@@ -833,6 +869,11 @@ function draw(fresh, way = 0) {
   paint();
 }
 
+const server = { get version() { return $("#version").textContent.replace("Version ", ""); }, carry: carryOn };
+const board = home({ post, toast, wear, calm, copy, renew, past: server, sure: (...words) => ask(...words), setup: () => goto("setup") });
+$("#app").append(board.el);
+$("nav").append(board.tabs);
+
 let answer = null;
 function ask(words, about, yes, no) {
   const at = $("#ask");
@@ -847,6 +888,9 @@ $("#ask").addEventListener("cancel", () => { $("#ask").returnValue = "no"; });
 function toast(words) {
   const e = $("#toast");
   e.textContent = words;
+  e.popover = "manual";
+  if (e.matches(":popover-open")) e.hidePopover();
+  e.showPopover();
   e.classList.remove("on");
   void e.offsetWidth;
   e.classList.add("on");
@@ -858,7 +902,7 @@ if (shell) {
   $("#grip").addEventListener("pointerdown", (e) => { if (e.button === 0) tell("top"); });
   shell.addEventListener("message", async (e) => {
     if (e.data === "closing" && !working && past?.on) { await store(); if (!unsaved) return tell("leave"); }
-    if (e.data === "closing" && await ask(working ? "Stop now?" : "Close Nyx Setup?", working ? "It's still setting things up. Your server would only have half of it." : "What you filled in isn't saved anywhere.", "Close it", "Stay here")) tell("leave");
+    if (e.data === "closing" && await ask(working ? "Stop now?" : "Close the Nyx app?", working ? "It's still setting things up. Your server would only have half of it." : "What you filled in isn't saved anywhere.", "Close it", "Stay here")) tell("leave");
     document.documentElement.classList.toggle("big", e.data === "big" || (e.data !== "normal" && document.documentElement.classList.contains("big")));
   });
 } else addEventListener("beforeunload", (e) => { if (unsaved && !testing) e.preventDefault(); });
@@ -882,79 +926,6 @@ looking.end = (async () => {
   looking.over = true;
 })();
 
-const letters = "ABCDEFGHJKLMNPRSTUVXYZ";
-async function spell(word) {
-  const at = $(".word"), all = [...word].map(() => h("i.busy"));
-  at.replaceChildren(...all);
-  const from = performance.now();
-  await new Promise((done) => {
-    const frame = (now) => {
-      let left = false;
-      all.forEach((e, i) => {
-        if (now - from >= 160 + i * 75) {
-          if (e.classList.contains("busy")) { e.textContent = word[i]; e.classList.remove("busy"); }
-          return;
-        }
-        left = true;
-        if (now - (e.last || 0) > 45) { e.last = now; e.textContent = letters[Math.floor(Math.random() * letters.length)]; }
-      });
-      if (left) requestAnimationFrame(frame); else done();
-    };
-    requestAnimationFrame(frame);
-  });
-}
-const under = (words) => { const e = $(".under"); if (e.textContent === words && e.classList.contains("on")) return; e.classList.remove("on"); setTimeout(() => { e.textContent = words; e.classList.add("on"); }, e.textContent ? 220 : 0); };
-async function startup(version, updated) {
-  const canvas = $("#intro canvas"), pen = canvas.getContext("2d"), k = Math.min(devicePixelRatio || 1, 2), bar = $(".track b"), color = (part) => { const e = h("i", { style: "color:var(--a)" }); $("#intro").append(e); const [r, g, b] = getComputedStyle(e).color.match(/[\d.]+/g); e.remove(); return `rgba(${r},${g},${b},${part})`; };
-  $(".ver").textContent = "v" + version;
-  canvas.width = canvas.height = 330 * k;
-  pen.scale(k, k);
-  const dust = Array.from({ length: 26 }, () => ({ x: 30 + Math.random() * 270, y: 30 + Math.random() * 270, r: 0.4 + Math.random() * 0.8, p: Math.random() * 7 })), sparks = [], hue = color(1), half = color(0.55), none = color(0);
-  let from = 0, over = false, last = performance.now(), full = 0;
-  const LINE = updated ? 700 : 1500, ended = new Promise((done) => {
-    const frame = (now) => {
-      const gone = (now - last) / 1000, dt = Math.min(0.05, gone);
-      last = now;
-      pen.clearRect(0, 0, 330, 330);
-      for (const d of dust) { pen.globalAlpha = 0.25 + 0.3 * Math.sin(now / 600 + d.p); pen.fillStyle = "#fff"; pen.beginPath(); pen.arc(d.x, d.y + Math.sin(now / 1400 + d.p) * 5, d.r, 0, 7); pen.fill(); }
-      if (from) {
-        const t = Math.min(1, (now - from) / LINE), ease = t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2, most = looking.over && !looking.link ? 1 : looking.version ? 0.35 + 0.65 * looking.part : 0.35;
-        full = Math.max(full, Math.min(ease, full + gone * 1.6, most));
-        const x = 44 + 242 * full;
-        bar.style.width = full * 100 + "%";
-        if (full < 1 && Math.random() < dt * 60) sparks.push({ x, y: 274, u: -30 - Math.random() * 70, v: -20 - Math.random() * 60, l: 1 });
-        const glow = pen.createRadialGradient(x, 275, 0, x, 275, 15);
-        glow.addColorStop(0, "rgba(255,225,205,.95)"); glow.addColorStop(0.25, half); glow.addColorStop(1, none);
-        pen.globalAlpha = 1; pen.fillStyle = glow; pen.fillRect(x - 15, 260, 30, 30);
-        if (full >= 1) done();
-      }
-      for (const s of sparks) { s.l -= dt * 1.7; s.x += s.u * dt; s.y += s.v * dt; s.v += 90 * dt; if (s.l > 0) { pen.globalAlpha = s.l; pen.fillStyle = hue; pen.beginPath(); pen.arc(s.x, s.y, 1.3, 0, 7); pen.fill(); } }
-      if (!over) requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-  });
-  if (!updated) {
-    await sleep(450);
-    spell("NYX");
-    setTimeout(() => under("LIBRARY"), 150);
-    await sleep(1000);
-  }
-  from = performance.now();
-  if (updated) under(`Updated to version ${version}`);
-  await sleep(updated ? 0 : 450);
-  spell("SETUP").then(() => { if (!updated && !looking.version) under("Your keys, your bot, your server"); });
-  const words = setInterval(() => { if (looking.version && !looking.link) under(looking.part < 1 ? `Getting version ${looking.version}` : "Starting the new version"); }, 120);
-  const late = setTimeout(() => { $("#skip").hidden = looking.over; }, 9000);
-  await Promise.race([ended, new Promise((done) => { $("#skip").onclick = () => { looking.stop.abort(); done(); }; })]);
-  await looking.end;
-  clearInterval(words);
-  clearTimeout(late);
-  $("#skip").hidden = true;
-  if (looking.link) return false;
-  await sleep(updated ? 650 : 260);
-  over = true;
-  return true;
-}
 function open() {
   const intro = $("#intro"), root = document.documentElement;
   if (calm) { intro.remove(); root.classList.add("ready"); return; }
@@ -966,13 +937,15 @@ function open() {
   fly.animate([{ transform: "none", opacity: 0 }, { transform: "scale(1.08)", opacity: 1, offset: 0.18, easing: "cubic-bezier(.65,0,.15,1)" }, { transform: `translate(${goal.x - from.x}px,${goal.y - from.y}px) scale(${k})`, opacity: 1 }], { duration: 900, fill: "both" }).onfinish = () => { root.classList.add("landed"); fly.remove(); intro.remove(); };
 }
 
+const updated = asked.has("new"), again = updated || performance.getEntriesByType("navigation")[0]?.type === "reload";
 const pictures = ["isle.webp", ...LOGOS.map((name) => `logos/${name}.webp`)].map((src) => Object.assign(new Image(), { src }));
-const pictured = () => Promise.all(pictures.map((i) => i.decode().catch(() => {})));
+const pictured = Promise.all(pictures.map((i) => i.decode().catch(() => {})));
+if (asked.has("big")) document.documentElement.classList.add("big");
 wear("Ember");
 tell("ready");
 if (document.hidden) await new Promise((done) => { document.addEventListener("visibilitychange", () => { if (!document.hidden) done(); }); });
-await Promise.race([Promise.all([document.fonts.load("800 20px Anybody"), document.fonts.load("400 16px Figtree"), document.fonts.load("500 13px Roboto Mono"), pictured()]), sleep(1500)]);
-if (shell) {
+await Promise.race([Promise.all([document.fonts.load("800 20px Anybody"), document.fonts.load("400 16px Figtree"), document.fonts.load("500 13px Roboto Mono"), !updated && pictured]), sleep(updated ? 600 : 1500)]);
+if (shell && !again) {
   const shown = new Promise((done) => { shell.addEventListener("message", (e) => { if (e.data === "show") done(); }); });
   await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
   tell("painted");
@@ -980,7 +953,7 @@ if (shell) {
 }
 document.documentElement.classList.add("begun");
 awake();
-const hello = await post("/hello"), updated = asked.has("new");
+const hello = await post("/hello");
 new EventSource("/alive?pass=" + encodeURIComponent(pass));
 S.password = mine = hello.password || "";
 past = hello.past || null;
@@ -989,16 +962,20 @@ $("#before").hidden = !past;
 $("#before").onclick = openPast;
 $("#before").prepend(glyph("history", 17));
 if (past) counted();
+if (hello.desk) board.take({ ok: true, ...hello.desk });
 $("#version").textContent = hello.version ? "Version " + hello.version : "";
 draw();
 let go = true;
-if (calm) { await looking.end; go = !looking.link; } else go = await startup(hello.version || "", updated);
-if (!go) location.replace(looking.link.replace("/#", "/?new#"));
+if (!calm) go = await startup({ version: hello.version || "", updated, looking });
+else if (!updated && !testing) go = await plain({ version: hello.version || "", looking });
+if (go && updated) await Promise.race([pictured, sleep(1500)]);
+if (!go) location.replace(looking.link.replace("/#", document.documentElement.classList.contains("big") ? "/?new&big#" : "/?new#"));
 else {
   open();
+  goto(!hello.desk || asked.has("setup") ? "setup" : "home");
   draw(true, 1);
   if (calm) document.documentElement.classList.add("landed");
   if (updated) setTimeout(() => toast(`Updated to version ${hello.version}`), calm ? 0 : 900);
-  if (!hello.ok) $("#page").prepend(h("div.item.bad", {}, h("span.sign.bad", {}, "!"), h("div", {}, h("b", {}, "This window is from an older start"), h("small", {}, "Close it and open Nyx Setup again."))));
+  if (!hello.ok) $("#page").prepend(h("div.item.bad", {}, h("span.sign.bad", {}, "!"), h("div", {}, h("b", {}, "This window is from an older start"), h("small", {}, "Close it and open the Nyx app again."))));
 }
-if (testing) window.setup = { store, reopen, openPast, fetchAgain, get past() { return past; }, S, to, draw, facts, show, toast, ask };
+if (testing) window.setup = { store, goto, board, reopen, openPast, fetchAgain, get past() { return past; }, S, to, draw, facts, show, toast, ask };

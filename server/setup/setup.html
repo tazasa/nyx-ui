@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#100b0e">
-<title>Nyx Setup</title>
+<title>Nyx App</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23ff7a52'/%3E%3Cstop offset='1' stop-color='%23ff468c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='28' fill='url(%23g)'/%3E%3Cpath d='M33.5 66.8V33.2M66.5 66.8V33.2M33.5 33.2l33 33.6' stroke='%23fff' stroke-width='12.5' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="home.css">
 </head>
 <body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
@@ -16,9 +17,10 @@
 </defs></svg>
 <div class="world" aria-hidden="true"><i class="stars"></i><i class="stars two"></i><i class="aura"></i><i class="aura two"></i><div class="isle"><i class="land"></i><i class="beam"></i></div></div>
 <header class="top">
-  <div id="brand"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="28" fill="url(#g)"/><path d="M33.5 66.8V33.2M66.5 66.8V33.2M33.5 33.2l33 33.6" stroke="#fff" stroke-width="12.5" stroke-linecap="round" fill="none"/><path d="M83 8q1.2 9.3 10 10.5q-8.8 1.2-10 10.5q-1.2-9.3-10-10.5q8.8-1.2 10-10.5z" fill="#fff"/></svg><div>Nyx Setup<small id="version"></small></div></div>
-  <nav aria-label="Steps"><ol id="steps"><i id="glide" aria-hidden="true"></i></ol></nav>
+  <div id="brand"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="28" fill="url(#g)"/><path d="M33.5 66.8V33.2M66.5 66.8V33.2M33.5 33.2l33 33.6" stroke="#fff" stroke-width="12.5" stroke-linecap="round" fill="none"/><path d="M83 8q1.2 9.3 10 10.5q-8.8 1.2-10 10.5q-1.2-9.3-10-10.5q8.8-1.2 10-10.5z" fill="#fff"/></svg><div>Nyx App<small id="version"></small></div></div>
+  <nav><ol id="steps"><i id="glide" aria-hidden="true"></i></ol></nav>
   <div class="ends">
+  <button type="button" class="n-switch" id="other"><span></span></button>
   <button type="button" id="before" hidden><span>History</span><i hidden></i></button>
   <button type="button" id="peek" aria-expanded="false">Preview</button>
   <div id="frame">
@@ -36,8 +38,8 @@
   <div class="card">
     <b class="corner"></b><b class="corner"></b><b class="corner"></b><b class="corner"></b>
     <span class="ver"></span><span class="dot"></span><span class="wave"></span><span class="wave"></span>
-    <div class="sign0"><svg viewBox="0 0 124 124" fill="none" aria-hidden="true"><circle class="ringed" cx="62" cy="62" r="58" stroke="url(#g)" stroke-width="1.6"/><rect class="box0" x="26" y="26" width="72" height="72" rx="20" stroke="url(#g)" stroke-width="2.4"/><path class="n" d="M49 75V49l26 26V49" stroke="url(#gu)" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/><path class="star" d="M87 28q1.5 10.5 12 12q-10.5 1.5-12 12q-1.5-10.5-12-12q10.5-1.5 12-12z" fill="#fff"/></svg></div>
-    <div class="word" aria-hidden="true"></div><div class="under" role="status"></div><div class="track"><b></b></div><canvas></canvas><i class="sweep"></i>
+    <div class="sign0"><svg viewBox="0 0 124 124" fill="none" aria-hidden="true"><circle class="ringed" cx="62" cy="62" r="58" stroke="url(#g)" stroke-width="1.6"/><circle class="load" cx="62" cy="62" r="58" stroke="url(#g)" stroke-width="4.5" stroke-linecap="round"/><g class="core"><rect class="box0" x="26" y="26" width="72" height="72" rx="20" stroke="url(#g)" stroke-width="2.4"/><path class="n" d="M49 75V49l26 26V49" stroke="url(#gu)" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/><path class="yes0" d="m45 64 12 12 23-26" stroke="url(#gu)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path class="star" d="M87 28q1.5 10.5 12 12q-10.5 1.5-12 12q-1.5-10.5-12-12q10.5-1.5 12-12z" fill="#fff"/></g></svg></div>
+    <div class="word" aria-hidden="true"></div><div class="under" role="status"></div><div class="track"><b></b></div><div class="hop" aria-hidden="true"><b></b><i></i><i></i><i></i><b></b></div><canvas></canvas><i class="sweep"></i>
   </div>
   <button type="button" id="skip" class="link" hidden>Skip the update for now</button>
 </div>
