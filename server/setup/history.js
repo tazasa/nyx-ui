@@ -44,9 +44,18 @@ export function history(at, now) {
       else write(off, "");
     },
     list, read, drop,
+    passwordFor(address) {
+      const plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
+      const one = ids().map(read).filter((x) => x && x.done && plain(x.state.address) === plain(address)).sort((a, b) => b.at - a.at)[0];
+      return one ? String(one.state.password || "") : "";
+    },
     renewed(id) {
       const one = read(id);
       return !!one && this.save(id, one.state, { ...one, ...now });
+    },
+    touched(id, { name, theme, address }) {
+      const one = read(id);
+      return !!one && this.save(id, { ...one.state, name, theme, address }, one);
     },
     clear() {
       for (const id of ids()) drop(id);

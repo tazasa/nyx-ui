@@ -58,13 +58,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.39",
+		Version = "2.40",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Discord emojis work as icons over players and objects",
-			"Script owners choose if players see the line about saved data",
-			"Your server has a new page, and the setup app keeps a history",
+			"The Discord bot shows everything from Junkie in one panel",
+			"The setup app gets your Junkie services by itself",
+			"Many fixes in the setup app and the bot",
 		},
 	},
 })

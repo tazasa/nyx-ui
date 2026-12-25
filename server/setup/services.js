@@ -54,10 +54,10 @@ export const SERVICES = [
   { id: "luarmor", group: "systems", name: "Luarmor", about: "Script whitelist", docs: "keys", lua: "Luarmor", fixed: true,
     script: [{ id: "ScriptId", label: "Script ID", hint: "f42f3746fb3eb60f837d3673581c14a6", need: true, test: (v) => /^[0-9a-f]{32}$/i.test(v) || "A Luarmor script ID has 32 letters and numbers." }],
     bot: [API, { id: "more", label: "Project ID, if you have more than one" }], say: "Luarmor only answers IP addresses you allowed. Add your server's in your Luarmor profile, and this computer's for the check." },
-  { id: "junkie", group: "systems", name: "Junkie", about: "Has ad links built in", docs: "junkie", lua: "Junkie", ask: true,
-    script: [{ id: "ServiceId", label: "Service", hint: "Its name or number", need: true }, { id: "UserId", label: "Your Junkie user ID", hint: "1234", need: true, test: isNumber }, { id: "Provider", label: "Provider, for the Get key button", hint: "my-provider" },
+  { id: "junkie", group: "systems", name: "Junkie", about: "Has ad links built in", docs: "junkie", lua: "Junkie", ask: true, lists: true,
+    script: [{ id: "ServiceId", label: "Service", hint: "Its name or number", need: true }, { id: "Provider", label: "Provider, for the Get key button", hint: "my-provider" }, { id: "UserId", label: "Your Junkie user ID", hint: "1234", about: "On Junkie, click your account at the bottom of the menu, then Copy user ID.", need: true, test: isNumber },
       { id: "Tier", label: "Only these tiers", hint: "premium, elite", more: true, list: true }, { id: "ScriptId", label: "Script to start after the key", hint: "Its public token", more: true }, { id: "Premium", label: "Only accept premium keys", more: true, tick: true }, { id: "Keyless", label: "Let people in while keyless is on", more: true, tick: true }],
-    bot: [API, { id: "more", label: "Provider ID, if you have more than one" }] },
+    bot: [{ ...API, about: "On Junkie under API keys. It needs Full API access." }, { id: "more", from: "Provider" }] },
   { id: "panda", group: "systems", name: "Panda", about: "Has ad links built in", docs: "panda", lua: "Panda", ask: true, gives: true,
     script: [{ id: "ServiceId", label: "Identifier", hint: "myhub", need: true }, { id: "Premium", label: "Only accept premium keys", more: true, tick: true }, { id: "Accounts", label: "Count Roblox accounts per key", more: true, tick: true }, { id: "Sdk", label: "Check with Panda's own library (slower start)", more: true, tick: true }] },
   { id: "platoboost", group: "systems", name: "Platoboost", about: "Has ad links built in", docs: "keys", lua: "Platoboost", gives: true,
@@ -106,7 +106,7 @@ const BACKUP = { id: "Backup", label: "Only ask it when the others can't be reac
 const CARD = { id: "card", name: "Key window", docs: "card", script: [
   { id: "Link", label: "Link for Get key", hint: "https://discord.gg/yourserver", about: "Where people go for a key, like your Discord or shop.", test: isLink },
   { id: "Note", label: "Text on it", hint: "Get a key in our Discord." },
-  { id: "Button", label: "Key button, once a key works", more: true, pick: [["", "Green dot"], ["Check", "Check mark"], ["Timer", "Time left"], ...["Ring", "Tint", "Gold", "Silver", "Neon", "Galaxy", "Fire", "Ice", "Rainbow"].map((n) => [n, n])] },
+  { id: "Button", label: "Key button, once a key works", more: true, art: "Key", pick: [["", "Green dot"], ["Check", "Check mark"], ["Quiet", "Nothing on it"], ["Timer", "Time left"], ...["Ring", "Tint", "Medal", "Solid", "Sticker", "Glass", "Neon", "Gold", "Silver", "Bronze", "Ice", "Fire", "Toxic", "Galaxy", "Rainbow", "Dark", "Light", "Minimal"].map((n) => [n, n])] },
   { id: "Tries", label: "Short break after wrong keys", more: true, pick: [["", "After 3"], ["5", "After 5"], ["10", "After 10"], ["off", "Never"]] },
   { id: "Appeal", label: "Where banned people can appeal", hint: "https://discord.gg/yourserver", more: true, test: isLink },
   { id: "ShowTime", label: "Show how long a key lasts", more: true, tick: true },
@@ -141,6 +141,15 @@ export const running = (s) => needsServer(s) && (s.where === "cloudflare" || !s.
 export const value = (s, id, field) => String((s.v[id] || {})[field] ?? "").trim();
 export const canManage = (s, x) => !!x.bot && !(x.fixed && s.where === "cloudflare");
 export const linked = (s) => keysOf(s).filter((x) => x.gives || (x.id === "junkie" && value(s, "junkie", "Provider") !== ""));
+export const lister = (s, x) => !!x.lists && s.use.bot && canManage(s, x);
+export function offered(s, x, f, lists) {
+  const [at, id] = f.of || [x.id, f.id], all = lists && lists.of && lists.of === value(s, at, "token") && lists.all ? lists.all[id] : null;
+  if (!all) return f;
+  const service = id === "Provider" && (lists.all.ServiceId || []).find((o) => o.name === value(s, x.id, f.of ? "T_ServiceId" : "ServiceId"));
+  const some = service ? all.filter((o) => o.service === null || o.service === service.id) : !f.of ? all : id === "ServiceId" ? all.filter((o) => o.name !== value(s, ...f.of)) : [];
+  const none = f.need && some.length === 0;
+  return { ...f, test: undefined, redraw: id === "ServiceId", about: none ? `Trial keys need a service of their own. Make a second one on ${find(at).name}, then press Refresh in its card.` : f.about, pick: [["", none ? "No second service yet" : f.need ? "Pick one" : "None"], ...some.map((o) => [o.name, o.about ? `${o.name} (${o.about})` : o.name])] };
+}
 export const plugOf = (s, x) => Object.fromEntries((x.own || x.bot || []).map((f) => [f.id, value(s, x.id, f.from || f.id)]));
 
 export function fieldsOf(s, x) {
@@ -166,6 +175,12 @@ export function wrong(s, x, f) {
   return said === true ? "" : said;
 }
 
+const NOWHERE = "https://PUT-YOUR-SERVERS-ADDRESS-HERE";
+export function tidy(text) {
+  const [, scheme, at, port] = /^(https?:\/\/)?((?:[\w-]+\.)+[\w-]+|localhost)(:\d{1,5})?(?:[/?#].*)?$/i.exec(text.trim()) || [];
+  return at ? (scheme || (port || /^[\d.]+$/.test(at) ? "http://" : "https://")).toLowerCase() + at + (port || "") : text;
+}
+export const asksAddress = (s) => Object.values(lines({ ...s, address: "" })).some((text) => text.includes(NOWHERE));
 export function addressWrong(s) {
   const a = s.address.trim();
   if (a === "") return running(s) || chosen(s).some((x) => x.ad) ? "Fill this in." : "";
@@ -192,6 +207,7 @@ export function problems(s) {
   if (s.use.trial && keysOf(s).length === 0) add("keys", "trial", "A free trial needs keys for when it's over. Pick where they come from.");
   if (s.use.trial && keepOf(s) === "Service" && keysOf(s).length > 0 && !trialFrom(s)) add("extras", "trial", `${names(keysOf(s))} can't keep trial keys apart from real ones. Pick another place for the free trial.`);
   for (const x of chosen(s)) if (x.with && !s.use[x.with]) add("extras", x.id, `${x.name} needs the ${find(x.with).name}.`);
+  if (chosen(s).length === 1 && s.use.bot) add("extras", "bot", "Your bot has nothing to do yet. Pick Stats here too, or go back to Keys and pick where yours come from.");
   if (needsServer(s)) {
     if (!s.where) add("where", "server", "Pick where your server runs.");
     else {
@@ -210,7 +226,6 @@ export function problems(s) {
     if (fine && toCheck(s).includes(x.id) && !isChecked(s, x.id)) add("fill", x.id, "Not checked yet. Press Check.");
     else if (x.id === "bot" && fine) {
       if (!s.place.guild) add("fill", "bot", "Pick your Discord server.");
-      else if (s.use.stats && !s.place.stats && !s.place.feed) add("fill", "bot", "Pick a channel for the stats or the activity.");
       if (s.takes && !s.sure) add("fill", "bot", "This bot already runs somewhere else. Say if you want to use it here.");
     }
   }
@@ -220,10 +235,12 @@ export function problems(s) {
 export const names = (list) => list.map((x) => x.name).join(", ").replace(/, ([^,]*)$/, " and $1");
 export function notes(s) {
   const out = [], keys = keysOf(s);
-  if (needsServer(s) && s.where !== "cloudflare" && s.fresh && s.address.trim() === "") out.push("Your server's address is empty. Put it in your script yourself, once your host shows it.");
+  if (needsServer(s) && s.where !== "cloudflare" && s.fresh && s.address.trim() === "" && asksAddress(s)) out.push("Your server's address is still empty. That's fine: you get it when your server runs, and the next page asks for it.");
   if (needsServer(s) && /^http:/.test(s.address.trim())) out.push("Your address isn't encrypted. Use one that starts with https:// if your host has it.");
+  if (s.use.stats && !s.place.stats && !s.place.feed) out.push("You picked no channel for the stats or the activity, so you only see them when you type /stats.");
+  if (s.use.bot && keys.length === 0 && chosen(s).length > 1) out.push("You picked no keys, so the ones your bot makes don't open anything.");
   if (s.use.bot) {
-    for (const x of keys) if (canManage(s, x) && value(s, x.id, "token") === "") out.push(`Without ${x.name}'s ${x.bot[0].label}, the bot can't manage your ${x.name} keys.`);
+    for (const x of keys) if (canManage(s, x) && value(s, x.id, "token") === "") out.push(`Without ${x.name}'s ${x.bot[0].label}, the bot can't see or make your ${x.name} keys, and /panel shows 0.`);
     const cant = keys.filter((x) => !x.bot && !x.server);
     if (cant.length > 0) out.push(`The bot can't manage keys from ${names(cant)}. Use ${cant.length > 1 ? "their own pages" : "its own page"} for that.`);
     if (s.use.luarmor && s.where === "cloudflare") out.push("The bot can't manage Luarmor keys from Cloudflare. Luarmor only answers a server with a fixed IP address.");
@@ -267,7 +284,7 @@ function trialLines(s, at) {
   return ["Trial = {", ...parts.map((l) => `\t${l},`), '\tKeep = "Service",', `\tService = { ${[`Name = ${quote(from.lua)}`, ...same, ...theirs].join(", ")} },`, ...(link && !from.gives ? [`\tLink = ${quote(link)},`] : []), "},"].join("\n");
 }
 export function lines(s) {
-  const at = s.address.trim().replace(/\/+$/, "") || "https://PUT-YOUR-SERVERS-ADDRESS-HERE", keys = keysOf(s);
+  const at = s.address.trim().replace(/\/+$/, "") || NOWHERE, keys = keysOf(s);
   const of = (x) => fieldsOf(s, x).filter((f) => f.part === "script").flatMap((f) => write(s, x, f));
   const one = (x) => {
     const parts = [`Name = ${quote(x.lua || "Nyx")}`, ...(x.server ? [`Server = ${quote(at)}`] : []), ...of(x)];
@@ -303,7 +320,7 @@ export function script(s, title) {
   const { window: inside, icons, picker } = lines(s);
   return [
     'local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()', "",
-    "local Window = Nyx:CreateWindow({", `\tTitle = ${quote(title || s.name.trim() || "My Script")},`, '\tCredit = "Both",', ...inside.split("\n").filter(Boolean).map((l) => "\t" + l), "})", "",
+    "local Window = Nyx:CreateWindow({", `\tTitle = ${quote(title || s.name.trim() || s.bot || "My Script")},`, '\tCredit = "Both",', ...inside.split("\n").filter(Boolean).map((l) => "\t" + l), "})", "",
     ...(icons ? [icons, ""] : []),
     'local Main = Window:AddTab({ Name = "Main", Icon = "home" })', 'local Player = Main:AddSection({ Name = "Player", Icon = "user" })', "",
     'Player:AddToggle({ Name = "Example toggle", Flag = "ExampleToggle", Callback = function(on)', "\tprint(on)", "end })", "",

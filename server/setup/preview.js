@@ -1,6 +1,6 @@
 import { h, mark, pic, LOGO } from "./art.js";
-import { keepOf, keysOf, linkOf, linked, names, needsServer, noteOf, trialButton, trialFrom, value } from "./services.js";
-import { badge } from "./badge.js";
+import { keepOf, keysOf, linkOf, linked, manages, names, needsServer, noteOf, trialButton, trialFrom, value } from "./services.js";
+import { badge, keyButton } from "./badge.js";
 import { themes } from "./themes.js";
 
 const light = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -25,14 +25,14 @@ export function long(text) {
   return parts.join(" ");
 }
 
-export function preview(S, facts) {
+export function preview(S, facts, changed) {
   let view = "game", open = false, on = true, held = false;
-  const hub = () => S.name.trim() || "My Script";
+  const hub = () => S.name.trim() || S.bot || "My Script";
   const tabs = h("div.tabs.views", { role: "tablist", "aria-label": "Preview" }), stage = h("div.stage");
   const box = h("input", { id: "hub", type: "text", maxlength: "40", placeholder: "My Script", autocomplete: "off", spellcheck: "false" });
   const tones = h("div.tones", { role: "radiogroup", "aria-label": "Theme" }), called = h("span.called");
-  for (const [name, t] of Object.entries(themes)) tones.append(h("button", { type: "button", role: "radio", "data-name": name, title: name, "aria-label": name, style: `--ta:#${t.a};--tm:#${t.m};--tb:#${t.b}`, onclick: () => { S.theme = name; wear(name); if (view !== "game") view = "game"; held = true; draw(); } }));
-  box.addEventListener("input", () => { S.name = box.value; draw(); });
+  for (const [name, t] of Object.entries(themes)) tones.append(h("button", { type: "button", role: "radio", "data-name": name, title: name, "aria-label": name, style: `--ta:#${t.a};--tm:#${t.m};--tb:#${t.b}`, onclick: () => { S.theme = name; wear(name); if (view !== "game") view = "game"; held = true; changed(); } }));
+  box.addEventListener("input", () => { S.name = box.value; changed(); });
   const el = h("aside.side", { "aria-label": "Preview" }, h("div.yours", {}, h("div.line", {}, h("label", { for: "hub" }, "Script name"), box), h("div.line", {}, h("span", {}, "Theme"), called), tones), tabs, stage);
 
   function card() {
@@ -41,17 +41,18 @@ export function preview(S, facts) {
       h("div.pair", {}, link && h("span.b", {}, "Get key"), h("button.b.on", { type: "button", onclick: () => { open = true; draw(); } }, "Unlock")), trial && h("button.b.wide", { type: "button", onclick: () => { open = true; draw(); } }, time ? `Try it free for ${time}` : "Try it free"));
   }
   function menu() {
-    const s = S, look = value(s, "card", "Button") || "Dot", keys = keysOf(s).length > 0 || s.use.trial, timer = s.use.trial && long(value(s, "trial", "Time")), last = value(s, "card", "ShowTime");
+    const s = S, look = value(s, "card", "Button"), keys = keysOf(s).length > 0 || s.use.trial, timer = s.use.trial && long(value(s, "trial", "Time")), last = value(s, "card", "ShowTime");
     const flip = h("button.flip", { type: "button", role: "switch", "aria-checked": String(on), "aria-label": "Example toggle", onclick: () => { on = !on; flip.setAttribute("aria-checked", String(on)); } }, h("i"));
-    return h("div.menu", {}, h("div.head", {}, h("span.logo", { html: LOGO }), h("b", {}, hub()), (timer || last) && h("span.time", {}, pic("trial"), timer && !last ? "Trial" : "30 days"), h("span.gap"), keys && h("button.round.look-" + look.toLowerCase(), { type: "button", "aria-label": "Back to the key window", title: "Back to the key window", onclick: () => { open = false; draw(); } }, pic("key")), h("span.round", {}, pic("x"))),
+    return h("div.menu", {}, h("div.head", {}, h("span.logo", { html: LOGO }), h("b", {}, hub()), (timer || last) && h("span.time", {}, pic("trial"), timer && !last ? "Trial" : "30 days"), h("span.gap"), keys && h("button.keyed", { type: "button", "aria-label": "Back to the key window", title: "Back to the key window", onclick: () => { open = false; draw(); } }, keyButton(look, themes[S.theme] || themes.Ember, calm)), h("span.round", {}, pic("x"))),
       h("div.body", {}, h("div.nav", {}, h("span.at", {}, pic("home"), "Main"), h("span", {}, pic("gear"), "Settings")), h("div.part", {}, h("h4", {}, "Main"), h("div.rule"), h("div.sect", {}, h("small", {}, "Player"), h("div.opt", {}, "Example toggle", flip)))));
   }
   const face = (name) => h("img", { src: `/emoji/${name}.gif`, alt: "", width: "20", height: "20" });
   function discord() {
-    const s = S, name = facts.app?.name || hub(), row = (icon, ...kids) => h("p", {}, face(icon), h("span", {}, ...kids)), b = (n) => h("b", {}, n);
+    const s = S, name = facts.app?.name || hub(), row = (icon, ...kids) => h("p", {}, face(icon), h("span", {}, ...kids)), b = (n) => h("b", {}, typeof n === "number" ? n.toLocaleString("en-US") : n);
+    const from = keysOf(s).filter((x) => manages(s, x)), real = from.map((x) => facts.sums?.[x.id]).filter(Boolean), sum = (what) => real.reduce((n, one) => n + one[what], 0), log = s.use.players || s.use.stats;
     return h("div.chat", {}, h("div.who", {}, h("span.face", {}, name.slice(0, 1).toUpperCase()), h("div", {}, h("b", {}, name), h("i", {}, "APP"), h("small", {}, "used /panel"))),
-      h("div.embed", {}, h("h4", {}, face("nyx"), name), row("key", b(0), " keys in use, ", b(0), " in all"), (s.use.players || s.use.stats) && [row("online", b(0), " online now"), row("player", b(0), " players today")], row("ban", b(0), " blocked"), s.use.trial && keepOf(s) === "" && row("trial", b(0), " free trials"),
-        h("div.buttons", {}, h("span.go2", {}, face("new"), "New key"), h("span", {}, face("search"), "Find a key"), (s.use.players || s.use.stats) && h("span", {}, face("player"), "Players"), s.use.stats && h("span", {}, face("stats"), "Stats"), h("span", {}, face("ban"), "Ban")), h("div.by", {}, h("span", { html: LOGO.replace("#g)", "#gn)") }), "Created by ", b("Nyx"))));
+      h("div.embed", {}, h("h4", {}, face("nyx"), name), row("key", b(sum("used")), " keys in use, ", b(sum("keys")), " in all"), (log || real.length > 0) && row("online", b(sum("online")), " online now"), log && row("player", b(0), " players today"), row("ban", b(0), " blocked"), s.use.trial && keepOf(s) === "" && row("trial", b(0), " free trials"), from.length > 0 && row("server", "Connected to ", b(names(from))),
+        h("div.buttons", {}, h("span.go2", {}, face("new"), "New key"), h("span", {}, face("search"), "Find a key"), (log || from.length > 0) && h("span", {}, face("online"), "Online"), log && h("span", {}, face("player"), "Players"), s.use.stats && h("span", {}, face("stats"), "Stats"), h("span", {}, face("ban"), "Ban")), h("div.by", {}, h("span", { html: LOGO.replace("#g)", "#gn)") }), "Created by ", b("Nyx"))));
   }
   function plan() {
     const keys = keysOf(S).filter((x) => !x.server), mine = needsServer(S), own = keysOf(S).filter((x) => x.server), some = keys.slice(0, 3), lines = [];
@@ -94,7 +95,10 @@ export function preview(S, facts) {
   }
   return {
     el, draw,
-    look(id) { if (!held || id === "discord" || (id === "icons" && S.use.icons)) { view = id; } draw(); },
+    look(id) {
+      if (id === "menu" || id === "card") { view = "game"; open = id === "menu"; } else if (!held || id === "discord" || (id === "icons" && S.use.icons)) view = id;
+      draw();
+    },
     free() { held = false; },
   };
 }

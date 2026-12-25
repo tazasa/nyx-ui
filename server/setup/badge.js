@@ -1,5 +1,5 @@
 // Draws the icon over a head the way the library does, so the preview is what people get.
-import { h } from "./art.js";
+import { h, pic } from "./art.js";
 import { COLS, also, emoji, names } from "./icons.js";
 
 const WHITE = [255, 255, 255], BLACK = [0, 0, 0], INK = [9, 8, 13];
@@ -28,8 +28,13 @@ const L = {
   Minimal: (c) => ({ Outline: false, Background: INK, Transparency: 0.4, Ring: false, IconColor: mix(c, WHITE, 0.2), Glow: false, Shadow: 0, Shine: 0 }),
   Classic: (c) => ({ Outline: "Accent", OutlineThickness: 1, OutlineTransparency: 0.35, Background: ["Background", "Background"], Ring: false, IconColor: c, Glow: false, Shadow: 0, Shine: 0, Padding: 5, IconShadow: 0 }),
 };
+// two more that only the key button has
+const K = {
+  Ring: (c) => ({ Outline: [mix(c, WHITE, 0.45), c, mix(c, INK, 0.25)], Background: ["Hover", "Element"], IconColor: mix(c, WHITE, 0.35), Shadow: 0 }),
+  Tint: (c) => ({ Outline: c, OutlineThickness: 1, OutlineTransparency: 0.45, Background: c, Transparency: 0.82, IconColor: mix(c, WHITE, 0.4), Shadow: 0, IconShadow: 0 }),
+};
 export const LOOKS = Object.keys(L);
-export const lookOf = (name, c) => L[name](c);
+export const lookOf = (name, c) => (L[name] || K[name])(c);
 export const SHAPES = {
   Circle: { R: 0.5, Y: 0.5, Parts: [[0.5, 0.5, 1, 1, 0, 0.5]] }, Rounded: { R: 0.47, Y: 0.5, Parts: [[0.5, 0.5, 0.94, 0.94, 0, 0.3]] }, Square: { R: 0.46, Y: 0.5, Parts: [[0.5, 0.5, 0.92, 0.92, 0, 0.12]] }, Diamond: { R: 0.41, Y: 0.5, Parts: [[0.5, 0.5, 0.76, 0.76, 45, 0.2]] },
   Hexagon: { R: 0.433, Y: 0.5, Parts: [[0.5, 0.5, 0.866, 0.5, 0, 0], [0.5, 0.5, 0.866, 0.5, 60, 0], [0.5, 0.5, 0.866, 0.5, 120, 0]] },
@@ -55,9 +60,9 @@ const TONES = ["Background", "Outline", "Ring", "IconColor", "Glow"], NUMBERS = 
 
 // what every setting ends up as: the start, then the look, then what was picked
 export function styleOf(o, theme) {
-  const say = (c, base) => (c === "Icon" ? base : typeof c === "string" ? rgb({ Accent: theme.a, Accent2: theme.b, Background: theme.bg }[c] || theme.a) : c);
+  const say = (c, base) => (c === "Icon" ? base : typeof c === "string" ? rgb({ Accent: theme.a, Accent2: theme.b, Background: theme.bg, Hover: theme.hover, Element: theme.element }[c] || theme.a) : c);
   const color = toneOf(o.Color), base = say(first(color === undefined ? "Accent" : color));
-  const out = { ...START, ...L[L[o.Look] ? o.Look : "Medal"](base) };
+  const out = { ...START, ...(L[o.Look] || K[o.Look] || L.Medal)(base) };
   for (const k of TONES) if (set(o[k])) out[k] = toneOf(o[k]);
   for (const k of NUMBERS) if (set(o[k])) out[k] = Number(o[k]);
   if (set(o.Animate)) out.Animate = o.Animate;
@@ -139,4 +144,12 @@ export function badge(o, theme, k = 1, still = false) {
   const all = stops(s.IconColor), color = all.length > 1 ? `linear-gradient(${all.map(([t, c]) => `${css(c)} ${n(t * 100)}%`).join(",")})` : css(all[0][1]), spot = `left:${n(full / 2 - px / 2)}px;top:${n(full * shape.Y - px / 2)}px`;
   const face = image ? h("span.photo", { style: `${spot};width:${px}px;height:${px}px;border-radius:${fill ? (shape === SHAPES.Circle ? "50%" : "24%") : "0"}` }, own2 ? smiley(own2.id, px) : glyph("image", px * 0.5, "#fff")) : h("span.lay", { style: spot }, s.IconShadow > 0 && h("span.lay", { style: `left:0;top:${Math.max(Math.floor(1.2 * k + 0.5), 1)}px` }, glyph(o.Icon || "star", px, "#000", clamp(s.IconShadow, 0, 1))), h("span.lay", { style: "left:0;top:0" }, glyph(o.Icon || "star", px, color)));
   return h("span.badge" + (moves.includes("Float") ? ".floats" : ""), { style: `width:${full}px;height:${full}px;--rise:${2.5 * k}px;--pace:${n(2.86 / pace)}s`, "aria-hidden": "true" }, h("span.lay", { style: "left:0;top:0", html: `<svg width="${full}" height="${full}" viewBox="0 0 ${full} ${full}" overflow="visible"><defs>${defs.join("")}</defs>${body.join("")}</svg>` }), face);
+}
+
+// the key button in the menu's top bar, always 30 pixels tall
+export function keyButton(look, theme, still) {
+  if (look === "Timer") return h("span.time", {}, pic("trial"), "30 days");
+  if (!look || ["Dot", "Check", "Quiet"].includes(look)) return h("span.round.look-" + (look || "Dot").toLowerCase(), {}, pic("key"));
+  const s = styleOf({ Look: look }, theme), rim = s.Outline === false ? 0 : s.OutlineThickness, ring = s.Ring === false ? 0 : s.RingThickness;
+  return badge({ Icon: "key", Look: look, Size: "14", Padding: String(8 - rim - ring) }, theme, 1, still);
 }

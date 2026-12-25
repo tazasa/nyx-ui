@@ -330,7 +330,9 @@ const HOME_STYLE = `
   .parts small { display: block; font-size: 15px; font-weight: 400; color: var(--quiet); overflow-wrap: anywhere; }
   .parts small.good { color: var(--good); }
   .parts i { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; background: linear-gradient(135deg, #ff7a5233, #ff468c33); color: #ff9f80; }
-  .parts > a > svg { width: 18px; color: var(--quiet); }
+  .parts a > svg { width: 18px; color: var(--quiet); }
+  .parts small.bad { color: var(--bad); }
+  #others { display: contents; }
   table { width: 100%; border-collapse: collapse; font-size: 15px; }
   .wide { container-type: inline-size; overflow-x: auto; margin: 0 -24px -10px; padding: 0 24px 4px; }
   th, td { padding: 11px 16px 11px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
@@ -411,12 +413,12 @@ ${open(request) ? `<p class="hint"><b>This address isn't encrypted.</b> Someone 
 <section class="view" data-view="start">
 <header><h1>Overview</h1><p>Everything your scripts use, in one place.</p></header>
 <div class="tiles">
-<a href="#keys"><strong id="n-keys">0</strong>keys you made</a>
+<a href="#keys"><strong id="n-keys">0</strong><span id="t-keys">keys you made</span></a>
 <a href="#players"><strong id="n-today">0</strong>players in 24 hours</a>
 <a href="#players"><strong id="n-week">0</strong>players in 7 days</a>
 <a href="#trials"><strong id="n-trials">0</strong>free trials</a>
 </div>
-<div class="box"><h2>What's in use</h2><div class="parts">${part("bot", "Discord bot")}${part("players", "Player log")}${part("ads", "Ad links")}${part("trials", "Free trials")}${part("icons", "Icons over heads")}</div></div>
+<div class="box"><h2>What's in use</h2><div class="parts">${part("bot", "Discord bot")}${part("players", "Player log")}${part("ads", "Ad links")}${part("trials", "Free trials")}${part("icons", "Icons over heads")}<div id="others"></div></div></div>
 <div class="box"><h2>Your server's address</h2><p>Your script and Nyx Setup ask for this.</p>${show.where}</div>
 </section>
 
@@ -500,7 +502,8 @@ ${show.players}
 <form id="bot-set">
 <label>Discord server<select id="bot-guild"></select></label>
 <label>Staff log<select id="bot-log"></select></label>
-<fieldset class="all"><legend>Who can use it, besides admins</legend><div id="bot-roles"></div></fieldset>
+<fieldset class="all"><legend>Staff who can use it, besides admins</legend><div id="bot-roles"></div></fieldset>
+<p class="all hint">They can make and delete keys and block people. Don't tick a role your customers have.</p>
 <p class="all"><b>Stats</b> is one message that keeps itself up to date. <b>Activity</b> tells you what happens, a few seconds later. Use a channel only your staff can see, and a different one for each.</p>
 <label>Stats channel<select id="bot-stats"></select></label>
 <label>Activity channel<select id="bot-feed"></select></label>
@@ -735,7 +738,10 @@ async function show() {
   const back = await ask({ do: "list", find: $("find").value, kind: $("kind").value, sort: $("order").value });
   if (!back) return false;
   $("total").textContent = back.keys.length < back.total ? "Showing " + back.keys.length + " of " + back.total : back.total + (back.total === 1 ? " key" : " keys");
-  if (!$("find").value && $("kind").value === "mine") $("n-keys").textContent = back.total;
+  if (!$("find").value && $("kind").value === "mine") {
+    ours = back.total;
+    $("n-keys").textContent = ours + theirs;
+  }
   fill("rows", back.keys.map((k) => {
     const act = (text, action, sure) => button(text, { do: action, id: k.hash }, sure, show);
     const buttons = [k.off ? act("Turn on", "on") : act("Turn off", "off")];
@@ -745,7 +751,23 @@ async function show() {
   }), $("find").value ? "No key found." : "No keys here yet.");
   return true;
 }
-let services = [], spots = [];
+let services = [], spots = [], ours = 0, theirs = 0;
+async function add(on) {
+  const back = on ? await ask({ do: "sums" }) : { sums: [] };
+  if (!back) return;
+  theirs = back.sums.reduce((sum, s) => sum + (s.keys || 0), 0);
+  $("n-keys").textContent = ours + theirs;
+  $("t-keys").textContent = back.sums.some((s) => s.keys !== null) ? "keys in all" : "keys you made";
+  $("others").replaceChildren(...back.sums.map((s) => {
+    const row = $("is-bot").closest("a").cloneNode(true), small = row.querySelector("small");
+    small.removeAttribute("id");
+    small.textContent = s.says;
+    small.className = s.bad ? "bad" : "good";
+    row.querySelector("span").firstChild.textContent = s.name;
+    row.querySelector("i").replaceChildren($("nav").querySelector('[href="#keys"] svg').cloneNode(true));
+    return row;
+  }));
+}
 function options(select, list, none, now) {
   select.replaceChildren(...(none ? [new Option(none, "")] : []), ...list.map((x) => new Option(x.name, x.id)));
   select.value = now && list.some((x) => x.id === now) ? now : none ? "" : (list[0] || {}).id || "";
@@ -772,6 +794,7 @@ async function robot(guild) {
   state("bot", on ? "Connected as " + back.app.name : "Not connected", on);
   $("bot-art").hidden = !on;
   fill("plugs", services.filter((s) => s.on).map((s) => line([s.name, s.says], [button("Remove", { do: "unplug", id: s.id }, "Disconnect " + s.name + " from the bot? Its keys stay as they are.", () => robot())])), "Only your Nyx keys for now.");
+  if (!guild) add(services.some((s) => s.on));
   if (!on) return;
   const place = back.place || { roles: [] };
   $("bot-name").textContent = back.app.name;
@@ -1418,8 +1441,9 @@ async function people(db, ask) {
     let what = null, name = value.toUpperCase();
     if (/^[1-9]\d{0,15}$/.test(value)) {
       const row = await db.prepare("SELECT name FROM players WHERE user = ?").bind(value).first();
+      const called = (row && row.name) || (/^(?!\d+$)\w{3,30}$/.test(String(ask.name || "")) ? ask.name : "");
       what = "u" + value;
-      name = (row && row.name ? row.name + ", " : "") + value;
+      name = (called ? called + ", " : "") + value;
     } else if (/^\w{4}-\w{4}$/.test(value)) {
       const row = await db.prepare("SELECT hash FROM devices WHERE id = ?").bind(name).first();
       if (!row) return answer({ ok: false, message: "No device with that ID is on the list." }, 400);
@@ -1453,7 +1477,7 @@ async function trials(db, ask) {
 }
 
 async function manage(request, db, ask, secret) {
-  if (["bot", "bot-on", "bot-set", "bot-off", "plug", "unplug", "emoji"].includes(ask.do)) return botAdmin(request, db, ask, secret);
+  if (["bot", "bot-on", "bot-set", "bot-off", "plug", "unplug", "emoji", "sums"].includes(ask.do)) return botAdmin(request, db, ask, secret);
   if (["ads", "ad", "noad"].includes(ask.do)) return ads(request, db, ask);
   if (ask.do === "trials" || ask.do === "again") return trials(db, ask);
   if (["players", "block", "unblock", "forget"].includes(ask.do)) return people(db, ask);
@@ -1715,6 +1739,9 @@ function oneOf(list, wanted, name, kind) {
   return { more: String(one.id), says: String(one.name) };
 }
 
+const kept = new Map();
+const KINDS = { all: ["All keys", ""], used: ["Used", "used"], fresh: ["Never used", "active"], over: ["Expired", ""], off: ["Turned off", "invalidated"] };
+
 const SERVICES = {
   nyx: {
     name: "Nyx",
@@ -1733,9 +1760,12 @@ const SERVICES = {
         make: async ({ count, lasts, note }) => (await go({ do: "make", count, note, lasts: lasts === 0 ? "lifetime" : Math.max(1, Math.round(lasts / 60)) + "m" })).made,
         find: async (text) => (await list(text)).keys,
         get: async (id) => (await list(id)).keys.find((k) => k.id === id) || null,
-        list: async (from) => {
+        filters: true,
+        list: async (from, kind) => {
           const back = await list("");
-          return { keys: back.keys.slice(from, from + 10), total: Math.min(back.total, 200) };
+          if (!KINDS[kind] || kind === "all") return { keys: back.keys.slice(from, from + 10), total: Math.min(back.total, 200) };
+          const some = back.keys.filter((k) => (kind === "off" ? k.off : kind === "over" ? k.left === "Expired" : kind === "used" ? k.tied : !k.tied && !k.off && k.left !== "Expired"));
+          return { keys: some.slice(from, from + 10), total: some.length };
         },
         off: (id) => go({ do: "off", id }),
         on: (id) => go({ do: "on", id }),
@@ -1753,10 +1783,12 @@ const SERVICES = {
 
   junkie: {
     name: "Junkie",
-    fields: [{ id: "token", label: "API key", secret: true }, { id: "more", label: "Provider ID, if you have more than one" }],
+    fields: [{ id: "token", label: "API key", secret: true }, { id: "more", label: "Provider new keys start with, optional" }],
     open({ plug }) {
+      const base = "https://api.jnkie.com/api/v2", mine = plug.token + " ";
       const go = async (method, path, body) => {
-        const back = await reach("https://api.jnkie.com/api/v2" + path, { method, headers: { Authorization: "Bearer " + plug.token, "Content-Type": "application/json" }, body: body && JSON.stringify(body) }, "Junkie");
+        if (method !== "GET") for (const name of [...kept.keys()]) if (name.startsWith(mine) && !name.startsWith(mine + "/services")) kept.delete(name);
+        const back = await reach(base + path, { method, headers: { Authorization: "Bearer " + plug.token, "Content-Type": "application/json" }, body: body && JSON.stringify(body) }, "Junkie");
         if (back.status === 401) throw trouble("Junkie doesn't accept this API key. Copy it again from API keys in its dashboard.");
         if (back.status === 404) return null;
         const wrong = back.data && back.data.error;
@@ -1764,40 +1796,104 @@ const SERVICES = {
         if (!back.ok || !back.data) throw trouble("Junkie says: " + ((wrong && (wrong.message || wrong)) || "that didn't work."));
         return back.data;
       };
+      const look = (path, seconds) => {
+        const old = kept.get(mine + path);
+        if (old && Date.now() - old.at < seconds * 1000 && Date.now() >= old.at) return old.data;
+        if (kept.size > 300) kept.clear();
+        const data = go("GET", path);
+        kept.set(mine + path, { at: Date.now(), data });
+        data.catch(() => kept.delete(mine + path));
+        return data;
+      };
       const at = (id) => "/keys/" + encodeURIComponent(id);
+      const stampNow = () => new Date().toISOString().slice(0, 16).replace("T", " ") + ":00";
+      const yes = (v) => v === true || v === 1;
       const shape = (k) => {
-        const now = Math.floor(Date.now() / 1000), until = readDate(k.expires_at), used = !!k.used_at;
+        const now = Math.floor(Date.now() / 1000), until = readDate(k.expires_at), used = !!k.used_at, made = readDate(k.created_at), first = readDate(k.used_at);
         const lasts = k.validity_minutes > 0 ? sayTime(k.validity_minutes * 60) : until === null ? "Lifetime" : "";
         const tied = Array.isArray(k.keys_hwid) ? k.keys_hwid : [];
         return {
           id: String(k.id), title: k.key_value, note: k.key_name || "", who: [k.roblox_username, k.discord_id && `<@${String(k.discord_id).replace(/\D/g, "")}>`].filter(Boolean), lasts,
           left: until !== null ? sayLeft(until, now) : k.validity_minutes > 0 && !used ? "Starts at first use" : "Lifetime",
-          off: k.is_invalidated === true || k.is_invalidated === 1, tied: tied.length > 0, devices: tied, until, used, minutes: k.validity_minutes || 0,
-          extra: [["Service", k.service_name], ["Provider", k.provider_name], ["Devices", tied.length ? String(tied.length) : ""], ["Premium", k.is_premium ? "Yes" : ""]],
+          off: yes(k.is_invalidated), tied: tied.length > 0, devices: tied, until, used, minutes: k.validity_minutes || 0, premium: yes(k.is_premium),
+          name: k.roblox_username || "", user: k.roblox_user_id ? String(k.roblox_user_id) : "",
+          extra: [
+            ["Service", k.service_name], ["Provider", k.provider_name], ["Folder", k.folder_name], ["Tier", yes(k.is_premium) ? "Premium" : "Standard"],
+            ["Devices", yes(k.no_hwid) ? "No limit" : `${tied.length} of ${k.hwid_limit ?? 1}`], ["At the same time", k.max_sessions > 0 ? String(k.max_sessions) : ""], ["Executor", k.executor_name && k.executor_name !== "Unknown" ? k.executor_name : ""],
+            ["Works once", yes(k.one_time_use) ? "Yes" : ""], ["Discord", yes(k.require_discord_redeem) ? (yes(k.discord_redeemed) ? "Redeemed" : "Has to be redeemed first") : ""],
+            ["Made", made && `<t:${made}:d>`, true], ["First used", first && `<t:${first}:R>`, true],
+          ],
         };
       };
       const get = async (id) => {
         const back = await go("GET", at(id));
         return back && back.key ? shape(back.key) : null;
       };
+      const keys = (more, seconds = 15) => look("/keys?" + new URLSearchParams(more), seconds).then((back) => back || { keys: [], pagination: { total: 0 } });
+      const known = async () => {
+        const first = await keys({ limit: "100", page: "1", status: "used" }, 60);
+        const more = Math.min(3, first.pagination.totalPages || 1);
+        const rest = await Promise.all(Array.from({ length: more - 1 }, (_, i) => keys({ limit: "100", page: String(i + 2), status: "used" }, 60)));
+        return [first, ...rest].flatMap((page) => page.keys).map(shape);
+      };
+      const places = async () => {
+        const [providers, services] = await Promise.all([look("/providers", 300), look("/services?include_execution_count=true", 300)]);
+        const names = new Map(((services || {}).services || []).map((s) => [s.id, s.name]));
+        return ((providers || {}).providers || []).filter((p) => p.is_active !== false && p.is_active !== 0).slice(0, 24).map((p) => ({ id: String(p.id), name: String(p.name).slice(0, 60), service: p.service_id || null, about: String(names.get(p.service_id) || "").slice(0, 60) }));
+      };
+      const busy = async () => Object.entries((await look("/live-users", 15)).counts || {}).map(([id, n]) => [id, Number(n) || 0]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+      const live = async () => {
+        const counts = await busy(), some = counts.slice(0, 4);
+        const lists = await Promise.all(some.map(([id]) => look(`/live-users/${encodeURIComponent(id)}?limit=50`, 15)));
+        const all = lists.flatMap((l) => (l ? l.sessions : []));
+        return { all, total: counts.reduce((sum, [, n]) => sum + n, 0), full: counts.length === some.length && some.every(([, n]) => n <= 50) };
+      };
+      const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
+      const session = async (name) => {
+        const lists = await Promise.all((await busy()).slice(0, 6).map(([id]) => look(`/live-users/${encodeURIComponent(id)}?` + new URLSearchParams({ limit: "50", search: name }), 15)));
+        return lists.flatMap((l) => (l ? l.sessions : [])).filter((s) => same(s.robloxUsername, name));
+      };
+      const bans = async () => {
+        const now = Math.floor(Date.now() / 1000);
+        return (await look("/hwid-bans?limit=500", 60)).hwid_bans.map((b) => ({ id: String(b.id), name: "Device " + b.hwid.slice(0, 12), reason: b.reason || "", until: readDate(b.expires_at) })).filter((b) => b.until === null || b.until > now).map((b) => ({ ...b, left: b.until === null ? "Permanent" : sayTime(b.until - now) }));
+      };
+      const banAll = async (devices, { reason, lasts }) => {
+        const made = [];
+        for (const hwid of [...new Set(devices)].slice(0, 10)) made.push(String((await go("POST", "/hwid-bans", { hwid, ...(reason ? { reason } : {}), ...(lasts > 0 ? { expires_at: new Date(Date.now() + lasts * 1000).toISOString() } : {}) })).hwid_ban.id));
+        return made;
+      };
       return {
+        filters: true,
         test: async () => {
-          const { providers = [] } = (await go("GET", "/providers")) || {};
-          if (providers.length === 0) throw trouble("Your Junkie account has no provider yet. Make one in its dashboard first.");
-          const one = plug.more ? providers.find((p) => String(p.id) === plug.more) : providers.length === 1 ? providers[0] : null;
-          if (!one) throw trouble("Type the ID of the provider for new keys: " + providers.slice(0, 12).map((p) => `${p.id} is ${p.name}`).join(", ") + ".");
-          return { more: String(one.id), service: one.service_id || null, says: one.name };
+          const all = await places();
+          if (all.length === 0) throw trouble("Your Junkie account has no provider yet. Make one in its dashboard first.");
+          const one = plug.more ? all.find((p) => p.id === plug.more || same(p.name, plug.more)) : all[0];
+          if (!one) throw trouble("Junkie has no provider called that. Yours are: " + all.slice(0, 12).map((p) => p.name).join(", ") + ".");
+          return { more: one.id, service: one.service, places: [one, ...all.filter((p) => p !== one)], says: all.length === 1 ? one.name : `${one.name} and ${all.length - 1} more` };
         },
-        make: async ({ count, lasts, note }) => (await go("POST", "/keys/batch", {
-          provider_id: Number(plug.more), ...(plug.service ? { service_id: plug.service } : {}), amount: count, key_name: note || "Discord", validity_minutes: Math.ceil(lasts / 60), ...(lasts > 0 ? { expiry_on_first_use: true } : {}),
-        })).keys,
+        places,
+        make: async ({ count, lasts, note, place, person }) => {
+          const one = place ? (await places()).find((p) => p.id === place) : { id: plug.more, service: plug.service };
+          if (!one) throw trouble("This provider isn't on Junkie anymore. Open the panel again.");
+          return (await go("POST", "/keys/batch", {
+            provider_id: Number(one.id), ...(one.service ? { service_id: one.service } : {}), amount: count, key_name: note || "Discord", validity_minutes: Math.ceil(lasts / 60), ...(lasts > 0 ? { expiry_on_first_use: true } : {}), ...(/^\d{17,19}$/.test(person || "") ? { discord_id: person } : {}),
+          })).keys;
+        },
         find: async (text) => {
+          const discordId = (/^(?:<@!?)?(\d{17,20})>?$/.exec(text) || [])[1];
+          if (discordId) return (await keys({ limit: "25", discord_id: discordId })).keys.map(shape);
           const one = await get(text);
-          return one ? [one] : ((await go("GET", "/keys?limit=25&key=" + encodeURIComponent(text))) || { keys: [] }).keys.map(shape);
+          if (one) return [one];
+          const part = (await keys({ limit: "25", key: text })).keys.map(shape);
+          if (part.length > 0) return part;
+          const low = text.toLowerCase().replace(/^@/, "");
+          const folk = (await known()).filter((k) => k.name.toLowerCase().includes(low) || k.user === low || k.note.toLowerCase().includes(low));
+          if (folk.length > 0 || text.length < 8) return folk.slice(0, 25);
+          return (await keys({ limit: "25", hwid: text })).keys.map(shape);
         },
         get,
-        list: async (from) => {
-          const back = await go("GET", `/keys?limit=10&page=${Math.floor(from / 10) + 1}`);
+        list: async (from, kind) => {
+          const back = await keys({ limit: "10", page: String(Math.floor(from / 10) + 1), ...(kind === "over" ? { expires_before: stampNow() } : KINDS[kind] && KINDS[kind][1] ? { status: KINDS[kind][1] } : {}) });
           return { keys: back.keys.map(shape), total: back.pagination.total };
         },
         off: (id) => go("PUT", at(id), { is_invalidated: true }),
@@ -1811,20 +1907,51 @@ const SERVICES = {
           if (key.used || key.minutes === 0) throw trouble("This key is lifetime already.");
           return go("PUT", at(id), { validity_minutes: key.minutes + Math.ceil(seconds / 60) });
         },
-        ban: async (id, { reason, lasts }) => {
+        premium: (id, on) => go("PUT", at(id), { is_premium: on }),
+        edit: (id, { note, devices, sessions, discordId }) => go("PUT", at(id), { ...(note ? { key_name: note } : {}), ...(devices ? { hwid_limit: devices } : {}), ...(sessions !== null ? { max_sessions: sessions } : {}), ...(discordId ? { discord_id: discordId } : {}) }),
+        ban: async (id, more) => {
           const key = await get(id);
           if (!key || key.devices.length === 0) throw trouble("Nobody used this key yet, so there's no device to ban.");
-          for (const hwid of key.devices.slice(0, 10)) await go("POST", "/hwid-bans", { hwid, ...(reason ? { reason } : {}), ...(lasts > 0 ? { expires_at: new Date(Date.now() + lasts * 1000).toISOString() } : {}) });
+          await banAll(key.devices, more);
         },
-        bans: async () => {
-          const now = Math.floor(Date.now() / 1000);
-          return (await go("GET", "/hwid-bans?limit=100")).hwid_bans.map((b) => ({ id: String(b.id), name: "Device " + b.hwid.slice(0, 12), reason: b.reason || "", until: readDate(b.expires_at) })).filter((b) => b.until === null || b.until > now).map((b) => ({ ...b, left: b.until === null ? "Permanent" : sayTime(b.until - now) }));
+        banWho: async ({ name, user }, more) => {
+          const [now, folk] = await Promise.all([name ? session(name) : [], known()]);
+          return banAll([...now.map((s) => s.hwid), ...folk.filter((k) => (name && same(k.name, name)) || (user && k.user === user)).flatMap((k) => k.devices)].filter(Boolean), more);
         },
+        bans,
         unban: (id) => go("DELETE", "/hwid-bans/" + encodeURIComponent(id)),
         online: async () => {
-          const counts = Object.entries((await go("GET", "/live-users")).counts || {}).map(([id, n]) => [id, Number(n) || 0]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-          const lists = await Promise.all(counts.slice(0, 4).map(([id]) => go("GET", `/live-users/${encodeURIComponent(id)}?limit=25`)));
-          return { total: counts.reduce((sum, [, n]) => sum + n, 0), names: lists.flatMap((l) => (l ? l.sessions : [])).map((s) => ({ name: s.robloxUsername || "?", about: s.executorName || "" })) };
+          const { all, total, full } = await live(), folk = new Map();
+          for (const s of all) folk.set((s.robloxUsername || "?" + s.sessionId).toLowerCase(), { name: s.robloxUsername || "?", about: s.executorName && s.executorName !== "Unknown" ? s.executorName : "", open: s.robloxUsername || "" });
+          return { total: full ? folk.size : Math.max(folk.size, total), names: [...folk.values()], full };
+        },
+        people: async () => {
+          const folk = new Map();
+          for (const k of await known()) if (k.name && !folk.has(k.name.toLowerCase())) folk.set(k.name.toLowerCase(), { name: k.name, user: k.user, key: k.id, left: k.off ? "Turned off" : k.left });
+          return [...folk.values()];
+        },
+        person: async (name) => {
+          const [now, folk] = await Promise.all([session(name), known()]), s = now[0];
+          const key = folk.find((k) => same(k.name, name)) || (s && s.key ? await get(s.key) : null);
+          if (!s && !key) return null;
+          return { name: (s && s.robloxUsername) || key.name || name, user: (key && key.user) || "", key, on: !!s, since: s ? Number(s.created) || null : null, app: s && s.executorName !== "Unknown" ? s.executorName : "", place: s && /^\d+$/.test(String(s.placeId || "")) ? String(s.placeId) : "" };
+        },
+        sum: async () => {
+          const one = { limit: "1", page: "1" };
+          const [all, used, over, { all: sessions, ...on }, stops, { services = [] }, { providers = [] }] = await Promise.all([keys(one), keys({ ...one, status: "used" }), keys({ ...one, status: "used", expires_before: stampNow() }), live(), bans(), look("/services?include_execution_count=true", 300), look("/providers", 300)]);
+          const folk = used.pagination.total <= 300 ? await known() : null, now = Math.floor(Date.now() / 1000);
+          const most = (pick) => {
+            const n = new Map();
+            for (const s of sessions) if (pick(s)) n.set(pick(s), (n.get(pick(s)) || 0) + 1);
+            return [...n].sort((a, b) => b[1] - a[1]).slice(0, 5);
+          };
+          return {
+            keys: all.pagination.total, used: folk ? folk.filter((k) => !k.off && (k.until === null || k.until > now)).length : Math.max(0, used.pagination.total - over.pagination.total), online: on.total, blocked: stops.length,
+            starts: services.reduce((n, s) => n + (Number(s.execution_count) || 0), 0),
+            apps: most((s) => (s.executorName !== "Unknown" ? s.executorName : "")),
+            services: services.map((s) => ({ name: s.name, starts: Number(s.execution_count) || 0, about: [yes(s.is_premium) && "Premium only", yes(s.keyless_mode) && "no key needed"].filter(Boolean).join(", ") })),
+            providers: providers.map((p) => ({ name: p.name, about: [p.key_valid_minutes > 0 ? sayTime(p.key_valid_minutes * 60) : "", p.hwid_limit > 1 ? `${p.hwid_limit} devices` : "", p.is_active === false || p.is_active === 0 ? "switched off" : ""].filter(Boolean).join(", ") })),
+          };
         },
       };
     },
@@ -1889,6 +2016,10 @@ const SERVICES = {
         online: async () => {
           const all = ((await go("fetchallsessions")) || {}).sessions || [];
           return { total: all.length, names: all.slice(0, 50).map((s) => ({ name: String(s.credential || s.username || "Not signed in yet"), about: "" })) };
+        },
+        sum: async () => {
+          const [keys, on] = await Promise.all([go("fetchallkeys"), go("fetchallsessions")]), all = (keys || {}).keys || [];
+          return { keys: all.length, used: all.filter((k) => k && /^used/i.test(String(k.status || ""))).length, online: ((on || {}).sessions || []).length, blocked: null, starts: null };
         },
       };
     },
@@ -2240,7 +2371,7 @@ const SERVICES = {
           const back = await go({ do: "test" });
           return { says: new URL(plug.link).host, can: Array.isArray(back.can) ? back.can.map(String).slice(0, 20) : undefined };
         },
-        make: async (ask) => keys(await go({ do: "make", ...ask })).map(String),
+        make: async ({ count, lasts, note }) => keys(await go({ do: "make", count, lasts, note })).map(String),
         find: async (find) => keys(await go({ do: "find", find })).map(shape),
         get: async (id) => keys(await go({ do: "get", id })).map(shape)[0] || null,
         list: async (from) => {
@@ -2284,7 +2415,7 @@ const FACES = { own: ["Animated emojis", "Yours, if you added them on your serve
 const TIMES = { ago: ["How long ago", "2 minutes ago"], clock: ["The time", "16:20"], date: ["Date and time", "December 24, 2026 16:20"], none: ["No time", "Leave it out"] };
 const FACTS = { app: "Executor", kind: "Phone or PC", game: "Game" };
 const PARTS = { online: "Online now", players: "Players", starts: "Starts", minutes: "Time played", keys: "New keys used", trials: "Free trials", wrong: "Wrong keys", blocked: "Blocked people who try", chart: "Chart of players a day", features: "Most used features", events: "Your own events", executors: "Executors", devices: "Phone or PC", games: "Games" };
-const NUMBERS = { keys: "Keys", online: "Online now", players: "Players", blocked: "Blocked", trials: "Free trials" };
+const NUMBERS = { keys: "Keys", online: "Online now", players: "Players", blocked: "Blocked", trials: "Free trials", runs: "Starts" };
 const BUTTONS = { new: "New key", find: "Find a key", keys: "Keys", online: "Online", stats: "Stats", players: "Players", ban: "Ban", bans: "Blocked", refresh: "Refresh" };
 const WHO = ["player", "details", "executor", "device", "game"];
 const WORDS = {
@@ -2312,7 +2443,7 @@ const PAGES = {
   panel: ["Panel", "The numbers and buttons in /panel"],
   places: ["Channels and staff", "Where the bot posts and who can use it"],
 };
-const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: Object.keys(FACTS), stats: Object.keys(PARTS), top: 5, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), words: {} };
+const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: Object.keys(FACTS), stats: Object.keys(PARTS), top: 5, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), main: "", words: {} };
 
 function fill(text, values) {
   return text.replace(/(: |, | )?\{(\w+)\}/g, (all, lead = "", name) => (!Object.hasOwn(values, name) ? all : values[name] === "" ? "" : lead + values[name])).trim();
@@ -2361,7 +2492,7 @@ function form(id, title, fields) {
     data: {
       custom_id: id,
       title,
-      components: fields.map((f) => ({ type: 18, label: f.label, ...(f.about ? { description: f.about } : {}), component: { type: 4, custom_id: f.id, style: f.long ? 2 : 1, required: f.must === true, max_length: f.most || 100, ...(f.start ? { value: f.start } : {}), ...(f.hint ? { placeholder: f.hint } : {}) } })),
+      components: fields.map((f) => ({ type: 18, label: f.label, ...(f.about ? { description: f.about } : {}), component: f.pick ? { type: 3, custom_id: f.id, options: f.pick } : { type: 4, custom_id: f.id, style: f.long ? 2 : 1, required: f.must === true, max_length: f.most || 100, ...(f.start ? { value: f.start } : {}), ...(f.hint ? { placeholder: f.hint } : {}) } })),
     },
   };
 }
@@ -2372,9 +2503,90 @@ function plugged(bot) {
   return Object.keys(SERVICES).filter((id) => id === "nyx" || bot.plugs[id]);
 }
 
+function mainOf(bot) {
+  const all = plugged(bot), able = all.filter((id) => id !== "nyx" && !(SERVICES[id].lacks || []).includes("make") && !(bot.plugs[id].can && !bot.plugs[id].can.includes("make")));
+  return all.includes(bot.look.main) ? bot.look.main : able[0] || "nyx";
+}
+
+async function opened(db, request, bot, secret, id) {
+  return SERVICES[id].open({ db, request, plug: id === "nyx" ? {} : JSON.parse(await unseal(bot.plugs[id].sealed, secret)) });
+}
+
+function allows(bot, api, id, what) {
+  return typeof api[what] === "function" && (!bot.plugs[id] || !bot.plugs[id].can || bot.plugs[id].can.includes(what));
+}
+
+async function sums(db, request, bot, secret, only) {
+  const back = {}, missing = [];
+  await Promise.all(plugged(bot).filter((id) => id !== "nyx" && (!only || id === only)).map(async (id) => {
+    try {
+      const api = await opened(db, request, bot, secret, id), able = (what) => allows(bot, api, id, what);
+      if (api.sum) back[id] = await api.sum();
+      else {
+        const [keys, on, stops] = await Promise.all([able("list") ? api.list(0) : null, able("online") ? api.online() : null, able("bans") ? api.bans() : null]);
+        back[id] = { keys: keys ? keys.total ?? (keys.next ? null : keys.keys.length) : null, used: null, online: on ? on.total : null, blocked: stops ? stops.length : null, starts: null };
+      }
+      if (api.places) {
+        const places = await api.places();
+        if (places.length > 0 && JSON.stringify(places) !== JSON.stringify(bot.plugs[id].places)) {
+          bot.plugs[id].places = places;
+          await saveBot(db, "plugs", bot.plugs);
+        }
+      }
+    } catch (problem) {
+      if (!problem.say) console.error(problem);
+      missing.push({ id, say: problem.say || `${SERVICES[id].name} didn't work.` });
+    }
+  }));
+  return { back, missing };
+}
+
+function together(lists) {
+  const folk = [], seen = new Set();
+  for (const { id, names } of lists) {
+    const fresh = names.filter((n) => n.name === "?" || !seen.has(n.name.toLowerCase()));
+    for (const n of names) seen.add(n.name.toLowerCase());
+    folk.push(...fresh.map((n) => ({ ...n, id })));
+  }
+  return { names: folk, total: lists.every((l) => l.total <= l.names.length) ? folk.length : Math.max(folk.length, ...lists.map((l) => l.total)) };
+}
+
+const big = (n) => Math.round(n).toLocaleString("en-US");
+function startsToday(base, id, starts) {
+  const today = Math.floor(Date.now() / 1000 / DAY);
+  return base && base.day === today && base.whole && base.runs[id] !== undefined && starts !== null ? Math.max(0, starts - base.runs[id]) : null;
+}
+function elsewhere(bot, { face }, back, base, how) {
+  const full = how === "full", keys = (s) => (s.used !== null ? `**${big(s.used)}** ${s.used === 1 ? "key" : "keys"} in use, **${big(s.keys)}** in all` : `**${big(s.keys)}** ${s.keys === 1 ? "key" : "keys"}`);
+  return Object.entries(back).map(([id, s]) => {
+    const begun = startsToday(base, id, s.starts), today = begun !== null && `**${big(begun)}** ${begun === 1 ? "start" : "starts"} today`;
+    if (how === "short") {
+      const some = [s.keys !== null && keys(s), today || (s.starts > 0 && `**${big(s.starts)}** starts in all`)].filter(Boolean);
+      return some.length > 0 && `${face("server")} **${SERVICES[id].name}:** ${some.join(", ")}`;
+    }
+    return [!full && `${face("server")} **${SERVICES[id].name}**`,
+      full && s.online !== null && `${face(s.online > 0 ? "online" : "offline")} **${big(s.online)}** online now`,
+      s.keys !== null && `${full ? face("key") + " " : ""}${keys(s)}`,
+      s.starts > 0 && `${full ? face("rocket") + " " : ""}${today ? `${today}, **${big(s.starts)}** in all` : `**${big(s.starts)}** starts in all`}`,
+      s.blocked > 0 && `${full ? face("ban") + " " : ""}**${big(s.blocked)}** ${s.blocked === 1 ? "device" : "devices"} banned`,
+      s.apps && s.apps.length > 0 && `${full ? face("server") + " " : ""}Executors right now: ${s.apps.map(([name, n]) => `${clean(name, 40)} **${n}**`).join(", ")}`,
+    ].filter(Boolean).join("\n");
+  }).filter(Boolean).join(how === "short" ? "\n" : "\n\n");
+}
+function told(bot, draw, back) {
+  const base = bot.rows.base ? JSON.parse(bot.rows.base) : null, all = Object.entries(back), begun = {};
+  for (const [day, runs] of Object.entries((base && base.past) || {})) begun[day] = Object.values(runs).reduce((sum, n) => sum + n, 0);
+  const now = all.map(([id, s]) => startsToday(base, id, s.starts)).filter((n) => n !== null);
+  if (now.length > 0) begun[base.day] = now.reduce((sum, n) => sum + n, 0);
+  return { back, begun, online: Math.max(0, ...all.map(([, s]) => s.online || 0)), text: elsewhere(bot, draw, back, base), short: elsewhere(bot, draw, back, base, "short") };
+}
+async function outside(db, request, bot, secret, draw) {
+  return plugged(bot).length === 1 ? {} : told(bot, draw, (await sums(db, request, bot, secret)).back);
+}
+
 function commands(bot) {
   const choices = plugged(bot).map((id) => ({ name: SERVICES[id].name, value: id }));
-  const service = choices.length > 1 ? [{ type: 3, name: "service", description: "Which key service. Nyx if you leave it out", choices }] : [];
+  const service = choices.length > 1 ? [{ type: 3, name: "service", description: "Only this key service", choices }] : [];
   const text = (name, description, more = {}) => ({ type: 3, name, description, max_length: 100, ...more });
   const time = "Like 20m, 3h, 10d, 20mo or lifetime";
   const staff = { contexts: [0], integration_types: [0], default_member_permissions: bot.place && bot.place.roles.length > 0 ? null : "8" };
@@ -2384,7 +2596,7 @@ function commands(bot) {
       name: "key", description: "Make and manage keys", ...staff,
       options: [
         { type: 1, name: "make", description: "Make new keys", options: [text("time", time, { required: true }), { type: 4, name: "count", description: "How many, 1 if you leave it out", min_value: 1, max_value: MOST_KEYS }, { type: 6, name: "for", description: "Send them to this person in a DM" }, text("note", "Only staff see it", { max_length: 60 }), ...service] },
-        { type: 1, name: "find", description: "Look up a key and change it", options: [text("key", "The key, its note or a Roblox user ID", { required: true, max_length: 200 }), ...service] },
+        { type: 1, name: "find", description: "Look up a key and change it", options: [text("key", "The key, its note, or who uses it", { required: true, max_length: 200 }), ...service] },
         { type: 1, name: "list", description: "The newest keys", options: service },
       ],
     },
@@ -2535,7 +2747,7 @@ function grew(now, before) {
   return by === 0 ? "" : ` ${by > 0 ? "\u25B2" : "\u25BC"} ${Math.abs(by)}%`;
 }
 
-async function board(db, { face, card, button }, look, from, to, title, extra) {
+async function board(db, { face, card, button }, look, from, to, title, extra, more = {}) {
   const has = (part) => look.stats.includes(part);
   const now = Math.floor(Date.now() / 1000), today = Math.floor(now / DAY), span = to - from + 1;
   const pace = await db.prepare("SELECT wait FROM pace WHERE id = 3").first();
@@ -2548,8 +2760,9 @@ async function board(db, { face, card, button }, look, from, to, title, extra) {
   const total = (name, a, b) => days.filter((d) => d.day >= a && d.day <= b).reduce((sum, d) => sum + d[name], 0);
   const now_ = Object.fromEntries(COUNTS.map((c) => [c, total(c, from, to)])), before = Object.fromEntries(COUNTS.map((c) => [c, total(c, from - span, from - 1)]));
   const peak = Math.max(0, ...days.filter((d) => d.day >= from && d.day <= to).map((d) => d.peak));
-  const live = folk.reduce((sum, r) => sum + r.live, 0), people = span === 1 ? now_.people : folk.reduce((sum, r) => sum + r.n, 0);
-  const s = (n, one, more = one + "s") => `**${n}** ${n === 1 ? one : more}`;
+  const live = Math.max(more.online || 0, folk.reduce((sum, r) => sum + r.live, 0)), people = span === 1 ? now_.people : folk.reduce((sum, r) => sum + r.n, 0);
+  const s = (n, one, more = one + "s") => `**${big(n)}** ${n === 1 ? one : more}`;
+  const bare = folk.length === 0 && used.length === 0 && !days.some((d) => d.people > 0 || d.runs > 0), quiet = !!more.text && bare, begun = more.begun || {};
   const up = (name) => (!look.compare || (to === today && span === 1) ? "" : grew(now_[name], before[name]));
   const top = (name) => {
     const all = new Map();
@@ -2557,21 +2770,24 @@ async function board(db, { face, card, button }, look, from, to, title, extra) {
     const sum = [...all.values()].reduce((a, b) => a + b, 0);
     return [...all].sort((a, b) => b[1] - a[1]).slice(0, look.top).map(([what, n]) => [name === "kind" ? (what === 2 ? "Phone or tablet" : "PC") : String(what), Math.round((n / sum) * 100) + "%"]);
   };
-  const most = (kind) => used.filter((u) => u.what[0] === kind).slice(0, look.top).map((u) => [u.what.slice(1), u.n]);
+  const most = (kind) => used.filter((u) => u.what[0] === kind).slice(0, look.top).map((u) => [u.what.slice(1), big(u.n)]);
   const list = (spot, head, rows) => rows.length > 0 && `${face(spot)} **${head}**\n` + rows.map(([name, n]) => `${clean(name, 60)} **${n}**`).join("\n");
   const row = (spot, head, rows) => rows.length > 0 && `${face(spot)} **${head}:** ${rows.map(([name, n]) => `${clean(name, 60)} ${n}`).join(", ")}`;
   const minutes = now_.people > 0 ? Math.round(now_.minutes / now_.people) : 0;
-  const shown = Array.from({ length: Math.max(7, Math.min(span, 30)) }, (_, i) => days.find((d) => d.day === to - Math.max(7, Math.min(span, 30)) + 1 + i)?.people || 0), tall = Math.max(1, ...shown);
-  const chart = shown.length === 7
-    ? shown.map((n, i) => `${["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][(to - 6 + i) % 7]} ${"\u2588".repeat(Math.round((n / tall) * 14)).padEnd(14)} ${n}`).join("\n")
-    : shown.map((n) => (n === 0 ? "\u2581" : String.fromCharCode(0x2581 + Math.max(1, Math.round((n / tall) * 7))))).join("") + `\nMost in a day: ${tall}`;
+  const long = Math.max(7, Math.min(span, 30)), shown = Array.from({ length: long }, (_, i) => {
+    const day = to - long + 1 + i;
+    return quiet ? begun[day] ?? null : (days.find((d) => d.day === day) || { people: 0 }).people;
+  }), tall = Math.max(1, ...shown);
+  const chart = long === 7
+    ? shown.map((n, i) => `${["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][(to - 6 + i) % 7]} ${"\u2588".repeat(Math.round(((n || 0) / tall) * 14)).padEnd(14)} ${n === null ? "-" : big(n)}`).join("\n")
+    : shown.map((n) => (!n ? "\u2581" : String.fromCharCode(0x2581 + Math.max(1, Math.round((n / tall) * 7))))).join("") + `\nMost in a day: ${big(tall)}`;
   const wanted = ["features", "events", "executors", "devices", "games"].some(has);
   const about = [has("features") && list("star", "Most used", most("f")), has("events") && list("bell", "Your events", most("e")), [has("executors") && row("server", "Executors", top("app")), has("devices") && row("player", "Devices", top("kind")), has("games") && row("rocket", "Games", top("game"))].filter(Boolean).join("\n")].filter(Boolean);
   return card("stats", title, [
-    [
+    quiet ? has("online") && to === today && `${face(live > 0 ? "online" : "offline")} **${live}** online now${peak > live ? `, **${peak}** at most` : ""}` : [
       has("online") && to === today && `${face(live > 0 ? "online" : "offline")} **${live}** online now${peak > live ? `, **${peak}** at most` : ""}`,
       has("online") && to !== today && peak > 0 && `${face("online")} **${peak}** online at most`,
-      has("players") && `${face("player")} ${s(people, "player")}${up("people")}, **${now_.fresh}** new`,
+      has("players") && `${face("player")} ${s(people, "player")}${up("people")}, **${big(now_.fresh)}** new`,
       has("starts") && `${face("rocket")} ${s(now_.runs, "start")}${up("runs")}`,
       has("minutes") && minutes > 0 && `${face("time")} About ${s(minutes, "minute")} a day each`,
       has("keys") && now_.keyed > 0 && `${face("key")} ${s(now_.keyed, "new key", "new keys")} used`,
@@ -2579,8 +2795,9 @@ async function board(db, { face, card, button }, look, from, to, title, extra) {
       has("wrong") && now_.refused > 0 && `${face("no")} ${s(now_.refused, "wrong key")}`,
       has("blocked") && now_.blocked > 0 && `${face("ban")} ${s(now_.blocked, "try", "tries")} from blocked people`,
     ].filter(Boolean).join("\n"),
-    has("chart") && "Players a day\n```\n" + chart + "\n```",
-    about.join("\n\n") || (wanted && "Put **Analytics = true** in **PlayerLog** to also see time played, executors, games and the most used features."),
+    quiet ? more.text : more.short,
+    has("chart") && (!bare || quiet) && shown.some((n) => n !== null) && `${quiet ? "Starts" : "Players"} a day\n\`\`\`\n${chart}\n\`\`\``,
+    about.join("\n\n") || (quiet ? "-# Turn on the player log in your script to also see players, playtime and the most used features here." : bare ? "Nobody has started your script yet. It needs **PlayerLog** with this server's address, and **Analytics = true** for the details." : wanted && "Put **Analytics = true** in **PlayerLog** to also see time played, executors, games and the most used features."),
     extra,
   ], to === today && !extra ? [
     [[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([n, name]) => button(name, "stats", `stats|nyx|${n}`, n === span ? 1 : 2)),
@@ -2593,25 +2810,40 @@ async function pulse(db, secret, hurry) {
   if (!hurry && !(await claim(db, 5, now, STATS_EVERY))) return null;
   const bot = await loadBot(db), place = bot.place || {}, tick = bot.rows.tick ? JSON.parse(bot.rows.tick) : { at: now, day: today };
   const pace = await db.prepare("SELECT wait FROM pace WHERE id = 3").first();
-  const { n, live } = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(seen >= ?), 0) AS live FROM players").bind(now - Math.ceil(Math.max(ONLINE_EVERY, pace ? pace.wait : 0) * 2.5)).first();
-  if (live > 0) await count(db, { peak: live, minutes: Math.round(live * Math.min((now - tick.at) / 60, 30)) }).run();
+  const { n, live: ours } = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(seen >= ?), 0) AS live FROM players").bind(now - Math.ceil(Math.max(ONLINE_EVERY, pace ? pace.wait : 0) * 2.5)).first();
+  const draw = bot.app ? drawing(bot) : null, base = bot.rows.base ? JSON.parse(bot.rows.base) : { day: 0, runs: {} };
+  let others = bot.app && (place.stats || base.day !== today) ? await outside(db, null, bot, secret, draw) : {};
+  const counted = Object.entries(others.back || {}).filter(([, s]) => s.starts !== null);
+  if (counted.length > 0 && base.day !== today) {
+    const whole = now % DAY < 3600, past = Object.fromEntries(Object.entries(base.past || {}).filter(([day]) => day > today - 35));
+    if (whole && base.whole && base.day === today - 1) past[base.day] = Object.fromEntries(counted.filter(([id]) => base.runs[id] !== undefined).map(([id, s]) => [id, Math.max(0, s.starts - base.runs[id])]));
+    Object.assign(base, { day: today, whole, past, runs: Object.fromEntries(counted.map(([id, s]) => [id, s.starts])) });
+    await saveBot(db, "base", base);
+    bot.rows.base = JSON.stringify(base);
+    others = told(bot, draw, others.back);
+  }
+  const live = Math.max(ours, others.online || 0);
+  if (live > 0) await count(db, { peak: live, minutes: Math.round(ours * Math.min((now - tick.at) / 60, 30)) }).run();
   if (n * 0.2 > STATS_EVERY) await db.prepare("UPDATE pace SET wait = ? WHERE id = 5").bind(now + Math.min(7200, Math.round(n * 0.2))).run();
   tick.at = now;
   let back = null, early = false;
   if (bot.app && place.stats) {
-    const draw = drawing(bot), token = await unseal(bot.rows.token, secret), path = `/channels/${place.stats}/messages`;
+    const token = await unseal(bot.rows.token, secret), path = `/channels/${place.stats}/messages`;
     const { look } = bot, monday = today - ((today + 3) % 7);
     if (tick.day < today && Math.floor((now % DAY) / 3600) < look.hour) early = true;
     else if (tick.day < today) {
       const send = async (from, to, title, words) => {
         const some = await db.prepare("SELECT COALESCE(SUM(runs), 0) AS n FROM days WHERE day BETWEEN ? AND ?").bind(from - 1, to).first();
-        if (some.n > 0) await discord(token, "POST", path, { ...(await board(db, draw, look, from, to, title, words)), flags: 32768 });
+        const runs = {};
+        for (const [day, mine] of Object.entries(base.past || {})) if (day >= from && day <= to) for (const [id, n] of Object.entries(mine)) runs[id] = (runs[id] || 0) + n;
+        const text = Object.entries(runs).filter(([, n]) => n > 0).map(([id, n]) => `${draw.face("server")} **${SERVICES[id].name}:** **${big(n)}** ${n === 1 ? "start" : "starts"}`).join("\n");
+        if (some.n > 0 || text) await discord(token, "POST", path, { ...(await board(db, draw, look, from, to, title, words, { text, short: text, begun: told(bot, draw, {}).begun })), flags: 32768 });
         tick.message = null;
       };
       if (look.weekly && tick.day < monday) await send(monday - 7, monday - 1, wording(bot, "weekly"), `-# <t:${(monday - 7) * DAY + DAY / 2}:D> to <t:${(monday - 1) * DAY + DAY / 2}:D>, compared with the week before`);
       if (place.report) await send(today - 1, today - 1, wording(bot, "daily"), `-# <t:${(today - 1) * DAY + DAY / 2}:D>, compared with the day before`);
     }
-    const body = { ...(await board(db, draw, look, today, today, wording(bot, "live"), `-# Updated <t:${now}:R>. Type /stats for more.`)), flags: 32768 };
+    const body = { ...(await board(db, draw, look, today, today, wording(bot, "live"), `-# Updated <t:${now}:R>. Type /stats for more.`, { ...others, online: live })), flags: 32768 };
     back = tick.message && tick.channel === place.stats ? await discord(token, "PATCH", `${path}/${tick.message}`, body) : null;
     if (!back || back.status === 404) back = await discord(token, "POST", path, body);
     if (back.ok && back.data && back.data.id) [tick.message, tick.channel] = [back.data.id, place.stats];
@@ -2701,6 +2933,9 @@ async function settings({ db, request, bot, secret, me, chief, later }, key, val
   } else if (what === "buttons") {
     page = "panel";
     if (list.length > 0) await keep({ buttons: some(BUTTONS) }, false);
+  } else if (what === "main") {
+    page = "panel";
+    if (plugged(bot).includes(list[0])) await keep({ main: list[0] }, false);
   } else if (what === "word" || what === "plain") {
     page = Object.hasOwn(WORDS, arg) ? "word:" + arg : "words";
     if (page !== "words") {
@@ -2771,7 +3006,7 @@ async function settings({ db, request, bot, secret, me, chief, later }, key, val
     return show("words", w.name, `${text}\n\n**You can use:** ${w.can.map((c) => `\`{${c}}\``).join(" ")}`, [[go("Change the words", "note", "form:" + sub, 1), look.words[sub] && go("Normal words", "reset", "plain:" + sub), go("Other messages", "list", "go:words")]]);
   }
   if (here === "panel") return show("panel", "Panel", "What **/panel** shows.", [
-    "**Numbers**", many("numbers", "No numbers", NUMBERS, look.numbers, 0), "**Buttons**", many("buttons", "Buttons", BUTTONS, look.buttons, 1), [button("Open the panel", "list", "panel", 1)],
+    "**Numbers**", many("numbers", "No numbers", NUMBERS, look.numbers, 0), "**Buttons**", many("buttons", "Buttons", BUTTONS, look.buttons, 1), ...(plugged(bot).length > 1 ? ["**New keys come from**", menu("main", "Pick one", Object.fromEntries(plugged(bot).map((s) => [s, SERVICES[s].name])), [mainOf(bot)])] : []), [button("Open the panel", "list", "panel", 1)],
   ]);
   if (here === "places") {
     const spot = (id, placeholder) => [{ type: 8, custom_id: "set|nyx|place:" + id, placeholder, channel_types: [0, 5], min_values: 0, max_values: 1, ...(bot.place[id] ? { default_values: [{ id: bot.place[id], type: "channel" }] } : {}) }];
@@ -2779,14 +3014,14 @@ async function settings({ db, request, bot, secret, me, chief, later }, key, val
       "**Staff log:** what your staff does with the bot", spot("log", "No channel"),
       "**Stats:** one message that stays up to date", spot("stats", "No channel"),
       "**Activity:** who plays and what they do, as it happens", spot("feed", "No channel"),
-      "**Staff:** who can use the bot, besides admins",
+      "**Staff:** who can use the bot, besides admins. Not a role your customers have",
       [{ type: 6, custom_id: "set|nyx|place:roles", placeholder: "Only admins", min_values: 0, max_values: 25, ...(bot.place.roles.length > 0 ? { default_values: bot.place.roles.map((id) => ({ id, type: "role" })) } : {}) }],
     ]);
   }
   if (here === "ask") return card("warn", "Back to normal?", ["Your colors, words and choices go back to how they were at the start. Channels and staff stay."], [[go("Back to normal", "reset", "normal", 4), go("Keep mine", "ok", "go:home")]], RED);
   if (here === "see") {
     const back = [go("Back", "list", "go:" + (["stats", "report"].includes(sub) ? sub : "feed"), 1)];
-    const body = sub === "stats" ? await board(db, draw, look, today, today, wording(bot, "live"), "-# A preview, only you see it.")
+    const body = sub === "stats" ? await board(db, draw, look, today, today, wording(bot, "live"), "-# A preview, only you see it.", await outside(db, request, bot, secret, draw))
       : sub === "report" ? await board(db, draw, look, today - 1, today - 1, wording(bot, "daily"), "-# A preview, only you see it.")
         : card("bell", "Activity", [(bot.place.tells.length > 0 ? bot.place.tells : ["new"]).map((kind) => happened(bot, draw, sample(kind))).join("\n"), "-# A preview, only you see it."]);
     const inside = look.style === "none" ? body.components : body.components[0].components;
@@ -2808,29 +3043,77 @@ async function whoIs(db, text) {
   return String(found.id);
 }
 
-async function suggest(db, name, typed) {
-  const like = typed.trim().slice(0, 40);
+async function heldBans(db) {
+  const row = await db.prepare("SELECT value FROM bot WHERE name = 'bans'").first();
+  return row ? JSON.parse(row.value) : {};
+}
+const heldIds = (held) => new Set(Object.values(held).flatMap((mine) => Object.entries(mine).flatMap(([which, ids]) => ids.map((one) => `${which}:${one}`))));
+
+async function suggest({ db, request, bot, secret }, name, typed) {
+  const like = typed.trim().slice(0, 40), low = like.toLowerCase();
+  const others = async (what) => {
+    const lists = await Promise.all(plugged(bot).filter((id) => id !== "nyx").map(async (id) => {
+      try {
+        const api = await opened(db, request, bot, secret, id);
+        return allows(bot, api, id, what) ? (await api[what]()).map((x) => ({ ...x, at: id })) : [];
+      } catch {
+        return [];
+      }
+    }));
+    return lists.flat();
+  };
+  const soonest = (what) => (plugged(bot).length === 1 ? [] : Promise.race([others(what), new Promise((done) => setTimeout(done, 1500, []))]));
   if (name === "unban") {
-    const { results } = await db.prepare("SELECT what, name, reason FROM blocks WHERE (until IS NULL OR until > ?1) AND (?2 = '' OR instr(lower(name), lower(?2)) > 0) ORDER BY made DESC LIMIT 25").bind(Math.floor(Date.now() / 1000), like).all();
-    return results.map((b) => ({ name: `${b.what[0] === "u" ? "Account" : "Device"} ${b.name}${b.reason ? ": " + b.reason : ""}`.slice(0, 100), value: b.what }));
+    const [{ results }, more] = await Promise.all([db.prepare("SELECT what, name, reason FROM blocks WHERE (until IS NULL OR until > ?1) AND (?2 = '' OR instr(lower(name), lower(?2)) > 0) ORDER BY made DESC LIMIT 25").bind(Math.floor(Date.now() / 1000), like).all(), soonest("bans")]), twice = heldIds(await heldBans(db));
+    return [
+      ...results.map((b) => ({ name: `${b.what[0] === "u" ? "Account" : "Device"} ${b.name}${b.reason ? ": " + b.reason : ""}`.slice(0, 100), value: b.what })),
+      ...more.filter((b) => !twice.has(`${b.at}:${b.id}`) && (b.name + " " + b.reason).toLowerCase().includes(low)).map((b) => ({ name: `${b.name} on ${SERVICES[b.at].name}${b.reason ? ": " + b.reason : ""}`.slice(0, 100), value: `${b.at}:${b.id}` })).filter((b) => b.value.length <= 100),
+    ].slice(0, 25);
   }
   if (name === "trial") {
     const { trials: found } = await (await trials(db, { do: "trials", find: like })).json();
     return found.slice(0, 25).map((t) => ({ name: `${t.id || "?"} ${t.names || ""}`.trim().slice(0, 100), value: t.device }));
   }
-  const { results } = await db.prepare("SELECT user, name, id FROM players WHERE ?1 = '' OR instr(lower(name), lower(?1)) > 0 OR user = ?1 OR id = upper(?1) ORDER BY last DESC LIMIT 25").bind(like).all();
-  return results.map((p) => ({ name: `${p.name || "?"} (${p.user}, ${p.id})`.slice(0, 100), value: p.user }));
+  const [{ results }, more] = await Promise.all([db.prepare("SELECT user, name, id FROM players WHERE ?1 = '' OR instr(lower(name), lower(?1)) > 0 OR user = ?1 OR id = upper(?1) ORDER BY last DESC LIMIT 25").bind(like).all(), soonest("people")]);
+  const have = new Set(results.map((p) => (p.name || "").toLowerCase()));
+  return [
+    ...results.map((p) => ({ name: `${p.name || "?"} (${p.user}, ${p.id})`.slice(0, 100), value: p.user })),
+    ...more.filter((p) => !have.has(p.name.toLowerCase()) && (p.name.toLowerCase().includes(low) || p.user === like)).map((p) => ({ name: `${p.name} (key on ${SERVICES[p.at].name})`.slice(0, 100), value: p.name })),
+  ].slice(0, 25);
 }
 
 async function act({ db, request, bot, secret, me, chief, draw, later }, name, id, values, more = {}) {
   if (name === "settings" || name === "set") return settings({ db, request, bot, secret, me, chief, later }, name === "set" ? String(more.key) : "go:home", values);
   const { face, button, card } = draw;
-  const service = id || "nyx";
-  if (!plugged(bot).includes(service)) throw trouble("This key service isn't connected anymore.");
-  const label = plugged(bot).length > 1 ? ` on ${SERVICES[service].name}` : "";
-  const open = async (which = service) => SERVICES[which].open({ db, request, plug: which === "nyx" ? {} : JSON.parse(await unseal(bot.plugs[which].sealed, secret)) });
-  const can = (api, what) => typeof api[what] === "function" && (!bot.plugs[service] || !bot.plugs[service].can || bot.plugs[service].can.includes(what));
-  const lacks = (what) => (SERVICES[service].lacks || []).includes(what);
+  const linked = plugged(bot), main = mainOf(bot);
+  let service = id || "nyx";
+  if (service === "all" && name === "make") service = main;
+  if (service === "all" && linked.length === 1) service = "nyx";
+  if (service !== "all" && !linked.includes(service)) throw trouble("This key service isn't connected anymore.");
+  const on = (which) => (linked.length > 1 && which !== "all" ? ` on ${SERVICES[which].name}` : ""), label = on(service);
+  const open = (which = service) => opened(db, request, bot, secret, which);
+  const can = (api, what, which = service) => allows(bot, api, which, what);
+  const each = async (what, run, among = linked) => {
+    const order = [...among].sort((x, y) => (x === main ? -1 : y === main ? 1 : 0)), missing = [];
+    const all = await Promise.all(order.map(async (which) => {
+      try {
+        const api = await open(which);
+        return can(api, what, which) ? { id: which, data: await run(api, which) } : null;
+      } catch (problem) {
+        if (!problem.say) console.error(problem);
+        missing.push(problem.say || `${SERVICES[which].name} didn't work.`);
+        return null;
+      }
+    }));
+    const got = all.filter(Boolean);
+    if (got.length === 0 && missing.length > 0 && among.length === 1 && among[0] === service) throw trouble(missing[0]);
+    return { got, missing: missing.map((m) => `${face("warn")} ${clean(m)}`).join("\n"), said: missing[0] };
+  };
+  const split = (value) => {
+    const [which, ...rest] = String(value || "").split(":");
+    if (!linked.includes(which)) throw trouble("This key service isn't connected anymore.");
+    return [which, rest.join(":")];
+  };
   const own = async (ask) => {
     const back = await (await manage(request, db, ask)).json();
     if (!back.ok) throw trouble(back.message);
@@ -2840,68 +3123,108 @@ async function act({ db, request, bot, secret, me, chief, draw, later }, name, i
     if (bot.place.log) later(async () => discord(await unseal(bot.rows.token, secret), "POST", `/channels/${bot.place.log}/messages`, { ...card("bell", "Log", [`<@${me}> ${words}`]), flags: 32768 }));
   };
   const home = () => [button("Panel", "list", "panel")];
-  const needs = (api, what) => {
-    if (!can(api, what)) throw trouble(`${SERVICES[service].name} doesn't let a bot do that. Use its own dashboard.`);
+  const needs = (api, what, which = service) => {
+    if (!can(api, what, which)) throw trouble(`${SERVICES[which].name} doesn't let a bot do that. Use its own dashboard.`);
   };
   const time = (text, empty) => {
     const seconds = text ? readTime(text) : empty;
     if (seconds === null || seconds === undefined) throw trouble(TIME_HELP);
     return seconds;
   };
-  const keyCard = (api, k, said) => {
-    const go = (what) => `${what}|${service}|${k.id}`;
-    const small = go("remove-sure").length <= 100;
-    const facts = [["Note", k.note], ["Used by", Array.isArray(k.who) || k.who === null ? "" : k.who || "Nobody yet"], ["Lasts", k.lasts], ["Time left", k.off ? "Turned off" : k.left], ...(k.extra || [])].filter(([, v]) => v !== undefined && v !== null && v !== "").map(([n, v]) => `**${n}:** ${clean(v)}`);
+  const keyCard = (api, k, said, which = service) => {
+    const go = (what) => `${what}|${which}|${k.id}`;
+    const small = go("remove-sure").length <= 100, may = (what) => can(api, what, which);
+    const facts = [["Note", k.note], ["Used by", Array.isArray(k.who) || k.who === null ? "" : k.who || "Nobody yet"], ["Lasts", k.lasts], ["Time left", k.off ? "Turned off" : k.left], ...(k.extra || [])].filter(([, v]) => v !== undefined && v !== null && v !== "").map(([n, v, plain]) => `**${n}:** ${plain ? v : clean(v)}`);
     if (Array.isArray(k.who)) facts.splice(1, 0, "**Used by:** " + (k.who.map((w) => (/^<@\d+>$/.test(w) ? w : clean(w))).join(", ") || "Nobody yet"));
-    return card("key", "Key" + label, [said && `${face("ok")} ${said}`, `\`${k.title.replaceAll("`", "")}\``, facts.join("\n")], small ? [
-      [k.off ? can(api, "on") && button("Turn on", "on", go("on"), 3) : can(api, "off") && button("Turn off", "off", go("off")), can(api, "more") && button("Add time", "time", go("more")), k.tied && can(api, "free") && button("Free it", "reset", go("free")), k.tied && can(api, "ban") && button("Ban device", "ban", go("bankey"), 4), can(api, "remove") && button("Delete", "trash", go("remove"), 4)],
-      home(),
+    return card("key", "Key" + on(which), [said && `${face("ok")} ${said}`, `\`${k.title.replaceAll("`", "")}\``, facts.join("\n")], small ? [
+      [k.off ? may("on") && button("Turn on", "on", go("on"), 3) : may("off") && button("Turn off", "off", go("off")), may("more") && button("Add time", "time", go("more")), k.tied && may("free") && button("Free it", "reset", go("free")), k.tied && may("ban") && button("Ban device", "ban", go("bankey"), 4), may("remove") && button("Delete", "trash", go("remove"), 4)],
+      [may("edit") && button("Change", "note", go("edit")), may("premium") && button(k.premium ? "Make it standard" : "Make it premium", "star", go(k.premium ? "standard" : "premium")), ...home()],
     ] : [home()], k.off ? RED : EMBER);
   };
-  const reload = async (api, key, said) => {
+  const reload = async (api, key, said, which = service) => {
     const k = await api.get(key);
     if (!k) throw trouble("This key is gone.");
-    return keyCard(api, k, said);
+    return keyCard(api, k, said, which);
   };
-  const pick = (keys) => keys.filter((k) => k.id.length <= 100 && `pick|${service}`.length <= 100).slice(0, 25);
-  const keyList = (title, keys, extra) => {
-    const options = pick(keys).map((k) => ({ label: k.title.slice(0, 100), value: k.id, description: [k.note, k.off ? "Turned off" : k.left].filter(Boolean).join(", ").slice(0, 100) || undefined }));
-    return card("list", title + label, [keys.slice(0, 25).map((k) => `\`${k.title.slice(0, 40).replaceAll("`", "")}\` ${clean([k.note, k.off ? "Turned off" : k.left].filter(Boolean).join(", "), 80)}`).join("\n") || "Nothing here yet."], [
-      options.length > 0 ? [{ type: 3, custom_id: `pick|${service}`, placeholder: "Open a key", options }] : [],
-      extra || [], home(),
+  const keyList = (title, lists, { rows = [], note, empty } = {}) => {
+    const all = lists.length > 1, full = lists.filter((l) => l.keys.length > 0), most = Math.floor(25 / Math.max(1, full.length)), about = (k) => [k.note, k.off ? "Turned off" : k.left].filter(Boolean).join(", ");
+    const options = full.flatMap((l) => l.keys.filter((k) => `${l.id}:${k.id}`.length <= 100).slice(0, most).map((k) => ({ label: k.title.slice(0, 100), value: `${l.id}:${k.id}`, description: [all && SERVICES[l.id].name, about(k)].filter(Boolean).join(", ").slice(0, 100) || undefined })));
+    const part = (l) => `${all ? `**${SERVICES[l.id].name}**${l.head ? `, ${l.head}` : ""}\n` : ""}` + l.keys.slice(0, 25).map((k) => `\`${k.title.slice(0, 40).replaceAll("`", "")}\` ${clean(about(k), 80)}`).join("\n");
+    return card("list", title, [full.map(part).join("\n\n") || empty || "Nothing here yet.", note], [
+      options.length > 0 ? [{ type: 3, custom_id: "pick|all", placeholder: "Open a key", options }] : [],
+      ...rows, home(),
     ]);
   };
-  const turn = (what, from, step, total) => [from > 0 && button("Back", "list", `${what}|${service}|${Math.max(0, from - step)}`), from + step < total && button("Next", "list", `${what}|${service}|${from + step}`)];
+  const turn = (what, from, step, total, at = "") => [from > 0 && button("Back", "list", `${what}|${service}|${at}${Math.max(0, from - step)}`), from + step < total && button("Next", "list", `${what}|${service}|${at}${from + step}`)];
+  const links = () => heldBans(db);
+  const lift = async (what) => {
+    const all = await links(), mine = all[what];
+    if (!mine) return;
+    for (const [which, ids] of Object.entries(mine)) if (linked.includes(which)) {
+      const api = await open(which);
+      for (const one of ids) await api.unban(one);
+    }
+    delete all[what];
+    await saveBot(db, "bans", all);
+  };
 
   if (name === "panel") {
-    const now = Math.floor(Date.now() / 1000);
-    const [keys, folk, stops, tests] = (await db.batch([
+    const now = Math.floor(Date.now() / 1000), others = linked.filter((x) => x !== "nyx"), alone = others.length === 0;
+    const [ours, here, { back, missing }] = await Promise.all([db.batch([
       db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(off = 0 AND account IS NOT NULL AND (until IS NULL OR until > ?)), 0) AS live FROM keys").bind(now),
       db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(last >= ?), 0) AS today FROM players").bind(now - DAY),
       db.prepare("SELECT COUNT(*) AS n FROM blocks WHERE until IS NULL OR until > ?").bind(now),
       db.prepare("SELECT COUNT(*) AS n FROM trials WHERE began > 0"),
-    ])).map((r) => r.results[0]);
-    const here = await online(db);
-    const others = plugged(bot);
-    const lines = { keys: `${face("key")} **${keys.live}** ${keys.live === 1 ? "key" : "keys"} in use, **${keys.n}** in all`, online: `${face("online")} **${here.total}** online now`, players: `${face("player")} **${folk.today}** ${folk.today === 1 ? "player" : "players"} today, **${folk.n}** this month`, blocked: `${face("ban")} **${stops.n}** blocked`, trials: `${face("trial")} **${tests.n}** ${tests.n === 1 ? "free trial" : "free trials"}` };
-    const all = { new: ["new", `new|${service}`, 3], find: ["search", `find|${service}`], keys: ["key", `keys|${service}|0`], online: ["online", `online|${service}`], stats: ["stats", "stats|nyx|1"], players: ["player", "players||0"], ban: ["ban", "ban", 4], bans: ["off", "bans|nyx|0"], refresh: ["refresh", `panel|${service}`] };
-    const buttons = Object.keys(BUTTONS).filter((b) => bot.look.buttons.includes(b) && !lacks({ new: "make", keys: "list" }[b] || b)).map((b) => button(BUTTONS[b], ...all[b]));
+    ]), online(db), sums(db, request, bot, secret)]);
+    const [keys, folk, stops, tests] = ours.map((r) => r.results[0]), rest = Object.values(back), add = (what) => rest.reduce((sum, s) => sum + (s[what] || 0), 0);
+    const total = keys.n + add("keys"), inUse = keys.live + add("used"), live = Math.max(here.total, ...rest.map((s) => s.online || 0)), counts = rest.every((s) => s.used !== null || s.keys === null);
+    const held = Object.values(alone ? {} : await links()).reduce((sum, m) => sum + Object.values(m).flat().length, 0), shut = Math.max(stops.n, stops.n + add("blocked") - held);
+    const lines = {
+      keys: counts ? `${face("key")} **${big(inUse)}** ${inUse === 1 ? "key" : "keys"} in use, **${big(total)}** in all` : `${face("key")} **${big(total)}** ${total === 1 ? "key" : "keys"}`,
+      online: `${face("online")} **${big(live)}** online now`,
+      players: (alone || folk.n > 0) && `${face("player")} **${folk.today}** ${folk.today === 1 ? "player" : "players"} today, **${folk.n}** this month`,
+      blocked: `${face("ban")} **${big(shut)}** blocked`, trials: (alone || tests.n > 0) && `${face("trial")} **${tests.n}** ${tests.n === 1 ? "free trial" : "free trials"}`,
+      runs: add("starts") > 0 && `${face("rocket")} **${big(add("starts"))}** starts in all`,
+    };
+    const all = { new: ["new", alone ? "new|nyx" : "new|all", 3], find: ["search", alone ? "find|nyx" : "find|all"], keys: ["key", alone ? "keys|nyx|0" : "keys|all|0"], online: ["online", alone ? "online|nyx" : "online|all"], stats: ["stats", "stats|nyx|1"], players: ["player", "players||0"], ban: ["ban", "ban", 4], bans: ["off", alone ? "bans|nyx|0" : "bans|all|0"], refresh: ["refresh", "panel|nyx"] };
+    const buttons = Object.keys(BUTTONS).filter((b) => bot.look.buttons.includes(b)).map((b) => button(BUTTONS[b], ...all[b]));
     if (chief) buttons.push(button("Settings", "gear", "set|nyx|go:home"));
+    const names = others.map((s) => `**${SERVICES[s].name}**`);
     return card("nyx", wording(bot, "panel"), [
-      Object.keys(NUMBERS).filter((n) => bot.look.numbers.includes(n)).map((n) => lines[n]).join("\n"),
-      others.length > 1 && `${face("server")} These numbers are from your Nyx server. Pick another service below for its keys.`,
+      Object.keys(NUMBERS).filter((n) => bot.look.numbers.includes(n)).map((n) => lines[n]).filter(Boolean).join("\n"),
+      missing.map((m) => `${face("warn")} ${clean(m.say)} Its numbers are missing here.`).join("\n"),
+      !alone && `${face("server")} Connected to ${names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0]}`,
     ], [
-      buttons.slice(0, 5), buttons.slice(5),
-      others.length > 1 ? [{ type: 3, custom_id: "service", placeholder: "Key service", options: others.map((s) => ({ label: SERVICES[s].name, value: s, default: s === service })) }] : [],
+      buttons.slice(0, 5), buttons.slice(5, 10), ...[0, 5, 10].map((i) => others.slice(i, i + 5).map((s) => button(SERVICES[s].name, "server", `about|${s}`))),
+    ]);
+  }
+
+  if (name === "about") {
+    if (service === "nyx" || service === "all") return act({ db, request, bot, secret, me, chief, draw, later }, "panel", "nyx", {});
+    const { back, missing } = await sums(db, request, bot, secret, service), s = back[service], api = await open();
+    if (!s) throw trouble(missing[0].say);
+    const base = bot.rows.base ? JSON.parse(bot.rows.base) : null, some = (list) => list.slice(0, 12);
+    return card("server", SERVICES[service].name, [
+      elsewhere(bot, draw, { [service]: s }, base, "full"),
+      s.services && s.services.length > 0 && `**Services**\n` + some(s.services).map((x) => `${clean(x.name, 60)}: **${big(x.starts)}** ${x.starts === 1 ? "start" : "starts"}${x.about ? `, ${clean(x.about)}` : ""}`).join("\n"),
+      s.providers && s.providers.length > 0 && `**Providers**\n` + some(s.providers).map((x) => `${clean(x.name, 60)}${x.about ? `: ${clean(x.about)}` : ""}`).join("\n"),
+    ], [
+      [can(api, "make") && button("New key", "new", `new|${service}`, 3), can(api, "find") && button("Find a key", "search", `find|${service}`), can(api, "list") && button("Keys", "key", `keys|${service}|0`), can(api, "online") && button("Online", "online", `online|${service}`), can(api, "bans") && button("Blocked", "off", `bans|${service}|0`)],
+      [button("Refresh", "refresh", `about|${service}`), ...home()],
     ]);
   }
 
   if (name === "make") {
-    const count = Number(values.count || 1), lasts = time(values.time);
+    let place = "";
+    if (values.where) {
+      [service, place] = split(values.where);
+    }
+    const label = on(service), count = Number(values.count || 1), lasts = time(values.time);
     if (!Number.isInteger(count) || count < 1 || count > MOST_KEYS) throw trouble(`Make 1 to ${MOST_KEYS} keys at a time.`);
     const api = await open();
     needs(api, "make");
-    const made = await api.make({ count, lasts, note: (values.note || "").trim().slice(0, 60) });
+    const note = ((values.note || "").trim() || (values.whom && !api.noNotes ? `For ${values.whom}` : "")).slice(0, 60);
+    const made = await api.make({ count, lasts, note, place, person: values.for });
     const long = lasts > 0 ? sayTime(lasts) : "Lifetime", block = "```\n" + made.join("\n").replaceAll("`", "") + "\n```";
     const many = made.length === 1 ? "a key" : made.length + " keys";
     const gift = { keys: many, time: long };
@@ -2913,26 +3236,66 @@ async function act({ db, request, bot, secret, me, chief, draw, later }, name, i
       sent = dm && dm.ok ? `${face("gift")} Sent to <@${values.for}>.` : `${face("no")} <@${values.for}> doesn't take DMs, so send it yourself.`;
     }
     tell(`made ${many}${label}, ${long}${values.for ? `, for <@${values.for}>` : ""}`);
-    return card("ok", (made.length === 1 ? "Your new key" : "Your new keys") + label, [block, `${face("time")} **${long}**${values.note ? `\n${face("note")} ${api.noNotes ? `${SERVICES[service].name} doesn't keep notes.` : clean(values.note, 60)}` : ""}`, made.length < count && `${face("warn")} Only ${made.length} of ${count} worked. Try again for the rest.`, sent, service === "nyx" && "-# Copy it now. The server only keeps a scrambled version."], [[button("Another one", "new", `new|${service}`, 3), ...home()]], GREEN);
+    return card("ok", (made.length === 1 ? "Your new key" : "Your new keys") + label, [block, `${face("time")} **${long}**${note ? `\n${face("note")} ${api.noNotes ? `${SERVICES[service].name} doesn't keep notes.` : clean(note, 60)}` : ""}`, made.length < count && `${face("warn")} Only ${made.length} of ${count} worked. Try again for the rest.`, sent, service === "nyx" && "-# Copy it now. The server only keeps a scrambled version."], [[button("Another one", "new", `new|${linked.length > 1 ? "all" : service}`, 3), ...home()]], GREEN);
   }
 
   if (name === "find") {
-    const api = await open(), text = (values.key || "").trim();
-    needs(api, "find");
+    const text = (values.key || "").trim();
     if (text === "") throw trouble("Type a key first.");
-    const found = await api.find(text);
-    if (found.length === 0) throw trouble(`No key like that${label}.`);
-    return found.length === 1 ? keyCard(api, found[0]) : keyList("Found", found);
+    if (service !== "all") needs(await open(), "find");
+    const { got, missing, said } = await each("find", async (api) => api.find(text), service === "all" ? linked : [service]);
+    const hits = got.filter((g) => g.data.length > 0);
+    if (hits.length === 0) throw trouble(said || `No key like that${label}.`);
+    if (hits.length === 1 && hits[0].data.length === 1) return keyCard(await open(hits[0].id), hits[0].data[0], "", hits[0].id);
+    return keyList("Found" + label, hits.map((h) => ({ id: h.id, keys: h.data })), { note: missing });
   }
 
   if (name === "keys") {
-    const api = await open(), from = Math.max(0, Number(more.key) || 0);
-    needs(api, "list");
-    const { keys, total, next } = await api.list(from), where = keys.length > 0 ? `Keys ${from + 1} to ${from + keys.length}` : "Keys";
-    return keyList(total > 0 ? `${where} of ${total}` : where, keys, turn("keys", from, 10, total ?? from + (next ? 11 : keys.length)));
+    const [first, second] = String(more.key || "0").split(":"), kind = second !== undefined && Object.hasOwn(KINDS, first) ? first : "all", from = Math.max(0, Number(second ?? first) || 0);
+    if (service !== "all") needs(await open(), "list");
+    const { got, missing } = await each("list", async (api) => (kind === "all" || api.filters ? { ...(await api.list(from, kind)), filters: api.filters } : null), service === "all" ? linked : [service]);
+    const lists = got.filter((g) => g.data && (g.id !== "nyx" || service === "nyx" || g.data.total > 0)).map(({ id: which, data }) => {
+      const { keys, total, next } = data, where = keys.length > 0 ? `${from + 1} to ${from + keys.length}` : "";
+      return { id: which, keys, head: where && (total > 0 ? `${where} of ${big(total)}` : where), end: total ?? from + (next ? 11 : keys.length), filters: data.filters };
+    });
+    const only = lists.length === 1 ? lists[0] : null, called = kind === "all" ? "Keys" : KINDS[kind][0], end = Math.max(0, ...lists.map((l) => l.end));
+    return keyList((only && only.head ? `${called} ${only.head}` : called) + (only ? on(only.id) : label), lists, {
+      note: missing, empty: kind === "all" ? "" : "No keys like that.", rows: [
+        lists.some((l) => l.filters) || kind !== "all" ? [{ type: 3, custom_id: `kind|${service}`, placeholder: "Which keys", options: Object.entries(KINDS).map(([value, [text]]) => ({ value, label: text, default: value === kind })) }] : [],
+        turn("keys", from, 10, end, kind === "all" ? "" : kind + ":"),
+      ],
+    });
   }
 
-  if (name === "pick") return reload(await open(), values.pick);
+  if (name === "pick") {
+    const [which, key] = service === "all" || linked.includes(String(values.pick).split(":")[0]) ? split(values.pick) : [service, values.pick];
+    return reload(await open(which), key, "", which);
+  }
+
+  if (name === "premium" || name === "standard") {
+    const api = await open();
+    needs(api, "premium");
+    await api.premium(more.key, name === "premium");
+    tell(`made a key ${name}${label}`);
+    return reload(api, more.key, `It's a ${name} key now.`);
+  }
+
+  if (name === "edit") {
+    const api = await open(), number = (text, least, most, what) => {
+      if (!text || !text.trim()) return null;
+      const n = Number(text);
+      if (!Number.isInteger(n) || n < least || n > most) throw trouble(`${what} has to be a number from ${least} to ${most}.`);
+      return n;
+    };
+    needs(api, "edit");
+    const typed = (values.discord || "").replace(/\D/g, "");
+    if ((values.discord || "").trim() && !/^\d{17,19}$/.test(typed)) throw trouble("A Discord ID is a long number. Right-click the person and choose Copy User ID.");
+    const next = { note: (values.note || "").trim().slice(0, 100), devices: number(values.devices, 1, 100, "Devices"), sessions: number(values.sessions, 0, 1000, "At the same time"), discordId: typed };
+    if (!next.note && next.devices === null && next.sessions === null && !typed) throw trouble("You left everything empty, so nothing changed.");
+    await api.edit(more.key, next);
+    tell(`changed a key${label}`);
+    return reload(api, more.key, "Saved.");
+  }
 
   if (["on", "off", "free"].includes(name)) {
     const api = await open();
@@ -2972,16 +3335,30 @@ async function act({ db, request, bot, secret, me, chief, draw, later }, name, i
   }
 
   if (name === "ban") {
-    const lasts = time(values.time, 0), reason = (values.reason || "").trim(), who = await whoIs(db, values.who || "");
-    await own({ do: "block", who, reason, lasts: lasts > 0 ? Math.max(1, Math.round(lasts / 60)) + "m" : "permanent" });
+    const lasts = time(values.time, 0), reason = (values.reason || "").trim(), asked = (values.who || "").trim().replace(/^@/, ""), who = await whoIs(db, values.who || "");
+    await own({ do: "block", who, name: asked, reason, lasts: lasts > 0 ? Math.max(1, Math.round(lasts / 60)) + "m" : "permanent" });
     const row = await db.prepare("SELECT what, name FROM blocks WHERE what = 'u' || ?1 OR name = upper(?1)").bind(who).first();
     const long = lasts > 0 ? sayTime(lasts) : "Permanent";
+    const logged = linked.length === 1 || !!(await db.prepare("SELECT 1 AS n FROM players LIMIT 1").first());
+    const known = await db.prepare("SELECT name FROM players WHERE user = ?1 OR id = upper(?1) ORDER BY last DESC").bind(who).first();
+    const person = { name: (known && known.name) || (/^\w{3,30}$/.test(asked) && !/^\d+$/.test(asked) ? asked : row.name !== who ? row.name : ""), user: /^\d+$/.test(who) ? who : "" };
+    const { got, missing } = await each("banWho", (api) => api.banWho(person, { reason, lasts }), linked.filter((x) => x !== "nyx"));
+    const banned = Object.fromEntries(got.filter((g) => g.data.length > 0).map((g) => [g.id, g.data]));
+    if (Object.keys(banned).length > 0) {
+      const all = await links();
+      all[row.what] = banned;
+      await saveBot(db, "bans", Object.fromEntries(Object.entries(all).slice(-300)));
+    }
+    const also = got.map((g) => (g.data.length > 0 ? `${face("ok")} Also banned on **${SERVICES[g.id].name}**, ${g.data.length} ${g.data.length === 1 ? "device" : "devices"}.` : `${face("warn")} **${SERVICES[g.id].name}** doesn't know a device of theirs yet. Once they used a key, open it and press **Ban device**.`)).join("\n");
     tell(`blocked **${clean(row.name)}**, ${long}${reason ? ": " + clean(reason) : ""}`);
-    return card("ban", "Blocked", [`**${clean(row.name)}**\n**Time:** ${long}\n**Reason:** ${clean(reason || NO_REASON)}`, "They see this the next time they start your script. With **Analytics** turned on, also while they're playing."], [[button("Undo", "unban", `unban|nyx|${row.what}`), ...home()]], RED);
+    return card("ban", "Blocked", [`**${clean(row.name)}**\n**Time:** ${long}\n**Reason:** ${clean(reason || NO_REASON)}`, logged ? "They see this the next time they start your script. With **Analytics** turned on, also while they're playing." : Object.keys(banned).length === 0 && "This only counts once your script has the **player log**.", also, missing], [[button("Undo", "unban", `unban|nyx|${row.what}`), ...home()]], RED);
   }
 
   if (name === "unban") {
-    const key = values.who || more.key || "";
+    let key = values.who || more.key || "";
+    if (linked.includes(key.split(":")[0])) [service, key] = split(key);
+    else if (service === "all") service = "nyx";
+    const label = on(service);
     if (service !== "nyx") {
       const api = await open();
       await api.unban(key);
@@ -2996,44 +3373,68 @@ async function act({ db, request, bot, secret, me, chief, draw, later }, name, i
       const row = await db.prepare("SELECT name FROM blocks WHERE what = ?").bind(what).first();
       if (!row) throw trouble("They aren't blocked.");
       await own({ do: "unblock", id: what });
+      await lift(what);
       tell(`unblocked **${clean(row.name)}**`);
-      return card("unban", "Unblocked", [`**${clean(row.name)}** can use your script again.`], [[button("Blocked", "off", "bans|nyx|0"), ...home()]], GREEN);
+      return card("unban", "Unblocked", [`**${clean(row.name)}** can use your script again.`], [[button("Blocked", "off", `bans|${linked.length > 1 ? "all" : "nyx"}|0`), ...home()]], GREEN);
     }
     return card("unban", "Unbanned", ["This device can use your script again. Keys that were turned off stay off."], [home()], GREEN);
   }
 
   if (name === "bans") {
-    let all;
-    if (service === "nyx") all = (await own({ do: "players" })).blocks.map((b) => ({ id: b.what, name: (b.what[0] === "u" ? "Account " : "Device ") + b.name, reason: b.reason, left: b.left }));
-    else {
-      const api = await open();
-      needs(api, "bans");
-      all = await api.bans();
-    }
-    const from = Math.max(0, Number(more.key) || 0), some = all.slice(from, from + 10);
-    return card("ban", (all.length > 0 ? `Blocked: ${all.length}` : "Nobody is blocked") + label, [some.map((b) => `**${clean(b.name, 60)}** ${clean(b.left)}\n-# ${clean(b.reason || NO_REASON, 120)}`).join("\n")], [
-      some.length > 0 ? [{ type: 3, custom_id: `unban|${service}`, placeholder: "Unblock someone", options: some.filter((b) => b.id.length <= 100).map((b) => ({ label: b.name.slice(0, 100), value: b.id })) }] : [],
+    if (service !== "nyx" && service !== "all") needs(await open(), "bans");
+    const rest = service === "nyx" ? [] : service === "all" ? linked.filter((x) => x !== "nyx") : [service], held = service === "all" ? await links() : {};
+    const { got, missing } = await each("bans", (api) => api.bans(), rest);
+    const ours = service === "nyx" || service === "all" ? (await own({ do: "players" })).blocks : [];
+    const twice = heldIds(Object.fromEntries(ours.map((b) => [b.what, held[b.what] || {}])));
+    const all = [
+      ...ours.map((b) => ({ id: `nyx:${b.what}`, name: (b.what[0] === "u" ? "Account " : "Device ") + b.name, reason: b.reason, left: b.left })),
+      ...got.flatMap((g) => g.data.map((b) => ({ ...b, id: `${g.id}:${b.id}`, at: service === "all" ? SERVICES[g.id].name : "" }))).filter((b) => !twice.has(b.id)),
+    ];
+    const from = Math.max(0, Number(more.key) || 0), some = all.slice(from, from + 10), pickable = some.filter((b) => b.id.length <= 100);
+    return card("ban", (all.length > 0 ? `Blocked: ${all.length}` : "Nobody is blocked") + label, [some.map((b) => `**${clean(b.name, 60)}** ${clean(b.left)}${b.at ? `, ${b.at}` : ""}\n-# ${clean(b.reason || NO_REASON, 120)}`).join("\n"), missing], [
+      pickable.length > 0 ? [{ type: 3, custom_id: "unban|all", placeholder: "Unblock someone", options: pickable.map((b) => ({ label: b.name.slice(0, 100), value: b.id })) }] : [],
       turn("bans", from, 10, all.length), home(),
     ]);
   }
 
   if (name === "players") {
     const from = Math.max(0, Number(more.key) || 0);
-    const back = await own({ do: "players", find: values.find || "" });
-    const some = back.players.slice(from, from + 10);
-    if (some.length === 1 && values.find) return player(some[0]);
-    return card("player", values.find ? `Found: ${back.total}` : `Players: ${back.total}`, [some.map((p) => `**${clean(p.name || "?", 40)}** \`${p.id}\` <t:${p.last}:R>${p.userOff || p.deviceOff ? " " + (face("ban") || "(blocked)") : ""}`).join("\n") || "Nobody yet. The player log has to be turned on in your script."], [
-      some.length > 0 ? [{ type: 3, custom_id: "player", placeholder: "Open a player", options: some.map((p) => ({ label: p.name || p.user, value: p.user, description: "Device " + p.id })) }] : [],
-      values.find ? [] : turn("players", from, 10, back.players.length), home(),
+    const back = await own({ do: "players", find: values.find || "" }), wanted = (values.find || "").trim().toLowerCase().replace(/^@/, "");
+    const { got, missing } = await each("people", (api) => api.people(), linked.filter((x) => x !== "nyx"));
+    const have = new Set(back.players.map((p) => (p.name || "").toLowerCase()));
+    const extra = got.flatMap((g) => g.data.map((p) => ({ ...p, at: g.id }))).filter((p) => !have.has(p.name.toLowerCase()) && (wanted === "" || p.name.toLowerCase().includes(wanted) || p.user === wanted));
+    const everyone = [...back.players, ...extra], total = back.total + extra.length, some = everyone.slice(from, from + 10);
+    if (everyone.length === 1 && values.find) return extra.length ? person(extra[0].at, extra[0].name) : player(everyone[0]);
+    return card("player", values.find ? `Found: ${total}` : `Players: ${total}`, [some.map((p) => (p.at ? `**${clean(p.name, 40)}** ${clean(p.left)}, key on ${SERVICES[p.at].name}` : `**${clean(p.name || "?", 40)}** \`${p.id}\` <t:${p.last}:R>${p.userOff || p.deviceOff ? " " + (face("ban") || "(blocked)") : ""}`)).join("\n") || (values.find ? "Nobody like that has started your script." : "Nobody yet. The player log has to be turned on in your script."), missing], [
+      some.length > 0 ? [{ type: 3, custom_id: "player", placeholder: "Open a player", options: some.map((p) => (p.at ? { label: p.name, value: `${p.at}:${p.name}`, description: "Key on " + SERVICES[p.at].name } : { label: p.name || p.user, value: p.user, description: "Device " + p.id })) }] : [],
+      values.find ? [] : turn("players", from, 10, everyone.length), home(),
     ]);
   }
-  function player(p) {
-    return card("player", clean(p.name || p.user, 60), [[`**User ID:** ${p.user}`, `**Device:** \`${p.id}\``, p.key && `**Key:** \`${p.key}...\``, `**Last run:** <t:${p.last}:R>`, `**First run:** <t:${p.first}:D>`, `**Runs:** ${p.runs}`, p.refused > 0 && `**Refused keys:** ${p.refused}`, p.app && `**Executor:** ${clean(p.app, 40)}`, p.kind && `**Device type:** ${p.kind === 2 ? "Phone or tablet" : "PC"}`, p.game && `**Game:** ${clean(p.game, 60)}`].filter(Boolean).join("\n"), (p.userOff || p.deviceOff) && `${face("ban")} ${p.userOff && p.deviceOff ? "Account and device" : p.userOff ? "Account" : "Device"} blocked`], [
+  async function person(which, called) {
+    const api = await open(which), p = can(api, "person", which) ? await api.person(called) : null;
+    const row = await db.prepare("SELECT user FROM players WHERE lower(name) = lower(?) ORDER BY last DESC").bind(called).first();
+    if (row) {
+      const { players: found } = await own({ do: "players", find: row.user }), one = found.find((x) => x.user === row.user);
+      if (one) return player(one);
+    }
+    if (!p) throw trouble("They aren't playing anymore, and there's no key with their name.");
+    return card("player", clean(p.name, 60), [theirs(which, p)], [
+      [p.key && `${which}|${p.key.id}`.length < 90 && button("Open their key", "key", `open|${which}|${p.key.id}`, 1), button("Ban", "ban", `ban||${p.name}`, 4), p.user && { type: 2, style: 5, label: "Roblox profile", url: `https://www.roblox.com/users/${p.user}/profile` }, p.place && { type: 2, style: 5, label: "The game", url: `https://www.roblox.com/games/${p.place}` }],
+      [button("Online", "online", "online|all"), ...home()],
+    ], p.on ? GREEN : EMBER);
+  }
+  function theirs(which, p) {
+    return [p.on ? `${face("online")} Playing right now${p.since ? `, since <t:${p.since}:R>` : ""}` : `${face("offline")} Not playing right now`, p.app && `**Executor:** ${clean(p.app, 40)}`, p.key && `**${SERVICES[which].name} key:** \`${p.key.title.slice(0, 60).replaceAll("`", "")}\` ${clean(p.key.off ? "Turned off" : p.key.left)}`].filter(Boolean).join("\n");
+  }
+  async function player(p) {
+    const { got } = p.name ? await each("person", (api) => api.person(p.name), linked.filter((x) => x !== "nyx")) : { got: [] }, found = got.filter((g) => g.data);
+    return card("player", clean(p.name || p.user, 60), [[`**User ID:** ${p.user}`, `**Device:** \`${p.id}\``, p.key && `**Key:** \`${p.key}...\``, `**Last run:** <t:${p.last}:R>`, `**First run:** <t:${p.first}:D>`, `**Runs:** ${p.runs}`, p.refused > 0 && `**Refused keys:** ${p.refused}`, p.app && `**Executor:** ${clean(p.app, 40)}`, p.kind && `**Device type:** ${p.kind === 2 ? "Phone or tablet" : "PC"}`, p.game && `**Game:** ${clean(p.game, 60)}`].filter(Boolean).join("\n"), (p.userOff || p.deviceOff) && `${face("ban")} ${p.userOff && p.deviceOff ? "Account and device" : p.userOff ? "Account" : "Device"} blocked`, found.map((g) => theirs(g.id, g.data)).join("\n")], [
       [!p.userOff && button("Ban account", "ban", `ban||${p.user}`, 4), !p.deviceOff && button("Ban device", "ban", `ban||${p.id}`, 4), p.userOff && button("Unblock account", "unban", `unban|nyx|u${p.user}`, 3), { type: 2, style: 5, label: "Roblox profile", url: `https://www.roblox.com/users/${p.user}/profile` }],
-      [button("Players", "player", "players||0"), ...home()],
+      [found[0] && found[0].data.key && `${found[0].id}|${found[0].data.key.id}`.length < 90 && button("Open their key", "key", `open|${found[0].id}|${found[0].data.key.id}`), button("Players", "player", "players||0"), ...home()],
     ], p.userOff || p.deviceOff ? RED : EMBER);
   }
   if (name === "player") {
+    if (String(values.pick).includes(":")) return person(...split(values.pick));
     const back = await own({ do: "players", find: values.pick });
     const one = back.players.find((p) => p.user === values.pick);
     if (!one) throw trouble("This player isn't on the list anymore.");
@@ -3042,14 +3443,18 @@ async function act({ db, request, bot, secret, me, chief, draw, later }, name, i
 
   if (name === "stats") {
     const span = [1, 7, 30].find((n) => n === Number(values.time || more.key)) || 1, today = Math.floor(Date.now() / 1000 / DAY);
-    return board(db, draw, bot.look, today - span + 1, today, span === 1 ? "Stats for today" : `Stats for ${span} days`);
+    return board(db, draw, bot.look, today - span + 1, today, span === 1 ? "Stats for today" : `Stats for ${span} days`, "", await outside(db, request, bot, secret, draw));
   }
 
   if (name === "online") {
-    const api = await open();
-    needs(api, "online");
-    const { total, names } = await api.online();
-    return card(total > 0 ? "online" : "offline", `Online now: ${total}` + label, [names.slice(0, 50).map((n) => `${face("online")} ${clean(n.name, 40)}${n.about ? ", " + clean(n.about, 40) : ""}`).join("\n") || (service === "nyx" ? "Nobody right now. Your script needs **Analytics = true** in **PlayerLog** for this list." : "Nobody right now."), total > Math.min(50, names.length) && names.length > 0 && `And ${total - Math.min(50, names.length)} more.`], [[button("Refresh", "refresh", `online|${service}`), ...home()]], total > 0 ? GREEN : EMBER);
+    if (service !== "all") needs(await open(), "online");
+    const { got, missing } = await each("online", (api) => api.online(), service === "all" ? linked : [service]);
+    const { total, names } = together(got.map((g) => ({ id: g.id, ...g.data }))), shown = names.slice(0, 50);
+    const options = shown.filter((n) => (n.id === "nyx" ? n.about : n.open)).slice(0, 25).map((n) => ({ label: n.name.slice(0, 100), value: n.id === "nyx" ? n.about : `${n.id}:${n.open}`, ...(n.id !== "nyx" && n.about ? { description: n.about.slice(0, 100) } : {}) }));
+    return card(total > 0 ? "online" : "offline", `Online now: ${big(total)}` + label, [shown.map((n) => `${face("online")} ${clean(n.name, 40)}${n.about ? ", " + clean(n.about, 40) : ""}`).join("\n") || (service === "nyx" ? "Nobody right now. Your script needs **Analytics = true** in **PlayerLog** for this list." : "Nobody right now."), total > shown.length && shown.length > 0 && `And ${big(total - shown.length)} more.`, missing], [
+      options.length > 0 ? [{ type: 3, custom_id: "player", placeholder: "Open a player", options: options.filter((o, i) => options.findIndex((x) => x.value === o.value) === i) }] : [],
+      [button("Refresh", "refresh", `online|${service}`), ...home()],
+    ], total > 0 ? GREEN : EMBER);
   }
 
   if (name === "trial") {
@@ -3104,27 +3509,30 @@ async function reply(ask, { request, db, bot, secret, ctx }) {
       options = options[0].options || [];
     }
     for (const o of options) values[o.name] = String(o.value);
+    if (values.for) values.whom = (((data.resolved || {}).users || {})[values.for] || {}).username || "";
     if (ask.type === 4) {
       const typed = options.find((o) => o.focused);
-      return { type: 8, data: { choices: await suggest(db, name, typed ? String(typed.value) : "") } };
+      return { type: 8, data: { choices: await suggest({ db, request, bot, secret }, name, typed ? String(typed.value) : "") } };
     }
-    service = values.service || "nyx";
+    service = values.service || (["make", "find", "keys", "online", "bans", "unban"].includes(name) ? "all" : "nyx");
   } else {
     const parts = String(data.custom_id).split("|");
     [name, service = "nyx"] = parts;
     key2 = parts.slice(2).join("|");
-    if (ask.type === 5) for (const part of data.components) if (part.component) values[part.component.custom_id] = part.component.value || "";
+    if (ask.type === 5) for (const part of data.components) if (part.component) values[part.component.custom_id] = part.component.value || (part.component.values || [])[0] || "";
     if (ask.type === 3 && data.values) {
       values.list = data.values;
-      if (name === "service") [name, service] = ["panel", data.values[0]];
+      if (name === "service") [name, service] = ["about", data.values[0]];
+      else if (name === "kind") [name, key2] = ["keys", data.values[0] + ":0"];
       else if (name === "unban") values.who = data.values[0];
       else values.pick = data.values[0];
     }
     if (ask.type === 3) {
       if (name === "set" && key2.startsWith("form:")) return chief ? settingsForm(bot, key2.slice(5)) : say(draw.bad(ONLY_ADMINS));
-      if (name === "new") return form(`make|${service}`, "New key", [{ ...TIME_FIELD, start: "30d" }, { id: "count", label: "How many", start: "1", must: true, most: 2 }, { id: "note", label: "Note", about: "Only staff see it", most: 60 }]);
-      if (name === "find") return form(`find|${service}`, "Find a key", [{ id: "key", label: "Key, note or Roblox user ID", must: true, most: 200 }]);
+      if (name === "new") return form(`make|${service}`, "New key", [...(await whereTo(db, bot, service)), { ...TIME_FIELD, start: "30d" }, { id: "count", label: "How many", start: "1", must: true, most: 2 }, { id: "note", label: "Note", about: "Only staff see it", most: 60 }]);
+      if (name === "find") return form(`find|${service}`, "Find a key", [{ id: "key", label: service === "nyx" ? "Key, note or Roblox user ID" : "Key, note, or who uses it", ...(service === "nyx" ? {} : { about: "A Roblox name, or a Discord ID, works too" }), must: true, most: 200 }]);
       if (name === "more") return form(`more|${service}|${key2}`, "Add time", [{ ...TIME_FIELD, about: "20m, 3h, 10d, 2w, 20mo or 1y", start: "7d" }]);
+      if (name === "edit") return form(`edit|${service}|${key2}`, "Change this key", [{ id: "note", label: "Note", most: 100 }, { id: "devices", label: "Devices", about: "How many it works on, 1 to 100", most: 3 }, { id: "sessions", label: "At the same time", about: "How many can use it at once. 0 is no limit", most: 4 }, { id: "discord", label: "Discord ID of who has it", most: 24 }].map((f) => ({ ...f, hint: "Empty stays the way it is" })));
       if (name === "ban" || name === "bankey") return form(name === "ban" ? "ban" : `bankey|${service}|${key2}`, name === "ban" ? "Block someone" : "Ban this device", [...(name === "ban" ? [{ id: "who", label: "Who", about: "Roblox name, user ID or device ID", must: true, most: 40, start: key2 }] : []), { ...TIME_FIELD, must: false, hint: "permanent" }, { id: "reason", label: "Reason", about: "They see this", most: 200, long: true }]);
     }
   }
@@ -3154,6 +3562,17 @@ async function reply(ask, { request, db, bot, secret, ctx }) {
     await finish();
   }).catch((problem) => console.error(problem)));
   return old ? { type: 6 } : { type: 5, data: { flags: 64 } };
+}
+
+async function whereTo(db, bot, service) {
+  const main = mainOf(bot), able = (id) => !(SERVICES[id].lacks || []).includes("make") && !(bot.plugs[id] && bot.plugs[id].can && !bot.plugs[id].can.includes("make"));
+  let from = service === "all" ? plugged(bot).filter(able).sort((a, b) => (a === main ? -1 : b === main ? 1 : 0)) : [service];
+  if (service === "all" && main !== "nyx" && !(await db.prepare("SELECT 1 AS n FROM keys LIMIT 1").first())) from = from.filter((id) => id !== "nyx");
+  const options = from.flatMap((id) => {
+    const places = (bot.plugs[id] && bot.plugs[id].places) || [], called = SERVICES[id].name;
+    return places.length > 0 ? places.map((p) => ({ label: from.length > 1 ? `${called}: ${p.name}` : p.name, value: `${id}:${p.id}`, ...(p.about ? { description: p.about } : {}) })) : [{ label: called, value: `${id}:` }];
+  }).slice(0, 25);
+  return options.length > 1 ? [{ id: "where", label: from.length > 1 ? "Where" : `${SERVICES[from[0]].name} provider`, pick: options.map((o, i) => ({ ...o, default: i === 0 })) }] : [];
 }
 
 async function isOpen(token, guild, channel) {
@@ -3200,6 +3619,12 @@ async function botAdmin(request, db, ask, secret) {
     return answer(back);
   }
 
+  if (ask.do === "sums") {
+    const { back, missing } = await sums(db, request, bot, secret);
+    const says = (s) => [s.used !== null ? `${big(s.used)} keys in use, ${big(s.keys)} in all` : s.keys !== null && `${big(s.keys)} ${s.keys === 1 ? "key" : "keys"}`, s.online !== null && `${big(s.online)} online now`, s.starts > 0 && `${big(s.starts)} starts`].filter(Boolean).join(", ") || "Connected";
+    return answer({ ok: true, sums: [...Object.entries(back).map(([id, s]) => ({ name: SERVICES[id].name, keys: s.keys, says: says(s) })), ...missing.map((m) => ({ name: SERVICES[m.id].name, keys: null, bad: true, says: m.say }))] });
+  }
+
   if (ask.do === "bot-on") {
     if (!real()) return no(CHANGED);
     const typed = typeof ask.token === "string" ? ask.token.trim().replace(/^Bot\s+/i, "") : "";
@@ -3212,7 +3637,7 @@ async function botAdmin(request, db, ask, secret) {
     if (before && before !== here && ask.sure !== true) return no("This bot already answers somewhere else.", { sure: "This bot already answers at " + before.slice(0, 150) + ". It will stop working there. Use it here anyway?" });
     await saveBot(db, "app", { id: data.id, name: data.name, verify: data.verify_key });
     await saveBot(db, "token", await seal(typed, secret));
-    if (bot.app && bot.app.id !== data.id) await db.prepare("DELETE FROM bot WHERE name IN ('place', 'emojis', 'logo', 'about', 'commands', 'tick')").run();
+    if (bot.app && bot.app.id !== data.id) await db.prepare("DELETE FROM bot WHERE name IN ('place', 'emojis', 'logo', 'about', 'commands', 'tick', 'soon')").run();
     const set = await discord(typed, "PATCH", "/applications/@me", { interactions_endpoint_url: here });
     if (!set.ok) {
       await db.prepare("DELETE FROM bot WHERE name IN ('app', 'token', 'place')").run();
@@ -3248,18 +3673,19 @@ async function botAdmin(request, db, ask, secret) {
     await saveBot(db, "place", bot.place);
     if (old) await discord(t, "PUT", `/applications/${bot.app.id}/guilds/${old}/commands`, []);
     rules = null;
-    const warn = [], draw = drawing(bot), newly = (spot) => bot.place[spot] && !(was && was[spot] === bot.place[spot]);
+    const warn = [], soon = ask.soon === true, draw = drawing(bot), newly = (spot) => bot.place[spot] && !(was && was[spot] === bot.place[spot]);
+    if (soon) await saveBot(db, "soon", "1");
     const hello = async (channel, name, title, words) => {
       const { ok } = await discord(t, "POST", `/channels/${channel}/messages`, { ...draw.card("rocket", title, [words], [], GREEN), flags: 32768 });
-      if (!ok) warn.push(`the bot can't write in the ${name}`);
+      if (!ok) warn.push(name);
     };
-    if (newly("log")) await hello(bot.place.log, "staff log", "The bot is ready", "Staff can type **/panel**. What they change is written down here.");
+    if (newly("log")) await hello(bot.place.log, "staff log", soon ? "The bot is set up" : "The bot is ready", soon ? "It answers as soon as its server is running. You'll see a message here when that happens." : "Staff can type **/panel**. What they change is written down here.");
     if (newly("feed")) await hello(bot.place.feed, "activity channel", "Activity shows up here", "What people do with your script, a few seconds after it happens.");
     if (bot.place.stats) {
       const back = await pulse(db, secret, true);
-      if (back && !back.ok) warn.push("the bot can't write in the stats channel");
+      if (back && !back.ok) warn.push("stats channel");
     }
-    const says = warn.length > 0 ? `Saved, but ${warn.join(" and ")}. Allow it to see the channel and send messages there.` : bot.place.feedOpen ? "Saved. Everyone can see your activity channel, so the bot leaves out player names there. Make it private to see them." : undefined;
+    const says = warn.length > 0 ? `Saved, but the bot can't write in the ${warn.join(", ").replace(/, ([^,]*)$/, " and the $1")}. In Discord, open the channel's settings, then Permissions, and add the bot.` : bot.place.feedOpen ? "Saved. Everyone can see your activity channel, so the bot leaves out player names there. Make it private to see them." : undefined;
     return answer({ ok: true, warn: says });
   }
 
@@ -3287,8 +3713,8 @@ async function botAdmin(request, db, ask, secret) {
       const plug = {};
       for (const f of service.fields) plug[f.id] = typeof ask[f.id] === "string" ? ask[f.id].trim().slice(0, 500) : "";
       if (plug.token === "") return no(`Put in your ${service.name} ${service.fields.find((f) => f.id === "token").label}.`);
-      const { says, can, ...more } = await service.open({ db, request, plug }).test();
-      bot.plugs[ask.id] = { says, can, sealed: await seal(JSON.stringify({ ...plug, ...more }), secret) };
+      const { says, can, places, ...more } = await service.open({ db, request, plug }).test();
+      bot.plugs[ask.id] = { says, can, places, sealed: await seal(JSON.stringify({ ...plug, ...more }), secret) };
     }
     await saveBot(db, "plugs", bot.plugs);
     if (bot.app && bot.place) await sendCommands(bot, await token());
@@ -3325,6 +3751,16 @@ export default {
     await prepare(env.DB);
     const bot = await loadBot(env.DB);
     return bot.app ? unseal(bot.rows.token, env.ADMIN_PASSWORD) : null;
+  },
+  async woke(env) {
+    await prepare(env.DB);
+    const bot = await loadBot(env.DB);
+    if (!bot.app || !bot.place) return;
+    if (bot.rows.soon) {
+      await env.DB.prepare("DELETE FROM bot WHERE name = 'soon'").run();
+      if (bot.place.log) await discord(await unseal(bot.rows.token, env.ADMIN_PASSWORD), "POST", `/channels/${bot.place.log}/messages`, { ...drawing(bot).card("rocket", "The bot is running", ["Staff can type **/panel** now. What they change is written down here."], [], GREEN), flags: 32768 });
+    }
+    if (bot.place.stats) await pulse(env.DB, env.ADMIN_PASSWORD, true);
   },
   async press(ask, env, ctx) {
     const bot = await loadBot(env.DB);

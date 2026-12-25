@@ -1,4 +1,4 @@
--- Nyx UI v2.39.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.40.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.39.0
+--[[ Nyx UI v2.40.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.39.0",
+	Version = "2.40.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -21953,13 +21953,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.39",
+		Version = "2.40",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Discord emojis work as icons over players and objects",
-			"Script owners choose if players see the line about saved data",
-			"Your server has a new page, and the setup app keeps a history",
+			"The Discord bot shows everything from Junkie in one panel",
+			"The setup app gets your Junkie services by itself",
+			"Many fixes in the setup app and the bot",
 		},
 	},
 })

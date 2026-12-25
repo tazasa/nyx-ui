@@ -105,6 +105,18 @@ async function discord(token, path) {
   return back.json();
 }
 
+async function writes(token, guild, roles, channels) {
+  const me = await discord(token, "/users/@me"), mine = await discord(token, `/guilds/${guild}/members/${me.id}`);
+  const has = [guild, ...mine.roles], all = roles.filter((r) => has.includes(r.id)).reduce((sum, r) => sum | BigInt(r.permissions || "0"), 0n);
+  return (channel) => {
+    if (all & 8n) return true;
+    const rules = channel.permission_overwrites || [], sum = (list, what) => list.reduce((bits, o) => bits | BigInt(o[what] || "0"), 0n);
+    let now = all;
+    for (const some of [rules.filter((o) => o.id === guild), rules.filter((o) => o.id !== guild && has.includes(o.id)), rules.filter((o) => o.id === me.id)]) now = (now & ~sum(some, "deny")) | sum(some, "allow");
+    return (now & 3072n) === 3072n;
+  };
+}
+
 async function ask(name, address, options = {}) {
   let back;
   try {
@@ -172,11 +184,41 @@ const PUBLIC = {
   },
 };
 
+const LISTS = {
+  junkie: async (token) => {
+    const get = async (path) => {
+      const { status, data } = await ask("Junkie", "https://api.jnkie.com/api/v2" + path, { headers: { Authorization: "Bearer " + token } });
+      if (status === 401) throw trouble("Junkie doesn't accept this API key. Copy it again from API keys in its dashboard.");
+      if (status === 403) throw trouble("This API key can't do enough. Make one on Junkie with Full API access.");
+      return data;
+    };
+    const some = (path, pick) => get(path).then(pick).catch(() => null), total = (x) => x.pagination.total, now = new Date().toISOString().slice(0, 19).replace("T", " ");
+    const [{ services = [] }, { providers = [] }] = await Promise.all([get("/services"), get("/providers")]), on = providers.filter((p) => p.is_active !== false && p.is_active !== 0), yes = (v) => v === true || v === 1;
+    if (services.length === 0) throw trouble("Your Junkie account has no service yet. Make one in its dashboard first.");
+    const [keys, used, over, online] = await Promise.all([some("/keys?limit=1&page=1", total), some("/keys?limit=1&page=1&status=used", total), some("/keys?" + new URLSearchParams({ limit: "1", page: "1", status: "used", expires_before: now }), total), some("/live-users", (x) => Object.values(x.counts).reduce((sum, n) => sum + (Number(n) || 0), 0))]);
+    const count = (n, one) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
+    return {
+      says: `Found ${count(services.length, "service")}${keys === null ? " and " : ", "}${count(on.length, "provider")}${keys === null ? "" : " and " + count(keys, "key")}.`,
+      sums: [keys, used, over, online].includes(null) ? null : { keys, used: Math.max(0, used - over), online },
+      lists: { ServiceId: services.map((x) => ({ id: x.id, name: String(x.name), about: yes(x.is_premium) ? "premium only" : "" })), Provider: on.map((p) => ({ id: p.id, name: String(p.name), about: "", service: p.service_id ?? null })) },
+    };
+  },
+};
+
 export async function checking({ database }) {
   let scratch = null;
   const root = (s) => s.address.trim().replace(/\/+$/, "");
   const token = (s) => value(s, "bot", "token").replace(/^Bot\s+/i, "");
   return async (id, s) => {
+    if (id === "there") {
+      const text = await fetch(root(s) + "/", { redirect: "manual", signal: AbortSignal.timeout(6000) }).then((back) => back.text()).catch(() => "");
+      return { there: text.includes("<title>Nyx server</title>") };
+    }
+    if (id.startsWith("lists:")) {
+      const from = id.slice(6);
+      if (!Object.hasOwn(LISTS, from)) throw trouble("There's nothing to check for this one.");
+      return LISTS[from](value(s, from, "token"));
+    }
     if (id === "server") {
       const back = await far(root(s), { password: s.password.trim(), do: "bot" });
       if (!back.ok) throw trouble(back.message === "Wrong password." ? "Your server answers, but this isn't its password." : back.message || "Your server didn't accept that.");
@@ -192,10 +234,11 @@ export async function checking({ database }) {
     if (id === "guild") {
       if (!/^\d{5,25}$/.test(s.place.guild)) throw trouble("Pick your Discord server.");
       const [roles, channels, theirs] = await Promise.all([discord(token(s), `/guilds/${s.place.guild}/roles`), discord(token(s), `/guilds/${s.place.guild}/channels`), discord(token(s), `/guilds/${s.place.guild}/emojis`).catch(() => [])]);
+      const may = await writes(token(s), s.place.guild, roles, channels).catch(() => () => true);
       return {
         faces: faces(theirs, "server"),
         roles: roles.filter((r) => r.id !== s.place.guild && !r.managed).sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, name: r.name })),
-        channels: channels.filter((c) => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, name: c.name })),
+        channels: channels.filter((c) => c.type === 0 || c.type === 5).sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, name: c.name, shut: !may(c) })),
       };
     }
     const x = find(id), says = [];
@@ -279,7 +322,7 @@ export async function finishing({ database, folder, out = folder, tell, pause = 
     }
     if (s.use.bot) {
       const { guild, roles, log, stats, feed, report } = s.place, on = s.use.stats;
-      await step("Setting up your Discord server", () => send({ do: "bot-set", ...(themes[s.theme] && s.theme !== "Ember" ? { color: parseInt(themes[s.theme].a, 16) } : {}), guild, roles, log, stats: on ? stats : "", feed: on ? feed : "", report: on && report, tells: on && feed ? ["new", "key", "given", "wrong", "blocked", "trial", "event"] : [] }));
+      await step("Setting up your Discord server", () => send({ do: "bot-set", ...(live ? {} : { soon: true }), ...(themes[s.theme] && s.theme !== "Ember" ? { color: parseInt(themes[s.theme].a, 16) } : {}), guild, roles, log, stats: on ? stats : "", feed: on ? feed : "", report: on && report, tells: on && feed ? ["new", "key", "given", "wrong", "blocked", "trial", "event"] : [] }));
     }
     if (live) return {};
     tell({ name: "Making your file" });
@@ -402,6 +445,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
       }
       if (pathname === "/past" && kept) {
         if (ask.do === "save") return say(200, { ok: kept.save(String(ask.id), s) });
+        if (ask.do === "touch") return say(200, { ok: kept.touched(String(ask.id), s) });
         if (ask.do === "drop") kept.drop(String(ask.id));
         if (ask.do === "clear") kept.clear();
         if (ask.do === "keep") kept.keep(ask.on === true);
@@ -419,7 +463,11 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
         }
         return say(200, { ok: true, on: kept.on(), list: kept.list() });
       }
-      if (pathname === "/check") return say(200, { ok: true, ...(await check(String(ask.id), s)) });
+      if (pathname === "/check") {
+        const back = await check(String(ask.id), s);
+        if (back.there && kept) back.password = kept.passwordFor(s.address);
+        return say(200, { ok: true, ...back });
+      }
       if (pathname === "/finish") {
         if (busy) return say(409, { ok: false, message: "It's already working on it." });
         busy = true;

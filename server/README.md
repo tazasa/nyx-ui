@@ -69,7 +69,7 @@ Paste a bot token on the page, and your server runs your own Discord bot. There'
 
 | On the page | What it does |
 |---|---|
-| **Who can use it, besides admins** | These roles can do everything the bot can, so only pick people you trust. |
+| **Staff who can use it, besides admins** | These roles can make and delete keys and block people, so don't pick one your customers have. |
 | **Staff log** | Gets a line for everything someone does with the bot. |
 | **Stats channel** | One message with your numbers that keeps itself up to date, and a daily or weekly report. |
 | **Activity channel** | New players, used keys, blocked people, free trials and your own events, a few seconds after they happen. You choose which. |
@@ -77,7 +77,7 @@ Paste a bot token on the page, and your server runs your own Discord bot. There'
 | **Key services for the bot** | Lets it manage keys from [nine other services](../DOCS.md#other-key-services-in-the-bot), like Junkie, KeyAuth and Keygen, or from [your own API](../DOCS.md#your-own-api-for-the-bot). |
 
 - **What it stores:** the bot's token and the tokens you plug in, encrypted with your admin password. The page never shows them again. After you change the password, paste them again.
-- The bot looks offline in the member list. That's normal, it still answers.
+- On Cloudflare the bot looks offline in the member list. That's normal, it still answers. On any other host it shows as online.
 
 The stats need `Analytics = true` in `PlayerLog` for the time played, features, executors and games. Use channels only your staff can see: in a channel everyone can see, the bot leaves out player names.
 

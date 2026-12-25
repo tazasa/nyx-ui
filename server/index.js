@@ -108,9 +108,9 @@ const DB = database(here("./data/nyx.db"));
 const env = { DB, ADMIN_PASSWORD: password, LIMIT: limit(20), ICON_LIMIT: limit(60) };
 const ctx = { waitUntil: (work) => void Promise.resolve(work).catch((problem) => console.error(problem)) };
 
-const gate = { problem: "", socket: null, turn: 0, session: null, tries: 0, restart };
+const gate = { problem: "", socket: null, turn: 0, session: null, tries: 0, up: false, restart };
 const FINAL = {
-  4004: "Discord doesn't accept the bot's token anymore. Disconnect the bot and put in the new token.",
+  4004: "Discord doesn't accept the bot's token anymore. Copy the new one from Discord's page for your bot and put it in with Nyx Setup, or on this server's page.",
   4013: "Discord refused the connection. Download the newest version.",
   4014: "Discord refused the connection. Download the newest version.",
 };
@@ -122,6 +122,7 @@ function restart() {
   gate.problem = "";
   if (gate.socket) gate.socket.close(1000);
   gate.socket = null;
+  gate.up = false;
   connect(gate.turn).catch((problem) => again(gate.turn, problem));
 }
 
@@ -202,7 +203,9 @@ async function connect(turn) {
     if (op !== 0) return;
     if (t === "READY") {
       gate.session = { id: d.session_id, link: d.resume_gateway_url, seq: s };
-      console.log("The bot is online as " + d.user.username + ".");
+      console.log("The bot is online as " + d.user.username + ". Type /panel in Discord.");
+      if (!gate.up) server.woke(env).catch((problem) => console.error("Discord: " + (problem.say || problem.message || problem)));
+      gate.up = true;
     }
     if (t === "READY" || t === "RESUMED") setTimeout(() => !over && (gate.tries = 0), 60000);
     if (t === "INTERACTION_CREATE") press(d);
@@ -264,9 +267,10 @@ const web = http.createServer(async (request, response) => {
   }
 });
 web.on("error", (problem) => stop(problem.code === "EADDRINUSE" ? `Port ${port} is taken. Put the port your host gave you in settings.json.` : "The server can't start: " + problem.message));
-web.listen(port, "0.0.0.0", () => {
+web.listen(port, "0.0.0.0", async () => {
   console.log("Nyx server is running on port " + port + ".");
-  console.log("Open " + (address || "the address your host shows for this server") + " in a browser to set it up.");
+  if (await server.token(env).catch(() => null)) console.log("Everything is set up already. You don't have to open anything in a browser.");
+  else console.log("Open " + (address || "the address your host shows for this server") + " in a browser to set it up. The password is in settings.json.");
 });
 
 server.host(gate);

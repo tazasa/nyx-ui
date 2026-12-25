@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.39.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.40.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -4047,19 +4047,27 @@ A small program that sets everything up for you. You pick what you use, paste yo
 | **Details** | Paste your IDs and tokens. **More options** has the rest, like tiers, premium keys or how the key button looks. Long lists have a search bar on top. **Check** asks the real service. |
 | **Finish** | Shows what's still missing. You can only finish when there's nothing left. |
 
-On the right you see what it will look like: the key window and the menu in your game, the bot in Discord, and how the parts work together. The name and the [theme](#themes) you pick there go into your script. A theme other than Ember colors your new bot too.
+On the right you see what it will look like: the key window and the menu in your game, the bot in Discord, and how the parts work together. The name and the [theme](#themes) you pick there go into your script, and you can still change them on the last page. A theme other than Ember colors your new bot too.
 
 **Icons over heads:** pick from all 812 icons, or paste the ID of a Roblox image, with every look, shape, color, glow and animation from [How icons look](#how-icons-look). Once your bot is connected, its emojis and the ones of your Discord server are in the list too. You also choose who picks: you for everyone, or each person in your menu. **Over heads** on the right shows it while you change things. Only options that are functions, like `Filter` and `Each`, have to be added to the script yourself.
 
-**Made a new channel in Discord?** Press **Refresh channels** and it's in the list. What you already picked stays.
+**Made a new channel in Discord?** It's in the list as soon as you come back to the app, and what you already picked stays. **Refresh channels** looks again.
+
+**Is the channel private?** Then the bot can't write in it until you let it in: open the channel's settings in Discord, then **Permissions**, and add the bot. The app shows you which channels need that.
+
+**Junkie with the bot:** paste your API key, and the app gets your services and providers from Junkie, so you pick yours from a list. Your user ID is the only other thing to copy: on Junkie, click your account at the bottom of the menu, then **Copy user ID**. The API key only goes to your bot, never in your script.
 
 What you get at the end:
 
-- **A new server on your own host:** one file, `upload-this.zip`, with the bot, your keys and your channels already set up. Upload it, unpack it there and press **Start**.
+- **A new server on your own host:** one file, `upload-this.zip`, with the bot, your keys and your channels already set up. Upload it, unpack it there and press **Start**. Then paste the address your host shows into the last page of the app: it puts it in your script and can check if your server runs.
 - **Cloudflare, or a server that's running already:** everything is sent to it.
 - **Always:** a whole script to start with, or only the lines for the one you have.
 
 Without a real key, Luarmor, Platoboost, Work.ink, Lemon Squeezy, Gumroad, Polar and Keyforge don't say if an ID is right. There the app only checks how it looks, and tells you to try a key first. If you also paste a token for the bot, that one is checked for real.
+
+**You don't have to do anything with the password for a new server on your own host.** It's already in the file. You only need it to open your server's own page, which is there if you want to see everything in a browser, and the last step has a button that copies it.
+
+**Is a server running at that address already?** Then the app tells you. **Keep it** sends everything to the server you have, **Only update it** makes the [update file](#history). A new file would replace its keys, players and password.
 
 **Never share `upload-this.zip`.** Your password and your tokens are in it. Only use it for a new server: on one that's running already, it would replace your keys and players.
 
@@ -4420,22 +4428,22 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 
 | Command | What it does |
 |---|---|
-| `/panel` | Your numbers, with buttons for everything below. |
-| `/key make` | Makes up to 25 keys. `time` takes [times](#times) like `30d` or `lifetime`. `for` sends the key to someone in a private message, and `note` helps you find it again. |
-| `/key find` | Looks up a key, a note or a Roblox user ID. Buttons turn it off, add time, free it from its account or device, or delete it. |
-| `/key list` | Your keys, newest first. |
+| `/panel` | Your numbers from [everything you use together](#everything-in-one-panel), with buttons for everything below. |
+| `/key make` | Makes up to 25 keys. `time` takes [times](#times) like `30d` or `lifetime`. `for` sends the key to someone in a private message and remembers who it was for. A `note` helps you find it again. |
+| `/key find` | Looks up a key, a note or a Roblox user ID. On Junkie also a Roblox name, a Discord ID or a device. Buttons turn it off, add time, free it from its account or device, or delete it. |
+| `/key list` | Your keys, newest first. On Junkie, the menu shows only the used, never used, expired or turned off ones. |
 | `/stats` | Players, time played, most used features, executors and games, for today, 7 or 30 days. See [Analytics](#analytics). |
 | `/players` | Who ran your script, with buttons to block them. Needs the [player log](#player-log). |
 | `/online` | Who's using your script right now. See [who's online](#whos-online). |
-| `/ban`, `/unban`, `/bans` | Blocks people by Roblox name, user ID or device ID, with a time and a reason, and lets them back in. |
+| `/ban`, `/unban`, `/bans` | Blocks people by Roblox name, user ID or device ID, with a time and a reason, and lets them back in. With Junkie, their devices are banned there too. |
 | `/trial` | Gives a device a [new free trial](#giving-someone-a-new-trial). |
 | `/settings` | Changes [how the bot looks and what it says](#changing-how-the-bot-looks). Only for admins. |
 
 - **Only you see the answers.** Keys never show up in the channel.
-- **Who can use it:** admins of your Discord server, and the roles you pick on the page. Those roles can do everything the bot can, so only pick people you trust.
+- **Who can use it:** admins of your Discord server, and the staff roles you pick. Those can do everything the bot can, like deleting keys, so never pick a role your customers have.
 - **When you pick a role,** everyone can see the commands, but the bot refuses people without it. To hide them, open **Server Settings**, **Integrations** and your bot in Discord.
 - **The staff log** gets a line for everything someone does with the bot.
-- **The bot looks offline** in the member list. That's normal: it answers when Discord calls it, so nothing has to run all day.
+- **On Cloudflare the bot looks offline** in the member list. That's normal: it answers when Discord calls it, so nothing has to run all day. On [any other host](#on-another-host) it shows as online.
 - **It works in one Discord server,** the one you picked.
 
 #### Changing how the bot looks
@@ -4449,7 +4457,7 @@ Type `/settings`. Everything there is a menu or a button, it's saved right away,
 | **Reports** | Daily, weekly, both or none, and at what time. The weekly one comes on Mondays. |
 | **Activity** | What gets posted, whether it names the executor, the device and the game, and how the time is written. |
 | **Words** | Every message, in your own words. |
-| **Panel** | Which numbers and buttons `/panel` has. |
+| **Panel** | Which numbers and buttons `/panel` has, and which service makes new keys. |
 | **Channels and staff** | Where the bot posts, and who can use it. |
 
 In your own words, names in curly brackets are filled in for you. The bot shows which ones each message has:
@@ -4471,11 +4479,11 @@ In your own words, names in curly brackets are filled in for you. The bot shows 
 
 #### Other key services in the bot
 
-Your Nyx keys work right away. Under **Key services for the bot** you can plug in others, and the bot can manage those too. You choose the service in `/panel` or with `service` in a command.
+Your Nyx keys work right away. Under **Key services for the bot** you can plug in others, and the bot can manage those too, [all in the same panel](#everything-in-one-panel). To say which one you mean, use `service` in a command or the menu in `/panel`.
 
 | Service | What you paste | Good to know |
 |---|---|---|
-| **Junkie** | An API key with full access. The provider's ID only if you have more than one. | Keys, bans and who's online. |
+| **Junkie** | An API key with **Full API access**. | [Everything it knows](#junkie-in-the-bot): keys, who's online, starts, bans, services and providers. |
 | **KeyAuth** | The seller key, and the level new keys get. | Needs KeyAuth's seller plan. Its times are whole days. |
 | **Luarmor** | Your API key. The project's ID only if you have more than one. | Only on [another host](#on-another-host) with a fixed IP address, which you allow in your Luarmor profile. Its times are whole days. |
 | **Keygen** | An admin or product token, and your account. The policy's ID only if you have more than one. | |
@@ -4487,6 +4495,32 @@ Your Nyx keys work right away. Under **Key services for the bot** you can plug i
 | **Own API** | An address and a password you make up. | For any other database or service. See [below](#your-own-api-for-the-bot). |
 
 The bot hides the buttons a service has nothing for. Panda, Platoboost and Work.ink aren't in the list, so use their own pages. Luarmor doesn't work from a free Cloudflare server, because that has no fixed address. **Remove** forgets a service's token right away.
+
+#### Everything in one panel
+
+`/panel`, `/stats`, `/online`, `/bans` and the reports add up your own server and every service you plugged in. You don't have to switch between them or look something up on another page. Someone who's in two of them counts once.
+
+- **New keys** come from the service you use. With several, choose which one under `/settings`, **Panel**, **New keys come from**.
+- **If a service can't be reached,** the panel says which one and still shows the rest.
+- **Players, blocked people and free trials** come from your own server, so they need the [player log](#player-log) in your script.
+
+#### Junkie in the bot
+
+Paste your Junkie API key once, in the setup app or on your server's page. The bot gets all of this by itself:
+
+| | What you see |
+|---|---|
+| **Keys** | How many are in use and in all. For each one: the service, provider, folder, tier, devices, executor, who uses it, and when it was made and first used. |
+| **Online** | Who's using your Junkie scripts right now, and on which executor. |
+| **Starts** | How often your services were started. Junkie only tells the total, so the bot counts how many there are a day, from the first day it's connected. |
+| **Bans** | The devices that are banned there. |
+| **Services and providers** | Behind the **Junkie** button in the panel. |
+
+- **New key** has a list of your providers. If you make the key for someone, the bot sends it to them, and notes their Discord account on Junkie.
+- **A key's buttons** turn it off, add time, free it, ban its device, delete it and make it premium or standard. **Change** is for its note, how many devices it works on and how many people can use it at the same time.
+- **`/ban` works for people with a Junkie key,** also without the player log. It bans the devices Junkie knows of them, and `/unban` takes that back.
+- **It's up to a minute behind.** Junkie answers 60 questions a minute for each API key, so the bot remembers the answers for a moment. New services and providers can take 5 minutes.
+- **Keep the API key secret.** It can read and delete all your keys, and even the tokens of your ad links. The bot never asks for those, but someone else could. It must never be in your script.
 
 #### Bot emojis
 
@@ -5764,7 +5798,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.39.0"`. |
+| `Nyx.Version` | string | `"2.40.0"`. |
 
 ### Window
 
