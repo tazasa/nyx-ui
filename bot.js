@@ -1,4 +1,4 @@
-// The page about the Discord bot: the setup app opening, the bot's real answers, and the five steps.
+// The page about the Nyx app and the Discord bot: the app opening, its dashboard, the bot's real answers, and the five steps.
 import { $, $$, el, start, calm, wait, dress, esc } from './common.js';
 import { tones } from './tones.js';
 import { answers } from './answers.js';
@@ -20,8 +20,8 @@ else {
 
 // ---------------------------------------------------------------- the bot answers
 
-const LINES = { panel: '/panel', make: '/key make time:30d count:3 note:Giveaway winners', find: '/key find key:StarryNoob', stats: '/stats', player: '/players find:vortexq', ban: '/ban who:vortexq time:3d reason:Sharing keys', online: '/online', trial: '/trial who:blox_fan22', settings: '/settings' };
-const ROOMS = { bot: ['Where your staff types commands', null], stats: ['One message that stays up to date', 'board'], activity: ['What people do with your script, as it happens', 'activity'], logs: ['What your staff does with the bot', 'log'] };
+const LINES = { panel: '/panel', make: '/key make time:30d count:3 note:Giveaway winners', find: '/key find key:StarryNoob', stats: '/stats', player: '/players find:vortexq', ban: '/ban who:vortexq time:3d reason:Sharing keys', online: '/online', trial: '/trial who:blox_fan22', announce: '/announce new channel:announcements kind:Update', settings: '/settings' };
+const ROOMS = { bot: ['Where your staff types commands', null], stats: ['One message that stays up to date', 'board'], activity: ['What people do with your script, as it happens', 'activity'], logs: ['What your staff does with the bot', 'log'], announcements: ['News for everyone, posted by your bot', 'news'] };
 const feed = $('.feed'), typed = $('.type span'), type = $('.type'), says = $$('.says button'), rooms = $$('.rooms button');
 let turn = 0, room = 'bot', last = 'panel';
 typed.dataset.room = 'bot';
@@ -60,9 +60,10 @@ function change(name) {
   turn++;
   const old = $('.card', feed);
   if (!old || !answers[name]) return;
-  const box = el('div', '', answers[name]).firstElementChild;
-  box.classList.add('new');
-  old.replaceWith(box);
+  const who = $('.who', feed), parts = [...el('div', '', answers[name]).children];
+  for (const e of [...who.parentElement.children]) if (e !== who && !e.matches('.only')) e.remove();
+  who.after(...parts);
+  parts[0].classList.add('new');
   feed.scrollTop = 0;
   const at = says.find((b) => b.dataset.say === name);
   press(says, at);
@@ -79,22 +80,24 @@ for (const b of rooms) b.onclick = () => {
 feed.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b && room === 'bot') { change(b.dataset.go); feed.focus({ preventScroll: true }); } });
 feed.addEventListener('change', (e) => { if (e.target.matches('select') && e.target.value) change(e.target.value); });
 
-// ---------------------------------------------------------------- the five steps
+// ---------------------------------------------------------------- the dashboard's pages, and the five steps
 
-const five = $('.five'), steps = $$('.five button'), wins = $$('.five .win');
-let step = 0;
-function go(i) {
-  step = i;
-  press(steps, steps[i]);
-  wins.forEach((w, n) => w.classList.toggle('on', n === i));
-}
-steps.forEach((b, i) => { b.onclick = () => { five.classList.remove('runs'); go(i); }; });
-if (!calm) {
-  let used = false;
-  five.addEventListener('pointerdown', () => { used = true; five.classList.remove('runs'); });
-  five.addEventListener('focusin', () => { if (five.matches(':has(:focus-visible)')) { used = true; five.classList.remove('runs'); } });
-  five.addEventListener('pointerenter', () => five.classList.add('held'));
-  five.addEventListener('pointerleave', () => five.classList.remove('held'));
-  five.addEventListener('animationend', (e) => { if (e.animationName === 'run') go((step + 1) % steps.length); });
-  new IntersectionObserver(([e]) => five.classList.toggle('runs', e.isIntersecting && !used && innerWidth > 720), { threshold: 0.45 }).observe(five);
+for (const five of $$('.five')) {
+  const steps = $$('button', five), wins = $$('.win', five);
+  let step = 0;
+  function go(i) {
+    step = i;
+    press(steps, steps[i]);
+    wins.forEach((w, n) => w.classList.toggle('on', n === i));
+  }
+  steps.forEach((b, i) => { b.onclick = () => { five.classList.remove('runs'); go(i); }; });
+  if (!calm) {
+    let used = false;
+    five.addEventListener('pointerdown', () => { used = true; five.classList.remove('runs'); });
+    five.addEventListener('focusin', () => { if (five.matches(':has(:focus-visible)')) { used = true; five.classList.remove('runs'); } });
+    five.addEventListener('pointerenter', () => five.classList.add('held'));
+    five.addEventListener('pointerleave', () => five.classList.remove('held'));
+    five.addEventListener('animationend', (e) => { if (e.animationName === 'run') go((step + 1) % steps.length); });
+    new IntersectionObserver(([e]) => five.classList.toggle('runs', e.isIntersecting && !used && innerWidth > 720), { threshold: 0.45 }).observe(five);
+  }
 }
