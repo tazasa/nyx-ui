@@ -20,7 +20,7 @@ else {
 
 // ---------------------------------------------------------------- the bot answers
 
-const LINES = { panel: '/panel', make: '/key make time:30d count:3 note:Giveaway winners', find: '/key find key:Giveaway winners', stats: '/stats', player: '/players find:vortexq', ban: '/ban who:vortexq time:3d reason:Sharing keys', online: '/online', trial: '/trial who:blox_fan22', settings: '/settings' };
+const LINES = { panel: '/panel', make: '/key make time:30d count:3 note:Giveaway winners', find: '/key find key:StarryNoob', stats: '/stats', player: '/players find:vortexq', ban: '/ban who:vortexq time:3d reason:Sharing keys', online: '/online', trial: '/trial who:blox_fan22', settings: '/settings' };
 const ROOMS = { bot: ['Where your staff types commands', null], stats: ['One message that stays up to date', 'board'], activity: ['What people do with your script, as it happens', 'activity'], logs: ['What your staff does with the bot', 'log'] };
 const feed = $('.feed'), typed = $('.type span'), type = $('.type'), says = $$('.says button'), rooms = $$('.rooms button');
 let turn = 0, room = 'bot', last = 'panel';

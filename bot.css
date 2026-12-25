@@ -1,5 +1,7 @@
 /* the page about the Discord bot and its setup app */
 .bot .fine{color:var(--sub);font-size:1rem}
+.bot .handy{display:none}
+@media (hover:none) and (pointer:coarse){.bot .handy{display:flex;flex-wrap:wrap;align-items:center;gap:10px}}
 .go.down .ico,.go.big .ico{width:1.5em;height:1.5em}
 .go.big{min-height:66px;padding:0 1.3em 0 1.05em;border-radius:18px;font-size:1.14rem;gap:.7em}
 .go.big span{display:grid;line-height:1.2}
