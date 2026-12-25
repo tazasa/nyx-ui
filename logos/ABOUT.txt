@@ -19,3 +19,6 @@ panda         pandauth.com
 platoboost    platoboost.app
 polar         polar.sh
 workink       dashboard.work.ink
+
+apps.webp has the logos of 28 executors next to each other, so the dashboard can show them. They belong to their makers. They're from
+their own websites and official Discord servers, and from the lists of ScriptBlox and WEAO, looked up in December 2026.
