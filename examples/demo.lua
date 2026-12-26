@@ -58,14 +58,14 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.43",
+		Version = "2.44",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Your bot can post every start, with the trial or key people have",
-			"Its messages can be short, long or in your own words",
-			"Real logos for 28 executors and the key services",
-			"The Nyx app has a Messages page for all of it",
+			"Scripts can check keys and bans again while people play",
+			"It works with every key service, Recheck = true turns it on",
+			"The Nyx app shows a number when something changed",
+			"Your bot's log messages are short by default",
 		},
 	},
 })

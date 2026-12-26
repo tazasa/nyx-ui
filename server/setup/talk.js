@@ -12,7 +12,7 @@ const LOOKS = { look: "see:lines", feed: "see:feed", lines: "see:lines", logos: 
 const FLOAT = 0xe000;
 
 export function talk({ ask, room, written, spoken, sheet, shut, toast, sure, doing, line, news, old }) {
-  let box = null, place = "feed", lists = null, turn = 0, colors = {};
+  let box = null, place = "feed", lists = null, turn = 0, colors = {}, fresh = null;
   const strip = (id) => String(id).replace(/^set\|nyx\|/, "");
 
   // Discord's own way to write text: escapes, times, channels and emojis
@@ -129,10 +129,15 @@ export function talk({ ask, room, written, spoken, sheet, shut, toast, sure, doi
     if (spot === "word") form("form:" + sub, body);
     if (spot === "word") side.append(h("h2", {}, "How it looks"), h("div.n-discord", {}, h("div.n-bare", {}, said(text))));
     else if (looks) { side.append(h("h2", {}, "How it looks"), h("div.n-hold", { style: "height:190px", "aria-hidden": "true" })); peek(side, looks); }
+    // led here by what's new: those choices stay lit until another page opens
+    if (fresh && fresh.spot !== spot) fresh = null;
+    const found = fresh ? fresh.light.map((id) => box.querySelector(`[data-ask="${id}"]`)).filter(Boolean) : [];
+    for (const e of found) { e.classList.add("n-fresh"); e.querySelector("h3")?.append(h("em.pill.n-new3", {}, "New")); }
+    if (found.length > 0 && !changed) found[0].scrollIntoView({ block: "center" });
     return mine;
   }
 
-  return async function load(into) {
+  async function load(into) {
     box = into;
     const mine = ++turn, [back, bot] = await Promise.all([ask("settings", { key: "go:" + (place.startsWith("word:") ? "words" : place) }), room()]);
     if (mine !== turn || back.late || !box.isConnected) return;
@@ -140,5 +145,8 @@ export function talk({ ask, room, written, spoken, sheet, shut, toast, sure, doi
     lists = { channels: bot.channels || [], roles: bot.roles || [] };
     show(back);
     if (bot.warn) box.prepend(h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("small", {}, bot.warn))));
-  };
+  }
+  load.open = (spot, light) => { [place, fresh] = [spot, { spot, light }]; };
+  load.leave = () => { fresh = null; };
+  return load;
 }

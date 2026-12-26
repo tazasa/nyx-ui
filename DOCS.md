@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.43.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.44.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -3085,9 +3085,12 @@ local Window = Nyx:CreateWindow({
 		Service = { Name = "Luarmor", ScriptId = "your script id" },
 		Note = "Get a key in our Discord.",
 		Link = "https://discord.gg/yourserver",
+		Recheck = true,
 	},
 })
 ```
+
+**Turn on [`Recheck`](#checking-again-while-they-play).** Without it a key is only checked when someone starts your script, so a key you cancel or a person you ban goes on until they start it again. With it the script asks again every few minutes. It works with every key service.
 
 **What a key system can't do.** Your script runs on other people's computers, so someone who edits it can take the check out. Checking keys on a server stops shared, expired and guessed keys, not that. Keep your script obfuscated, and keep passwords and secret API keys out of it.
 
@@ -3735,6 +3738,7 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `OnBanned` | function | - | `function(reason, key)`, called when the service says someone is banned. |
 | `Limit` | table or `false` | `{ Tries = 3, Within = 30, Wait = 30 }` | [The wait after wrong keys](#too-many-wrong-keys). `false` turns it off. |
 | `WhenDown` | string or boolean | one day, only for [your own server](#your-own-server) | How long people can still get in [when their key can't be checked](#when-keys-cant-be-checked). |
+| `Recheck` | boolean, string or table | `false` | Recommended: `true`. [Asks again while they play](#checking-again-while-they-play), so a cancelled key or a ban counts within minutes. |
 | `Save` | boolean | `true` | Remembers a working key on this device, so people don't type it every time. Only this script can see it ([its own folder](#where-things-are-saved)). `false` asks every time. |
 | `SaveAs` | string | `"key"` | The saved key's file name: `<ConfigFolder>/<SaveAs>.key`. |
 | `OnSuccess` | function | - | `function(key, info)`, called when a key is accepted. `info` is [what the key is worth](#what-a-key-tells-you). |
@@ -3979,11 +3983,85 @@ KeySystem = {
 - **It never makes a key last longer.** A key that ends today ends today, also during an outage.
 - **It only counts for the same key on the same device.** Someone who just got a new key has to wait, and it isn't for [free trials](#free-trial).
 - **A clear no is a no.** When a service says a key is turned off or someone is banned, they can't get in this way anymore.
-- **While someone is in without a check,** [`Window.KeyInfo.Down`](#what-a-key-tells-you) is `true`. The key is checked again the next time they start your script.
+- **While someone is in without a check,** [`Window.KeyInfo.Down`](#what-a-key-tells-you) is `true`. The key is checked again the next time they start your script, or as soon as the service is back with [`Recheck`](#checking-again-while-they-play).
 - **What it costs you:** someone who blocks your server's address on their own device can use a key you turned off a day longer. If that's worse for you than an outage, use `WhenDown = false`.
 - It's kept in `<ConfigFolder>/<SaveAs>.last`, sealed for that device. With `Save = false` nothing is kept, so it doesn't work.
 
 What else happens when your server is gone is under [When something goes down](#when-something-goes-down).
+
+### Checking again while they play
+
+A key is checked when someone starts your script. If you cancel it, ban them or refund them an hour later, they'd go on playing until they start it again. `Recheck` closes that gap:
+
+```lua
+KeySystem = {
+	Service = { Name = "Junkie", ServiceId = "my-hub", UserId = "1234" },
+	Recheck = true,
+},
+```
+
+Now the script asks the service that accepted the key again every 5 minutes. What happens then:
+
+| The service says | What the player sees |
+|---|---|
+| The key still works | Nothing. |
+| The key was turned off, deleted, refunded, moved to another device or it's over | The menu locks with the reason and asks for a new key. Everything that's on is turned off. |
+| They're banned or blocked | The [blocked screen](#banned-players), and nothing of your script. |
+| Nothing, because it's down | Nothing. Nobody loses their key over an outage, and the script asks less often until the service is back. |
+
+**Nobody gets locked out by accident.** After a no it waits 10 seconds and asks a second time. Only two in a row count. With several services in `Service`, all of them have to say no.
+
+To change how it works, use a table:
+
+```lua
+Recheck = {
+	Every = "15m",
+	Action = "Lock",
+	Grace = "30s",
+	OnFail = function(reason, key)
+		print("Stopped working:", reason)
+	end,
+},
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Every` | string or number | `"5m"` | How often it asks: a [time](#times) or seconds. A minute at least. `Recheck = "10m"` is short for `Recheck = { Every = "10m" }`. Each time is up to 15% earlier or later, so not everyone asks at once. |
+| `Action` | string | `"Lock"` | What happens to a key that stopped working. `"Lock"`: the key card comes back. `"Close"`: your script closes. `"Notify"`: they only get a notification. A ban always shows the blocked screen. |
+| `Grace` | string or number | none | Tells them first and waits this long, like `"30s"`. Then it asks once more: if the key works again, nothing happens. |
+| `Expired` | boolean | `true` | `false` lets people finish when their key runs out while they play. They need a new one the next time. |
+| `MaxDown` | string or number | never | Locks the menu when the service couldn't be reached for this long, like `"1h"`. Without it an outage never locks anyone. |
+| `Check` | function | - | `function(key, info)`: ask something of your own instead. Return `true` if it's fine, `false, "reason"` if not, `false, { Banned = true, Reason = "..." }` for a ban, or `nil` if you can't tell right now. |
+| `OnFail` | function | - | `function(reason, key)`, before anything happens. Return `false` to leave them in. |
+| `OnCheck` | function | - | `function(state, info)`, after every check. `state` is `"Good"`, `"Bad"`, `"Banned"` or `"Down"`. |
+
+`Window:RecheckKey()` asks right now and returns the same words, or `"None"` if there's no key to ask about. It works without `Recheck` too, for example before someone buys something in your script:
+
+```lua
+if Window:RecheckKey() == "Good" then
+	print("Still fine")
+end
+```
+
+**What each service can tell:**
+
+| Service | Notices |
+|---|---|
+| [Your own server](#your-own-server), [Linkvertise and LootLabs](#linkvertise-and-lootlabs) | Keys that are off, deleted, over or freed and used by someone else, and people you blocked |
+| Luarmor, Junkie, Panda, KeyAuth, Keygen | Keys that are off, deleted or over, and bans |
+| Platoboost, Polar, Keyforge | Keys that are off, deleted or over |
+| Gumroad | Refunds, chargebacks and memberships that ended |
+| [A list online](#a-list-of-keys-online) | Keys you took out of the list. GitHub can take about 5 minutes to show a change. |
+| [Any other server](#any-other-server), [`Check`](#checking-keys-yourself) | Whatever you answer, bans too |
+| Work.ink | Keys with the time from `Time`, and normal keys until Work.ink itself ends them. A key that only works once can't be asked about again, so it stays good until they close the script. |
+| [`Keys`](#keys-inside-your-script) | Nothing: they're written in your script, so there's nobody to ask |
+
+- **It never uses up a key or a device.** It only looks. If Junkie says a one-time key was used already, that was this player, so it still counts.
+- **A new plan counts too.** When the service says the key has another tier or more time, the [plan](#plans), [`Window.KeyInfo`](#what-a-key-tells-you) and the time that's left change while they play.
+- **[Free trials](#free-trial)** are looked at as well, when they're kept on your server or are a trial key from a service.
+- **Blocking people who use another service's keys:** add the [player log](#player-log) with your own server. With `Recheck` on it also looks for blocks while people play, unless you set `Online = false`.
+- **How much it asks:** 12 times an hour for each player. If your keys and your player log are on the same Nyx server, both go in one question. That server also tells scripts to ask less often when a lot of people are playing. For it to answer the light way, [update it](#history) to 2.44. Older ones work too.
+- **What it can't do:** it runs on the player's computer, like everything in your script. Someone who can take the key check out can take this out as well.
 
 ### Logging out
 
@@ -4039,6 +4117,7 @@ KeySystem = {
 	Service = { Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
 	Note = "Get a key in our Discord.",
 	Link = "https://discord.gg/yourserver",
+	Recheck = true,
 },
 ```
 
@@ -4099,9 +4178,34 @@ Connect as many as you like, and switch between them with the name at the top le
 
 - **The stats need [`Analytics`](#analytics),** and the players need the [player log](#player-log), both in your script.
 - **Your server has to be version 2.42 or newer,** and 2.43 for **Messages**. With an older one the app says so and gives you the [update file](#history).
-- **It looks for new numbers every 30 seconds** while it's open.
+- **Your server's numbers on Overview** are always the latest ones.
+
+**Something changed while you had it open?** The app keeps looking, also at the services you connected, and shows a number on the refresh button: how many things are different since you last looked. Hold the mouse over it to see what, like "2 new keys, 3 starts". A dot on **Keys**, **Players** or **Blocked** shows where it was. Press refresh, and what's new lights up. The number is in the name of the window too, so you see it in the taskbar.
+
+The small arrow next to it has the choices:
+
+| Choice | What it does |
+|---|---|
+| **Show me a number** | The normal one. Lists only change when you press refresh, so nothing moves while you read. You pick what counts: players and starts, keys, blocked people, announcements. |
+| **Refresh by itself** | New things show up right away and light up for a moment. While you're writing something or have a key or player open, it waits and shows the number instead. |
+| **Do nothing** | It only asks when you press refresh. |
+
+It looks every 10 seconds, 30 seconds, minute or 5 minutes, as you like. While the window is hidden, it's every 2 minutes at most. What you change yourself isn't counted. It works with every server and key service, older ones too.
+
 - **Your password and API keys stay on your computer,** encrypted in the app's folder like the [history](#history). They only go to your own server, or to the service they belong to.
 - **Luarmor** only answers addresses you allowed in your Luarmor profile, so add the one of your own internet connection there.
+
+#### What's new after an update
+
+Update your server, and the app shows you what it can do now:
+
+1. Press **Update**. The page says what you get.
+2. Put the file on your host and start your server again. The app notices when it's back.
+3. The dashboard opens with a list of the new things. **Show me** opens the right page and lights up the new choice. **Show me all** leads you through them one after the other.
+
+Some things belong in your script instead. For those, **Get the line** shows the line to copy and where it goes.
+
+It lists everything since the version you had, also if you skipped some. You can open it again any time: click your server's name at the top left, then **What's new**.
 
 #### Setting up a bot with the app
 
@@ -4148,7 +4252,7 @@ The app only runs on your computer. Your tokens go to the services they belong t
 **History** at the top has everything you made or started, so nothing gets lost when you close the app.
 
 - **Open one** to see its script, password and file again, or to change something and make it again. One you didn't finish goes on where you stopped.
-- **Out of date** means there's a newer version of the server it uses. **Update** makes `update-this.zip`, with everything new and without your keys and settings, so a server that's running keeps them. On Cloudflare it copies the new code for you and says where it goes. The mark goes away when you get the update, the app can't see if you put it on your server.
+- **Out of date** means there's a newer version of the server it uses. **Update** makes `update-this.zip`, with everything new and without your keys and settings, so a server that's running keeps them. On Cloudflare it copies the new code for you and says where it goes. The mark goes away when you get the update.
 - **Scripts are never out of date.** They load the newest Nyx by themselves.
 - **Made your bot before there was a history?** Press **Get the update file**.
 - **Delete** one with the bin next to it, or all of them with **Delete all**. That only clears the list: your files and servers stay.
@@ -4327,7 +4431,7 @@ Roblox can't open links, so the button copies it. The link is also written on th
 | `Notice` | string | a short line about what's saved | The line players see. Write your own words, or use `false` to [show nothing](#telling-players). |
 | `Appeal` | table or string | the one in `KeySystem` | `{ Discord = link }` or `{ Web = link }`. See [the appeal link](#the-appeal-link). |
 | `OnBlocked` | function | - | `function(reason, deviceId)`, called when someone is blocked. |
-| `Online` | boolean | `false` | Also sees who's on right now, and blocks people while they play. See [who's online](#whos-online). |
+| `Online` | boolean | `false` | Also sees who's on right now, and blocks people while they play. See [who's online](#whos-online). Turned on by itself with [`Recheck`](#checking-again-while-they-play). |
 | `Analytics` | boolean | `false` | Counts features, executors and games for your Discord bot, and turns on `Online`. See [Analytics](#analytics). |
 
 `PlayerLog` can also be just the address, as text.
@@ -4469,8 +4573,10 @@ You can also tick exactly what you want. **Opened it, but no key yet** is only t
 
 **Every start tells you what people have.** So with a long trial you still see each time someone runs your script, not only the day they got it:
 
-> 🚀 **StarryNoob** started your script, on a free trial (3 hours left), with Wave, on a PC, in Blox Fruits **x2**
-> 🚀 **PixelPia** started your script, using a key from Junkie (30 days left), with Delta, on a phone, in Rivals
+> 🚀 **StarryNoob** · Trial, 3h left · Wave · PC · Blox Fruits **x2**
+> 🚀 **PixelPia** · Junkie key, 30d left · Delta · Phone · Rivals
+
+Lines are short like this from 2.44 on. If you like whole sentences better, pick them under [**Activity lines**](#changing-how-the-bot-looks).
 
 It works with every [key service](#key-services), your own keys and [free trials](#free-trial), and says so when someone got in without a key. Your script has to load Nyx 2.43 or newer for that. With an older one the bot only knows about free trials from your own server.
 
@@ -4586,7 +4692,7 @@ Type `/settings`. Everything there is a menu or a button, it's saved right away,
 | Page | What you can change |
 |---|---|
 | **Activity** | [What gets posted](#what-the-activity-channel-posts), how often, and how many lines at most. |
-| **Activity lines** | Whole sentences, short ones, or only the names. What they say about people: trial or key, executor, phone or PC, game, which start it is, and their [Nyx ID](#nyx-id-or-hwid). How the time is written, or no time. One line per person, or a line for everything. |
+| **Activity lines** | Short lines, whole sentences, or only the names. Slim posts, or with a title and a divider. What they say about people: trial or key, executor, phone or PC, game, which start it is, and their [Nyx ID](#nyx-id-or-hwid). How the time is written, or no time. One line per person, or a line for everything. |
 | **Words** | Every message in your own words, with its own emoji. Titles and lines you don't want can go completely. |
 | **Logos and emojis** | [Logos](#logos-of-executors-and-key-services) with the name, only the logo, or none. |
 | **Look** | The color (eight themes or your own), cards with a color bar, without one, or no cards, the size of titles, animated, normal or no emojis, the line and the small gray hints at the bottom, and a line of your own. |
@@ -4602,9 +4708,13 @@ The same start, in each length:
 
 | Length | What it says |
 |---|---|
+| **Short**, the normal one | 🚀 **StarryNoob** · Trial, 3h left · Wave · PC · Blox Fruits |
 | **Whole sentences** | 🚀 **StarryNoob** started your script, on a free trial (3 hours left), with Wave, on a PC, in Blox Fruits |
-| **Short** | 🚀 **StarryNoob** · Trial, 3h left · Wave · PC · Blox Fruits |
 | **Only names** | 🚀 **Started:** StarryNoob, PixelPia, Mango x3 |
+
+Short lines leave the extras out of a game's name: `[UPD 3] Blox Fruits` is just `Blox Fruits`.
+
+**How big the posts are** is for the activity channel and the staff log: **Slim** is only the lines and who made the bot, **With a title** adds the heading and the divider. A title you wrote yourself always shows.
 
 In your own words, names in curly brackets are filled in for you. The bot shows which ones each message has:
 
@@ -6022,7 +6132,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.43.0"`. |
+| `Nyx.Version` | string | `"2.44.0"`. |
 
 ### Window
 

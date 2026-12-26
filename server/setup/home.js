@@ -3,14 +3,16 @@ import { appMark, h, mark, pic, svg } from "./art.js";
 import { glyph } from "./badge.js";
 import { chart, date, number, table } from "./chart.js";
 import { chooser } from "./chooser.js";
+import { NEWS, newsOf, older } from "./news.js";
 import { SERVICES as KNOWN, addressWrong, tidy } from "./services.js";
 import { talk } from "./talk.js";
 import { themes } from "./themes.js";
+import { MODES, NORMAL, THINGS, TIMES, compare, listNews, numbers, pageNews, prints } from "./watch.js";
 
 const TABS = [["start", "Overview", "stats"], ["keys", "Keys", "key"], ["players", "Players", "players"], ["bans", "Blocked", "shield"], ["posts", "Announce", "bell"], ["talk", "Messages", "talk"]];
 const KINDS = [["all", "All keys"], ["used", "Used"], ["fresh", "Never used"], ["over", "Expired"], ["off", "Turned off"]];
 const FIELDS = [["people", "Players"], ["runs", "Starts"], ["fresh", "New players"], ["keyed", "Keys used for the first time"], ["trials", "Free trials"], ["refused", "Wrong keys"]];
-const EVERY = 30000, KEYS = [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"], ["lifetime", "Lifetime"]], BANS = [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"], ["", "Permanent"]];
+const KEYS = [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"], ["lifetime", "Lifetime"]], BANS = [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"], ["", "Permanent"]];
 const some = (n, one, more = one + "s") => `${number(n)} ${n === 1 ? one : more}`;
 const about = (id) => KNOWN.find((x) => x.id === id) || {};
 const called = (list) => list.join(", ").replace(/, ([^,]*)$/, " and $1");
@@ -44,15 +46,19 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
   let all = { list: [], last: "", past: [] }, now = null, info = null, wrong = null, tab = "start", timer = 0, asked = 0, on = false, adding = false;
   const keys = { service: "all", kind: "all", find: "", from: 0, lists: null }, folk = { show: "all", find: "" }, stats = { days: 30, field: "people", table: false, back: null };
   let draft = null, fetched = 0, room0 = "";
+  let watch = { ...NORMAL }, seen = null, base = null, peeked = null, listed = 0, last = 0, mine0 = false, late0 = "", pressed = false;
+  let tour = null, reread = false;
 
-  const view = h("div.n-view", { tabindex: "-1" }), who = h("button.n-who", { type: "button", "aria-haspopup": "menu" }), state = h("span.n-state", { role: "status" });
-  const again = h("button.n-icon", { type: "button", title: "Refresh", "aria-label": "Refresh", onclick: () => { spin(); fetched = 0; if (tab !== "start" && info && !adding) draw(); refresh(true); } }, glyph("refresh-cw", 17));
-  const menu = h("div.n-menu", { popover: "auto", role: "menu" }), bar = h("div.n-bar", {}, who, state, again), el = h("section", { id: "home", "aria-label": "Dashboard" }, bar, view, menu);
+  const guide = h("div.n-guide", { hidden: true, role: "status" }), view = h("div.n-view", { tabindex: "-1" }), who = h("button.n-who", { type: "button", "aria-haspopup": "menu" }), state = h("span.n-state", { role: "status" });
+  const words0 = "Refresh", number0 = h("b.n-new2", { hidden: true }), again = h("button.n-icon.n-again", { type: "button", title: words0, "aria-label": words0, onclick: () => renewed() }, glyph("refresh-cw", 17), number0);
+  const more0 = h("button.n-icon.n-how", { type: "button", title: "How it keeps up", "aria-label": "How it keeps up", "aria-haspopup": "menu", onclick: () => { fillHow(); how.showPopover(); const at = again.getBoundingClientRect(); how.style.top = at.bottom + 8 + "px"; how.style.left = Math.max(14, more0.getBoundingClientRect().right - how.offsetWidth) + "px"; } }, h("i.down")), how = h("div.n-menu.n-keep", { popover: "auto", "aria-label": "How it keeps up" });
+  const menu = h("div.n-menu", { popover: "auto", role: "menu" }), bar = h("div.n-bar", {}, who, state, h("span.n-pair", {}, again, more0)), el = h("section", { id: "home", "aria-label": "Dashboard" }, bar, guide, view, menu, how);
+  el.classList.toggle("n-calm", !!calm);
   who.onclick = () => { fillMenu(); menu.showPopover(); const at = who.getBoundingClientRect(); menu.style.left = at.left + "px"; menu.style.top = at.bottom + 8 + "px"; };
   const spin = () => { if (!calm) again.firstChild.animate([{ transform: "none" }, { transform: "rotate(1turn)" }], { duration: 700, easing: "cubic-bezier(.3,0,.2,1)" }); };
 
   const tabs = h("ol", { id: "tabs" }, h("i.n-glide", { "aria-hidden": "true" })), spots = TABS.map(([id, name, icon]) => {
-    const e = h("button", { type: "button", onclick: () => go(id) }, icon === "bell" ? glyph("megaphone", 17) : icon === "talk" ? glyph("message-square", 17) : pic(icon, 2.3), h("span", {}, name));
+    const e = h("button", { type: "button", onclick: () => go(id) }, icon === "bell" ? glyph("megaphone", 17) : icon === "talk" ? glyph("message-square", 17) : pic(icon, 2.3), h("span", {}, name), h("i.n-spot", { "aria-hidden": "true" }));
     tabs.append(h("li", {}, e));
     return { id, e };
   });
@@ -79,7 +85,8 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     const back = await work();
     button.disabled = false;
     button.classList.remove("busy");
-    if (!back.ok && !back.late) toast(back.message || "That didn't work.");
+    if (back.ok) mine0 = true;
+    else if (!back.late) toast(back.message || "That didn't work.");
     return back.ok ? back : null;
   }
   async function refresh(quiet) {
@@ -87,18 +94,123 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     if (!now) return;
     const mine = ++asked, was = JSON.stringify(info), back = await get("home");
     if (mine !== asked || back.late) return;
+    last = Date.now();
     if (back.ok) [info, wrong] = [back, null];
     else if (!quiet || !info) [info, wrong] = [null, back];
     status(!back.ok);
+    if (back.ok && (!seen || mine0 || !quiet)) [seen, mine0] = [numbers(back), false];
+    else if (back.ok && late0) seen = { ...seen, ...mineOf(late0) };
+    if (back.ok) late0 = "";
     if (on && !adding && (wrong || was === "null" || (tab === "start" && JSON.stringify(info) !== was))) draw();
     if (on && !adding && info && quiet && tab === "start" && Date.now() - fetched > 120000) loadStats();
     if (on && !adding && info && quiet && tab === "players" && folk.show === "online") loadFolk(view.querySelector(".n-list"), true);
-    timer = setTimeout(() => (on && !document.hidden ? refresh(true) : later()), EVERY);
+    if (on && !adding && back.ok && quiet && watch.mode !== "off") await peek();
+    if (mine !== asked) return;
+    news();
+    next();
   }
-  const later = () => { timer = setTimeout(() => (on && !document.hidden ? refresh(true) : later()), 2000); };
+  // a window nobody looks at asks less often
+  const pause = () => (document.hidden ? Math.max(120, watch.every) : watch.every) * 1000;
+  function next() {
+    clearTimeout(timer);
+    if (on && now && watch.mode !== "off") timer = setTimeout(() => refresh(true), Math.max(200, last + pause() - Date.now()));
+  }
+  document.addEventListener("visibilitychange", () => { if (on && now && last > 0) next(); });
+
+  // what the open list showed last, so a new answer can be compared with it
+  const LISTS = { keys: () => ["keys", { service: keys.service, kind: keys.kind, find: keys.find, from: 0 }], players: () => (folk.show === "online" ? null : [folk.show === "trials" ? "trials" : "players", { find: folk.find }]), bans: () => ["bans", {}], posts: () => (info && info.bot && info.bot.ready ? ["posts", {}] : null) };
+  const listNow = () => { const x = LISTS[tab] && LISTS[tab](); return x && { kind: x[0], ask: x[1], spot: JSON.stringify([now.id, ...x]) }; };
+  const answer = ({ kind, ask }) => (kind === "trials" ? post("/desk", { do: "ask", id: now.id, body: { do: "trials", ...ask } }) : get(kind, ask));
+  // lights up the rows that are new or different since the last time
+  function shown(kind, back, box) {
+    const l = now && listNow();
+    if (!l || l.kind !== kind) return;
+    const list = prints(kind, back), diff = base && base.spot === l.spot ? compare(base.prints, list) : null, fresh = new Set(diff ? [...diff.added, ...diff.changed] : []);
+    [...box.querySelectorAll(".n-row")].slice(0, list.length).forEach((row, i) => { if (list[i] && fresh.has(list[i][0])) row.classList.add("n-lately"); });
+    if (pressed) toNews(box);
+    pressed = false;
+    base = { spot: l.spot, prints: list };
+    [peeked, listed] = [null, Date.now()];
+    if (info) seen = { ...(seen || numbers(info)), ...mineOf(tab) };
+    late0 = tab;
+    news();
+  }
+  // new rows can be further down, because every key service has its own part of the list
+  function toNews(box) {
+    const rows = [...box.querySelectorAll(".n-lately")], { top: a, bottom: z } = view.getBoundingClientRect();
+    if (rows.length > 0 && !rows.some((r) => { const at = r.getBoundingClientRect(); return at.top >= a && at.bottom <= z; })) rows[0].scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  }
+  const mineOf = (page) => { const all = numbers(info), take = { players: ["starts", "fresh", "trials"], keys: ["keys", "used"], bans: ["blocked"] }[page] || []; return Object.fromEntries(take.map((k) => [k, all[k]])); };
+  const busyNow = () => side.open || !!document.querySelector(":popover-open:not(#toast)") || (tab === "posts" && view.contains(document.activeElement) && document.activeElement !== view) || (tab === "keys" && keys.from > 0);
+  async function peek() {
+    const l = listNow();
+    if (!l || !base || base.spot !== l.spot || Date.now() - listed < 25000) return;
+    const mine = turn, back = await answer(l);
+    if (!back.ok || !on || mine !== turn || !base || (listNow() || {}).spot !== base.spot || base.spot !== l.spot) return;
+    listed = Date.now();
+    const diff = compare(base.prints, prints(l.kind, back)), found = listNews(l.kind, diff);
+    if (found.length > 0 && watch.mode === "auto" && !busyNow()) return void put(l.kind, back);
+    peeked = { spot: l.spot, found };
+  }
+  function put(kind, back) {
+    const box = view.querySelector(".n-list"), at = view.scrollTop;
+    if (kind === "posts") return void loadPosts(view.lastElementChild);
+    if (!box) return;
+    if (kind === "keys") loadKeys(box, false, back); else if (kind === "bans") loadBans(box, back); else loadFolk(box, true, back);
+    view.scrollTop = at;
+  }
+  function changes() {
+    if (!info || !seen || adding || watch.mode === "off") return [];
+    const is = numbers(info), open = listNow();
+    return THINGS.filter(([id]) => watch.things.includes(id)).map(([page, name]) => {
+      const here = tab === page, found = here ? (open && peeked && peeked.spot === open.spot ? peeked.found : []) : pageNews(page, seen, is);
+      return { page, name: TABS.find(([id]) => id === page)[1], here, found, n: found.reduce((sum, [n]) => sum + n, 0) };
+    }).filter((x) => x.n > 0);
+  }
+  function news() {
+    // by itself: only what couldn't be put on the screen yet is counted
+    const list = changes().filter((x) => watch.mode === "count" || x.here), n = list.reduce((sum, x) => sum + x.n, 0), words = list.map((x) => x.found.map(([, w]) => w).join(", ")).join(", ");
+    const more = n > 0 && number0.textContent !== (n > 99 ? "99+" : String(n));
+    number0.hidden = n === 0;
+    number0.textContent = n === 0 ? "" : n > 99 ? "99+" : String(n);
+    again.classList.toggle("n-has", n > 0);
+    again.title = n > 0 ? `${words}. Press to refresh.` : words0;
+    again.setAttribute("aria-label", n > 0 ? `Refresh, ${some(n, "change")}: ${words}` : words0);
+    if (more && !calm) number0.animate([{ transform: "scale(.6)" }, { transform: "scale(1.16)", offset: 0.55 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
+    for (const s of spots) s.e.classList.toggle("n-dotted", list.some((x) => x.page === s.id && s.id !== tab));
+    document.title = `${n > 0 && on ? `(${n > 99 ? "99+" : n}) ` : ""}${plainTitle}`;
+    if (how.matches(":popover-open") && !how.contains(document.activeElement)) fillHow();
+  }
+  const plainTitle = document.title.replace(/^\(\d+\+?\) /, "");
+  function renewed() {
+    spin();
+    [fetched, mine0, pressed] = [0, true, tab !== "start"];
+    if (tab !== "start" && info && !adding) draw();
+    refresh(true);
+  }
+  async function keepUp(more) {
+    watch = { ...watch, ...more };
+    news();
+    status(!!wrong);
+    fillHow();
+    if (more.mode && more.mode !== "off") refresh(true); else next();
+    const back = await post("/desk", { do: "watch", watch });
+    if (!back.ok) toast(back.message || "That couldn't be saved.");
+  }
+  function fillHow() {
+    const list = changes(), held = [...how.querySelectorAll("button, select, input")].indexOf(document.activeElement);
+    const often = h("select", { "aria-label": "How often it looks", onchange: () => keepUp({ every: Number(often.value) }) }, TIMES.map(([n, name]) => h("option", { value: String(n) }, name)));
+    often.value = String(watch.every);
+    how.replaceChildren(...[list.length > 0 && h("div.n-since", {}, h("h3", {}, "Since you last looked"), list.map((x) => h("button.n-pick", { type: "button", onclick: () => { how.hidePopover(); if (x.here) renewed(); else go(x.page); } }, h("span.n-many", {}, x.n > 99 ? "99+" : String(x.n)), h("span", {}, h("b", {}, x.name), h("small", {}, x.found.map(([, w]) => w).join(", ")))))), list.length > 0 && h("hr"),
+      h("h3", {}, "When something changes"), h("div", { role: "radiogroup", "aria-label": "When something changes" }, MODES.map(([id, name, words]) => h("button.n-pick.n-mode", { type: "button", role: "radio", "aria-checked": String(watch.mode === id), onclick: () => keepUp({ mode: id }) }, h("i.n-ring"), h("span", {}, h("b", {}, name), h("small", {}, words))))),
+      watch.mode !== "off" && h("label.n-often", {}, h("span", {}, "Looks every"), often),
+      watch.mode === "count" && [h("hr"), h("h3", {}, "What counts"), h("div.n-counts", {}, THINGS.map(([id, name]) => { const i = h("input", { type: "checkbox", onchange: () => keepUp({ things: THINGS.map(([x]) => x).filter((x) => (x === id ? i.checked : watch.things.includes(x))) }) }); i.checked = watch.things.includes(id); return h("label.tick", {}, i, name); }))]].flat(9).filter(Boolean));
+    if (held >= 0) how.querySelectorAll("button, select, input")[held]?.focus({ preventScroll: true });
+  }
   function status(lost) {
-    state.replaceChildren(h("i" + (lost ? ".n-off" : ""), {}), lost ? "Not connected" : "Live");
-    state.title = lost ? "" : `Asked ${new Date().toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}. It asks again by itself.`;
+    const off = !lost && watch.mode === "off", at = new Date(last || Date.now()).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", second: off ? undefined : "2-digit", hour12: false });
+    state.replaceChildren(h("i" + (lost ? ".n-off" : off ? ".n-still" : ""), {}), lost ? "Not connected" : off ? `From ${at}` : "Live");
+    state.title = lost ? "" : off ? "It only asks when you press refresh." : `Asked ${at}. It asks again by itself.`;
   }
 
   const face = (x, size) => (x.service ? mark(x.service, size) : mark("nyx", size)), under = (x) => (x.address ? x.address.replace(/^https?:\/\//, "") : "Straight from this computer");
@@ -107,6 +219,7 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     menu.replaceChildren(...[...all.list.map((x) => h("button.n-pick", { type: "button", role: "menuitem", "aria-current": now && x.id === now.id ? "true" : null, onclick: close(() => pick(x.id)) }, face(x, "small"), h("span", {}, h("b", {}, x.name), h("small", {}, under(x))), now && x.id === now.id && pic("check", 3))), all.list.length > 0 && h("hr"),
       h("button.n-pick", { type: "button", role: "menuitem", onclick: close(() => { adding = true; draw(1); }) }, h("span.n-round", {}, pic("fresh", 2.6)), h("span", {}, h("b", {}, "Connect something else"))),
       now && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(like) }, h("span.n-round", {}, glyph("palette", 17)), h("span", {}, h("b", {}, "Name and theme"))),
+      now && info && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(() => { [reread, tour] = [true, null]; if (tab === "start") draw(1); else go("start"); led(); }) }, h("span.n-round", {}, glyph("sparkles", 17)), h("span", {}, h("b", {}, "What's new"))),
       now && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(leave) }, h("span.n-round", {}, glyph("log-out", 17)), h("span", {}, h("b", {}, "Disconnect")))].filter(Boolean));
   }
   async function leave() {
@@ -127,7 +240,7 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     name.onchange = keep;
     sheet("Name and theme", "Only in this app. Nobody else sees it.", h("div.fields", {}, h("div.field.wide", {}, h("span", {}, "Name"), name), h("div.field.wide", {}, h("span", {}, "Theme"), dots)));
   }
-  const take = (back) => { if (back.ok) all = { list: back.list, last: back.last, past: back.past }; };
+  const take = (back) => { if (back.ok) { all = { list: back.list, last: back.last, past: back.past }; if (back.watch) watch = back.watch; } };
   function top() {
     bar.hidden = !now || adding;
     if (now) who.replaceChildren(face(now, "small"), h("b", {}, now.name), h("i.down"));
@@ -139,6 +252,10 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     Object.assign(folk, { show: "all", find: "" });
     stats.back = null;
     [draft, room0] = [null, ""];
+    [seen, base, peeked, listed, mine0, late0] = [null, null, null, 0, false, ""];
+    [tour, reread] = [null, false];
+    led();
+    news();
     wear((now && now.theme) || "Ember");
     state.replaceChildren(h("i.n-wait2"), "Asking");
     draw(1);
@@ -148,8 +265,57 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     const place = (x) => TABS.findIndex(([y]) => y === x), way = Math.sign(place(id) - place(tab)) || 1;
     if (id === tab && !adding) return;
     [tab, adding] = [id, false];
+    if (tour && tour.at && tour.at.page !== id) tour.at = null;
+    led();
     draw(way);
+    news();
   }
+
+  // what an update brought: a list on the overview, and a line on top that leads through it
+  const fresh0 = () => (!info ? [] : reread ? newsOf("0.0.0", info.version, info) : newsOf(info.seen || info.version, info.version, info));
+  const gone = () => (tour ? tour.done : new Set());
+  function lead(x) {
+    side.close();
+    tour = { done: gone(), at: x };
+    tour.done.add(x.id);
+    if (x.spot) loadTalk.open(x.spot, x.light);
+    if (x.page && tab !== x.page) go(x.page); else if (x.page) draw(1); else if (tab !== "start") { tab = "start"; draw(-1); } else draw();
+    led();
+    if (x.page && !x.spot) lit(x.light);
+    if (x.menu) setTimeout(() => more0.click(), calm ? 0 : 260);
+    if (x.code) line0(x);
+  }
+  function line0(x) {
+    sheet(x.name, "This one is in your script, not on your server.", h("p", {}, "Put this line inside ", h("code", {}, x.put), ":"), h("div.n-mono", {}, h("code", {}, x.code), h("button.go.small", { type: "button", onclick: (e) => copy(e.currentTarget, x.code) }, pic("copy"), "Copy")), h("p", {}, x.about), h("div.row", {}, h("button.go.small.calm", { type: "button", onclick: () => { const list = fresh0(), next = list[list.indexOf(x) + 1]; if (next) lead(next); else over(); } }, fresh0().at(-1) === x ? "Done" : "Next new thing")));
+  }
+  async function lit(list) {
+    const mine = turn0;
+    for (let i = 0; i < 60 && view.querySelector(".n-hold"); i++) await new Promise((r) => setTimeout(r, 50));
+    if (mine !== turn0 || !tour || !tour.at) return;
+    for (const where of list) view.querySelector(where)?.classList.add("n-fresh");
+  }
+  function led() {
+    const list = fresh0(), x = tour && tour.at, i = list.indexOf(x);
+    guide.hidden = !x || adding;
+    if (!x) return;
+    const next = list[i + 1];
+    guide.replaceChildren(h("em.pill.n-new3", {}, "New"), h("div", {}, h("b", {}, x.name), h("small", {}, x.words)), h("span.n-of", {}, `${i + 1} of ${list.length}`), h("button.go.small", { type: "button", onclick: () => (next ? lead(next) : over()) }, next ? "Next" : "Done"), h("button.n-icon", { type: "button", title: "Close", "aria-label": "Close what's new", onclick: () => { tour.at = null; loadTalk.leave(); led(); draw(); } }, pic("x")));
+  }
+  async function over() {
+    const { id } = now, { version } = info;
+    [tour, reread, info] = [null, false, { ...info, seen: version }];
+    side.close();
+    loadTalk.leave();
+    led();
+    if (tab === "start") draw(); else go("start");
+    const back = await post("/desk", { do: "seen", id, version });
+    if (!back.ok) toast(back.message || "That couldn't be saved.");
+  }
+  const brought = () => {
+    const list = fresh0(), does = (x) => (x.code ? "Get the line" : "Show me");
+    return list.length > 0 && h("section.n-card.n-brought", {}, h("header", {}, h("div", {}, h("h2", {}, reread ? "What's new" : "Your server is up to date"), h("p", {}, reread ? "The latest first." : `${some(list.length, "new thing")} since version ${info.seen}. Your keys, players and settings are still there.`)), h("div.row.n-flat", {}, h("button.link", { type: "button", onclick: over }, "Hide"), h("button.go.small", { type: "button", onclick: () => lead(list[0]) }, "Show me all", h("span", { html: svg("next", 2.4) })))),
+      h("div.n-list", {}, list.map((x) => h("div.n-row.n-thing" + (gone().has(x.id) ? ".n-was" : ""), {}, h("span.n-round", {}, gone().has(x.id) ? pic("check", 3) : glyph(x.icon, 17)), h("span", {}, h("b", {}, x.name), h("small", {}, x.words)), h("button.go.small.calm", { type: "button", "aria-label": `${does(x)}: ${x.name}`, onclick: () => lead(x) }, does(x))))));
+  };
 
   const title = (words, ...more) => h("header.n-title", {}, h("h1", {}, words), ...more), say = (...words) => h("p.lead", {}, ...words);
   const wait = (...tall) => tall.map((x) => h("div.n-hold", { style: `height:${x}px`, "aria-hidden": "true" }));
@@ -209,7 +375,8 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
       ];
       const newer = info.version && past.version && info.version !== past.version && older(info.version, past.version);
       return [
-        newer && h("div.item.carry", {}, glyph("refresh-cw", 20), h("div", {}, h("b", {}, "There's an update for this server"), h("small", {}, `It runs version ${info.version}. The update keeps your keys, players and settings.`)), updates()),
+        newer && h("div.item.carry", {}, glyph("refresh-cw", 20), h("div", {}, h("b", {}, "There's an update for this server"), h("small", {}, `${[...newsOf(info.version, past.version, info).slice(0, 3).map((x) => x.name), "and it keeps your keys, players and settings"].join(", ").replace(/^and it/, "It")}.`)), updates()),
+        brought(),
         info.bot && info.bot.problem && h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("b", {}, "The bot has a problem"), h("small", {}, info.bot.problem))),
         h("div.n-now", {}, first), graph(), h("section.n-card", {}, h("header", {}, h("h2", {}, main.length > 1 || now.address ? "Where your keys are" : "Your key service"), info.more.length > 0 && h("button.go.calm.small", { type: "button", onclick: plugs }, pic("fresh"), "Connect another")), h("div.n-services", {}, main.map(service))), most(),
       ];
@@ -250,8 +417,8 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     },
   };
 
-  const older = (a, b) => { const [x, y] = [a, b].map((v) => v.split(".").map(Number)); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
-  const updates = () => h("span.row.n-flat", {}, now.where === "cloudflare" ? h("button.go.small", { type: "button", onclick: () => renew("", true) }, "Update") : now.where ? h("button.go.small", { type: "button", onclick: () => renew("", false) }, "Update") : [h("button.go.small", { type: "button", onclick: () => renew("", false) }, "It's on a bot host"), h("button.go.small.calm", { type: "button", onclick: () => renew("", true) }, "It's on Cloudflare")]);
+  const home0 = () => ({ id: now.id, version: (info && info.version) || "2.40.0" });
+  const updates = () => h("span.row.n-flat", {}, now.where === "cloudflare" ? h("button.go.small", { type: "button", onclick: () => renew("", true, home0()) }, "Update") : now.where ? h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "Update") : [h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "It's on a bot host"), h("button.go.small.calm", { type: "button", onclick: () => renew("", true, home0()) }, "It's on Cloudflare")]);
   const broken = () => {
     const [name, words, ...rest] = wrong.old ? ["Your server needs an update", "It works like always, but it's older than this app and can't show a dashboard yet. The update keeps your keys, players and settings.", updates()]
       : wrong.locked ? ["The password was changed", "Your server doesn't take the saved one anymore.", h("button.go", { type: "button", onclick: () => server({ address: now.address, name: now.name }) }, "Type the new one")]
@@ -259,8 +426,10 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     return h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph(wrong.old ? "refresh-cw" : wrong.locked ? "lock" : "link-2-off", 26)), h("h2", {}, name), h("p", {}, words), h("div.row", {}, rest));
   };
 
+  let turn0 = 0;
   function draw(way = 0) {
     if (!on) return;
+    turn0++;
     top();
     rail();
     const keep = view.scrollTop, held = way ? -1 : [...view.querySelectorAll("button, input, select")].indexOf(document.activeElement), list = !now || adding ? connect() : wrong ? [broken()] : !info ? wait(118, 330, 160) : pages[tab]();
@@ -379,10 +548,10 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     return h("button.n-row.n-key", { type: "button", onclick: () => openKey(id, k.id) }, mark(id, "tiny"), h("span", {}, h("code", {}, k.title), k.note && h("small", {}, k.note)), h("span", {}, person(k) || h("small", {}, "Nobody yet")), h("span", {}, time || "\u00a0"), h("em.pill" + (tone ? "." + tone : ""), {}, words));
   }
   let turn = 0;
-  async function loadKeys(box, more) {
+  async function loadKeys(box, more, ready) {
     const mine = ++turn;
-    if (!more) { keys.from = 0; box.replaceChildren(...wait(58, 58, 58, 58)); }
-    const back = await get("keys", { service: keys.service, kind: keys.kind, find: keys.find, from: keys.from });
+    if (!more && !ready) { keys.from = 0; box.replaceChildren(...wait(58, 58, 58, 58)); }
+    const back = ready || await get("keys", { service: keys.service, kind: keys.kind, find: keys.find, from: keys.from });
     if (mine !== turn || back.late) return;
     if (!back.ok) return void box.replaceChildren(h("p.nothing", {}, back.message));
     const rows = back.lists.flatMap((l) => l.keys.map((k) => keyRow(k, l.id))), next = back.lists.some((l) => l.next), full = back.lists.filter((l) => l.total !== null).reduce((sum, l) => sum + l.total, 0);
@@ -393,6 +562,7 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
       box.append(h("div.n-empty.n-small2", {}, h("span.n-round.n-large", {}, pic("key")), h("h2", {}, keys.find ? "No key like that" : "No keys here yet"), h("p", {}, keys.find ? "Search the whole key, a part of its note, or the player who uses it." : quiet.length > 0 && !back.lists.length ? `${called(quiet.map((s) => s.name))} ${quiet.length === 1 ? "doesn't" : "don't"} give out a list. Search for one key instead.` : keys.kind !== "all" ? "Try another filter." : can("all", "make") ? "Press New key to make the first one." : "They show up here when someone gets one.")));
     }
     box.append(...[...rows, foot].filter(Boolean));
+    if (!more) shown("keys", back, box);
   }
   async function openKey(id, key) {
     const at = sheet("Key", "", wait(60, 180)), back = await get("key", { service: id, id: key });
@@ -435,10 +605,10 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
   }
 
   // players
-  async function loadFolk(box, quiet) {
+  async function loadFolk(box, quiet, ready) {
     const mine = ++turn, { show, find } = folk;
     if (!quiet) box.replaceChildren(...wait(58, 58, 58));
-    const back = await (show === "trials" ? post("/desk", { do: "ask", id: now.id, body: { do: "trials", find } }) : get(show === "online" ? "online" : "players", { find }));
+    const back = ready || await (show === "trials" ? post("/desk", { do: "ask", id: now.id, body: { do: "trials", find } }) : get(show === "online" ? "online" : "players", { find }));
     if (mine !== turn || back.late) return;
     if (!back.ok) return void box.replaceChildren(h("p.nothing", {}, back.message));
     const none = (name, words) => h("div.n-empty.n-small2", {}, h("span.n-round.n-large", {}, pic("players")), h("h2", {}, name), h("p", {}, words));
@@ -458,6 +628,7 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
       if (rows.length === 0) { count = ""; rows = [none(find ? "Nobody like that" : "Nobody yet", find ? "Search a name, a user ID, a Nyx ID or a HWID." : now.address ? "They show up here once your script has the player log." : "Your key service doesn't tell who uses its keys yet.")]; }
     }
     box.replaceChildren(...[lost(back.missing), count && h("p.n-count", {}, count), ...rows].filter(Boolean));
+    if (show !== "online") shown(show === "trials" ? "trials" : "players", back, box);
   }
   async function openOne({ user = "", name = "" }) {
     const at = sheet(name || user, "", wait(200)), back = await get("player", { user, name });
@@ -486,14 +657,15 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     sheet(name ? `Block ${name}` : "Block someone", now.address ? "They get a screen with the reason, and nothing of your script." : "", h("div.fields", {}, a, b, f), h("div.row", {}, go2));
     if (!who2) a.input.focus();
   }
-  async function loadBans(box) {
-    const mine = ++turn, back = await get("bans");
+  async function loadBans(box, ready) {
+    const mine = ++turn, back = ready || await get("bans");
     if (mine !== turn || back.late) return;
     if (!back.ok) return void box.replaceChildren(h("p.nothing", {}, back.message));
     const rows = back.bans.map((b) => { const e = h("div.n-row.n-ban", {}, h("span.n-face.n-redish", {}, pic("shield")), h("span", {}, h("b", { title: b.hwid || "" }, b.name), h("small", {}, b.reason || "No reason given.")), h("span", {}, b.left === "Permanent" ? "Permanent" : `${b.left} left`), h("span", {}, b.at || (b.made ? ago(b.made) : "\u00a0")), h("button.go.small.calm", { type: "button", onclick: async (x) => { if (await doing(x.currentTarget, () => get("unban", { id: b.id }))) { toast("Unblocked"); redo(); } } }, "Unblock")); e.words = `${b.name} ${b.reason} ${b.hwid || ""}`.toLowerCase(); return e; });
     const list = h("div.n-list"), show = (v) => list.replaceChildren(...rows.filter((r) => r.words.includes(v.toLowerCase())));
     list.append(...rows);
     box.replaceChildren(...[lost(back.missing), rows.length > 8 && seek(`Search ${rows.length} entries`, "", show), rows.length === 0 && h("div.n-empty.n-small2", {}, h("span.n-round.n-large", {}, pic("shield")), h("h2", {}, "Nobody is blocked"), h("p", {}, "Block by name, user ID, Nyx ID or HWID, for a time or forever.")), list].filter(Boolean));
+    shown("bans", back, list);
   }
 
   // what the bot writes
@@ -548,16 +720,17 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
           !sent && [h("div.field.wide", {}, h("span", {}, "Channel"), where, share), h("div.field", {}, h("span", {}, "Ping"), pings), Object.assign(time, { className: "field" })]),
         h("div.row", {}, b)), h("div.n-peek", {}, h("h2", {}, "How it looks"), card)),
       h("h2.n-gap", {}, "Your announcements"), rows.length > 0 ? h("div.n-list", {}, rows) : h("p.say", {}, "Nothing posted yet. Staff can also use /announce in Discord.")].filter(Boolean));
+    shown("posts", back, box);
   }
 
   return {
     el, tabs, rail,
-    take, get list() { return all.list; }, get tab() { return tab; }, get now() { return now; }, get info() { return info; }, get keys() { return keys; }, get folk() { return folk; }, go, pick, refresh, side,
+    take, get list() { return all.list; }, get tab() { return tab; }, get now() { return now; }, get info() { return info; }, get keys() { return keys; }, get folk() { return folk; }, get watch() { return watch; }, look() { listed = 0; return refresh(true); }, get news() { return NEWS; }, go, pick, refresh, side,
     show(id) {
       on = true;
       if (id || !now) pick(id || all.last, id ? "start" : tab);
       else { wear(now.theme || "Ember"); draw(1); refresh(true); }
     },
-    hide() { on = false; clearTimeout(timer); if (side.open) side.close(); },
+    hide() { on = false; clearTimeout(timer); news(); if (side.open) side.close(); },
   };
 }

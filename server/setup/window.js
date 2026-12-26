@@ -6,6 +6,7 @@ import { also, emoji, names as GLYPHS } from "./icons.js";
 import { themes } from "./themes.js";
 import { iconsLike } from "./words.js";
 import { home } from "./home.js";
+import { newsOf, older } from "./news.js";
 import { preview, wear } from "./preview.js";
 import { plain, startup } from "./startup.js";
 
@@ -666,29 +667,65 @@ async function finish() {
   $("#page").append(h("div.row", {}, h("button.go", { type: "button", onclick: finish }, "Try again"), h("button.go.calm", { type: "button", onclick: () => to("done") }, "Go back")));
   rail();
 }
-async function renew(id, cloud) {
+async function renew(id, cloud, from) {
   if (id && (entry !== id || !result)) await reopen(id);
   if (id && entry !== id) return;
   $("#past").close();
+  const one = id && past?.list.find((x) => x.id === id), plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
+  const about = from || (one ? { id: board.list.find((x) => x.address && plain(x.address) === plain(one.address))?.id || "", past: one.address ? id : "", version: one.before || one.version } : {});
   const back = await post("/past", { do: "renew", id: cloud ? "" : id, file: !cloud });
   if (!back.ok) return toast(back.message);
   past = { ...past, on: back.on, list: back.list };
   counted();
   if (result) result.stale = cloud && result.stale;
-  result = { ok: true, file: back.file, renewed: true, cloud, id, was: [result, step, place] };
+  result = { ok: true, file: back.file, renewed: true, cloud, id, about, was: [result, step, place] };
   step = "done";
   goto("setup");
   draw(true, 1);
 }
 function renewed() {
   const name = result.file.split(/[\\/]/).pop(), folder = result.file.split(/[\\/]/).slice(-2, -1)[0], leave = h("button.go.calm.small", { type: "button", onclick: () => { const [was, at, from] = result.was; [result, step] = [was, at]; draw(true, -1); if (from === "home") goto("home"); } }, "Done");
+  const list = newsOf(result.about.version || server.version, server.version), more = [backAgain(), list.length > 0 && h("section.box", {}, h("header", {}, mark("live"), h("h3", {}, "What you get")), h("ul.gets", {}, list.map((x) => h("li", {}, glyph(x.icon, 17), h("span", {}, h("b", {}, x.name), h("small", {}, x.words))))), h("p.say", {}, "Once it runs, this app takes you to each one, so you can pick what you want."))];
   const stays = h("p.say", {}, "Your keys, players, bans and settings stay exactly as they are", result.cloud ? "." : ": they're in the data folder and in settings.json, and this file has neither.");
   if (result.cloud) return [title("Update your Cloudflare server"), lead("It gets everything new and keeps what it has."), h("section.box", {}, h("header", {}, mark("cloudflare"), h("h3", {}, "Three steps"), link("Help", "server")), h("ol.steps", {},
     h("li", {}, h("button.link", { type: "button", onclick: async (e) => { const at = e.currentTarget, back = await post("/past", { do: "code" }); if (!back.ok) return toast(back.message); await copy(at, back.code); if (result.id) { past = { ...past, ...await post("/past", { do: "renew", id: result.id }) }; if (result.was[0]) result.was[0].stale = false; counted(); } } }, "Copy the new server.js"), "."),
-    h("li", {}, "Open your Worker on Cloudflare and press ", h("b", {}, "Edit code"), ". Made it with the button? Then open ", h("b", {}, "server.js"), " in the copy on your GitHub."), h("li", {}, "Replace everything in ", h("b", {}, "server.js"), " with what you copied, and press ", h("b", {}, "Deploy"), " or ", h("b", {}, "Commit"), ".")), stays), h("div.row", {}, leave)];
+    h("li", {}, "Open your Worker on Cloudflare and press ", h("b", {}, "Edit code"), ". Made it with the button? Then open ", h("b", {}, "server.js"), " in the copy on your GitHub."), h("li", {}, "Replace everything in ", h("b", {}, "server.js"), " with what you copied, and press ", h("b", {}, "Deploy"), " or ", h("b", {}, "Commit"), ".")), stays), more, h("div.row", {}, leave)];
   return [title("Your update is ready"), lead("The same bot and server you have, with everything new in it."),
     h("div.file", {}, h("span.zip", {}, "ZIP"), h("div", {}, h("b", {}, name), h("small", {}, folder ? `In your ${folder} folder` : "")), h("button.go.small", { type: "button", onclick: () => post("/show") }, pic("folder"), "Show the file")),
-    h("section.box", {}, h("header", {}, mark("host"), h("h3", {}, "Put it on your host"), link("Help", "host")), h("ol.steps", {}, h("li", {}, "Stop the bot on your host."), h("li", {}, "Upload ", h("b", {}, name), " to the folder where the bot is, unpack it there and let it replace the old files."), h("li", {}, "Start it again.")), stays), h("div.row", {}, leave)];
+    h("section.box", {}, h("header", {}, mark("host"), h("h3", {}, "Put it on your host"), link("Help", "host")), h("ol.steps", {}, h("li", {}, "Stop the bot on your host."), h("li", {}, "Upload ", h("b", {}, name), " to the folder where the bot is, unpack it there and let it replace the old files."), h("li", {}, "Start it again.")), stays), more, h("div.row", {}, leave)];
+}
+// waits for the server to come back with the new version, and opens what's new in the dashboard then
+function backAgain() {
+  const { about } = result, own = result, words = h("small", { role: "status" }), e = h("div.item.n-door.waits", {}, h("i.n-wait2"), h("div", {}, h("b", {}, "Waiting for your server"), words));
+  if (!hello.desk || (!about.id && !about.past)) return null;
+  const button = h("button.go.small.calm", { type: "button", onclick: () => ask1(true) }, "Check now"), tell = (text) => { words.textContent = text; };
+  let turn = 0, id = about.id;
+  e.append(button);
+  tell("Do the three steps. This notices by itself when it's back.");
+  async function ask1(pressed) {
+    const mine = ++turn;
+    if (pressed) button.classList.add("busy");
+    let back = null;
+    if (!id && pressed) { const added = await post("/desk", { do: "from", id: about.past }); if (added.ok) { board.take(added); ({ id } = added); } else back = added; }
+    if (id) back = await post("/desk", { do: "ask", id, body: { do: "desk", what: "home" } });
+    button.classList.remove("busy");
+    if (mine !== turn || !e.isConnected || result !== own) return;
+    if (back && back.ok && !older(back.version, server.version)) {
+      e.classList.add("pass");
+      e.replaceChildren(glyph("check", 20), h("div", {}, h("b", {}, "Your server is up to date"), h("small", {}, `It runs version ${back.version} now.`)), h("button.go.small", { type: "button", onclick: open }, "Show me what's new"));
+      if (!document.hidden) setTimeout(() => { if (e.isConnected && result === own && place === "setup") open(); }, calm ? 200 : 1600);
+      return;
+    }
+    if (!pressed && back && back.ok) tell(`It still runs version ${back.version}. This notices by itself when the new one is there.`);
+    else if (pressed) tell(!back || !back.ok ? (back && back.message) || "It doesn't answer yet." : `It answers, but still with version ${back.version}. Did the new files replace the old ones, and did you start it again?`);
+    if (id) setTimeout(() => { if (mine === turn && e.isConnected) ask1(false); }, 4000);
+  }
+  function open() {
+    [result, step] = own.was;
+    goto("home", id);
+  }
+  setTimeout(() => { if (e.isConnected && id) ask1(false); }, 1500);
+  return e;
 }
 const counted = () => { const n = past ? past.list.filter((x) => x.stale).length : 0, e = $("#before i"); e.hidden = !n; e.textContent = n; $("#before").title = n ? `${n} ${n === 1 ? "server has" : "servers have"} an update` : ""; };
 function located() {

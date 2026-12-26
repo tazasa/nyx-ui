@@ -26,9 +26,10 @@ const AD_DAYS = 7;
 const AD_HOURS = 6;
 const ONLINE_EVERY = 300;
 let ONLINE_PER_DAY = 20000;
+let CHECKS_PER_DAY = 20000;
 const MOST_KEYS = 25;
 const SHAPE = 37;
-const VERSION = "2.43.0";
+const VERSION = "2.44.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -244,6 +245,7 @@ function snippets(request) {
 	Service = { Name = "Nyx", Server = "${address}" },
 	Note = "Get a key in our Discord.",
 	Link = "https://discord.gg/yourserver",
+	Recheck = true,
 },`),
     ads: code("ads", `Service = { Name = "Linkvertise", Server = "${address}" },`),
     trials: code("trials", `Trial = { Time = "1h", Server = "${address}" },`),
@@ -1281,6 +1283,10 @@ async function check(db, ask) {
   const stop = await blocked(db, who);
   if (stop) return answer(stop);
   const key = tidy(ask.key);
+  if (ask.still === true) {
+    const { first, ...back } = await judge(db, key, who.user, false);
+    return answer({ ...back, look: true, wait: await quietly(() => checkPace(db, ask.every), ONLINE_EVERY) });
+  }
   const { first, ...back } = await judge(db, key, who.user);
   if (first) {
     await quietly(async () => {
@@ -1291,14 +1297,29 @@ async function check(db, ask) {
   return answer({ ...back, id: await remember(db, who, back.ok, back.ok ? key.slice(0, KEY_START.length + 6) : null, back.ok ? JSON.stringify({ k: "key", until: back.until ?? 0, plan: "", at: back.from || "Nyx" }) : null) });
 }
 
-async function judge(db, key, user) {
+// scripts that keep checking a key ask less often when there are many of them; every tenth question is counted, as a part of a person
+async function checkPace(db, every) {
+  const now = Math.floor(Date.now() / 1000), row = Object.fromEntries((await db.prepare("SELECT id, wait FROM pace WHERE id IN (11, 13)").all()).results.map((r) => [r.id, r.wait]));
+  if (Math.random() < 0.1) {
+    const part = Math.round(Math.min(1800, Math.max(60, Number(every) || ONLINE_EVERY)) / 1.8);
+    await db.prepare("INSERT INTO pace (id, wait) VALUES (11, ?1) ON CONFLICT (id) DO UPDATE SET wait = wait + ?1").bind(part).run();
+    if (await claim(db, 12, now, 1800)) {
+      const people = (row[11] || 0) / 100;
+      await db.batch([db.prepare("INSERT OR REPLACE INTO pace (id, wait) VALUES (13, ?)").bind(Math.round(Math.min(1800, Math.max(60, people * DAY / CHECKS_PER_DAY)))), db.prepare("INSERT OR REPLACE INTO pace (id, wait) VALUES (11, 0)")]);
+    }
+  }
+  return row[13] || 60;
+}
+
+// claim: false only looks, so a key that was just freed isn't taken again by whoever still plays with it
+async function judge(db, key, user, claim = true) {
   if (!/^[A-Z0-9-]{8,64}$/.test(key)) return { ok: false, message: "That key isn't valid." };
 
   const id = await hash(key);
   const now = Math.floor(Date.now() / 1000);
   const find = () => db.prepare(`SELECT account, until, off, ad, ${LENGTH} AS lasts FROM keys WHERE hash = ?`).bind(id).first();
   let row = await find(), first = false;
-  if (row && !row.off && row.account === null) {
+  if (claim && row && !row.off && row.account === null) {
     const took = await quietly(() => db.prepare(
       `UPDATE keys SET account = ?, until = CASE WHEN until IS NULL AND ${LENGTH} > 0 THEN ? + ${LENGTH} ELSE until END WHERE hash = ? AND account IS NULL AND off = 0`
     ).bind(user, now, id).run(), null);
@@ -1309,7 +1330,7 @@ async function judge(db, key, user) {
   if (!row) return { ok: false, message: "That key isn't valid." };
   if (row.off) return { ok: false, message: "This key was turned off." };
   if (row.until !== null && row.until <= now) return { ok: false, message: "This key has expired." };
-  if (row.account !== user) return { ok: false, message: "This key belongs to another Roblox account." };
+  if (row.account !== user && (claim || row.account !== null)) return { ok: false, message: "This key belongs to another Roblox account." };
   const from = Object.values(ADS).find((a) => a.id === row.ad)?.name;
   if (row.until === null) return { ok: true, message: "Key accepted. Welcome in!", from, first };
   return { ok: true, message: `Key accepted. ${sayTime(row.until - now)} left.`, until: row.until, lasts: row.lasts, from, first };
@@ -2587,6 +2608,7 @@ const SIZES = { big: "Big titles", medium: "Medium titles", small: "Small titles
 const FACES = { own: ["Animated emojis", "Yours, if you added them on your server's page"], normal: ["Normal emojis", "The ones Discord has"], none: ["No emojis", "Only words"] };
 const TIMES = { ago: ["How long ago", "2 minutes ago"], clock: ["The time", "16:20"], date: ["Date and time", "December 24, 2026 16:20"], none: ["No time", "Leave it out"] };
 const FACTS = { access: ["Trial or key", "With the time that's left"], app: "Executor", kind: "Phone or PC", game: "Game", runs: ["Which start it is", "Like their 12th"], id: "Nyx ID" };
+const HEIGHTS = { slim: ["Slim", "Just the lines, and who made the bot"], full: ["With a title", "Activity in big letters, and a divider"] };
 const LENGTHS = { full: ["Whole sentences", "StarryNoob started your script, with Wave, on a PC"], short: ["Short", "StarryNoob \u00B7 Trial, 3h left \u00B7 Wave \u00B7 PC"], names: ["Only names", "One line with everyone in it"] };
 const EVERY = { 0: ["Right away", "A few seconds after it happens"], 5: ["Every 5 minutes", "Fewer posts, with more in each"], 15: ["Every 15 minutes"], 60: ["Once an hour"] };
 const MOST = { 10: ["10 lines a post", "The rest is counted: and 40 more"], 25: ["25 lines a post", "The rest is counted: and 25 more"], 0: ["Every single one", "Can be a lot of posts"] };
@@ -2641,7 +2663,7 @@ const PAGES = {
   log: ["Staff log", "What gets written down"],
   places: ["Channels and staff", "Where the bot posts and who can use it"],
 };
-const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: ["access", "app", "kind", "game"], length: "full", every: 0, most: 25, merge: true, logos: "both", extras: Object.keys(EXTRAS), logs: Object.keys(LOGS), faces: {}, stats: Object.keys(PARTS), top: 5, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), main: "", among: [], spots: {}, filled: { time: "30d", count: "1", note: "" }, say: { channel: "", ping: "", kind: "news", who: "staff" }, words: {} };
+const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: ["access", "app", "kind", "game"], length: "short", size: "slim", every: 0, most: 25, merge: true, logos: "both", extras: Object.keys(EXTRAS), logs: Object.keys(LOGS), faces: {}, stats: Object.keys(PARTS), top: 5, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), main: "", among: [], spots: {}, filled: { time: "30d", count: "1", note: "" }, say: { channel: "", ping: "", kind: "news", who: "staff" }, words: {} };
 
 function fill(text, values) {
   return text.replace(/(: |, | \u00B7 | )?\{(\w+)\}/g, (all, lead = "", name) => (!Object.hasOwn(values, name) ? all : values[name] === "" ? "" : lead + values[name])).trim();
@@ -2694,22 +2716,27 @@ function drawing(bot, whole) {
     const some = hints ? text : text.split("\n").filter((line) => !line.startsWith("-# ")).join("\n").trim();
     return quiet ? some.replace(/^ (?=\S)/gm, "") : some;
   };
-  const card = (spot, title, parts, rows = [], color = EMBER) => {
+  const card = (spot, title, parts, rows = [], color = EMBER, slim = false) => {
     const head = [face(spot), title].filter(Boolean).join(" ");
     const inside = [
-      title && { type: 10, content: look.title === "big" ? "## " + head : look.title === "medium" ? "### " + head : `${face(spot)} **${title}**`.trim() },
+      title && { type: 10, content: look.title === "big" && !slim ? "## " + head : look.title === "medium" && !slim ? "### " + head : `${face(spot)} **${title}**`.trim() },
       ...parts.filter(Boolean).map((content) => tidy(content).slice(0, 3400)).filter(Boolean).map((content) => ({ type: 10, content })),
     ].filter(Boolean);
     if (spot === "nyx" && bot.logo.id && inside.length > 0) inside.unshift({ type: 9, components: inside.splice(0, 2), accessory: { type: 11, media: { url: `https://cdn.discordapp.com/emojis/${bot.logo.id}.png?size=128` }, description: "Created by Nyx" } });
     inside.push(
       ...rows.map((row) => (typeof row === "string" ? { type: 10, content: row } : Array.isArray(row) ? { type: 1, components: row.filter(Boolean) } : row)).filter((row) => row.type !== 1 || row.components.length > 0),
-      ...(look.extras.includes("rule") ? [{ type: 14, divider: true, spacing: 1 }] : []),
+      ...(look.extras.includes("rule") && !slim ? [{ type: 14, divider: true, spacing: 1 }] : []),
       { type: 10, content: `${look.line ? look.line + "\n" : ""}${bot.logo.id ? `<:${bot.logo.name}:${bot.logo.id}> ` : ""}${CREDIT}` },
     );
     const accent = { [EMBER]: look.color, [GREEN]: look.good, [RED]: look.bad }[color];
     return { flags: 32768 | 64, allowed_mentions: { parse: [] }, components: look.style === "none" ? inside : [{ type: 17, ...(look.style === "bar" ? { accent_color: accent } : {}), components: inside }] };
   };
-  return { face, put, logo, named, button, card, bad: (message) => card("no", "That didn't work", [clean(message, 600)], [], RED) };
+  // what lands in a log channel: only the lines, and a title when somebody wrote their own
+  const log = (id, parts) => {
+    const slim = look.size === "slim";
+    return { ...card(front(bot, id), slim && !look.words[id] ? "" : wording(bot, id), parts, [], EMBER, slim), flags: 32768 };
+  };
+  return { face, put, logo, named, button, card, log, bad: (message) => card("no", "That didn't work", [clean(message, 600)], [], RED) };
 }
 
 function form(id, title, fields) {
@@ -2907,8 +2934,11 @@ async function still(db, who, ask) {
   }
   for (const e of events.filter((x) => x.tell === true && label(x.name, 60)).slice(0, 5)) await note(db, "event", who.user, JSON.stringify([label(e.name, 60), label(e.detail, 150)]));
 
-  const pace = done[1].results[0];
-  return answer({ ok: true, look: true, wait: Math.max(ONLINE_EVERY, pace ? pace.wait : 0) });
+  const pace = done[1].results[0], key = typeof ask.key === "string" && ask.gone !== true ? await quietly(async () => {
+    const { first, ...back } = await judge(db, tidy(ask.key), who.user, false);
+    return back;
+  }, undefined) : undefined;
+  return answer({ ok: true, look: true, wait: Math.max(ONLINE_EVERY, pace ? pace.wait : 0), key });
 }
 
 function count(db, more, day = Math.floor(Date.now() / 1000 / DAY)) {
@@ -2973,12 +3003,18 @@ function holds(pass) {
 function access(row, { named, logo }, shelf, short) {
   const p = parse(row.pass, null) || {}, got = new Map(row.got || []), now = Math.floor(Date.now() / 1000), kind = got.has("trial") ? "trial" : got.has("key") ? "key" : p.k;
   const left = (kind === p.k || got.size > 0) && p.until > now ? (short ? brief(p.until - now) : sayTime(p.until - now)) : "", rest = left && (short ? `, ${left} left` : ` (${left} left)`);
-  if (kind === "trial") return { left, plan: "", access: (short ? (got.has("trial") ? "New trial" : "Trial") : got.has("trial") ? "with a new free trial" : "on a free trial") + rest };
+  if (kind === "trial") return { left, plan: "", access: (short ? (got.has("trial") && row.kind !== "new" ? "New trial" : "Trial") : got.has("trial") ? "with a new free trial" : "on a free trial") + rest };
   if (kind === "free" || kind === "none") return { left: "", plan: "", access: short ? HAS[kind] : kind === "none" ? "without a key" : "with no key needed" };
   if (kind !== "key") return { left: "", plan: "", access: "" };
-  const plan = clean(p.plan || "", 40), from = p.at && p.at !== "Nyx" ? p.at : "", code = got.get("key") ? ` \`${got.get("key")}...\`` : "", words = [got.has("key") && "new", p.until === 0 && "lifetime", p.plan && plan, "key"].filter(Boolean).join(" ");
-  if (short) return { left, plan, access: `${from ? `${logo(logoOf(shelf, from)) || clean(from, 30)} ` : ""}${capital(words)}${code}${rest}` };
+  const plan = clean(p.plan || "", 40), from = p.at && p.at !== "Nyx" ? p.at : "", code = got.get("key") ? ` \`${got.get("key")}...\`` : "", words = [got.has("key") && !(short && row.kind === "new") && "new", p.until === 0 && "lifetime", p.plan && plan, "key"].filter(Boolean).join(" ");
+  if (short) return { left, plan, access: `${from ? `${logo(logoOf(shelf, from)) || clean(from, 30)} ` : ""}${from && !logo(logoOf(shelf, from)) ? words : capital(words)}${code}${rest}` };
   return { left, plan, access: `using a${/^\W*[aeiou]/i.test(words) ? "n" : ""} ${words}${code}${from ? ` from ${named(from)}` : ""}${rest}` };
+}
+
+// "[UPD 3] Blox Fruits" is just "Blox Fruits" in a short line
+function plainGame(name) {
+  const plain = name.replace(/\[[^\]]*\]|\([^)]*\)|\{[^}]*\}|\u3010[^\u3011]*\u3011/g, " ").replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "").replace(/\s+/g, " ").replace(/^[\s|:!\u2022-]+|[\s|:\u2022-]+$/g, "") || name.trim();
+  return plain.length > 32 ? plain.slice(0, 31).trimEnd() + "\u2026" : plain;
 }
 
 function called(bot, row) {
@@ -2987,7 +3023,7 @@ function called(bot, row) {
 
 function happened(bot, draw, row) {
   const { facts, time, length } = bot.look, short = length !== "full", open = bot.place.feedOpen, has = (fact) => facts.includes(fact);
-  const mine = access(row, draw, bot.shelf || {}, short), executor = row.app ? draw.named(row.app) : "", game = clean(row.game || "", 60), id = !open && row.nyx ? `\`${row.nyx}\`` : "", runs = row.runs > 0 ? nth(row.runs) : "";
+  const mine = access(row, draw, bot.shelf || {}, short), executor = row.app ? draw.named(row.app) : "", game = clean(short ? plainGame(row.game || "") : row.game || "", 60), id = !open && row.nyx ? `\`${row.nyx}\`` : "", runs = row.runs > 0 ? nth(row.runs) : "";
   const device = row.phone ? (row.phone === 2 ? "phone" : "PC") : "", mark = device && short && draw.logo(row.phone === 2 ? "phone" : "pc"), kind = mark ? (bot.look.logos === "only" ? mark : `${mark} ${capital(device)}`) : short ? capital(device) : device;
   const details = (short
     ? [has("access") && mine.access, has("app") && executor, has("kind") && kind, has("game") && game, has("runs") && row.kind !== "new" && runs && `${runs} start`, has("id") && id]
@@ -3083,7 +3119,7 @@ async function deliver(db, secret, old = 0) {
   if (await quietly(() => stock(db, bot, token, 6), false)) posts = lettered(bot, drawing(bot), results, lost);
   try {
     for (const lines of posts) {
-      const back = await discord(token, "POST", `/channels/${place.feed}/messages`, { ...drawing(bot).card(front(bot, "feed"), wording(bot, "feed"), [lines.join("\n")]), flags: 32768 });
+      const back = await discord(token, "POST", `/channels/${place.feed}/messages`, drawing(bot).log("feed", [lines.join("\n")]));
       if (!back.ok && ![400, 403, 404].includes(back.status)) throw trouble("Discord didn't take the activity.");
       sent++;
     }
@@ -3102,7 +3138,7 @@ async function deliver(db, secret, old = 0) {
 
 async function logged(bot, secret, kind, words) {
   if (!bot.app || !bot.place || !bot.place.log || !bot.look.logs.includes(kind)) return;
-  await discord(await unseal(bot.rows.token, secret), "POST", `/channels/${bot.place.log}/messages`, { ...drawing(bot).card(front(bot, "log"), wording(bot, "log"), [words]), flags: 32768 });
+  await discord(await unseal(bot.rows.token, secret), "POST", `/channels/${bot.place.log}/messages`, drawing(bot).log("log", [words]));
 }
 
 function grew(now, before) {
@@ -3351,6 +3387,9 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   } else if (what === "length") {
     page = "lines";
     if (one(LENGTHS)) await keep({ length: one(LENGTHS) }, false);
+  } else if (what === "size") {
+    page = "lines";
+    if (one(HEIGHTS)) await keep({ size: one(HEIGHTS) }, false);
   } else if (what === "facts") {
     page = "lines";
     await keep({ facts: some(FACTS) }, false);
@@ -3485,7 +3524,7 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     ]);
   }
   if (here === "lines") return show("lines", "Activity lines", samples(), [
-    menu("length", "How long", LENGTHS, [look.length]), many("facts", "Nothing extra about people", FACTS, look.facts, 0), menu("time", "Time", TIMES, [look.time]),
+    menu("length", "How long", LENGTHS, [look.length]), menu("size", "How big the posts are", HEIGHTS, [look.size]), many("facts", "Nothing extra about people", FACTS, look.facts, 0), menu("time", "Time", TIMES, [look.time]),
     [look.merge ? go("A line for everything", "list", "merge:off") : go("One line per person", "list", "merge:on"), go("Change the words", "note", "go:words"), go("Preview", "search", "see:feed", 1)],
   ]);
   if (here === "log") return show("log", "Staff log", `${bot.place.log ? `Goes to <#${bot.place.log}>.` : "Pick a channel for it under **Channels and staff** first."}\n**Writes down:** ${names(LOGS, look.logs)}\nIf the server has a problem, that's always written down.`, [many("logs", "Nothing", LOGS, look.logs, 0)]);
@@ -3547,9 +3586,9 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     const back = [go("Back", "list", "go:" + (["stats", "report", "lines"].includes(sub) ? sub : "feed"), 1)];
     const body = sub === "stats" ? await board(db, draw, look, today, today, wording(bot, "live"), "-# A preview, only you see it.", { ...(await outside(db, request, bot, secret, draw)), front: front(bot, "live") })
       : sub === "report" ? await board(db, draw, look, today - 1, today - 1, wording(bot, "daily"), "-# A preview, only you see it.", { front: front(bot, "daily") })
-        : draw.card(front(bot, "feed"), wording(bot, "feed"), [sub === "lines" ? samples() : lettered(bot, draw, (bot.place.tells.length > 0 ? bot.place.tells : ["new"]).map((kind, i) => sample(kind, { id: i, ...(["new", "start", "open", "trial", "key"].includes(kind) ? { user: "u" + i } : {}), name: ["StarryNoob", "PixelPia", "Mango", "Lunar_K"][i % 4] })), 0).flat().slice(0, 30).join("\n"), "-# A preview, only you see it."]);
+        : draw.log("feed", [sub === "lines" ? samples() : lettered(bot, draw, (bot.place.tells.length > 0 ? bot.place.tells : ["new"]).map((kind, i) => sample(kind, { id: i, ...(["new", "start", "open", "trial", "key"].includes(kind) ? { user: "u" + i } : {}), name: ["StarryNoob", "PixelPia", "Mango", "Lunar_K"][i % 4] })), 0).flat().slice(0, 30).join("\n"), "-# A preview, only you see it."]);
     const inside = look.style === "none" ? body.components : body.components[0].components;
-    inside.splice(look.extras.includes("rule") ? -2 : -1, 0, { type: 1, components: back });
+    inside.splice((inside.at(-2) || {}).type === 14 ? -2 : -1, 0, { type: 1, components: back });
     return body;
   }
   return card("gear", "Settings", ["Pick what you want to change. It's saved right away.", done], [nav(""), [go("Back to normal", "reset", "ask"), button("Panel", "list", "panel")]]);
@@ -4791,6 +4830,7 @@ export default {
     gate = own;
     ICONS_PER_DAY *= 20;
     ONLINE_PER_DAY *= 20;
+    CHECKS_PER_DAY *= 20;
     BUSY_DAY *= 100;
   },
   async token(env) {

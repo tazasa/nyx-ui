@@ -1,4 +1,4 @@
--- Nyx UI v2.43.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.44.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.43.0
+--[[ Nyx UI v2.44.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.43.0",
+	Version = "2.44.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -6422,7 +6422,7 @@ function Extra.ClockText(seconds)
 end
 function Extra.ReadTime(v)
 	local text = string.lower(tostring(v))
-	local sizes = { y = 31536000, mo = 2592000, w = 604800, d = 86400, h = 3600, m = 60 }
+	local sizes = { y = 31536000, mo = 2592000, w = 604800, d = 86400, h = 3600, m = 60, s = 1 }
 	local total = 0
 	for n, unit in text:gmatch("([%d%.]+)%s*(%a+)") do
 		local size = unit:sub(1, 2) == "mo" and sizes.mo or sizes[unit:sub(1, 1)]
@@ -6484,7 +6484,7 @@ function Extra.LogSend(log, gone)
 	local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
 		user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(), look = true, still = true,
 		gone = gone or nil, features = #features > 0 and features or nil, events = #events > 0 and events or nil,
-		access = Extra.LogPass(log.Window),
+		access = Extra.LogPass(log.Window), key = not gone and Extra.KeyPollMine(log.Window, log) or nil,
 		about = log.Stats and { app = Extra.Cut(Library.Executor.Name, 40), phone = Library.IsMobile == true, game = log.Game } or nil,
 	})
 	if ok and back.ok ~= nil then return back end
@@ -6516,6 +6516,7 @@ function Extra.LogStill(win, log)
 			return
 		end
 		wait = early and 60 or math.max(60, back and tonumber(back.wait) or 300)
+		if back and type(back.key) == "table" then Extra.KeyPollHeard(win, log, back.key, wait) end
 		early = false
 	end
 end
@@ -6571,14 +6572,15 @@ function Extra.LogSetup(rule, ks)
 		Report("PlayerLog", "needs Server, the address of your Nyx server")
 		return nil
 	end
+	local live = o.Online == true or o.Online == nil and ks ~= nil and Extra.KeyPollSetup(ks.Recheck, true) ~= nil
 	local log = {
 		Server = Extra.ServerAt(server), OnBlocked = o.OnBlocked, Done = false, Told = false, Id = nil, Blocked = nil,
-		Heard = false, Ends = nil, Window = nil, Online = o.Online == true or o.Analytics == true, Still = false,
+		Heard = false, Ends = nil, Window = nil, Online = live or o.Analytics == true, Still = false, KeyNext = nil,
 		Stats = o.Analytics == true, Game = nil, Seen = {}, Features = {}, Events = {}, Hurry = false, Appeal = Extra.AppealLink(o.Appeal) or ks and Extra.AppealLink(ks.Appeal, "KeySystem") or nil,
 		Quiet = o.Notice == false,
 		Notice = type(o.Notice) == "string" and o.Notice:find("%S") and o.Notice
 			or o.Analytics == true and "This script saves your Roblox name and ID, a device ID, your executor, the game and which features you use, to see how it's used and stop abuse."
-			or "This script saves your Roblox name and ID, a device ID and when you " .. (o.Online == true and "use" or "run") .. " it, to see how it's used and stop abuse.",
+			or "This script saves your Roblox name and ID, a device ID and when you " .. (live and "use" or "run") .. " it, to see how it's used and stop abuse.",
 	}
 	Extra.Log = log
 	return log
@@ -6734,13 +6736,15 @@ function Extra.KeySetup()
 	local S = {}
 	Extra.KeyServices, Extra.KeyElse = S, { [ELSE] = true, [PLAN] = true, [PREMIUM] = true }
 
-	S.nyx = { Name = "Nyx", Needs = { "Server" }, Check = function(o, key)
+	S.nyx = { Name = "Nyx", Needs = { "Server" }, Check = function(o, key, still)
 		local server, log = Extra.ServerAt(o.Server), Extra.Log
 		local ask = { key = key, user = string.format("%.0f", LocalPlayer.UserId) }
 		if log and log.Server ~= server then log = nil end
-		if log then ask.name, ask.device = LocalPlayer.Name, Extra.DeviceHash() end
+		ask.still, ask.every = still or nil, still and o._every or nil
+		if log and (not still or o._wait) then ask.name, ask.device = LocalPlayer.Name, Extra.DeviceHash() end
 		local back = Extra.SeekTable(server .. "/check", ask)
 		if type(back.ok) ~= "boolean" then error("Server isn't the address of a Nyx server", 0) end
+		if still then o._wait = tonumber(back.wait) end
 		if log then Extra.LogAnswer(log, back) end
 		if back.blocked == true then
 			local why = back.reason or back.message
@@ -6781,7 +6785,7 @@ function Extra.KeySetup()
 		api.service, api.identifier, api.provider = o.ServiceId, tostring(o.UserId), o.Provider
 		return api
 	end
-	local function junkieAsk(o, key)
+	local function junkieAsk(o, key, still)
 		local id = tostring(o.ServiceId) .. "|" .. tostring(o.UserId) .. "|" .. key
 		local seen = Extra._junkie
 		Extra._junkie = nil
@@ -6793,9 +6797,12 @@ function Extra.KeySetup()
 				Extra._junkie = { Id = id, Back = back, At = os.clock() }
 				return false, low and PREMIUM or PLAN
 			end
-			return Extra.KeyGood(nil, back.is_premium, back.JD_TIER, nil, true)
+			local ok, msg, info = Extra.KeyGood(nil, back.is_premium, back.JD_TIER, nil, true)
+			o._info = info
+			return ok, msg, info
 		end
 		local why = tostring(back.error)
+		if still and why == "ALREADY_USED" then return true, nil, o._info end
 		if why == "HWID_BANNED" then Extra.KeyBan("device") end
 		if JUNKIE[why] then return false, JUNKIE[why] end
 		if why == "KEY_INVALID" then return false end
@@ -6889,7 +6896,7 @@ function Extra.KeySetup()
 	end
 	S.platoboost = {
 		Name = "Platoboost", Needs = { "ServiceId" },
-		Check = function(o, key)
+		Check = function(o, key, still)
 			local service, me = Extra.Escape(o.ServiceId), Extra.Hash(Extra.Device())
 			local nonce = o.Secret and HttpService:GenerateGUID(false):gsub("%-", "") or nil
 			local function good(back)
@@ -6902,7 +6909,7 @@ function Extra.KeySetup()
 			local back = plato("/public/whitelist/" .. service .. "?identifier=" .. me .. "&key=" .. Extra.Escape(key) .. (nonce and "&nonce=" .. nonce or ""))
 			if back.success ~= true then error(tostring(back.message), 0) end
 			if good(back) then return true end
-			if key:sub(1, 4) ~= "KEY_" then return false end
+			if still or key:sub(1, 4) ~= "KEY_" then return false end
 			back = plato("/public/redeem/" .. service, { identifier = me, key = key, nonce = nonce })
 			if back.success == true then return good(back) end
 			local why = tostring(back.message or "")
@@ -6989,13 +6996,16 @@ function Extra.KeySetup()
 				end
 			end
 		end,
-		Check = function(o, typed)
+		Check = function(o, typed, still)
 			local key, keep = typed:match(UUID) or typed, o.OneDevice or o.Time ~= nil
+			if still and o.OneUse and not keep then return true, nil, o._info end
 			local function good(link, ends, began)
 				local fits, tier = inkLink(o.LinkId, link)
 				if not fits then return false, ELSE end
 				local once = o.OneUse and not keep
-				return Extra.KeyGood(not once and ends or nil, tier ~= nil and tier:lower() == "premium", tier, began, once)
+				local ok, msg, info = Extra.KeyGood(not once and ends or nil, tier ~= nil and tier:lower() == "premium", tier, began, once)
+				o._info = info
+				return ok, msg, info
 			end
 			local mine = keep and inkNote(key) or nil
 			if mine then
@@ -7124,11 +7134,11 @@ function Extra.KeySetup()
 		return false
 	end }
 
-	S.keyforge = { Name = "Keyforge", Needs = { "ProductId" }, Check = function(o, key)
+	S.keyforge = { Name = "Keyforge", Needs = { "ProductId" }, Check = function(o, key, still)
 		local ask = { licenseKey = key, deviceIdentifier = Extra.Hash(Extra.Device()), productId = o.ProductId }
 		local root = "https://keyforge.dev/api/v1/public/licenses/"
 		local back = Extra.SeekTable(root .. "validate", ask)
-		if back.isValid ~= true then
+		if back.isValid ~= true and not still then
 			ask.deviceName = "Roblox"
 			back = Extra.SeekTable(root .. "activate", ask)
 		end
@@ -7435,7 +7445,7 @@ function Extra.KeyPlan(rule, info, part)
 	return info.Tier and by[info.Tier:lower()] or info.Premium and by.premium or by.default
 end
 
-local function CheckKey(ks, key)
+local function CheckKey(ks, key, still)
 	key = trimKey(key)
 	Extra.KeyBans[ks], Extra.KeyFacts[ks] = nil, nil
 	if key == "" then return false, "Enter a key first.", false end
@@ -7479,7 +7489,7 @@ local function CheckKey(ks, key)
 	if type(ks.Check) == "function" then
 		local good, msg = ask("KeySystem.Check", nil, ks.Check, key)
 		if good then return true, msg end
-		if banned then return false, banned, false end
+		if banned then return false, banned, false, true end
 	else
 		local keys = ks.Keys or ks.Key
 		if type(keys) == "string" then keys = { keys } end
@@ -7490,11 +7500,18 @@ local function CheckKey(ks, key)
 			end
 		end
 	end
-	for i, s in ipairs(Extra.KeyEntries(ks)) do
+	local all = Extra.KeyEntries(ks)
+	if type(still) == "table" then
+		all = { still }
+		for _, s in ipairs(Extra.KeyEntries(ks)) do
+			if s ~= still then all[#all + 1] = s end
+		end
+	end
+	for i, s in ipairs(all) do
 		if i == 1 or down or not s.Opt.Backup then
-			local good, msg = ask("KeySystem (" .. s.Name .. ")", s, s.Check, s.Opt, key)
+			local good, msg = ask("KeySystem (" .. s.Name .. ")", s, s.Check, s.Opt, key, still ~= nil or nil)
 			if good then return true, msg end
-			if banned then return false, banned, false end
+			if banned then return false, banned, false, true end
 		end
 	end
 	if lost[1] then
@@ -8056,6 +8073,234 @@ function Extra.KeyTimeRun(win, ks)
 		task.wait(0.25)
 	end
 	if win._timePill then win._timePill:Hide(mine) end
+end
+
+function Extra.KeyPollSetup(v, quiet)
+	if v == nil or v == false then return nil end
+	local function report(text)
+		if not quiet then Report("KeySystem Recheck", text) end
+	end
+	local function span(x)
+		if type(x) == "number" then return x end
+		return Extra.ReadTime(x)
+	end
+	if v ~= true and type(v) ~= "string" and type(v) ~= "number" and type(v) ~= "table" then
+		report("needs true, a time like \"5m\" or a table, got " .. type(v))
+		return nil
+	end
+	local o = type(v) == "table" and v or { Every = v ~= true and v or nil }
+	local every = o.Every == nil and 300 or span(o.Every)
+	if every <= 0 then
+		report("Every needs a time like \"5m\", got " .. tostring(o.Every) .. ". Using 5m")
+		every = 300
+	elseif every < 60 then
+		report("Every can't be shorter than a minute. Using 1m")
+		every = 60
+	end
+	local action = tostring(o.Action or "Lock"):lower()
+	if action ~= "lock" and action ~= "close" and action ~= "notify" then
+		report("Action = \"" .. tostring(o.Action) .. "\" isn't one of Lock, Close or Notify. Using Lock")
+		action = "lock"
+	end
+	return {
+		Every = every, Action = action, Grace = o.Grace and math.max(span(o.Grace), 0) or 0, MaxDown = o.MaxDown and math.max(span(o.MaxDown), every) or nil,
+		Expired = o.Expired ~= false, Check = type(o.Check) == "function" and o.Check or nil, OnFail = o.OnFail, OnCheck = o.OnCheck,
+	}
+end
+function Extra.KeyPollMine(win, log)
+	local from = win and win._keyFrom or nil
+	if not from or not win._recheck or win._recheck.Check or not win.KeyValid or win._trial or not from.Mine then return nil end
+	return Extra.ServerAt(from.Opt.Server) == log.Server and win.Key or nil
+end
+function Extra.KeyPollHeard(win, log, back, wait)
+	if not Extra.KeyPollMine(win, log) then return end
+	log.KeyNext = os.clock() + wait + 120
+	if back.ok == true then
+		local ends, lasts = tonumber(back["until"]), tonumber(back.lasts)
+		Extra.KeyPollNews(win, win.KeySystem, Extra.KeyFact(win._keyFrom.Name, {
+			Expires = ends, Started = ends and lasts and lasts > 0 and ends - lasts or nil, Lifetime = not ends, Tier = type(back.from) == "string" and back.from or nil,
+		}))
+	elseif back.ok == false then
+		win._pollNow = true
+	end
+end
+function Extra.KeyPollNews(win, ks, info)
+	local old = win.KeyInfo
+	if not old or info.Down or info.Service ~= old.Service then return end
+	if ks.Expires ~= nil then
+		local key = win.Key
+		Extra.KeyEnds(ks, key, info)
+		if win.Key ~= key or not win.KeyValid or win.Destroyed then return end
+	end
+	win:_keyNews(info)
+end
+function Extra.KeyPollCan(win, ks, o)
+	local t = win._trial
+	if t then return t.From ~= nil or t.Server ~= nil or t.Check ~= nil end
+	if not win.KeyValid then return false end
+	if o.Check or win.KeyInfo and win.KeyInfo.Expires then return true end
+	if win.Key then return win._keyFrom ~= nil or type(ks.Check) == "function" end
+	return win.KeyInfo ~= nil and win.KeyInfo.Keyless == true
+end
+function Extra.KeyPollAsk(win, ks, o)
+	local t, key = win._trial, win.Key
+	local GONE = "This key doesn't work anymore."
+	local function told(good, msg, wrong, banned)
+		if Extra.KeyBans[ks] then return "Banned", msg end
+		if good then return "Good", nil end
+		if not wrong and not banned then return "Down", msg end
+		return "Bad", msg ~= nil and msg ~= "That key isn't valid." and msg or GONE
+	end
+	if o.Check then
+		local ok, good, msg = pcall(Extra.Within, 20, function()
+			local a, b = o.Check(key, win.KeyInfo)
+			return { a, b }
+		end)
+		if not ok then
+			Report("KeySystem.Recheck.Check", good)
+			return "Down", nil
+		end
+		good, msg = good[1], good[2]
+		if type(msg) == "table" and msg.Banned then
+			return told(false, Extra.KeyBanned(ks, key, msg), false, true)
+		end
+		if good == nil then return "Down", nil end
+		return told(good == true, type(msg) == "string" and msg or nil, true)
+	end
+	if t and t.From then
+		local note = Extra.TrialNote(t)
+		local good, msg, wrong, banned = CheckKey(t.From, note and note.Key or "", true)
+		Extra.KeyBans[ks] = Extra.KeyBans[t.From] or Extra.KeyBans[ks]
+		return told(good, msg, wrong, banned)
+	elseif t then
+		if t.Slice or win._log and win._log.Online and win._log.Server == t.Server then return "Good", nil end
+		Extra.TrialAsk(ks, false, true)
+		if Extra.KeyBans[ks] or win._log and win._log.Blocked then return "Banned", t.Say end
+		return t.State == "down" and "Down" or "Good", nil
+	elseif not key then
+		for _, s in ipairs(Extra.KeyEntries(ks)) do
+			if s.Free then
+				local ok, good = pcall(s.Free, s.Opt)
+				if not ok and type(good) == "table" and good.Ban then return told(false, Extra.KeyBanned(ks, nil, good.Ban), false, true) end
+				if not ok then return "Down", nil end
+			end
+		end
+		return "Good", nil
+	end
+	local good, msg, wrong, banned = CheckKey(ks, key, win._keyFrom or true)
+	if win._log and win._log.Blocked then return "Banned", msg end
+	local info = good and Extra.KeyFacts[ks] and Extra.KeyFacts[ks].Info or nil
+	if info and info.Down then return "Down", nil end
+	if info and win.Key == key and win.KeyValid then Extra.KeyPollNews(win, ks, info) end
+	if good and ks.Expires ~= nil and Extra.KeyClock(win) == "Over" then return "Bad", "This key has expired." end
+	return told(good, msg, wrong, banned)
+end
+function Extra.KeyPollFail(win, ks, o, say, alive)
+	local key = win.Key
+	if win._pollTold == say then return end
+	if type(o.OnFail) == "function" then
+		local ok, keep = pcall(o.OnFail, say, key)
+		if not ok then Report("KeySystem.Recheck.OnFail", keep) end
+		if ok and keep == false then
+			win._pollTold = say
+			return
+		end
+		if not alive() then return end
+	end
+	if o.Action == "notify" then
+		win._pollTold = say
+		Library:Notify({ Title = "Your key", Content = say, Type = "warning", Icon = "key", Duration = 8 })
+		return
+	end
+	if o.Grace > 0 then
+		Library:Notify({
+			Title = "Your key", Content = say .. " This " .. (o.Action == "close" and "closes" or "locks") .. " in `" .. Extra.ClockText(o.Grace) .. "`.",
+			Type = "warning", Icon = "key", Duration = math.min(o.Grace, 12),
+		})
+		task.wait(o.Grace)
+		if not alive() then return end
+		local state = Extra.KeyPollAsk(win, ks, o)
+		if not alive() or state == "Good" then return end
+	end
+	if o.Action == "close" then
+		Library:Notify({ Title = tostring(win.Title), Content = say, Type = "warning", Icon = "key", Duration = 8 })
+		win:Destroy()
+	elseif win._trial then
+		win._trial.Ends = os.clock()
+	else
+		win._keyOver = say
+		win:_lockAgain({ Ended = say, Key = true })
+	end
+end
+function Extra.KeyPollTurn(win, ks, o)
+	while win._polling do task.wait(0.1) end
+	local key, trial = win.Key, win._trial
+	local function alive()
+		return not win.Destroyed and not Extra.Stopped and win.Key == key and win._trial == trial and (win.KeyValid or trial ~= nil)
+	end
+	if not alive() then return "None" end
+	win._polling = true
+	local ok, state, say = pcall(function()
+		local state, say = Extra.KeyPollAsk(win, ks, o)
+		if state == "Bad" and alive() then
+			task.wait(10)
+			if alive() then state, say = Extra.KeyPollAsk(win, ks, o) end
+		end
+		return state, say
+	end)
+	win._polling = false
+	if not ok then
+		Report("KeySystem.Recheck", state)
+		state, say = "Down", nil
+	end
+	if not alive() then return "None" end
+	if state == "Bad" and not o.Expired and (Extra.KeyClock(win) == "Over" or say == "This key has expired.") then state = "Good" end
+	if type(o.OnCheck) == "function" then Spawn(o.OnCheck, state, win.KeyInfo) end
+	if state == "Banned" then
+		Extra.KeyBanNote(ks, true)
+		win:_shut()
+	elseif state == "Bad" then
+		Extra.KeyPollFail(win, ks, o, say, alive)
+	elseif state == "Good" then
+		win._pollTold = nil
+	end
+	return state
+end
+function Extra.KeyPollRun(win, ks)
+	local o, mine = win._recheck, {}
+	win._pollLoop, win._pollNow, win._pollTold = mine, false, nil
+	if not o or not Extra.KeyPollCan(win, ks, o) then return end
+	local function alive() return win._pollLoop == mine and not win.Destroyed and not Extra.Stopped and (win.KeyValid or win._trial ~= nil) end
+	local wait, lost, past = o.Every, nil, nil
+	while alive() do
+		local due = os.clock() + wait * (0.85 + math.random() * 0.3)
+		while alive() and os.clock() < due and not win._pollNow do
+			local ends = o.Expired and not win._trial and win.KeyInfo and win.KeyInfo.Expires or nil
+			if ends and ends ~= past and Extra.KeyClock(win) == "Over" then
+				past = ends
+				break
+			end
+			task.wait(1)
+		end
+		if not alive() then return end
+		local log, state = win._log, nil
+		if not win._pollNow and log and log.KeyNext and os.clock() < log.KeyNext and (o.Every >= 240 or log.KeyNext - os.clock() > 420) and Extra.KeyClock(win) ~= "Over" then
+			state = "Good"
+		else
+			win._pollNow = false
+			if win._keyFrom then win._keyFrom.Opt._every = math.floor(wait) end
+			state = Extra.KeyPollTurn(win, ks, o)
+		end
+		if not alive() then return end
+		if state == "Down" then
+			lost = lost or os.clock()
+			wait = math.min(wait * 2, math.max(o.Every, 1800), o.MaxDown and math.max(o.MaxDown / 2, 60) or 1800)
+			if o.MaxDown and os.clock() - lost >= o.MaxDown then Extra.KeyPollFail(win, ks, o, "Your key couldn't be checked for too long.", alive) end
+		else
+			lost, wait = nil, o.Every
+			if win._keyFrom then wait = math.max(wait, tonumber(win._keyFrom.Opt._wait) or 0) end
+		end
+	end
 end
 
 local function KeyButton(parent, text, primary, size, order)
@@ -14974,6 +15219,7 @@ function Library:CreateWindow(o)
 	win.Banned, win._asking, win._previewing, win._cover = false, false, false, nil
 	win._trial, win._timePill = nil, nil
 	win._keyTime, win._keyTimeLoop, win._keyOver = ks and Extra.KeyTimeSetup(ks.ShowTime) or nil, nil, nil
+	win._recheck, win._pollLoop, win._pollNow, win._pollTold, win._polling, win._keyFrom = ks and Extra.KeyPollSetup(ks.Recheck) or nil, nil, false, nil, false, nil
 	win._skippable = ks ~= nil and ks.Required == false
 	win._gated = gated
 	local games = type(o.Games) == "table" and o.Games or nil
@@ -16494,16 +16740,17 @@ function Library:CreateWindow(o)
 	end
 	function win:_acceptKey(key, quiet, trial)
 		if not ks or self.Destroyed or self.KeyValid and not self._trial or trial and self._trial then return end
-		local info = nil
+		local info, from = nil, nil
 		if not trial then
 			info = Extra.KeyFacts[ks] and Extra.KeyFacts[ks].Info or Extra.KeyFact()
+			from = Extra.KeyFacts[ks] and Extra.KeyFacts[ks].From or nil
 			if ks.Expires ~= nil then
 				Extra.KeyEnds(ks, key, info)
 				if self.Destroyed or self.KeyValid and not self._trial then return end
 			end
 		end
 		if self._trial then self:_planBack() end
-		self._trial, self._keyOver, self._past = trial, nil, nil
+		self._trial, self._keyOver, self._past, self._keyFrom = trial, nil, nil, from
 		self.KeyValid = not trial or trial.Premium
 		self.Key = key
 		self.KeyFree = key == nil and not trial
@@ -16531,6 +16778,7 @@ function Library:CreateWindow(o)
 			Spawn(Extra.KeyTimeRun, self, ks)
 			Extra.KeyRun(ks, key)
 		end
+		Spawn(Extra.KeyPollRun, self, ks)
 		if self._gated then
 			self._gated = false
 			local p = gatePanel
@@ -16544,6 +16792,30 @@ function Library:CreateWindow(o)
 			if trial then return end
 			Library:Notify({ Title = "Key accepted", Content = "Premium features are unlocked.", Type = "success", Icon = "key", Duration = 4 })
 		end
+	end
+
+	function win:_keyNews(info)
+		local old = self.KeyInfo or {}
+		self.KeyInfo = info
+		if old.Tier == info.Tier and old.Premium == info.Premium then return end
+		local plan = po and Extra.KeyPlan(po.KeyPlan, info, false) or nil
+		if plan ~= self._keyPlan then
+			self:_planBack()
+			if plan then
+				self._planBeforeKey, self._keyPlan = self.Plan, plan
+				self:SetPlan(plan)
+			end
+		end
+		if keyBtn then keyBtn.Refresh() end
+	end
+	function win:RecheckKey()
+		if not ks then
+			Report("RecheckKey", "this window has no KeySystem")
+			return "None"
+		end
+		local o = self._recheck or Extra.KeyPollSetup(true)
+		if not Extra.KeyPollCan(self, ks, o) then return "None" end
+		return Extra.KeyPollTurn(self, ks, o)
 	end
 
 	function win:_shut()
@@ -22045,14 +22317,14 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.43",
+		Version = "2.44",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Your bot can post every start, with the trial or key people have",
-			"Its messages can be short, long or in your own words",
-			"Real logos for 28 executors and the key services",
-			"The Nyx app has a Messages page for all of it",
+			"Scripts can check keys and bans again while people play",
+			"It works with every key service, Recheck = true turns it on",
+			"The Nyx app shows a number when something changed",
+			"Your bot's log messages are short by default",
 		},
 	},
 })
