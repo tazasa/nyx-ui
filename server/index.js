@@ -273,10 +273,12 @@ async function moveIn(next) {
         const there = columns("old", table), both = columns("main", table).filter((c) => wanted.includes(c) && there.includes(c)).join(", ");
         if (both) sum += Number(db.prepare(`INSERT OR IGNORE INTO main.${table} (${both}) SELECT ${both} FROM old.${table}`).run().changes);
       }
-      // a rebuilt file: what was connected on the server's own page stays connected
-      if (existsSync(boxed + "settings.json") && columns("old", "bot").length > 0) {
+      // a rebuilt file: what was connected on the server's own page stays connected. And a new file without a bot never cuts off the one that's here
+      const blank = columns("main", "bot").length > 0 && !db.prepare("SELECT 1 FROM main.bot WHERE name = 'token'").get();
+      if ((blank || existsSync(boxed + "settings.json")) && columns("old", "bot").length > 0) {
         const token = db.prepare("SELECT value FROM old.bot WHERE name = 'token'").get(), plugs = (where) => JSON.parse((db.prepare(`SELECT value FROM ${where}.bot WHERE name = 'plugs'`).get() || { value: "{}" }).value);
         if (token && (await server.reads(token.value, password))) {
+          if (blank) db.exec("INSERT OR REPLACE INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('app', 'token', 'place')");
           db.prepare("INSERT OR REPLACE INTO main.bot (name, value) VALUES ('plugs', ?)").run(JSON.stringify({ ...plugs("old"), ...plugs("main") }));
           const both = columns("old", "ads").filter((c) => columns("main", "ads").includes(c)).join(", ");
           if (both) db.exec(`INSERT OR IGNORE INTO main.ads (${both}) SELECT ${both} FROM old.ads`);

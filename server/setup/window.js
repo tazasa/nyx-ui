@@ -725,19 +725,35 @@ async function rebuild(id) {
   result = { ok: true, file: back.file, box: back.box, renewed: true, rebuilt: true, id, about: { id: "", past: "", version: one?.before || one?.version }, was };
   draw(true, 1);
 }
+// the bot's token isn't anywhere in this app: pasted once, it's remembered for the next time
+function missing(box) {
+  const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", "aria-label": "Bot token", placeholder: "Bot token" }), why = { none: "This app never saw it, and a server doesn't give it out.", refused: "Discord doesn't accept the one this app knows anymore.", other: "The one you typed in belongs to another bot." }[box.why] || "";
+  const add = h("button.go.small", { type: "button", onclick: async () => {
+    const { id, about, was, rebuilt } = result;
+    if (!input.value.trim()) return input.focus();
+    add.disabled = true;
+    const back = await post("/past", { do: "token", id: id || about.past || "", desk: about.id || "", token: input.value.trim() });
+    add.disabled = false;
+    if (!back.ok) return toast(back.message);
+    [result, step] = was;
+    if (rebuilt) rebuild(id);
+    else renew(id, false, about);
+  } }, "Put it in");
+  return h("div.lost", {}, h("p.say", {}, h("b", {}, "The bot's token isn't in it. "), why, " A server that has your bot keeps it. On an empty one the bot can't start without it. You find it on Discord's page for your bot."), h("div.field", {}, input), add);
+}
 // what's in the update besides the program, and what isn't
 function boxed(box) {
   const redo = (text) => h("button.go.small.calm", { type: "button", onclick: () => { const { id, about, was } = result; [result, step] = was; renew(id, false, about); } }, text);
   if (!box) return h("div.item.taken", {}, glyph("shield-alert", 20), h("div", {}, h("b", {}, "There's no backup in this file"), h("small", {}, "This app doesn't know your server yet. The update still works, just don't delete anything on your host. To get a backup with it, connect your server first and press Update there.")), h("button.go.small", { type: "button", onclick: () => goto("home") }, "Connect it"));
-  const { has, lacks } = box, many = (n, one, more) => n > 0 && `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`, names = { keys: "some keys", blocks: "some blocked people", trials: "some free trials", posts: "some announcements", days: "some statistics", devices: "some devices", players: "some players", uses: "some statistics", passes: "some open ad links", look: "how your messages look", bot: "the bot's token" };
-  const inside = ["Password and settings", has.bot && `The bot ${has.bot}`, many(has.keys, "key", "keys"), many(has.players, "player", "players"), many(has.blocks, "blocked person", "blocked people")].filter(Boolean), gone = [...new Set(lacks.map((x) => names[x] || x))];
+  const { has, lacks } = box, many = (n, one, more) => n > 0 && `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`, names = { keys: "some keys", blocks: "some blocked people", trials: "some free trials", posts: "some announcements", days: "some statistics", devices: "some devices", players: "some players", uses: "some statistics", passes: "some open ad links", look: "how your messages look" };
+  const inside = ["Password and settings", has.bot && `The bot ${has.bot}`, many(has.keys, "key", "keys"), many(has.players, "player", "players"), many(has.blocks, "blocked person", "blocked people")].filter(Boolean), gone = [...new Set(lacks.filter((x) => x !== "bot").map((x) => names[x] || x))], paste = lacks.includes("bot") && missing(box);
   if (result.rebuilt) return h("section.box.inside", {}, h("header", {}, mark("backup"), h("h3", {}, "What's inside")), h("ul.packed", {}, inside.map((x) => h("li", {}, glyph("check", 16), x))),
     !has.live && h("p.say", {}, h("b", {}, "Keys and players aren't in it, "), S.address.trim() ? "because your server didn't answer. On a host that has them, they stay." : "because this app doesn't know your server's address. On a host that has them, they stay."),
-    gone.length > 0 && h("p.say", {}, h("b", {}, "Not in it: "), gone.join(", "), "."), h("p.say", {}, "Your password and keys are in this file, so don't give it to anyone."));
+    gone.length > 0 && h("p.say", {}, h("b", {}, "Not in it: "), gone.join(", "), "."), paste, h("p.say", {}, "Your password and keys are in this file, so don't give it to anyone."));
   return h("section.box.inside", {}, h("header", {}, mark("backup"), h("h3", {}, "A backup is in it too")), h("ul.packed", {}, inside.map((x) => h("li", {}, glyph("check", 16), x))),
     h("p.say", {}, "If a file is missing on your host, your server takes it from here. If everything is there, the backup isn't used. Your password is in this file, so don't give it to anyone."),
     !has.live && h("div.row.warned", {}, h("p.say", {}, h("b", {}, "Keys and players aren't in it. "), box.locked ? "Your server has another password now. Open its dashboard to fix that, then press Update again." : box.silent ? "Your server didn't answer. If it's only stopped, start it and try again." : "Your server is too old to hand them over. They stay in its data folder."), !box.locked && redo("Try again")),
-    gone.length > 0 && h("p.say", {}, h("b", {}, "Not in the backup: "), gone.join(", "), ". That only matters if the data folder on your host gets lost."));
+    gone.length > 0 && h("p.say", {}, h("b", {}, "Not in the backup: "), gone.join(", "), ". That only matters if the data folder on your host gets lost."), paste);
 }
 function renewed() {
   if (result.making) return [title(result.rebuilt ? "Rebuilding your file" : "Making your update"), lead(result.rebuilt ? "Putting everything you typed in into a new file, with the newest version." : "Saving a backup of your settings, keys, players and bot first, so nothing can get lost."), h("div.item.n-door.waits", { role: "status" }, h("i.n-wait2"), h("div", {}, h("b", {}, "Asking your server"), h("small", {}, "With many players this takes up to a minute.")))];

@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.44.1. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.44.2. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -4140,7 +4140,7 @@ local Icons = Nyx:AddUserIcons({
 **Every update has a backup in it.** While the app makes the file, it asks your server for everything and puts it in the folder `backup`: your password and settings, keys, every player with everything on their page, bans, trials, all statistics, announcements, and the bot with its key services and message settings. The update page lists what's inside. When your server starts, it takes what's missing on your host from there, for example when `settings.json` or `data` got deleted. If everything is there, the backup isn't used. Then it deletes the backup.
 
 - **Let your server run while you press Update.** If it's stopped, the app can only put in your password and the bot. The page says so and has **Try again**.
-- **The bot's token and the keys of your key services** come from what you typed into the app, in the setup or on the dashboard, because a server never hands them out. If you typed them in on your server's page, they aren't in the backup, and the update page names them.
+- **The bot's token and the keys of your key services** come from what you typed into the app, in the setup or on the dashboard, because a server never hands them out. The app looks through everything in your History for a token that belongs to your bot. If it was only ever typed in on your server's page, the app can't know it: the page with your file says so, and you can paste it there once. After that the app remembers it. A server that already has your bot keeps it either way.
 - **Your password and tokens are in the file,** so don't give it to anyone.
 - Your server also keeps a second copy of `settings.json` in `data`. If the first one gets deleted, or has a typo, it uses the copy. To change your password, change it in `settings.json` and restart.
 
@@ -6159,7 +6159,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.44.1"`. |
+| `Nyx.Version` | string | `"2.44.2"`. |
 
 ### Window
 

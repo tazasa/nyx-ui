@@ -102,7 +102,7 @@ async function discord(token, path) {
   } catch {
     throw trouble("Discord didn't answer. Check your internet and try again.");
   }
-  if (back.status === 401) throw trouble("Discord doesn't accept this token. Press Reset Token on its page and copy the new one.");
+  if (back.status === 401) throw Object.assign(trouble("Discord doesn't accept this token. Press Reset Token on its page and copy the new one."), { code: 401 });
   if (back.status === 429) throw trouble("Discord gets too many requests right now. Try again in a minute.");
   if (back.status === 403 || back.status === 404) throw trouble("The bot can't see that server. Add it there first.");
   if (!back.ok) throw trouble("Discord didn't answer the way it should. Try again in a moment.");
@@ -278,10 +278,10 @@ const named = (folder, name) => `${name}-${JSON.parse(readFileSync(join(folder, 
 async function rebuilding({ folder, out = folder, making }, s, about) {
   if (!needsServer(s) || s.where === "cloudflare") throw trouble("There's no file for this one.");
   const paint = themes[s.theme] && s.theme !== "Ember" ? { color: parseInt(themes[s.theme].a, 16) } : null, address = s.address.trim().replace(/\/+$/, "");
-  const box = await making({ ...about, state: s, address: address || about.address }), base = await making({ ...about, state: s, address, passwords: [box.password], look: paint, live: false });
+  const box = await making({ ...about, state: s, address: address || about.address }), base = await making({ ...about, state: s, address, passwords: [box.password], bot: box.bot, look: paint, live: false });
   const file = free(out, named(folder, "upload-this")), db = base.files.find(([name]) => name === "backup/nyx.db")[1];
   writeFileSync(file, zip([["data/new.db", db], ...program(folder), ["settings.json", settingsOf(box.password, box.address, box.port, box.proxy)], ...(box.has.live ? box.files : [])]), { mode: 0o600 });
-  return { file, password: box.password, box: { ...box, has: { ...box.has, bot: base.has.bot }, lacks: [...new Set([...box.lacks, ...base.lacks])] } };
+  return { file, password: box.password, box: { ...box, has: { ...box.has, bot: base.has.bot }, lacks: [...new Set([...box.lacks, ...base.lacks])].filter((x) => x !== "bot" || !base.has.bot) } };
 }
 function renewing({ folder, out = folder, box, back }) {
   const file = free(out, named(folder, back ? "settings-back" : "update-this"));
@@ -468,6 +468,13 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
         if (ask.do === "clear") kept.clear();
         if (ask.do === "keep") kept.keep(ask.on === true);
         if (ask.do === "code") return say(200, { ok: true, code: readFileSync(join(folder, "server.js"), "utf8") });
+        if (ask.do === "token") {
+          const about = board && board.about({ desk: String(ask.desk || ""), past: String(ask.id || "") }), token = String(ask.token || "").trim();
+          if (!about) throw trouble("This app doesn't know that server yet. Connect it first.");
+          await discord(token, "/applications/@me");
+          board.remember(about.address, token);
+          return say(200, { ok: true });
+        }
         if (ask.do === "renew") {
           let box = null;
           if (ask.file) {
@@ -475,7 +482,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
             made = renewing({ folder, out, box });
           }
           if (ask.id) kept.renewed(String(ask.id));
-          return say(200, { ok: true, on: kept.on(), list: kept.list(), file: ask.file ? made : "", box: box && { has: box.has, lacks: box.lacks, silent: box.silent, locked: box.locked } });
+          return say(200, { ok: true, on: kept.on(), list: kept.list(), file: ask.file ? made : "", box: box && { has: box.has, lacks: box.lacks, why: box.why, silent: box.silent, locked: box.locked } });
         }
         if (ask.do === "rebuild") {
           const one = kept.read(String(ask.id));
@@ -483,8 +490,8 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
           const mine = { ...blank(), ...one.state, place: { ...blank().place, ...one.state.place } }, about = board.about({ past: one.id }) || { passwords: [mine.password], address: "" }, back = await rebuilding({ folder, out, making }, mine, about);
           made = back.file;
           kept.save(one.id, { ...one.state, password: back.password }, { done: true, file: made, before: one.before || one.version });
-          const { has, lacks, silent, locked } = back.box;
-          return say(200, { ok: true, on: kept.on(), list: kept.list(), file: made, password: back.password, box: { has, lacks, silent, locked } });
+          const { has, lacks, why, silent, locked } = back.box;
+          return say(200, { ok: true, on: kept.on(), list: kept.list(), file: made, password: back.password, box: { has, lacks, why, silent, locked } });
         }
         if (ask.do === "open") {
           const one = kept.read(String(ask.id));

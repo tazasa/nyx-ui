@@ -90,7 +90,12 @@ export function desks({ at, database, copy, far, kept }) {
       const at = plain((own && own.state.address) || (list.find((x) => x.id === desk) || {}).address || address), one = at ? list.find((x) => plain(x.address) === at) : null;
       const made = own || (at && kept ? kept.list().filter((x) => x.done && plain(x.address) === at).map((x) => read(x.id)).find(Boolean) : null), state = made ? made.state : null;
       const passwords = [...new Set([password, one && one.password, state && state.password, ...((one && one.older) || [])].map((x) => String(x || "").trim()).filter(Boolean))];
-      return passwords.length > 0 ? { address: (one && one.address) || String((state && state.address) || address).trim().replace(/\/+$/, ""), passwords, state, plugs: (one && one.plugs) || {} } : null;
+      return passwords.length > 0 ? { address: (one && one.address) || String((state && state.address) || address).trim().replace(/\/+$/, ""), passwords, state, plugs: (one && one.plugs) || {}, tokens: [...(load().tokens || []).map((x) => x.token), ...(kept ? kept.list().map((x) => (((read(x.id) || {}).state || {}).v || {}).bot?.token) : [])].map((x) => String(x || "").trim()).filter(Boolean) } : null;
+    },
+    // a bot's token somebody pasted later. Which bot it belongs to is in the token itself
+    remember(address, token) {
+      const all = load();
+      save({ ...all, tokens: [{ address, token }, ...(all.tokens || []).filter((x) => x.token !== token)].slice(0, 20) });
     },
     list() {
       const all = load();
@@ -146,7 +151,7 @@ export function desks({ at, database, copy, far, kept }) {
       const all = load(), one = all.list.find((x) => x.id === id);
       if (!one || !ID.test(one.id)) return;
       const list = all.list.filter((x) => x.id !== id);
-      save({ ...all, list, last: list.length > 0 ? list.at(-1).id : "" });
+      save({ ...all, list, last: list.length > 0 ? list.at(-1).id : "", tokens: (all.tokens || []).filter((x) => !one.address || plain(x.address) !== plain(one.address)) });
       if (!one.address) await shut(one.id);
     },
     async ask(id, body) {

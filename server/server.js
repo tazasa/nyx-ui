@@ -29,7 +29,7 @@ let ONLINE_PER_DAY = 20000;
 let CHECKS_PER_DAY = 20000;
 const MOST_KEYS = 25;
 const SHAPE = 37;
-const VERSION = "2.44.1";
+const VERSION = "2.44.2";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],

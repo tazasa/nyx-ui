@@ -3,7 +3,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { POSTS, chosen, manages, plugOf, value } from "./services.js";
+import { POSTS, canManage, chosen, plugOf, value } from "./services.js";
 
 const TABLES = ["keys", "blocks", "trials", "posts", "days", "devices", "players", "uses", "passes"], LONGEST = 80000;
 const wrong = (back) => !!back && back.message === "Wrong password.";
@@ -23,6 +23,9 @@ async function answers(far, address, passwords) {
   return { locked };
 }
 
+// the first part of a token says whose it is
+const idOf = (token) => /^\d{15,22}$/.exec(Buffer.from(String(token || "").split(".")[0], "base64").toString())?.[0] || "";
+
 const placeOf = (s) => {
   const { guild, roles, log, stats, feed, report, posts } = s.place || {};
   if (!guild) return null;
@@ -30,7 +33,7 @@ const placeOf = (s) => {
   return { guild, roles: roles || [], log: log || null, stats: (on && stats) || null, report: on && report === true, feed: (on && feed) || null, tells: on && feed ? tells : [] };
 };
 
-export async function backup({ database, copy, far, discord }, { address, passwords, state, plugs = {}, live = true, look = null }) {
+export async function backup({ database, copy, far, discord }, { address, passwords, state, plugs = {}, tokens = [], bot = null, live = true, look = null }) {
   const until = Date.now() + LONGEST, given = passwords.filter(Boolean), found = live && address ? await answers(far, address, given) : {};
   const password = found.password || given[0], has = { keys: 0, players: 0, blocks: 0, bot: "", settings: true, live: !!found.password && !found.old }, lacks = [];
   if (!password) return null;
@@ -69,7 +72,7 @@ export async function backup({ database, copy, far, discord }, { address, passwo
     // the tokens never come from the server, only from what was typed into this app
     const typed = state && state.use && state.use.bot ? value(state, "bot", "token") : "", wanted = theirs ? theirs.app : typed ? {} : null, known = new Set();
     const sold = has.live ? await ask({ do: "ads" }).catch(() => null) : null, ads = sold && sold.ok && Array.isArray(sold.ads) ? sold.ads : null;
-    const typedIn = (state ? chosen(state) : []).filter((x) => x.ad || manages(state, x)).map((x) => ({ id: x.id, name: x.name, ad: !!x.ad, fields: plugOf(state, x) }));
+    const typedIn = (state ? chosen(state) : []).filter((x) => x.ad || (canManage(state, x) && value(state, x.id, "token") !== "")).map((x) => ({ id: x.id, name: x.name, ad: !!x.ad, fields: plugOf(state, x) }));
     for (const [id, fields] of Object.entries(plugs)) typedIn.splice(0, typedIn.length, ...typedIn.filter((x) => x.id !== id), { id, name: id, ad: false, fields });
     for (const x of typedIn) {
       if (x.ad ? ads && !ads.some((a) => a.id === x.id) : theirs && !theirs.services.some((s) => s.id === x.id && s.on)) continue;
@@ -79,24 +82,31 @@ export async function backup({ database, copy, far, discord }, { address, passwo
     }
     for (const a of ads || []) if (!known.has(a.id)) lacks.push(a.name);
     for (const s of (theirs && theirs.services) || []) if (s.on && !known.has(s.id)) lacks.push(s.name);
-    let app = null;
-    if (typed && wanted) {
+    let app = null, token = "", why = "", spare = null;
+    if (bot && (!typed || idOf(typed) === bot.app.id)) ({ app, token } = bot);
+    // every token this app ever saw, as long as it belongs to this very bot
+    const id = (wanted && wanted.id) || idOf(typed), fits = app || !wanted ? [] : [...new Set([typed, ...tokens])].filter((one) => one && (one === typed || idOf(one) === id)).slice(0, 6);
+    for (const one of fits) {
       try {
-        const is = await discord(typed, "/applications/@me");
-        app = { id: is.id, name: is.name, verify: is.verify_key || "" };
-      } catch {
-        const id = Buffer.from(typed.split(".")[0], "base64").toString();
-        if (theirs && theirs.app && theirs.app.id === id) app = { ...theirs.app, verify: "" };
+        const is = await discord(one, "/applications/@me");
+        if (wanted.id && is.id !== wanted.id) { why ||= "other"; continue; }
+        [app, token] = [{ id: is.id, name: is.name, verify: is.verify_key || "" }, one];
+        break;
+      } catch (problem) {
+        if (problem.code === 401) why = "refused";
+        // Discord is only busy or can't be reached: the token is kept anyway
+        else if (!spare && id && idOf(one) === id) spare = one;
       }
-      if (app && wanted.id && wanted.id !== app.id) app = null;
     }
+    if (!app && spare) [app, token] = [{ id, name: (wanted && wanted.name) || String((state && state.name) || "") || "Your bot", verify: "" }, spare];
     if (wanted && !app) lacks.push("bot");
     if (app) has.bot = app.name;
-    await own.server.stash(DB, { rows, app, token: typed, place: (theirs && theirs.place) || (state && placeOf(state)) }, password);
+    const spot = (theirs && theirs.place) || (state && placeOf(state)) || (bot && bot.place) || null;
+    await own.server.stash(DB, { rows, app, token, place: spot }, password);
     DB.close();
     DB = null;
     const settings = { password, port: saved.port || 0, address: saved.address || address || "", proxy: saved.proxy === true, made: Math.floor(Date.now() / 1000) };
-    return { password, port: settings.port, proxy: settings.proxy, address: settings.address, has, lacks: [...new Set(lacks)], silent: found.silent === true, locked: found.locked === true, files: [["backup/settings.json", Buffer.from(JSON.stringify(settings, null, 2) + "\n")], ["backup/nyx.db", readFileSync(join(temp, "nyx.db"))]] };
+    return { password, port: settings.port, proxy: settings.proxy, address: settings.address, has, lacks: [...new Set(lacks)], why: app ? "" : why || "none", bot: app ? { app, token, place: spot } : null, silent: found.silent === true, locked: found.locked === true, files: [["backup/settings.json", Buffer.from(JSON.stringify(settings, null, 2) + "\n")], ["backup/nyx.db", readFileSync(join(temp, "nyx.db"))]] };
   } finally {
     if (DB) DB.close();
     rmSync(temp, { recursive: true, force: true });

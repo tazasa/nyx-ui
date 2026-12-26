@@ -1,4 +1,4 @@
--- Nyx UI v2.44.1 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.44.2 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.44.1
+--[[ Nyx UI v2.44.2
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.44.1",
+	Version = "2.44.2",
 	Flags   = {},
 	Options = {},
 	Windows = {},
