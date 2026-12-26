@@ -29,17 +29,19 @@ let ONLINE_PER_DAY = 20000;
 let CHECKS_PER_DAY = 20000;
 const MOST_KEYS = 25;
 const SHAPE = 37;
-const VERSION = "2.44.0";
+const VERSION = "2.44.1";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
-  players: ["user", "name", "device", "id", "key", "first", "last", "runs", "refused", "app", "kind", "game", "pass"],
-  blocks: ["what", "name", "reason", "made", "until"],
+  players: ["user", "name", "device", "id", "key", "first", "last", "runs", "refused", "app", "kind", "game", "pass", "seen"],
+  blocks: ["what", "name", "reason", "made", "until", "hit"],
   trials: ["device", "began", "used", "paid", "keyed"],
   days: ["day", "runs", "people", "fresh", "refused", "keyed", "trials", "blocked", "peak", "minutes"],
   uses: ["day", "what", "n"],
   posts: ["id", "made", "who", "state", "at", "channel", "message", "body"],
+  passes: ["hash", "made"],
 };
+const CARRY = ["look", "place", "bans", "base", "tick", "emojis", "logo", "shelf", "about"];
 const STATS_EVERY = 900;
 const STATS_DAYS = 400;
 let BUSY_DAY = 2000;
@@ -981,7 +983,7 @@ $("save").onclick = async () => {
   }
   $("save").disabled = false;
   if (!fine) return;
-  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([JSON.stringify(out)], { type: "application/json" })), download: "nyx-server.json" });
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([JSON.stringify(out)], { type: "application/json" })), download: "nyx-data-${VERSION}.json" });
   link.click();
   say("Saved " + n + " rows.");
 };
@@ -1601,16 +1603,21 @@ async function manage(request, db, ask, secret, later) {
     return answer({ ok: true, keys, total: all.results[0].n });
   }
 
+  if (ask.do === "save" && ask.table === "bot") {
+    const { results } = await db.prepare("SELECT name, value FROM bot").all();
+    return answer({ ok: true, rows: results.filter((row) => CARRY.includes(row.name)).map((row) => [row.name, row.value]), settings: (gate && gate.kept) || null });
+  }
+
   if (ask.do === "save" || ask.do === "load") {
     const cols = Object.hasOwn(MOVES, String(ask.table)) ? MOVES[ask.table] : null;
     if (!cols) return answer({ ok: false, message: "This file isn't from a Nyx server." }, 400);
     if (ask.do === "save") {
       const from = Number.isInteger(ask.from) && ask.from > 0 ? ask.from : 0;
-      const { results } = await db.prepare(`SELECT ${cols.join(", ")} FROM ${ask.table} ORDER BY 1, 2 LIMIT 500 OFFSET ?`).bind(from).all();
+      const { results } = await db.prepare(`SELECT ${cols.join(", ")} FROM ${ask.table} ORDER BY 1, 2 LIMIT ? OFFSET ?`).bind(Number.isInteger(ask.most) && ask.most > 0 ? Math.min(ask.most, 4000) : 500, from).all();
       return answer({ ok: true, rows: results.map((row) => cols.map((c) => row[c])) });
     }
     const fine = (v) => v === null || typeof v === "string" || Number.isSafeInteger(v);
-    if (!Array.isArray(ask.rows) || ask.rows.length > 500 || !ask.rows.every((row) => Array.isArray(row) && row.length <= cols.length && row.length >= cols.length - 1 && row.every(fine))) return answer({ ok: false, message: "This file isn't from a Nyx server." }, 400);
+    if (!Array.isArray(ask.rows) || ask.rows.length > 500 || !ask.rows.every((row) => Array.isArray(row) && row.length <= cols.length && row.length >= Math.max(2, cols.length - 6) && row.every(fine))) return answer({ ok: false, message: "This file isn't from a Nyx server." }, 400);
     const done = await db.prepare(`INSERT OR IGNORE INTO ${ask.table} (${cols.join(", ")}) SELECT ${cols.map((_, i) => `json_extract(value, '$[${i}]')`).join(", ")} FROM json_each(?)`).bind(JSON.stringify(ask.rows)).run();
     return answer({ ok: true, added: done.meta.changes });
   }
@@ -4823,7 +4830,22 @@ async function botAdmin(request, db, ask, secret) {
 
 export default {
   status: "\u2728 Created by Nyx",
+  version: VERSION,
   moves: MOVES,
+  reads: (text, secret) => unseal(text, secret).then(() => true, () => false),
+  async stash(db, { rows, app, token, place }, secret) {
+    await prepare(db);
+    for (const [name, value] of rows) if (CARRY.includes(name) && typeof value === "string" && (app || ["look", "bans", "base"].includes(name))) await saveBot(db, name, value);
+    if (!app || !token) return;
+    await saveBot(db, "app", app);
+    await saveBot(db, "token", await seal(token, secret));
+    if (!rows.some(([name]) => name === "emojis")) {
+      const { data } = await discord(token, "GET", `/applications/${app.id}/emojis`).catch(() => ({}));
+      const own = ((data && data.items) || []).filter((e) => e.name.startsWith("nyx_") && Object.hasOwn(EMOJIS, e.name.slice(4)));
+      await saveBot(db, "emojis", Object.fromEntries(own.map((e) => [e.name.slice(4), { id: e.id, name: e.name, animated: e.animated === true }])));
+    }
+    if (place) await saveBot(db, "place", { ...place, feedOpen: typeof place.feedOpen === "boolean" ? place.feedOpen : !!place.feed && (await isOpen(token, place.guild, place.feed).catch(() => true)) });
+  },
   plain: (back) => ({ ...back, data: bare(back.data) }),
   sorry: () => ({ type: 4, data: sorry() }),
   host(own) {

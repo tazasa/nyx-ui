@@ -21,6 +21,7 @@ const DRAW = {
   players: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 2.7-6 6-6s6 2 6 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .8 3 2.7 3 5.5"/>',
   trial: '<path d="M10 2.5h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/>', custom: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/>',
   cloudflare: '<path d="M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.7 1A3.5 3.5 0 0 1 17 18H7Z"/>', host: '<rect x="4" y="5" width="16" height="6" rx="2"/><rect x="4" y="13" width="16" height="6" rx="2"/><path d="M8 8h.01M8 16h.01"/>',
+  backup: '<path d="M12 3 5 6v5c0 4.6 2.9 8.2 7 10 4.1-1.8 7-5.4 7-10V6z"/><path d="m9 11.8 2.2 2.2L15 10"/>',
   vps: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m7 10 2.5 2L7 14M12.5 14H16"/>', fresh: '<path d="M12 5v14M5 12h14"/>', live: '<path d="M4 12h4l2.5-7 4 14 2.5-7h3"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="3"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="3"/><path d="M5.5 15A1.5 1.5 0 0 1 4 13.5V6.5A2.5 2.5 0 0 1 6.5 4h7A1.5 1.5 0 0 1 15 5.5"/>',
   folder: '<path d="M4 18V6.5A1.5 1.5 0 0 1 5.5 5H9l2 2.5h7.5A1.5 1.5 0 0 1 20 9v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18Z"/>', out: '<path d="M8 16 17 7M9.5 7H17v7.5"/>', eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/>',

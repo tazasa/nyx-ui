@@ -43,7 +43,7 @@ export function history(at, now) {
       return [];
     }
   };
-  const list = () => ids().map(read).filter(Boolean).sort((a, b) => b.at - a.at).map(({ id, at: when, done, file, state, version, before, stamp }) => ({ id, version: version || "", before: before || "", address: state.address || "", stale: !!done && !!stamp && stamp !== now.stamp && needsServer(state), live: running(state), at: when, done, gone: !!file && !existsSync(file), file: file || "", name: state.name || "", theme: state.theme || "", where: state.where || "", picks: chosen(state).map((x) => x.id), bot: state.bot || "" }));
+  const list = () => ids().map(read).filter(Boolean).sort((a, b) => b.at - a.at).map(({ id, at: when, done, file, state, version, before, stamp }) => ({ id, version: version || "", before: before || "", address: state.address || "", stale: !!done && !!stamp && stamp !== now.stamp && needsServer(state), whole: !!done && needsServer(state) && state.where !== "cloudflare", live: running(state), at: when, done, gone: !!file && !existsSync(file), file: file || "", name: state.name || "", theme: state.theme || "", where: state.where || "", picks: chosen(state).map((x) => x.id), bot: state.bot || "" }));
   const drop = (id) => ID.test(id) && rmSync(spot(id), { force: true });
   return {
     on: () => !existsSync(off),

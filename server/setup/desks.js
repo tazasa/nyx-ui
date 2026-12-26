@@ -42,7 +42,8 @@ export function desks({ at, database, copy, far, kept }) {
   const send = async (one, ask) => (one.address ? far(one.address, { password: one.password, ...ask }, 2) : (await own(one))(ask));
   const add = (one) => {
     const all = load(), same = one.address && all.list.find((x) => plain(x.address) === plain(one.address)), id = same ? same.id : one.id || randomBytes(8).toString("hex");
-    save({ ...all, last: id, list: [...all.list.filter((x) => x.id !== id), { ...same, ...one, id }] });
+    const older = same && same.password !== one.password ? [same.password, ...(same.older || [])].slice(0, 3) : (same && same.older) || [];
+    save({ ...all, last: id, list: [...all.list.filter((x) => x.id !== id), { ...same, ...one, id, ...(older.length > 0 ? { older } : {}) }] });
     return id;
   };
   // the version whose news somebody has seen. A server from before the dashboard doesn't say which one it is
@@ -59,10 +60,44 @@ export function desks({ at, database, copy, far, kept }) {
     }
     return out;
   };
+  // a server that has another password now: maybe it's one this computer knows, from the history or from before
+  const tried = new Map(), looking = new Map();
+  // several questions at once wait for the same search
+  function unlock(one) {
+    const is = load().list.find((x) => x.id === one.id);
+    if (is && is.password !== one.password) return is;
+    if (!looking.has(one.id)) looking.set(one.id, search(one).finally(() => looking.delete(one.id)));
+    return looking.get(one.id);
+  }
+  async function search(one) {
+    const past = (kept ? kept.list() : []).filter((x) => x.done && plain(x.address) === plain(one.address)).map((x) => ((kept.read(x.id) || {}).state || {}).password), been = tried.get(one.id) || tried.set(one.id, new Map()).get(one.id);
+    for (const password of new Set([...(one.older || []), ...past].map((x) => String(x || "").trim()))) {
+      if (!password || password === one.password || Date.now() - (been.get(password) || 0) < 20000) continue;
+      been.set(password, Date.now());
+      const back = await send({ ...one, password }, { do: "desk", what: "home" }).catch(() => null);
+      if (!back || !back.ok) continue;
+      been.clear();
+      const older = [one.password, ...(one.older || [])].filter((x) => x !== password).slice(0, 3);
+      save({ ...load(), list: load().list.map((x) => (x.id === one.id ? { ...x, password, older } : x)) });
+      return { ...one, password };
+    }
+    return null;
+  }
   return {
+    // everything this computer knows about one server: its address, the passwords it had and what was typed in when it was made
+    about({ desk = "", past = "", address = "", password = "" }) {
+      const read = (id) => (kept && kept.read(id)) || null, list = load().list, own = past ? read(past) : null;
+      const at = plain((own && own.state.address) || (list.find((x) => x.id === desk) || {}).address || address), one = at ? list.find((x) => plain(x.address) === at) : null;
+      const made = own || (at && kept ? kept.list().filter((x) => x.done && plain(x.address) === at).map((x) => read(x.id)).find(Boolean) : null), state = made ? made.state : null;
+      const passwords = [...new Set([password, one && one.password, state && state.password, ...((one && one.older) || [])].map((x) => String(x || "").trim()).filter(Boolean))];
+      return passwords.length > 0 ? { address: (one && one.address) || String((state && state.address) || address).trim().replace(/\/+$/, ""), passwords, state, plugs: (one && one.plugs) || {} } : null;
+    },
     list() {
       const all = load();
-      return { list: all.list.map(shape), last: all.last, past: past(), watch: tidyWatch(all.watch) };
+      return { list: all.list.map(shape), last: all.last, past: past(), watch: tidyWatch(all.watch), pace: all.pace || "" };
+    },
+    pace(v) {
+      save({ ...load(), pace: ["full", "light", "saver", "still"].includes(v) ? v : "" });
     },
     watch(v) {
       save({ ...load(), watch: tidyWatch(v) });
@@ -119,10 +154,20 @@ export function desks({ at, database, copy, far, kept }) {
       if (!one) throw trouble("This connection is gone.");
       if (!one.address && !existsSync(spot(one.id))) throw trouble("Its data on this computer is gone. Connect it again.");
       if (all.last !== id) save({ ...all, last: id });
-      const back = await send(one, body), home = body.do === "desk" && body.what === "home";
+      let back = await send(one, body);
+      const home = body.do === "desk" && body.what === "home";
+      if (back.message === "Wrong password." && one.address) {
+        const found = await unlock(one);
+        if (found) back = await send(found, body);
+      }
+      // what's typed in here goes in the backup of the next update too, because a server never hands it out
+      if (back.ok && one.address && body.do === "desk" && ["plug", "unplug"].includes(body.what) && typeof body.id === "string") {
+        const { [body.id]: was, ...rest } = one.plugs || {};
+        change(id, { plugs: body.what === "plug" ? { ...rest, [body.id]: body.values || {} } : rest });
+      }
       if (home && !one.seen && (back.ok ? back.version : back.message === "Unknown request.")) known(id, back.version || "2.40.0");
       if (home && back.ok) back.seen = one.seen || back.version;
-      return back.message === "Unknown request." ? { ok: false, old: true, message: "Your server is older than this app." } : back.message === "Wrong password." ? { ok: false, locked: true, message: "Your server's password was changed." } : back;
+      return back.message === "Unknown request." ? { ok: false, old: true, message: "Your server is older than this app." } : back.message === "Wrong password." ? { ok: false, locked: true, message: "Your server has another password now." } : back;
     },
   };
 }

@@ -92,19 +92,54 @@ function watch() {
   });
 }
 
+const note = here("./update.txt"), boxed = here("./backup/"), forced = existsSync(boxed + "restore.txt");
+const updating = existsSync(note), above = updating && ["../index.js", "../settings.json", "../data/nyx.db"].every((name) => existsSync(here(name)));
+const hasData = () => ["nyx.db", "new.db"].some((name) => existsSync(here("./data/" + name))) || (existsSync(here("./data/copies")) && readdirSync(here("./data/copies")).some((name) => /^\d{4}-\d\d-\d\d\.db$/.test(name)));
+const peek = (file) => {
+  try {
+    const all = JSON.parse(readFileSync(file, "utf8"));
+    return all && typeof all === "object" && !Array.isArray(all) ? all : null;
+  } catch {
+    return null;
+  }
+};
+const store = (file, { made, ...all }) => {
+  writeFileSync(file + ".part", JSON.stringify(all, null, 2) + "\n", { mode: 0o600 });
+  renameSync(file + ".part", file);
+};
+const stray = (lost) => stop(`This is an update, but ${lost.join(" and ")} from your server ${lost.length > 1 ? "aren't" : "isn't"} here, so nothing was started and nothing was changed.\nMove the new files into the folder where your server was, or put ${lost.join(" and ")} back into this one. The Nyx app can give them to you again.\nDo you want to start over with an empty server? Then delete update.txt and start again.`);
+
+// settings.json is never made up when there's another one: a second copy lies in the data folder, and every update brings one
 function settings() {
-  const file = here("./settings.json");
+  const file = here("./settings.json"), spare = here("./data/settings.json"), box = peek(boxed + "settings.json");
+  if (!existsSync(file)) {
+    const from = [[spare, "the copy in the data folder"], above && [here("../settings.json"), "your server one folder up"], [boxed + "settings.json", "the backup in your update"]].filter(Boolean).find(([name]) => peek(name));
+    if (from) {
+      store(file, peek(from[0]));
+      console.log(`settings.json was gone, so it's back from ${from[1]}. Your password is the same as before.`);
+    }
+  } else if (forced && box) store(file, { ...peek(file), password: box.password, address: box.address || (peek(file) || {}).address || "" });
+  if (updating) {
+    const lost = [!existsSync(file) && !process.env.ADMIN_PASSWORD && "settings.json", !hasData() && !above && !existsSync(boxed + "nyx.db") && "the data folder"].filter(Boolean);
+    if (lost.length > 0) stray(lost);
+  }
   if (!existsSync(file)) {
     const letters = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
     const password = Array.from({ length: 20 }, () => letters[randomInt(letters.length)]).join("");
-    writeFileSync(file, JSON.stringify({ password, port: 0, address: "", proxy: false }, null, 2) + "\n", { mode: 0o600 });
+    store(file, { password, port: 0, address: "", proxy: false });
     console.log("Made settings.json. Your password is in there. Keep it to yourself.");
   }
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return stop("settings.json can't be read. Check the quotes and commas, or delete it and start again to get a new one.");
+  let own = peek(file);
+  const last = peek(spare);
+  // a whole new file doesn't know the port this host had
+  if (own && last && !own.port && last.port && existsSync(here("./data/new.db"))) store(file, (own = { ...own, port: last.port, proxy: last.proxy === true }));
+  if (!own && !last) stop("settings.json can't be read. Check the quotes and commas, or delete it and start again to get a new one.");
+  if (!own) console.error("settings.json can't be read, so the last one that worked is used. Check the quotes and commas.");
+  else if (String(own.password || "").length >= 12 && JSON.stringify(own) !== JSON.stringify(last)) {
+    mkdirSync(here("./data"), { recursive: true });
+    store(spare, own);
   }
+  return own || last;
 }
 
 if (process.argv[2] === "setup") {
@@ -221,7 +256,7 @@ function aside(to) {
   }
 }
 
-function moveIn(next) {
+async function moveIn(next) {
   if (state(next, true) !== "good") {
     rmSync(next, { force: true });
     return console.error("The new file didn't arrive whole, so everything stays the way it was. Upload it again.");
@@ -238,6 +273,15 @@ function moveIn(next) {
         const there = columns("old", table), both = columns("main", table).filter((c) => wanted.includes(c) && there.includes(c)).join(", ");
         if (both) sum += Number(db.prepare(`INSERT OR IGNORE INTO main.${table} (${both}) SELECT ${both} FROM old.${table}`).run().changes);
       }
+      // a rebuilt file: what was connected on the server's own page stays connected
+      if (existsSync(boxed + "settings.json") && columns("old", "bot").length > 0) {
+        const token = db.prepare("SELECT value FROM old.bot WHERE name = 'token'").get(), plugs = (where) => JSON.parse((db.prepare(`SELECT value FROM ${where}.bot WHERE name = 'plugs'`).get() || { value: "{}" }).value);
+        if (token && (await server.reads(token.value, password))) {
+          db.prepare("INSERT OR REPLACE INTO main.bot (name, value) VALUES ('plugs', ?)").run(JSON.stringify({ ...plugs("old"), ...plugs("main") }));
+          const both = columns("old", "ads").filter((c) => columns("main", "ads").includes(c)).join(", ");
+          if (both) db.exec(`INSERT OR IGNORE INTO main.ads (${both}) SELECT ${both} FROM old.ads`);
+        }
+      }
       const bot = (where) => `(SELECT json_extract(value, '$.id') FROM ${where}.bot WHERE name = 'app')`;
       if (columns("old", "bot").length > 0) db.exec(`INSERT INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('look', 'bans', 'base', 'tick', 'emojis', 'logo') AND ${bot("old")} = ${bot("main")} ON CONFLICT (name) DO UPDATE SET value = CASE name WHEN 'look' THEN json_patch(excluded.value, value) ELSE value END`);
       if (sum > 0) console.log("Your new file is in place. The keys and players that were here before are still there.");
@@ -251,9 +295,97 @@ function moveIn(next) {
   renameSync(next, main);
 }
 
-function open() {
+const bare = (file) => {
+  const db = new DatabaseSync(file);
+  try {
+    const there = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name);
+    return ["keys", "players", "blocks", "bot"].every((table) => !there.includes(table) || !db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get());
+  } finally {
+    db.close();
+  }
+};
+
+// no key and no bot: that's a server that started empty, also when players joined it already
+const hollow = (file) => {
+  const db = new DatabaseSync(file);
+  try {
+    const there = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name);
+    return !(there.includes("keys") && db.prepare("SELECT 1 FROM keys LIMIT 1").get()) && !(there.includes("bot") && db.prepare("SELECT 1 FROM bot WHERE name = 'token'").get());
+  } finally {
+    db.close();
+  }
+};
+
+let unfilled = false;
+// adds what the backup has and this server doesn't. Nothing that's here gets replaced
+async function fill(from, whole) {
+  const db = new DatabaseSync(main);
+  try {
+    db.prepare("ATTACH ? AS box").run(from);
+    const columns = (where, table) => db.prepare("SELECT name FROM pragma_table_info(?, ?)").all(table, where).map((c) => c.name), token = (where) => (columns(where, "bot").length > 0 ? db.prepare(`SELECT value FROM ${where}.bot WHERE name = 'token'`).get() : null);
+    const mine = token("main"), unread = mine && token("box") && !(await server.reads(mine.value, password));
+    let sum = 0;
+    db.exec("BEGIN");
+    if (whole) db.exec("INSERT OR REPLACE INTO main.bot (name, value) SELECT name, value FROM box.bot WHERE name IN ('look', 'bans', 'base', 'tick')");
+    if (unread) db.exec("DELETE FROM main.bot WHERE name IN ('app', 'token', 'place', 'plugs'); DELETE FROM main.ads");
+    for (const table of [...Object.keys(server.moves), "ads", "bot"]) {
+      const both = columns("box", table).filter((c) => columns("main", table).includes(c)).join(", ");
+      if (both) sum += Number(db.prepare(`INSERT OR IGNORE INTO main.${table} (${both}) SELECT ${both} FROM box.${table}`).run().changes);
+    }
+    db.exec("COMMIT");
+    if (sum > 0) console.log("What was missing is back from the backup.");
+  } catch (problem) {
+    unfilled = true;
+    console.error(problem);
+  } finally {
+    db.close();
+  }
+}
+
+async function bringBack() {
+  const box = boxed + "nyx.db", good = existsSync(box) && state(box, true) === "good";
+  // a data file with nothing in it, or a damaged one without a copy, is as good as none
+  const how = hasData() && !existsSync(folder + "new.db") && (good || above) ? state(main) : "", useless = ["missing", "damaged"].includes(how) && !newest();
+  if (!hasData() || useless) {
+    let from = "";
+    rmSync(main + ".part", { force: true });
+    if (above && state(here("../data/nyx.db")) === "good") {
+      const db = new DatabaseSync(here("../data/nyx.db"));
+      db.prepare("VACUUM INTO ?").run(main + ".part");
+      db.close();
+      from = "the server one folder up";
+    } else if (good) {
+      copyFileSync(box, main + ".part");
+      from = "the backup in your update";
+    }
+    if (from) {
+      aside(folder + "damaged.db");
+      renameSync(main + ".part", main);
+      const { made } = peek(boxed + "settings.json") || {};
+      after = `Your server's data was gone after the update, so I put it back from ${from}${from.includes("backup") && made ? `, made <t:${made}:f>` : ""}.`;
+      console.log(`${how === "damaged" ? "The data was damaged" : useless ? "The data file was empty" : "The data folder was gone"}, so your keys, players and bot are back from ${from}.`);
+    } else if (updating && !useless) stray(["the data folder"]);
+  } else if (good && !existsSync(folder + "new.db") && how === "good" && (forced || bare(main) || (hollow(main) && !hollow(box)))) await fill(box);
+}
+const settled = () => {
+  for (const name of [boxed + "restore.txt", boxed, note]) {
+    try {
+      rmSync(name, { recursive: true, force: true });
+    } catch (problem) {
+      console.error(problem);
+    }
+  }
+};
+
+async function open() {
+  mkdirSync(folder, { recursive: true });
+  await bringBack();
   mkdirSync(copies, { recursive: true });
-  if (existsSync(folder + "new.db")) moveIn(folder + "new.db");
+  if (existsSync(folder + "new.db")) {
+    const blank = state(main) === "good" ? bare(main) : !newest();
+    await moveIn(folder + "new.db");
+    if (blank && existsSync(boxed + "nyx.db") && state(boxed + "nyx.db", true) === "good" && state(main) === "good") await fill(boxed + "nyx.db", true);
+  }
   const how = state(main, checked);
   if (how !== "good") {
     const from = newest();
@@ -303,7 +435,9 @@ function copy() {
 
 let DB;
 try {
-  DB = open();
+  DB = await open();
+  // a backup that couldn't be put back stays for the next start
+  if (!unfilled) settled();
 } catch (problem) {
   if ([10, 13, 14].includes(kind(problem))) prune(1);
   throw problem;
@@ -312,7 +446,7 @@ copy();
 const env = { DB, ADMIN_PASSWORD: password, LIMIT: limit(20), ICON_LIMIT: limit(60) };
 const ctx = { waitUntil: (work) => void Promise.resolve(work).catch((problem) => console.error(problem)) };
 
-const gate = { problem: "", socket: null, turn: 0, session: null, tries: 0, up: false, restart };
+const gate = { kept: { port: own.port || 0, address, proxy: own.proxy === true }, problem: "", socket: null, turn: 0, session: null, tries: 0, up: false, restart };
 const FINAL = {
   4004: "Discord doesn't accept the bot's token anymore. Copy the new one from Discord's page for your bot and put it in with the Nyx app, or on this server's page.",
   4013: "Discord refused the connection. Download the newest version.",
@@ -513,7 +647,7 @@ web.once("listening", async () => {
   listening = true;
   server.host(gate);
   restart();
-  console.log("Nyx server is running on port " + port + ".");
+  console.log(`Nyx server ${server.version} is running on port ${port}.`);
   if (await server.token(env).catch(() => null)) console.log("Everything is set up already. You don't have to open anything in a browser.");
   else console.log("Open " + (address || "the address your host shows for this server") + " in a browser to set it up. The password is in settings.json.");
 });

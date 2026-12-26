@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.44.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.44.1. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -4135,7 +4135,14 @@ local Icons = Nyx:AddUserIcons({
 
 [`server/README.md`](server/README.md) explains the page and what to do when something is wrong. [`examples/keys.lua`](examples/keys.lua) and [`examples/icons.lua`](examples/icons.lua) are full scripts.
 
-**To update a server [on another host](#on-another-host),** open **History** in [the Nyx app](#the-nyx-app) and press **Update**, or **Get the update file** if your server isn't in the list. You get `update-this.zip`. Stop your server, unpack the file over the old ones and start it again. Your keys, players and settings stay, because they're in `settings.json` and `data`, and neither is in that file.
+**To update a server [on another host](#on-another-host),** open **History** in [the Nyx app](#the-nyx-app) and press **Update**, or **Get the update file** if your server isn't in the list. You get a file like `update-this-2.44.1.zip`. The number is the version inside. Stop your server, unpack the file over the old ones and start it again. **Don't delete anything there first.** Your keys, players and settings stay, because the update never replaces `settings.json` or `data`.
+
+**Every update has a backup in it.** While the app makes the file, it asks your server for everything and puts it in the folder `backup`: your password and settings, keys, every player with everything on their page, bans, trials, all statistics, announcements, and the bot with its key services and message settings. The update page lists what's inside. When your server starts, it takes what's missing on your host from there, for example when `settings.json` or `data` got deleted. If everything is there, the backup isn't used. Then it deletes the backup.
+
+- **Let your server run while you press Update.** If it's stopped, the app can only put in your password and the bot. The page says so and has **Try again**.
+- **The bot's token and the keys of your key services** come from what you typed into the app, in the setup or on the dashboard, because a server never hands them out. If you typed them in on your server's page, they aren't in the backup, and the update page names them.
+- **Your password and tokens are in the file,** so don't give it to anyone.
+- Your server also keeps a second copy of `settings.json` in `data`. If the first one gets deleted, or has a typo, it uses the copy. To change your password, change it in `settings.json` and restart.
 
 **To update a server on Cloudflare,** replace everything in its `server.js` with the newest [`server/server.js`](server/server.js). If you used the button, do that in the copy on your GitHub, and Cloudflare updates it by itself. If you set it up by hand, choose **Edit code** on your Worker, paste it in and deploy. If you changed settings at the top, change them again. Your keys, blocks, trials, bot, password and address stay. An older server keeps working with a newer Nyx, but without what's new.
 
@@ -4195,6 +4202,24 @@ It looks every 10 seconds, 30 seconds, minute or 5 minutes, as you like. While t
 - **Your password and API keys stay on your computer,** encrypted in the app's folder like the [history](#history). They only go to your own server, or to the service they belong to.
 - **Luarmor** only answers addresses you allowed in your Luarmor profile, so add the one of your own internet connection there.
 
+#### The server has another password after an update
+
+An update never changes your password. If the app says **Your server has another password now**, your server started without its old `settings.json`. Up to 2.44.0 it made a new password then and started empty, for example when the old files were deleted before an update. Since 2.44.1 it takes the old ones from the backup in the update, and if there's nothing to take, it doesn't start and says what's missing.
+
+**Don't delete anything on your host.** Then:
+
+1. Look on your host for the old folder with `settings.json` and `data`. If it's still there, put the new files into it, let them replace the old ones, and start it there. Everything is back.
+2. If it's gone, press **Get my old settings** in the app. Stop the server, unpack that file into the bot's folder, let it replace the files there and start it again. Your old password comes back, and so do the bot and the key services you typed into the app. What your server got since then stays.
+3. Keys on Nyx and players from before are only in a backup of your host, or in an update file made with 2.44.1 or newer. Keys at Junkie or another key service aren't affected, they were never on your server.
+
+If your server has a new password you want to keep, it's in `settings.json`. Press **Type the new one** in the app. The app also tries the passwords it knows from before by itself.
+
+#### Performance
+
+The app looks at your computer when it starts: processor cores, memory, graphics chip and battery. From that it picks how many pictures a second the moving background gets, 30, 20 or 12. If the computer can't keep up, it goes down by itself. When another window is in front, the background stops.
+
+It looks the same with every choice. To pick one yourself, open the menu with your server's name on the dashboard and choose **Performance**: Automatic, Smooth, Lighter, Saver or Standing still.
+
 #### What's new after an update
 
 Update your server, and the app shows you what it can do now:
@@ -4231,7 +4256,7 @@ On the right you see what it will look like: the key window and the menu in your
 
 What you get at the end:
 
-- **A new server on your own host:** one file, `upload-this.zip`, with the bot, your keys and your channels already set up. Upload it, unpack it there and press **Start**. Then paste the address your host shows into the last page of the app: it puts it in your script and can check if your server runs.
+- **A new server on your own host:** one file, like `upload-this-2.44.1.zip`, with the bot, your keys and your channels already set up. Upload it, unpack it there and press **Start**. Then paste the address your host shows into the last page of the app: it puts it in your script and can check if your server runs.
 - **Cloudflare, or a server that's running already:** everything is sent to it.
 - **Always:** a whole script to start with, or only the lines for the one you have.
 
@@ -4243,7 +4268,7 @@ Without a real key, Luarmor, Platoboost, Work.ink, Gumroad, Polar and Keyforge d
 
 **Is a server running at that address already?** Then the app tells you. **Keep it** sends everything to the server you have, **Only update it** makes the [update file](#history). A new file would change its password and settings.
 
-**Never share `upload-this.zip`.** Your password and your tokens are in it. It's meant for a new server. On one that's running already, the password and settings change to the ones in the file. Your keys and players stay.
+**Never share that file.** Your password and your tokens are in it. It's meant for a new server. On one that's running already, the password and settings change to the ones in the file. Your keys and players stay.
 
 The app only runs on your computer. Your tokens go to the services they belong to and to your own server, nowhere else.
 
@@ -4252,7 +4277,9 @@ The app only runs on your computer. Your tokens go to the services they belong t
 **History** at the top has everything you made or started, so nothing gets lost when you close the app.
 
 - **Open one** to see its script, password and file again, or to change something and make it again. One you didn't finish goes on where you stopped.
-- **Out of date** means there's a newer version of the server it uses. **Update** makes `update-this.zip`, with everything new and without your keys and settings, so a server that's running keeps them. On Cloudflare it copies the new code for you and says where it goes. The mark goes away when you get the update.
+- **Out of date** means there's a newer version of the server it uses. **Update** makes the update file, with everything new and a backup that's only used when something is missing, so a server that's running keeps its keys and settings. On Cloudflare it copies the new code for you and says where it goes. The mark goes away when you get the update.
+- **Sorted by version.** Each entry is under the version it was made with, and the version is in the name of every file: `upload-this-2.44.1.zip`, `update-this-2.44.1.zip`, `settings-back-2.44.1.zip`. The dashboard shows the version your server runs next to its name, and the server's console says it when it starts.
+- **Rebuild** makes the whole file again, from everything you typed in, with the newest version. Use it when the file is gone, when you move to another host, or when you want to start fresh. If your server answers, its keys, players and statistics are in the file too. On a host that's in use, keys, players and bans stay, and the bot, its channels and its key services change to what you typed in here.
 - **Scripts are never out of date.** They load the newest Nyx by themselves.
 - **Made your bot before there was a history?** Press **Get the update file**.
 - **Delete** one with the bin next to it, or all of them with **Delete all**. That only clears the list: your files and servers stay.
@@ -4261,7 +4288,7 @@ It's only on your computer, in the app's folder, and it's encrypted. The key for
 
 **It updates itself.** Each time you open it, it looks in [Nyx's repo](https://github.com/tazasa/nyx-ui/tree/main/server) for a newer version, gets only the files that changed, checks them and goes on with them. Without internet it opens the version you have. If a new version doesn't start, it goes back to the one before. GitHub sees your IP address when the app looks, like when you open a website. Nothing you type is sent there.
 
-**On Windows** it needs a 64-bit Windows 10 or 11. It keeps about 120 MB in `%LOCALAPPDATA%\Nyx Setup`. To remove it, delete the program and that folder. Your history is in there too. `upload-this.zip` ends up in your Downloads.
+**On Windows** it needs a 64-bit Windows 10 or 11. It keeps about 120 MB in `%LOCALAPPDATA%\Nyx Setup`. To remove it, delete the program and that folder. Your history is in there too. The files it makes end up in your Downloads.
 
 If you'd rather build the program yourself: `python tools/app/build.py` makes it from the files in this repo, on Windows with Python. It gets Node and Microsoft's WebView2 files first.
 
@@ -6132,7 +6159,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.44.0"`. |
+| `Nyx.Version` | string | `"2.44.1"`. |
 
 ### Window
 

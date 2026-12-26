@@ -7,6 +7,7 @@ import { themes } from "./themes.js";
 import { iconsLike } from "./words.js";
 import { home } from "./home.js";
 import { newsOf, older } from "./news.js";
+import { pacer } from "./pace.js";
 import { preview, wear } from "./preview.js";
 import { plain, startup } from "./startup.js";
 
@@ -173,7 +174,7 @@ function spy() {
 function taken() {
   const e = h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("b", {}, "Your server is already running there"), h("small", {}, "A new file would change its password and settings. Keep it instead.")), h("span.row", {},
     h("button.go.small", { type: "button", onclick: async () => { S.fresh = false; made(); if (facts.known) S.password = facts.known; to("where"); if (facts.known) await check("server"); } }, "Keep it"),
-    h("button.go.calm.small", { type: "button", onclick: () => renew("", false) }, "Only update it")));
+    h("button.go.calm.small", { type: "button", onclick: () => renew("", false, { address: S.address, password: S.password }) }, "Only update it")));
   paints.push(() => { e.hidden = !near(); spy(); });
   e.hidden = !near();
   return e;
@@ -673,26 +674,86 @@ async function renew(id, cloud, from) {
   $("#past").close();
   const one = id && past?.list.find((x) => x.id === id), plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
   const about = from || (one ? { id: board.list.find((x) => x.address && plain(x.address) === plain(one.address))?.id || "", past: one.address ? id : "", version: one.before || one.version } : {});
-  const back = await post("/past", { do: "renew", id: cloud ? "" : id, file: !cloud });
-  if (!back.ok) return toast(back.message);
+  const was = [result, step, place], waits = { ok: true, renewed: true, making: true, was };
+  if (!cloud) {
+    result = waits;
+    step = "done";
+    goto("setup");
+    draw(true, 1);
+  }
+  const back = await post("/past", { do: "renew", id: cloud ? "" : id, from: about.past || "", desk: about.id || "", address: about.address || "", password: about.password || "", file: !cloud });
+  if (!cloud && result !== waits) return;
+  if (!back.ok) {
+    if (!cloud) {
+      [result, step] = was;
+      if (was[2] === "home") goto("home");
+      else draw(true, -1);
+    }
+    return toast(back.message);
+  }
   past = { ...past, on: back.on, list: back.list };
   counted();
-  if (result) result.stale = cloud && result.stale;
-  result = { ok: true, file: back.file, renewed: true, cloud, id, about, was: [result, step, place] };
+  if (was[0]) was[0].stale = cloud && was[0].stale;
+  result = { ok: true, file: back.file, box: back.box, renewed: true, cloud, id, about, was };
   step = "done";
   goto("setup");
   draw(true, 1);
 }
+// makes the whole file once more, with everything that was typed in and the newest version
+async function rebuild(id) {
+  if (entry !== id || !result) await reopen(id);
+  if (entry !== id || !result) return;
+  $("#past").close();
+  const one = past?.list.find((x) => x.id === id), was = [result, step, "setup"], waits = { ok: true, renewed: true, making: true, rebuilt: true, was };
+  result = waits;
+  step = "done";
+  goto("setup");
+  draw(true, 1);
+  const back = await post("/past", { do: "rebuild", id });
+  if (back.ok) {
+    past = { ...past, on: back.on, list: back.list };
+    counted();
+    if (entry === id) { S.password = mine = back.password; savedAs = JSON.stringify(S); }
+    Object.assign(was[0], { file: back.file, gone: false, stale: false });
+  }
+  if (result !== waits) return;
+  if (!back.ok) {
+    [result, step] = was;
+    draw(true, -1);
+    return toast(back.message);
+  }
+  result = { ok: true, file: back.file, box: back.box, renewed: true, rebuilt: true, id, about: { id: "", past: "", version: one?.before || one?.version }, was };
+  draw(true, 1);
+}
+// what's in the update besides the program, and what isn't
+function boxed(box) {
+  const redo = (text) => h("button.go.small.calm", { type: "button", onclick: () => { const { id, about, was } = result; [result, step] = was; renew(id, false, about); } }, text);
+  if (!box) return h("div.item.taken", {}, glyph("shield-alert", 20), h("div", {}, h("b", {}, "There's no backup in this file"), h("small", {}, "This app doesn't know your server yet. The update still works, just don't delete anything on your host. To get a backup with it, connect your server first and press Update there.")), h("button.go.small", { type: "button", onclick: () => goto("home") }, "Connect it"));
+  const { has, lacks } = box, many = (n, one, more) => n > 0 && `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`, names = { keys: "some keys", blocks: "some blocked people", trials: "some free trials", posts: "some announcements", days: "some statistics", devices: "some devices", players: "some players", uses: "some statistics", passes: "some open ad links", look: "how your messages look", bot: "the bot's token" };
+  const inside = ["Password and settings", has.bot && `The bot ${has.bot}`, many(has.keys, "key", "keys"), many(has.players, "player", "players"), many(has.blocks, "blocked person", "blocked people")].filter(Boolean), gone = [...new Set(lacks.map((x) => names[x] || x))];
+  if (result.rebuilt) return h("section.box.inside", {}, h("header", {}, mark("backup"), h("h3", {}, "What's inside")), h("ul.packed", {}, inside.map((x) => h("li", {}, glyph("check", 16), x))),
+    !has.live && h("p.say", {}, h("b", {}, "Keys and players aren't in it, "), S.address.trim() ? "because your server didn't answer. On a host that has them, they stay." : "because this app doesn't know your server's address. On a host that has them, they stay."),
+    gone.length > 0 && h("p.say", {}, h("b", {}, "Not in it: "), gone.join(", "), "."), h("p.say", {}, "Your password and keys are in this file, so don't give it to anyone."));
+  return h("section.box.inside", {}, h("header", {}, mark("backup"), h("h3", {}, "A backup is in it too")), h("ul.packed", {}, inside.map((x) => h("li", {}, glyph("check", 16), x))),
+    h("p.say", {}, "If a file is missing on your host, your server takes it from here. If everything is there, the backup isn't used. Your password is in this file, so don't give it to anyone."),
+    !has.live && h("div.row.warned", {}, h("p.say", {}, h("b", {}, "Keys and players aren't in it. "), box.locked ? "Your server has another password now. Open its dashboard to fix that, then press Update again." : box.silent ? "Your server didn't answer. If it's only stopped, start it and try again." : "Your server is too old to hand them over. They stay in its data folder."), !box.locked && redo("Try again")),
+    gone.length > 0 && h("p.say", {}, h("b", {}, "Not in the backup: "), gone.join(", "), ". That only matters if the data folder on your host gets lost."));
+}
 function renewed() {
+  if (result.making) return [title(result.rebuilt ? "Rebuilding your file" : "Making your update"), lead(result.rebuilt ? "Putting everything you typed in into a new file, with the newest version." : "Saving a backup of your settings, keys, players and bot first, so nothing can get lost."), h("div.item.n-door.waits", { role: "status" }, h("i.n-wait2"), h("div", {}, h("b", {}, "Asking your server"), h("small", {}, "With many players this takes up to a minute.")))];
   const name = result.file.split(/[\\/]/).pop(), folder = result.file.split(/[\\/]/).slice(-2, -1)[0], leave = h("button.go.calm.small", { type: "button", onclick: () => { const [was, at, from] = result.was; [result, step] = [was, at]; draw(true, -1); if (from === "home") goto("home"); } }, "Done");
   const list = newsOf(result.about.version || server.version, server.version), more = [backAgain(), list.length > 0 && h("section.box", {}, h("header", {}, mark("live"), h("h3", {}, "What you get")), h("ul.gets", {}, list.map((x) => h("li", {}, glyph(x.icon, 17), h("span", {}, h("b", {}, x.name), h("small", {}, x.words))))), h("p.say", {}, "Once it runs, this app takes you to each one, so you can pick what you want."))];
-  const stays = h("p.say", {}, "Your keys, players, bans and settings stay exactly as they are", result.cloud ? "." : ": they're in the data folder and in settings.json, and this file has neither.");
+  const stays = h("p.say", {}, "Your keys, players, bans and settings stay exactly as they are", result.cloud ? "." : ": the update never replaces settings.json or the data folder.");
+  if (result.rebuilt) return [title("Your file is rebuilt"), lead(`Version ${server.version}, made again from everything you put in.`),
+    h("div.file", {}, h("span.zip", {}, "ZIP"), h("div", {}, h("b", {}, name), h("small", {}, folder ? `In your ${folder} folder` : "")), h("button.go.small", { type: "button", onclick: () => post("/show") }, pic("folder"), "Show the file")),
+    h("section.box", {}, h("header", {}, mark(S.where === "vps" ? "vps" : "host"), h("h3", {}, "Put it on your host"), link("Help", "host")), h("ol.steps", {}, h("li", {}, "Stop the bot, if it's running there."), h("li", {}, "Upload ", h("b", {}, name), " to its folder, unpack it there and let it replace the old files. An empty host works too."), h("li", {}, "Start it.")),
+      h("p.say", {}, "Keys, players and bans on your host stay. The bot, its channels and its key services change to what you put in here.")), boxed(result.box), h("div.row", {}, leave)];
   if (result.cloud) return [title("Update your Cloudflare server"), lead("It gets everything new and keeps what it has."), h("section.box", {}, h("header", {}, mark("cloudflare"), h("h3", {}, "Three steps"), link("Help", "server")), h("ol.steps", {},
     h("li", {}, h("button.link", { type: "button", onclick: async (e) => { const at = e.currentTarget, back = await post("/past", { do: "code" }); if (!back.ok) return toast(back.message); await copy(at, back.code); if (result.id) { past = { ...past, ...await post("/past", { do: "renew", id: result.id }) }; if (result.was[0]) result.was[0].stale = false; counted(); } } }, "Copy the new server.js"), "."),
     h("li", {}, "Open your Worker on Cloudflare and press ", h("b", {}, "Edit code"), ". Made it with the button? Then open ", h("b", {}, "server.js"), " in the copy on your GitHub."), h("li", {}, "Replace everything in ", h("b", {}, "server.js"), " with what you copied, and press ", h("b", {}, "Deploy"), " or ", h("b", {}, "Commit"), ".")), stays), more, h("div.row", {}, leave)];
   return [title("Your update is ready"), lead("The same bot and server you have, with everything new in it."),
     h("div.file", {}, h("span.zip", {}, "ZIP"), h("div", {}, h("b", {}, name), h("small", {}, folder ? `In your ${folder} folder` : "")), h("button.go.small", { type: "button", onclick: () => post("/show") }, pic("folder"), "Show the file")),
-    h("section.box", {}, h("header", {}, mark("host"), h("h3", {}, "Put it on your host"), link("Help", "host")), h("ol.steps", {}, h("li", {}, "Stop the bot on your host."), h("li", {}, "Upload ", h("b", {}, name), " to the folder where the bot is, unpack it there and let it replace the old files."), h("li", {}, "Start it again.")), stays), more, h("div.row", {}, leave)];
+    h("section.box", {}, h("header", {}, mark("host"), h("h3", {}, "Put it on your host"), link("Help", "host")), h("ol.steps", {}, h("li", {}, "Stop the bot on your host."), h("li", {}, "Upload ", h("b", {}, name), " to the folder where the bot is, unpack it there and let it replace the old files. Don't delete anything."), h("li", {}, "Start it again.")), stays), boxed(result.box), more, h("div.row", {}, leave)];
 }
 // waits for the server to come back with the new version, and opens what's new in the dashboard then
 function backAgain() {
@@ -714,6 +775,11 @@ function backAgain() {
       e.classList.add("pass");
       e.replaceChildren(glyph("check", 20), h("div", {}, h("b", {}, "Your server is up to date"), h("small", {}, `It runs version ${back.version} now.`)), h("button.go.small", { type: "button", onclick: open }, "Show me what's new"));
       if (!document.hidden) setTimeout(() => { if (e.isConnected && result === own && place === "setup") open(); }, calm ? 200 : 1600);
+      return;
+    }
+    if (back && back.locked) {
+      e.classList.add("taken");
+      e.replaceChildren(glyph("lock", 20), h("div", {}, h("b", {}, "Your server has another password now"), h("small", {}, "The update didn't change it. This app can help you get back in.")), h("button.go.small", { type: "button", onclick: open }, "Fix it"));
       return;
     }
     if (!pressed && back && back.ok) tell(`It still runs version ${back.version}. This notices by itself when the new one is there.`);
@@ -783,7 +849,7 @@ function finished() {
     result.left?.length > 0 && h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("b", {}, "Before you go on"), ...result.left.map((t) => h("small", {}, t)))),
     fresh && h("section.box", {}, h("header", {}, mark(S.where), h("h3", {}, S.where === "vps" ? "Start it on your machine" : "Put it on your host"), link("Every step", "host")), S.where === "vps" ? h("ol.steps", {}, h("li", {}, "Copy ", h("b", {}, name), " there and unpack it into its own folder."), h("li", {}, "Open a terminal in that folder and type ", h("code", {}, "node index.js"), ". It says which port it uses."), h("li", {}, "To keep it running after you close the terminal, use these two lines instead:", code("npm install -g pm2\npm2 start index.js --name nyx", false)), S.use.bot && h("li", {}, "Type ", h("b", {}, "/panel"), " in Discord."))
       : h("ol.steps", {}, h("li", {}, "Upload ", h("b", {}, name), " to your new Node.js server and unpack it there."), h("li", {}, "Set the start file to ", h("code", {}, "index.js"), " if it asks, and press ", h("b", {}, "Start"), "."), S.use.bot && h("li", {}, "Type ", h("b", {}, "/panel"), " in Discord."))),
-    result.gone && h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => change("done") }, "Make the whole file again"), h("p", {}, "For a new server. On one that's running, its password and settings would change.")),
+    result.when && needsServer(S) && S.where !== "cloudflare" && h("div.row.again0", {}, h("button.go.calm.small", { type: "button", onclick: () => rebuild(entry) }, glyph("refresh-cw", 16), "Rebuild the file"), h("p", {}, "The whole file once more, from everything you put in, with the newest version.")),
     ask && located(),
     dashboard(),
     needsServer(S) && (fresh || result.when) && doorway(),
@@ -853,12 +919,13 @@ function pastList() {
       if (x.id === entry && !x.done) { savedAs = JSON.stringify(S); fresh(); }
       pastList();
     };
-    return h("div.kept", {}, h("button.goes", { type: "button", onclick: () => reopen(x.id) }, h("span.bag", {}, x.picks.slice(0, 3).map((id) => mark(id, "tiny")), x.picks.length > 3 && h("span.mark.tiny.plus", {}, "+" + (x.picks.length - 3))), h("span.words", {}, h("b", {}, x.name || x.bot || find0(x)), h("small", {}, h("i", { class: x.stale ? "worn" : x.done ? "good" : "" }, x.stale ? "Out of date" : x.done ? "Finished" : "Not finished"), h("span", {}, when(x.at)), x.file && h("span", {}, x.gone ? "file is gone" : x.file.split(/[\\/]/).pop()))), glyph("chevron-right", 18)), x.stale && h("button.go.small.newer", { type: "button", title: `Made with version ${x.version}`, onclick: () => renew(x.id, x.where === "cloudflare") }, "Update"), sure);
+    return h("div.kept", {}, h("button.goes", { type: "button", onclick: () => reopen(x.id) }, h("span.bag", {}, x.picks.slice(0, 3).map((id) => mark(id, "tiny")), x.picks.length > 3 && h("span.mark.tiny.plus", {}, "+" + (x.picks.length - 3))), h("span.words", {}, h("b", {}, x.name || x.bot || find0(x)), h("small", {}, h("i", { class: x.stale ? "worn" : x.done ? "good" : "" }, x.stale ? "Out of date" : x.done ? "Finished" : "Not finished"), h("span", {}, when(x.at)), x.file && h("span", {}, x.gone ? "file is gone" : x.file.split(/[\\/]/).pop()))), glyph("chevron-right", 18)), x.stale && h("button.go.small.newer", { type: "button", title: `Made with version ${x.version}`, onclick: () => renew(x.id, x.where === "cloudflare") }, "Update"), x.whole && h("button.go.small.calm.redo", { type: "button", title: "Make the whole file again, from everything you put in", onclick: () => rebuild(x.id) }, "Rebuild"), sure);
   };
   const find0 = (x) => names(x.picks.map(serviceOf).filter(Boolean));
   const fill = () => {
-    const low = find.value.trim().toLowerCase(), left = all.filter((x) => low.split(/\s+/).every((w) => `${x.name} ${x.bot} ${find0(x)} ${when(x.at)} ${x.stale ? "out of date update" : x.done ? "finished" : "not finished"}`.toLowerCase().includes(w)));
-    list.replaceChildren(...left.map(row));
+    const low = find.value.trim().toLowerCase(), left = all.filter((x) => low.split(/\s+/).every((w) => `${x.name} ${x.bot} ${find0(x)} ${when(x.at)} ${x.version} ${x.stale ? "out of date update" : x.done ? "finished" : "not finished"}`.toLowerCase().includes(w)));
+    const kinds = [...new Set(left.map((x) => x.version || ""))].sort((a, b) => (older(a, b) ? 1 : -1));
+    list.replaceChildren(...kinds.flatMap((v) => [h("h3.of", {}, v ? `Version ${v}` : "Before 2.39.0", v === server.version && h("em", {}, "Newest")), ...left.filter((x) => (x.version || "") === v).map(row)]));
     none.hidden = left.length > 0;
     none.textContent = all.length ? `Nothing called "${find.value.trim()}".` : past.on ? "Nothing here yet. It fills up by itself when you set something up." : "Nothing is kept while this is off.";
   };
@@ -907,7 +974,7 @@ function draw(fresh, way = 0) {
 }
 
 const server = { get version() { return $("#version").textContent.replace("Version ", ""); }, carry: carryOn };
-const board = home({ post, toast, wear, calm, copy, renew, past: server, sure: (...words) => ask(...words), setup: () => goto("setup") });
+const board = home({ speed: () => pace, post, toast, wear, calm, copy, renew, past: server, sure: (...words) => ask(...words), setup: () => goto("setup") });
 $("#app").append(board.el);
 $("nav").append(board.tabs);
 
@@ -951,7 +1018,7 @@ document.addEventListener("pointermove", (e) => {
   t.style.setProperty("--x", e.clientX - at.x + "px");
   t.style.setProperty("--y", e.clientY - at.y + "px");
 }, { passive: true });
-const awake = () => document.documentElement.classList.toggle("still", !document.hasFocus());
+const pace = calm ? null : pacer(), awake = () => { document.documentElement.classList.toggle("still", !document.hasFocus()); pace?.still(); };
 addEventListener("focus", awake);
 addEventListener("blur", awake);
 
@@ -1010,6 +1077,8 @@ if (!go) location.replace(looking.link.replace("/#", document.documentElement.cl
 else {
   open();
   goto(!hello.desk || asked.has("setup") ? "setup" : "home");
+  pace?.set(hello.desk?.pace);
+  pace?.start({ cores: hello.cores, memory: hello.memory });
   draw(true, 1);
   if (calm) document.documentElement.classList.add("landed");
   if (updated) setTimeout(() => toast(`Updated to version ${hello.version}`), calm ? 0 : 900);

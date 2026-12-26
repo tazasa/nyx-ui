@@ -1,4 +1,5 @@
 // The dashboard: numbers, keys, players, bans and announcements of every server and key service that's connected.
+import { PACES, PICKS } from "./pace.js";
 import { appMark, h, mark, pic, svg } from "./art.js";
 import { glyph } from "./badge.js";
 import { chart, date, number, table } from "./chart.js";
@@ -42,17 +43,17 @@ const written = (text) => text.split("\n").map((l) => {
   return h("div" + (head ? ".n-head" + head[1].length : dot ? ".n-dot" : small ? ".n-small" : said ? ".n-quote" : ""), {}, ...lines((head && head[2]) || (dot || small || said || [])[1] || l), l === "" && h("br"));
 });
 
-export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }) {
+export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, renew }) {
   let all = { list: [], last: "", past: [] }, now = null, info = null, wrong = null, tab = "start", timer = 0, asked = 0, on = false, adding = false;
   const keys = { service: "all", kind: "all", find: "", from: 0, lists: null }, folk = { show: "all", find: "" }, stats = { days: 30, field: "people", table: false, back: null };
   let draft = null, fetched = 0, room0 = "";
   let watch = { ...NORMAL }, seen = null, base = null, peeked = null, listed = 0, last = 0, mine0 = false, late0 = "", pressed = false;
   let tour = null, reread = false;
 
-  const guide = h("div.n-guide", { hidden: true, role: "status" }), view = h("div.n-view", { tabindex: "-1" }), who = h("button.n-who", { type: "button", "aria-haspopup": "menu" }), state = h("span.n-state", { role: "status" });
+  const guide = h("div.n-guide", { hidden: true, role: "status" }), view = h("div.n-view", { tabindex: "-1" }), who = h("button.n-who", { type: "button", "aria-haspopup": "menu" }), state = h("span.n-state", { role: "status" }), ver = h("small.n-ver", { title: "The version your server runs" });
   const words0 = "Refresh", number0 = h("b.n-new2", { hidden: true }), again = h("button.n-icon.n-again", { type: "button", title: words0, "aria-label": words0, onclick: () => renewed() }, glyph("refresh-cw", 17), number0);
   const more0 = h("button.n-icon.n-how", { type: "button", title: "How it keeps up", "aria-label": "How it keeps up", "aria-haspopup": "menu", onclick: () => { fillHow(); how.showPopover(); const at = again.getBoundingClientRect(); how.style.top = at.bottom + 8 + "px"; how.style.left = Math.max(14, more0.getBoundingClientRect().right - how.offsetWidth) + "px"; } }, h("i.down")), how = h("div.n-menu.n-keep", { popover: "auto", "aria-label": "How it keeps up" });
-  const menu = h("div.n-menu", { popover: "auto", role: "menu" }), bar = h("div.n-bar", {}, who, state, h("span.n-pair", {}, again, more0)), el = h("section", { id: "home", "aria-label": "Dashboard" }, bar, guide, view, menu, how);
+  const menu = h("div.n-menu", { popover: "auto", role: "menu" }), bar = h("div.n-bar", {}, who, ver, state, h("span.n-pair", {}, again, more0)), el = h("section", { id: "home", "aria-label": "Dashboard" }, bar, guide, view, menu, how);
   el.classList.toggle("n-calm", !!calm);
   who.onclick = () => { fillMenu(); menu.showPopover(); const at = who.getBoundingClientRect(); menu.style.left = at.left + "px"; menu.style.top = at.bottom + 8 + "px"; };
   const spin = () => { if (!calm) again.firstChild.animate([{ transform: "none" }, { transform: "rotate(1turn)" }], { duration: 700, easing: "cubic-bezier(.3,0,.2,1)" }); };
@@ -207,9 +208,11 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
       watch.mode === "count" && [h("hr"), h("h3", {}, "What counts"), h("div.n-counts", {}, THINGS.map(([id, name]) => { const i = h("input", { type: "checkbox", onchange: () => keepUp({ things: THINGS.map(([x]) => x).filter((x) => (x === id ? i.checked : watch.things.includes(x))) }) }); i.checked = watch.things.includes(id); return h("label.tick", {}, i, name); }))]].flat(9).filter(Boolean));
     if (held >= 0) how.querySelectorAll("button, select, input")[held]?.focus({ preventScroll: true });
   }
+  const runs = () => (info && info.version && now && now.address ? "v" + info.version : "");
   function status(lost) {
     const off = !lost && watch.mode === "off", at = new Date(last || Date.now()).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", second: off ? undefined : "2-digit", hour12: false });
     state.replaceChildren(h("i" + (lost ? ".n-off" : off ? ".n-still" : ""), {}), lost ? "Not connected" : off ? `From ${at}` : "Live");
+    ver.textContent = lost ? "" : runs();
     state.title = lost ? "" : off ? "It only asks when you press refresh." : `Asked ${at}. It asks again by itself.`;
   }
 
@@ -219,6 +222,7 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     menu.replaceChildren(...[...all.list.map((x) => h("button.n-pick", { type: "button", role: "menuitem", "aria-current": now && x.id === now.id ? "true" : null, onclick: close(() => pick(x.id)) }, face(x, "small"), h("span", {}, h("b", {}, x.name), h("small", {}, under(x))), now && x.id === now.id && pic("check", 3))), all.list.length > 0 && h("hr"),
       h("button.n-pick", { type: "button", role: "menuitem", onclick: close(() => { adding = true; draw(1); }) }, h("span.n-round", {}, pic("fresh", 2.6)), h("span", {}, h("b", {}, "Connect something else"))),
       now && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(like) }, h("span.n-round", {}, glyph("palette", 17)), h("span", {}, h("b", {}, "Name and theme"))),
+      speed() && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(quick) }, h("span.n-round", {}, glyph("gauge", 17)), h("span", {}, h("b", {}, "Performance"))),
       now && info && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(() => { [reread, tour] = [true, null]; if (tab === "start") draw(1); else go("start"); led(); }) }, h("span.n-round", {}, glyph("sparkles", 17)), h("span", {}, h("b", {}, "What's new"))),
       now && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(leave) }, h("span.n-round", {}, glyph("log-out", 17)), h("span", {}, h("b", {}, "Disconnect")))].filter(Boolean));
   }
@@ -226,6 +230,14 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
     if (!(await sure(`Disconnect ${now.name}?`, now.address ? "Only this app forgets it. Your server and everything on it stays." : "This app forgets the API key. Your keys at the service stay.", "Disconnect", "Keep it"))) return;
     take(await post("/desk", { do: "drop", id: now.id }));
     pick(all.last);
+  }
+  // how much the moving background may cost. By itself it goes by the computer
+  function quick() {
+    const pace = speed(), says = h("p.say", { role: "status" }), pick0 = h("select", { "aria-label": "Moving background", onchange: () => { pace.set(pick0.value); post("/desk", { do: "pace", pace: pick0.value }); tell(); } }, PICKS.map(([id, words]) => h("option", { value: id }, words)));
+    const tell = () => { says.textContent = pace.now === "still" ? "The background doesn't move." : `It draws ${PACES[pace.now]} pictures a second now${pace.kind ? "" : pace.battery ? ", a bit less because you're on battery" : ", picked for your computer"}. When another window is in front, it stops.`; };
+    pick0.value = pace.kind;
+    tell();
+    sheet("Performance", "Everything looks the same with each one. Only the background moves with fewer pictures.", h("div.fields", {}, h("div.field.wide", {}, h("span", {}, "Moving background"), pick0)), says);
   }
   function like() {
     const name = h("input", { type: "text", value: now.name, maxlength: "60", "aria-label": "Name" }), dots = h("div.n-dots", { role: "radiogroup", "aria-label": "Theme" }), id = now.id;
@@ -244,6 +256,7 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
   function top() {
     bar.hidden = !now || adding;
     if (now) who.replaceChildren(face(now, "small"), h("b", {}, now.name), h("i.down"));
+    ver.textContent = runs();
   }
   function pick(id, name = tab) {
     now = all.list.find((x) => x.id === id) || null;
@@ -419,11 +432,28 @@ export function home({ post, toast, sure, wear, calm, setup, copy, past, renew }
 
   const home0 = () => ({ id: now.id, version: (info && info.version) || "2.40.0" });
   const updates = () => h("span.row.n-flat", {}, now.where === "cloudflare" ? h("button.go.small", { type: "button", onclick: () => renew("", true, home0()) }, "Update") : now.where ? h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "Update") : [h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "It's on a bot host"), h("button.go.small.calm", { type: "button", onclick: () => renew("", true, home0()) }, "It's on Cloudflare")]);
+  // an update never changes the password: the server started without its settings.json, or somebody changed it
+  function locked() {
+    if (now.where === "cloudflare") return h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("lock", 26)), h("h2", {}, "Your server has another password now"), h("p", {}, "On Cloudflare it's the variable ADMIN_PASSWORD, in your Worker's settings. Put the old one back there, or type the new one here."), h("div.row", {}, h("button.go", { type: "button", onclick: () => server({ address: now.address, name: now.name }) }, "Type the new one")));
+    const id = now.id, done = h("p.say", { role: "status", hidden: true });
+    const back = h("button.go.small", { type: "button", onclick: async () => {
+      const made = await doing(back, () => post("/desk", { do: "rescue", id }));
+      if (!made) return;
+      done.hidden = false;
+      done.replaceChildren(h("b", {}, made.file.split(/[\\/]/).pop()), " is in your Downloads. Stop the server, unpack it into the bot's folder on your host, and start it again. Your old password and what's missing come back, and this page connects by itself.");
+      post("/show");
+    } }, "Get my old settings");
+    const card = (icon, name, words, ...more) => h("section.n-card.n-way", {}, h("header", {}, h("span.n-round", {}, glyph(icon, 17)), h("h2", {}, name)), h("p", {}, words), ...more);
+    return h("div.n-lock", {}, h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("lock", 26)), h("h2", {}, "Your server has another password now"), h("p", {}, "Updates never change it. If you didn't either, your server started without its old settings.json. That happens when the old files were deleted, or the new ones went into another folder. Don't delete anything on your host now.")),
+      h("div.n-two", {}, card("refresh-cw", "Go back to the old one", "This app still knows it. You get a file with your old password, and the bot you made here.", h("div.row", {}, back), done),
+        card("key", "Use the new one", "Open settings.json in the bot's folder on your host. The password is in there.", h("div.row", {}, h("button.go.small.calm", { type: "button", onclick: () => server({ address: now.address, name: now.name }) }, "Type the new one")))),
+      h("p.say", {}, h("b", {}, "Are your keys and players gone too? "), "They're in the folder called data. Look on your host for the old one, and put it next to index.js."));
+  }
   const broken = () => {
+    if (wrong.locked && now.address) return locked();
     const [name, words, ...rest] = wrong.old ? ["Your server needs an update", "It works like always, but it's older than this app and can't show a dashboard yet. The update keeps your keys, players and settings.", updates()]
-      : wrong.locked ? ["The password was changed", "Your server doesn't take the saved one anymore.", h("button.go", { type: "button", onclick: () => server({ address: now.address, name: now.name }) }, "Type the new one")]
         : [now.address ? "Your server doesn't answer" : "That didn't work", wrong.message || "", h("button.go", { type: "button", onclick: () => { [wrong, info] = [null, null]; draw(); refresh(); } }, "Try again")];
-    return h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph(wrong.old ? "refresh-cw" : wrong.locked ? "lock" : "link-2-off", 26)), h("h2", {}, name), h("p", {}, words), h("div.row", {}, rest));
+    return h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph(wrong.old ? "refresh-cw" : "link-2-off", 26)), h("h2", {}, name), h("p", {}, words), h("div.row", {}, rest));
   };
 
   let turn0 = 0;

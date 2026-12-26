@@ -2,12 +2,13 @@ import http from "node:http";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { POSTS, LINKS, blank, chosen, find, manages, needsServer, plugOf, problems, running, value } from "./services.js";
 import { desks } from "./desks.js";
+import { backup } from "./backup.js";
 import { history } from "./history.js";
 import { themes } from "./themes.js";
 import { own, shell } from "./update.js";
@@ -69,7 +70,9 @@ async function copy(DB, password) {
   const { default: server } = await import(`../server.js?copy=${++copies}`);
   server.host({ problem: "", restart() {} });
   const env = { DB, ADMIN_PASSWORD: password, ICON_LIMIT: { limit: async () => ({ success: true }) } };
-  return async (ask, origin) => (await server.fetch(new Request((origin || "http://localhost") + "/admin", { method: "POST", body: JSON.stringify({ password, ...ask }) }), env, { waitUntil: (work) => void Promise.resolve(work).catch(() => {}) })).json();
+  const send = async (ask, origin) => (await server.fetch(new Request((origin || "http://localhost") + "/admin", { method: "POST", body: JSON.stringify({ password, ...ask }) }), env, { waitUntil: (work) => void Promise.resolve(work).catch(() => {}) })).json();
+  send.server = server;
+  return send;
 }
 
 async function far(address, ask, turns = 5) {
@@ -269,9 +272,21 @@ const program = (folder) => {
   const about = JSON.stringify({ name: "nyx-server", version, private: true, type: "module", main: "index.js", scripts: { start: "node index.js" }, engines: { node: ">=22.13" } }, null, 2) + "\n";
   return [["emojis.zip", read("emojis.zip")], ["index.js", read("index.js")], ["package.json", Buffer.from(about)], ["server.js", read("server.js")]];
 };
-function renewing({ folder, out = folder }) {
-  const file = free(out, "update-this.zip");
-  writeFileSync(file, zip(program(folder)));
+const settingsOf = (password, address, port = 0, proxy = false) => Buffer.from(JSON.stringify({ password, port, address, proxy }, null, 2) + "\n");
+const named = (folder, name) => `${name}-${JSON.parse(readFileSync(join(folder, "package.json"), "utf8")).version}.zip`;
+// the whole file once more, from what was typed in: the program, the settings, the bot, and what the running server has
+async function rebuilding({ folder, out = folder, making }, s, about) {
+  if (!needsServer(s) || s.where === "cloudflare") throw trouble("There's no file for this one.");
+  const paint = themes[s.theme] && s.theme !== "Ember" ? { color: parseInt(themes[s.theme].a, 16) } : null, address = s.address.trim().replace(/\/+$/, "");
+  const box = await making({ ...about, state: s, address: address || about.address }), base = await making({ ...about, state: s, address, passwords: [box.password], look: paint, live: false });
+  const file = free(out, named(folder, "upload-this")), db = base.files.find(([name]) => name === "backup/nyx.db")[1];
+  writeFileSync(file, zip([["data/new.db", db], ...program(folder), ["settings.json", settingsOf(box.password, box.address, box.port, box.proxy)], ...(box.has.live ? box.files : [])]), { mode: 0o600 });
+  return { file, password: box.password, box: { ...box, has: { ...box.has, bot: base.has.bot }, lacks: [...new Set([...box.lacks, ...base.lacks])] } };
+}
+function renewing({ folder, out = folder, box, back }) {
+  const file = free(out, named(folder, back ? "settings-back" : "update-this"));
+  const note = `This updates a Nyx server you already have to version ${JSON.parse(readFileSync(join(folder, "package.json"), "utf8")).version}.\r\n` + "\r\nUnpack it in the folder where your server is, next to settings.json and the data folder.\r\nLet it replace the old files, and don't delete anything there.\r\n\r\nThe folder called backup has a copy of your settings and data. It's only used when something is missing.\r\nDon't give this file to anyone, your password is in it.\r\n\r\nThis note and the backup go away by themselves when your server starts.\r\n";
+  writeFileSync(file, zip([...program(folder), ["update.txt", Buffer.from(note)], ...(box ? box.files : []), ...(back ? [["backup/restore.txt", Buffer.from("Puts your old password and data back.\r\n")]] : [])]), { mode: 0o600 });
   return file;
 }
 
@@ -329,9 +344,8 @@ export async function finishing({ database, folder, out = folder, tell, pause = 
     tell({ name: "Making your file" });
     DB.close();
     DB = null;
-    const settings = JSON.stringify({ password, port: 0, address: root, proxy: false }, null, 2) + "\n";
-    const file = free(out, "upload-this.zip");
-    writeFileSync(file, zip([["data/new.db", readFileSync(join(temp, "nyx.db"))], ...program(folder), ["settings.json", Buffer.from(settings)]]), { mode: 0o600 });
+    const file = free(out, named(folder, "upload-this"));
+    writeFileSync(file, zip([["data/new.db", readFileSync(join(temp, "nyx.db"))], ...program(folder), ["settings.json", settingsOf(password, root)]]), { mode: 0o600 });
     tell({ name: "Making your file", done: true });
     return { file };
   } finally {
@@ -386,7 +400,7 @@ const KINDS = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8"
 
 export async function setup({ database, folder, out = folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex"), update, past }) {
   const check = await checking({ database });
-  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "home.js", "chart.js", "talk.js", "watch.js", "news.js", "apps.js", "home.css", "startup.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
+  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "home.js", "chart.js", "talk.js", "watch.js", "news.js", "pace.js", "apps.js", "home.css", "startup.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
   const faces = existsSync(join(folder, "emojis.zip")) ? new Map(unzip(readFileSync(join(folder, "emojis.zip"))).map(([name, body]) => ["/emoji/" + name, body])) : new Map();
   let made = null, busy = false, windows = 0, leaving = null, moved = false;
   const leave = () => {
@@ -395,6 +409,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
   };
   const { version } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
   const stamp = createHash("sha256").update(readFileSync(join(folder, "server.js"))).update(readFileSync(join(folder, "index.js"))).digest("hex").slice(0, 16);
+  const making = (one) => (one ? backup({ database, copy, far, discord }, one) : null);
   const kept = past ? history(past, { version, stamp }) : null;
   const board = past ? desks({ at: join(past, "..", "desk"), database, copy, far, kept }) : null;
   const web = http.createServer(async (request, response) => {
@@ -436,7 +451,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
       }
       const ask = JSON.parse(Buffer.concat(parts).toString() || "{}");
       const given = ask.state || {}, s = { ...blank(), ...given, place: { ...blank().place, ...given.place } };
-      if (pathname === "/hello") return say(200, { ok: true, version, password: randomBytes(15).toString("base64url"), past: kept ? { on: kept.on(), list: kept.list() } : null, desk: board ? board.list() : null });
+      if (pathname === "/hello") return say(200, { ok: true, version, cores: availableParallelism(), memory: totalmem() / 2 ** 30, password: randomBytes(15).toString("base64url"), past: kept ? { on: kept.on(), list: kept.list() } : null, desk: board ? board.list() : null });
       if (pathname === "/open") {
         const link = Object.hasOwn(LINKS, ask.what) ? LINKS[ask.what] : /^\d{5,25}$/.test(ask.invite) ? `https://discord.com/oauth2/authorize?client_id=${ask.invite}&scope=bot+applications.commands&permissions=150528` : /^\d{1,16}$/.test(ask.player) ? `https://www.roblox.com/users/${ask.player}/profile` : /^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(ask.message) ? ask.message : null;
         if (link && !quiet) open(link);
@@ -454,9 +469,22 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
         if (ask.do === "keep") kept.keep(ask.on === true);
         if (ask.do === "code") return say(200, { ok: true, code: readFileSync(join(folder, "server.js"), "utf8") });
         if (ask.do === "renew") {
-          if (ask.file) made = renewing({ folder, out });
+          let box = null;
+          if (ask.file) {
+            box = board ? await making(board.about({ desk: String(ask.desk || ""), past: String(ask.id || ask.from || ""), address: String(ask.address || ""), password: String(ask.password || "") })) : null;
+            made = renewing({ folder, out, box });
+          }
           if (ask.id) kept.renewed(String(ask.id));
-          return say(200, { ok: true, on: kept.on(), list: kept.list(), file: ask.file ? made : "" });
+          return say(200, { ok: true, on: kept.on(), list: kept.list(), file: ask.file ? made : "", box: box && { has: box.has, lacks: box.lacks, silent: box.silent, locked: box.locked } });
+        }
+        if (ask.do === "rebuild") {
+          const one = kept.read(String(ask.id));
+          if (!one || !one.done) throw trouble("This one can't be opened anymore.");
+          const mine = { ...blank(), ...one.state, place: { ...blank().place, ...one.state.place } }, about = board.about({ past: one.id }) || { passwords: [mine.password], address: "" }, back = await rebuilding({ folder, out, making }, mine, about);
+          made = back.file;
+          kept.save(one.id, { ...one.state, password: back.password }, { done: true, file: made, before: one.before || one.version });
+          const { has, lacks, silent, locked } = back.box;
+          return say(200, { ok: true, on: kept.on(), list: kept.list(), file: made, password: back.password, box: { has, lacks, silent, locked } });
         }
         if (ask.do === "open") {
           const one = kept.read(String(ask.id));
@@ -474,8 +502,16 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
         if (ask.do === "from") return all({ id: await board.from(ask.id) });
         if (ask.do === "start") return all({ id: await board.start(ask) });
         if (ask.do === "change") return all(board.change(ask.id, ask));
+        if (ask.do === "pace") return all(board.pace(String(ask.pace)));
         if (ask.do === "watch") return all(board.watch(ask.watch));
         if (ask.do === "seen") return all(board.seen(ask.id, ask.version));
+        if (ask.do === "rescue") {
+          const one = board.about({ desk: String(ask.id) });
+          if (!one) throw trouble("This connection is gone.");
+          const box = await making({ ...one, live: false });
+          made = renewing({ folder, out, box, back: true });
+          return say(200, { ok: true, file: made, bot: box.has.bot });
+        }
         if (ask.do === "drop") return all(await board.drop(String(ask.id)));
         if (ask.do === "ask") {
           const { password, ...body } = ask.body || {};
