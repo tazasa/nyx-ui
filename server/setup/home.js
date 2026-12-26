@@ -29,6 +29,12 @@ const clock = (t) => new Date(t * 1000).toLocaleString("en", { day: "numeric", m
 const spoken = (v) => String(v).replace(/<t:(\d+):([a-zA-Z])>/g, (all, t, how) => (how === "R" ? ago(Number(t)) : how === "t" ? new Date(t * 1000).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" }) : new Date(t * 1000).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" }))).replace(/<@(\d+)>/g, "Discord $1");
 const person = (k) => (k.who ? [k.who].flat().map(spoken).join(", ") : "");
 
+// is one version older than another? The same as on the server
+function lower(a, b) {
+  const [x, y] = [a, b].map((v) => (v.match(/\d+/g) || []).slice(0, 6).map(Number));
+  for (let i = 0; i < 6; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0);
+  return false;
+}
 function lines(text) {
   const out = [];
   let at = 0;
@@ -412,9 +418,10 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       return [title("Players", h("button.go.small.calm", { type: "button", onclick: () => ban() }, pic("shield"), "Block someone")), chips([["all", "Everyone"], ["online", "Online now"], ...(now.address && info.now.trials > 0 ? [["trials", "Free trials"]] : [])], () => folk.show, (v) => { folk.show = v; show(); }, "Which players"), tools, box];
     },
     bans() {
-      const box = h("div.n-list", {}, wait(58, 58, 58));
+      const box = h("div.n-list", {}, wait(58, 58, 58)), gate = h("div", {}, now.address && wait(58));
       loadBans(box);
-      return [title("Blocked", h("button.go.small", { type: "button", onclick: () => ban() }, pic("fresh"), "Block someone")), say("They can't use your script. If a key service can ban devices too, it happens there as well."), box];
+      if (now.address) loadGate(gate);
+      return [title("Blocked", h("button.go.small", { type: "button", onclick: () => ban() }, pic("fresh"), "Block someone")), say("They can't use your script. If a key service can ban devices too, it happens there as well."), gate, box];
     },
     posts() {
       if (!info.bot || !info.bot.ready) return [title("Announcements"), h("div.n-empty", {}, mark("bot", "big"), h("h2", {}, "This needs your Discord bot"), h("p", {}, now.address ? "Your server has no bot yet. Set one up, then write updates, warnings and giveaways here and post them in any channel." : "You're connected straight to a key service. Set up a bot, and you can write updates, warnings and giveaways here and post them in any channel."), h("button.go", { type: "button", onclick: setup }, "Set up a bot"))];
@@ -688,6 +695,35 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     };
     sheet(name ? `Block ${name}` : "Block someone", now.address ? "They get a screen with the reason, and nothing of your script." : "", h("div.fields", {}, a, b, f), h("div.row", {}, go2));
     if (!who2) a.input.focus();
+  }
+  // old versions of the script
+  async function loadGate(at) {
+    const back = await get("version");
+    if (back.late || !at.isConnected) return;
+    if (!back.ok) return at.replaceChildren();
+    const { rule, seen } = back, out = seen.filter((v) => v.off).reduce((sum, v) => sum + v.n, 0);
+    at.replaceChildren(h("button.n-row.n-gate", { type: "button", onclick: () => openGate(back, at) }, h("span.n-face", {}, glyph("history", 19)),
+      h("span", {}, h("b", {}, "Old versions"), h("small", {}, rule.oldest ? `Copies older than ${rule.oldest} ${rule.tell ? "get told to update" : "don't open"}${out > 0 ? `. ${some(out, "player")} from this week still ${out === 1 ? "has" : "have"} one` : ""}` : "Every copy of your script works. Stop the old ones here")),
+      h("em.pill" + (rule.oldest ? ".good" : ""), {}, rule.oldest ? "On" : "Off"), pic("more")));
+  }
+  function openGate(back, at) {
+    const { rule, seen } = back; let how = rule.tell ? "tell" : "stop", none = rule.none ? "old" : "fine";
+    const a = line("Oldest version that still works", { value: rule.oldest, hint: "1.5", most: 24, about: "Leave it empty to let every copy work." }), b = line("What they see", { value: rule.say, hint: "Get the newest one to go on.", need: false }), c = line("Where the newest one is", { value: rule.link, hint: "https://discord.gg/yourserver", need: false, about: "They can copy it." });
+    const ways = h("div.field.wide", {}, h("span", {}, "What happens to old copies"), chips([["stop", "They don't open"], ["tell", "They get told"]], () => how, (v) => { how = v; }, "What happens to old copies"));
+    const bare = h("div.field.wide", {}, h("span", {}, "Copies without a version"), chips([["old", "Count as old"], ["fine", "Still work"]], () => none, (v) => { none = v; }, "Copies without a version"), h("small", {}, "Those are from before your script had a Version line."));
+    const save = h("button.go", { type: "button" }, "Save");
+    save.onclick = async () => {
+      const typed = a.input.value.trim(), known = seen.some((v) => v.version && !lower(v.version, typed));
+      if (typed && !known && how === "stop" && !(await sure("Is your newest script out already?", `Nobody has started version ${typed} or a newer one in the last 7 days. If your newest script doesn't say Version = "${typed}" yet, it stops for everyone.`, "Turn it on", "Not yet"))) return;
+      const next = await doing(save, () => get("version", { set: { oldest: typed, tell: how === "tell", none: none === "old", say: b.input.value, link: c.input.value } }));
+      if (!next) return;
+      side.close();
+      toast(next.rule.oldest ? "Saved" : "Every copy works again");
+      if (at.isConnected) loadGate(at);
+    };
+    sheet("Old versions", "Stop old copies of your script, and tell people where the newest one is.", h("div.fields", {}, a, ways, bare, b, c), h("div.row", {}, save),
+      h("div.n-ids", {}, h("h3", {}, "Started in the last 7 days"), seen.length === 0 ? h("small", {}, "Nobody yet. Your script needs the player log for this list.") : seen.map((v) => h("p.n-two", {}, h("span", {}, v.version || "No version"), h("span", {}, `${some(v.n, "player")}${v.off ? (rule.tell ? ", gets told" : ", stopped") : ""}`)))),
+      h("div.n-ids", {}, h("h3", {}, "In your script"), h("small", {}, "Put this inside CreateWindow, and raise it with every update."), mono('Version = "1.5",')));
   }
   async function loadBans(box, ready) {
     const mine = ++turn, back = ready || await get("bans");

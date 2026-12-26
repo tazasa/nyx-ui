@@ -328,7 +328,7 @@ export function lines(s) {
     if (appeal) out.push("\t" + appeal);
     out.push("},");
   }
-  if (s.use.players || s.use.stats) out.push("PlayerLog = {", `\tServer = ${quote(at)},`, ...(s.use.stats ? ["\tAnalytics = true,"] : []), ...(s.use.players ? of(find("players")).map((l) => `\t${l},`) : []), "},");
+  if (s.use.players || s.use.stats) out.push('Version = "1.0",', "PlayerLog = {", `\tServer = ${quote(at)},`, ...(s.use.stats ? ["\tAnalytics = true,"] : []), ...(s.use.players ? of(find("players")).map((l) => `\t${l},`) : []), "},");
   const icons = s.use.icons ? ["local Icons = Nyx:AddUserIcons({", `\tServer = ${quote(at)},`, ...of(find("icons")).map((l) => `\t${l},`), ...(value(s, "icons", "Icon") ? [] : ['\tIcon = "star",']), "})"].join("\n") : "";
   const picker = icons && value(s, "icons", "Who") ? 'AddIconPicker({ Name = "Your icon", For = Icons, Flag = "MyIcon" })' : "";
   return { window: out.join("\n"), icons, picker };

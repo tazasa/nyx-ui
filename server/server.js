@@ -28,12 +28,13 @@ const ONLINE_EVERY = 300;
 let ONLINE_PER_DAY = 20000;
 let CHECKS_PER_DAY = 20000;
 const MOST_KEYS = 25;
-const SHAPE = 38;
-const VERSION = "2.45.1";
+const SHAPE = 39;
+const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
+const VERSION = "2.46.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
-  players: ["user", "name", "device", "id", "key", "first", "last", "runs", "refused", "app", "kind", "game", "pass", "seen", "job"],
+  players: ["user", "name", "device", "id", "key", "first", "last", "runs", "refused", "app", "kind", "game", "pass", "seen", "job", "ver"],
   blocks: ["what", "name", "reason", "made", "until", "hit"],
   trials: ["device", "began", "used", "paid", "keyed"],
   days: ["day", "runs", "people", "fresh", "refused", "keyed", "trials", "blocked", "peak", "minutes"],
@@ -41,7 +42,7 @@ const MOVES = {
   posts: ["id", "made", "who", "state", "at", "channel", "message", "body"],
   passes: ["hash", "made"],
 };
-const CARRY = ["look", "place", "bans", "base", "tick", "emojis", "logo", "shelf", "about"];
+const CARRY = ["look", "place", "bans", "base", "tick", "emojis", "logo", "shelf", "about", "release"];
 const STATS_EVERY = 900;
 const STATS_DAYS = 400;
 let BUSY_DAY = 2000;
@@ -492,6 +493,20 @@ ${times("term", ["1h", "1d", "7d", "30d", "permanent"])}
 </select></label></form>
 <div class="wide"><table><thead><tr><th>Blocked</th><th>Reason</th><th>Time left</th><th>Since</th><th></th></tr></thead><tbody id="stops"></tbody></table></div>
 </div>
+<div class="box"><div class="head"><h2>Old versions</h2><span class="count" id="gate-now"></span></div>
+<p>Stop old copies of your script. Everyone who runs one gets told to update. ${help("stop-old-versions", "How it works")}.</p>
+<form id="gate">
+<label>Oldest version that still works<input id="gate-old" maxlength="24" placeholder="1.5"></label>
+<label>What happens<select id="gate-how"><option value="stop">The old one doesn't open</option><option value="tell">It opens, with a notification</option></select></label>
+<label>Copies without a version<select id="gate-none"><option value="yes">Count as old</option><option value="no">Still work</option></select></label>
+<label>What they see<input id="gate-say" maxlength="200" placeholder="Get the newest one to go on."></label>
+<label>Where the newest one is<input id="gate-link" maxlength="200" placeholder="https://discord.gg/yourserver"></label>
+<button>Save</button>
+</form>
+<p class="hint" id="gate-warn" hidden></p>
+<div class="wide"><table><thead><tr><th>Version</th><th>Players in 7 days</th><th></th></tr></thead><tbody id="gate-list"></tbody></table></div>
+<p class="hint">Leave the version empty to let every copy work again.</p>
+</div>
 <div class="box"><h2>Turn it on in your script</h2>
 <p>Put this inside <b>Nyx:CreateWindow</b>. It works with or without keys. Players see a short line about what is saved, and you can ${help("telling-players", "turn that off")}.</p>
 ${show.players}
@@ -707,6 +722,7 @@ function stop(who) {
   return { do: "block", who, reason: $("reason").value, lasts: $("term").value };
 }
 async function meet() {
+  ask({ do: "version" }).then(gated);
   const back = await ask({ do: "players", find: $("whom").value, sort: $("rank").value });
   if (!back) return;
   const n = back.sums;
@@ -1018,6 +1034,25 @@ $("backup").onclick = async () => {
 };
 $("seek").onsubmit = (e) => { e.preventDefault(); meet(); };
 $("hunt").onsubmit = (e) => { e.preventDefault(); tested(); };
+function gated(back) {
+  if (!back.ok) return say(back.message);
+  const { rule } = back;
+  [$("gate-old").value, $("gate-how").value, $("gate-none").value, $("gate-say").value, $("gate-link").value] = [rule.oldest, rule.tell ? "tell" : "stop", rule.none ? "yes" : "no", rule.say, rule.link];
+  $("gate-now").textContent = rule.oldest ? "On from " + rule.oldest : "Off";
+  $("gate-warn").textContent = back.alone ? ${JSON.stringify(ALONE)} : "";
+  $("gate-warn").hidden = !back.alone;
+  $("gate-list").replaceChildren(...back.seen.map((v) => {
+    const row = document.createElement("tr");
+    for (const text of [v.version || "No version", String(v.n), v.off ? (rule.tell ? "Gets told" : "Stopped") : "Works"]) row.append(Object.assign(document.createElement("td"), { textContent: text }));
+    return row;
+  }));
+}
+$("gate").onsubmit = async (e) => {
+  e.preventDefault();
+  const back = await ask({ do: "version", set: { oldest: $("gate-old").value, tell: $("gate-how").value === "tell", none: $("gate-none").value === "yes", say: $("gate-say").value, link: $("gate-link").value } });
+  gated(back);
+  if (back.ok) say(back.rule.oldest ? "Saved. Copies older than " + back.rule.oldest + (back.rule.tell ? " get told." : " don't open anymore.") : "Saved. Every copy works.");
+};
 $("stop").onsubmit = async (e) => {
   e.preventDefault();
   const back = await ask(stop($("target").value));
@@ -1137,6 +1172,7 @@ async function prepare(db) {
   await addColumn(db, "players", "game", "TEXT");
   await addColumn(db, "players", "pass", "TEXT");
   await addColumn(db, "players", "job", "TEXT");
+  await addColumn(db, "players", "ver", "TEXT");
   await addColumn(db, "blocks", "until");
   await addColumn(db, "blocks", "hit");
   await addColumn(db, "trials", "keyed");
@@ -1194,6 +1230,45 @@ async function blocked(db, who) {
   return { ok: false, blocked: true, message: row.reason || BLOCKED, reason: row.reason || NO_REASON, left: row.until === null ? 0 : row.until - now, id: who.device ? await quietly(() => deviceId(db, who.device), shortId(who.device, 0)) : undefined };
 }
 
+// which versions of the script still work
+const readVersion = (v) => {
+  const text = label(typeof v === "number" ? String(v) : v, 24);
+  return /\d/.test(text) ? text : "";
+};
+function older(a, b) {
+  const [x, y] = [a, b].map((v) => (v.match(/\d+/g) || []).slice(0, 6).map(Number));
+  for (let i = 0; i < 6; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0);
+  return false;
+}
+const RELEASE = { oldest: "", tell: false, none: true, say: "", link: "" }, OUTDATED = "This version of the script doesn't work anymore. Get the newest one to go on.";
+const readRelease = (text) => ({ ...RELEASE, ...parse(text, {}) });
+
+async function outdated(db, version) {
+  const row = await db.prepare("SELECT value FROM bot WHERE name = 'release'").first(), rule = readRelease(row && row.value), mine = readVersion(version);
+  if (!rule.oldest || (mine ? !older(mine, rule.oldest) : !rule.none)) return null;
+  return { tell: rule.tell, oldest: rule.oldest, message: rule.say || OUTDATED, plain: !rule.say, link: rule.link };
+}
+
+const turnedAway = ({ oldest, message, plain, link }) => ({ ok: false, blocked: true, old: true, oldest, message, reason: message, plain, link });
+
+async function setRelease(db, ask) {
+  const text = (v, most) => (typeof v === "string" ? v.trim().slice(0, most) : ""), oldest = readVersion(ask.oldest), typed = text(String(ask.oldest ?? ""), 40), link = text(ask.link, 200);
+  if (typed && !oldest) throw trouble("A version needs a number in it, like 1.5.");
+  if (link && !/^https?:\/\/[^\s"<>]+$/.test(link)) throw trouble("The link has to start with https://.");
+  const rule = { oldest, tell: ask.tell === true, none: ask.none !== false, say: text(ask.say, 200), link };
+  await saveBot(db, "release", rule);
+  return rule;
+}
+
+async function versions(db) {
+  const now = Math.floor(Date.now() / 1000), [rows, row] = await db.batch([
+    db.prepare("SELECT COALESCE(ver, '') AS version, COUNT(*) AS n, MAX(last) AS last FROM players WHERE last > ? AND runs > 0 GROUP BY ver ORDER BY n DESC LIMIT 40").bind(now - 7 * DAY),
+    db.prepare("SELECT value FROM bot WHERE name = 'release'"),
+  ]), rule = readRelease(row.results[0] && row.results[0].value), off = (v) => !!rule.oldest && (v ? older(v, rule.oldest) : rule.none);
+  const seen = rows.results.map((v) => ({ ...v, off: off(v.version) })).sort((a, b) => (!a.version - !b.version) || (older(a.version, b.version) ? 1 : older(b.version, a.version) ? -1 : 0));
+  return { rule, seen, alone: !!rule.oldest && !seen.some((v) => v.version && !v.off) };
+}
+
 function remember(db, who, came, key, pass) {
   return who.device ? quietly(() => record(db, who, came, key, pass), shortId(who.device, 0)) : undefined;
 }
@@ -1213,8 +1288,8 @@ async function record(db, who, came, key, pass = null) {
   const old = await db.prepare("SELECT last, runs, refused FROM players WHERE user = ?").bind(who.user).first();
   const here = came && (!old || old.runs === 0), first = came && (here || old.last < Math.floor(now / DAY) * DAY);
   await db.batch([db.prepare(
-    `INSERT INTO players (user, name, device, id, key, first, last, runs, refused, job, pass) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, NULLIF(?10, ''), CASE WHEN ?7 = 0 THEN NULL WHEN ?9 IS NOT NULL THEN ?9 WHEN EXISTS (SELECT 1 FROM trials WHERE device = ?3 AND began > 0 AND COALESCE(keyed, 0) = 0) THEN '{"k":"trial"}' END) ON CONFLICT (user) DO UPDATE SET name = excluded.name, device = excluded.device, id = excluded.id, key = COALESCE(excluded.key, players.key), last = excluded.last, runs = players.runs + excluded.runs, refused = players.refused + excluded.refused, job = CASE WHEN ?10 IS NULL THEN players.job ELSE excluded.job END, pass = CASE WHEN excluded.runs > 0 THEN excluded.pass ELSE players.pass END`
-  ).bind(who.user, who.name, who.device, id, key, now, came ? 1 : 0, came ? 0 : 1, pass, who.job ?? null), count(db, came ? { runs: 1, people: first ? 1 : 0, fresh: here ? 1 : 0 } : { refused: 1 })]);
+    `INSERT INTO players (user, name, device, id, key, first, last, runs, refused, job, ver, pass) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, NULLIF(?10, ''), ?11, CASE WHEN ?7 = 0 THEN NULL WHEN ?9 IS NOT NULL THEN ?9 WHEN EXISTS (SELECT 1 FROM trials WHERE device = ?3 AND began > 0 AND COALESCE(keyed, 0) = 0) THEN '{"k":"trial"}' END) ON CONFLICT (user) DO UPDATE SET name = excluded.name, device = excluded.device, id = excluded.id, key = COALESCE(excluded.key, players.key), last = excluded.last, runs = players.runs + excluded.runs, refused = players.refused + excluded.refused, job = CASE WHEN ?10 IS NULL THEN players.job ELSE excluded.job END, ver = COALESCE(excluded.ver, CASE WHEN ?10 IS NULL THEN players.ver END), pass = CASE WHEN excluded.runs > 0 THEN excluded.pass ELSE players.pass END`
+  ).bind(who.user, who.name, who.device, id, key, now, came ? 1 : 0, came ? 0 : 1, pass, who.job ?? null, who.ver || null), count(db, came ? { runs: 1, people: first ? 1 : 0, fresh: here ? 1 : 0 } : { refused: 1 })]);
   if (came) await note(db, here && (await feed(db)).tells?.includes("new") ? "new" : "start", who.user);
   else if (((old ? old.refused : 0) + 1) % 5 === 0) await note(db, "wrong", who.user, String(old.refused + 1));
   const today = Math.floor(now / DAY);
@@ -1243,12 +1318,16 @@ async function visit(db, ask) {
   if (ask.still === true) return still(db, who, ask);
   const stop = await blocked(db, who);
   if (stop) return answer(stop);
+  const old = await quietly(() => outdated(db, ask.version), null);
+  if (old && !old.tell) return answer(turnedAway(old));
+  const news = old ? { outdated: old } : {};
   if (ask.look === true) {
     await quietly(() => note(db, "open", who.user, who.name));
-    return answer({ ok: true, look: true });
+    return answer({ ok: true, look: true, ...news });
   }
+  who.ver = readVersion(ask.version);
   who.job = readJob(ask.job);
-  return answer({ ok: true, id: await remember(db, who, true, null, readPass(ask.access)) });
+  return answer({ ok: true, id: await remember(db, who, true, null, readPass(ask.access)), ...news });
 }
 
 async function trial(db, ask) {
@@ -1294,6 +1373,9 @@ async function check(db, ask) {
     const { first, ...back } = await judge(db, key, who.user, false);
     return answer({ ...back, look: true, wait: await quietly(() => checkPace(db, ask.every), ONLINE_EVERY) });
   }
+  const old = await quietly(() => outdated(db, ask.version), null);
+  if (old && !old.tell) return answer(turnedAway(old));
+  who.ver = readVersion(ask.version);
   const { first, ...back } = await judge(db, key, who.user);
   if (first) {
     await quietly(async () => {
@@ -1576,6 +1658,10 @@ async function manage(request, db, ask, secret, later) {
     return answer({ ok: true, also: at.map((g) => SERVICES[g.id].name), missing: missing.map((m) => m.say) });
   }
   if (["players", "block", "unblock", "forget"].includes(ask.do)) return people(db, ask);
+  if (ask.do === "version") {
+    if (ask.set && typeof ask.set === "object") await setRelease(db, ask.set);
+    return answer({ ok: true, ...(await versions(db)) });
+  }
   if (ask.do === "make") {
     const { count, days } = ask;
     const lasts = ask.lasts !== undefined ? readTime(ask.lasts) : Number.isInteger(days) && days >= 0 && days <= 3650 ? days * DAY : null;
@@ -2753,6 +2839,7 @@ const PAGES = {
   keys: ["Keys", "Which service the bot uses for keys"],
   panel: ["Panel", "The numbers and buttons in /panel"],
   say: ["Announcements", "Where they go, who gets pinged, who can post"],
+  release: ["Old versions", "Stop old copies of your script"],
   log: ["Staff log", "What gets written down"],
   places: ["Channels and staff", "Where the bot posts and who can use it"],
 };
@@ -3430,6 +3517,13 @@ function settingsForm(bot, what) {
   if (what === "colors") return form("set|nyx|colors", "Your own colors", [["color", "Main color"], ["good", "When something worked"], ["bad", "When something went wrong"]].map(([id, label]) => ({ id, label, about: "Like #ff6b4a. Empty is the normal one", most: 7, start: hex(bot.look[id]) })));
   if (what === "line") return form("set|nyx|line", "Your own line", [{ id: "text", label: "At the bottom of every message", about: "Like a link to your Discord. Empty takes it away", most: 200, start: bot.look.line }]);
   if (what === "filled") return form("set|nyx|filled", "Already filled in", [{ ...TIME_FIELD, about: "20m, 3h, 10d, 20mo or lifetime. Empty is 30d", must: false, start: bot.look.filled.time }, { id: "count", label: "How many", about: `1 to ${MOST_KEYS}`, most: 2, start: bot.look.filled.count }, { id: "note", label: "Note", about: "Only staff see it", most: 60, start: bot.look.filled.note }]);
+  if (what === "release") {
+    const rule = readRelease(bot.rows.release);
+    return form("set|nyx|release", "Old versions", [
+      { id: "oldest", label: "Oldest version that still works", about: "Like 1.5. Empty lets every copy work", most: 24, must: false, start: rule.oldest },
+      { id: "text", label: "What they see", about: "Empty is the normal text", most: 200, start: rule.say }, { id: "link", label: "Where the newest one is", about: "Like your Discord invite. They can copy it", most: 200, start: rule.link },
+    ]);
+  }
   if (what === "leave") return form("set|nyx|leave", "Leave things out", [{ id: "text", label: "One in each line", about: "A feature like Visuals: Fullbright, or a whole section like Visuals", most: 2500, long: true, start: bot.look.used.skip.join("\n") }]);
   const id = Object.hasOwn(WORDS, what) ? what : "new", w = WORDS[id], title = !Object.hasOwn(NEWS, id);
   return form("set|nyx|word:" + id, w.name.slice(0, 45), [
@@ -3504,6 +3598,14 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     await stillThere(db, bot, await unseal(bot.rows.token, secret));
     const fresh = Object.keys(bot.shelf).filter((id) => !had.includes(id)).map((id) => `:${bot.shelf[id].name}:`);
     said = fresh.length > 0 ? `Found ${fresh.slice(0, 20).map((n) => `\`${n}\``).join(" ")}${fresh.length > 20 ? ` and ${fresh.length - 20} more` : ""}` : "Nothing new there.";
+  } else if (what === "release" || what === "older" || what === "bare") {
+    page = "release";
+    const rule = readRelease(bot.rows.release);
+    if (what === "release") Object.assign(rule, { oldest: values.oldest || "", say: text, link: values.link || "" });
+    if (what === "older" && list[0]) rule.tell = list[0] === "tell";
+    if (what === "bare" && list[0]) rule.none = list[0] === "old";
+    bot.rows.release = JSON.stringify(await setRelease(db, rule));
+    if (what === "release") tell(rule.oldest.trim() ? `${rule.tell ? "tells" : "stops"} copies of the script older than **${clean(rule.oldest.trim())}**` : "lets every version of the script work", "settings");
   } else if (what === "logs") {
     page = "log";
     await keep({ logs: some(LOGS) }, false);
@@ -3725,6 +3827,18 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     menu("length", "How long", LENGTHS, [look.length]), menu("size", "How big the posts are", HEIGHTS, [look.size]), many("facts", "Nothing extra about people", FACTS, look.facts, 0), many("jobs", "No JobId", JOBS, look.jobs, 0), menu("time", "Time", TIMES, [look.time]),
     [look.merge ? go("A line for everything", "list", "merge:off") : go("One line per person", "list", "merge:on"), go("Change the words", "note", "go:words"), go("Preview", "search", "see:feed", 1)],
   ]);
+  if (here === "release") {
+    const { rule, seen, alone } = await versions(db);
+    return show("release", "Old versions", [
+      rule.oldest ? `Copies older than **${clean(rule.oldest)}** ${rule.tell ? "still open, with a notification" : "don't open anymore"}.` : "Every copy of your script works right now.",
+      alone && `${draw.face("warn")} ${ALONE}`,
+      seen.length > 0 && `**Started in the last 7 days:**\n${seen.slice(0, 15).map((v) => `${v.version ? "`" + v.version.replaceAll("`", "") + "`" : "No version"} ${big(v.n)} ${v.n === 1 ? "player" : "players"}${v.off ? (rule.tell ? ", gets told" : ", stopped") : ""}`).join("\n")}`,
+    ].filter(Boolean).join("\n\n"), [
+      menu("older", "What happens to old copies", { stop: ["They don't open", "A card says to update"], tell: ["They get told", "They open, with a notification"] }, [rule.tell ? "tell" : "stop"]),
+      menu("bare", "Copies without a version", { old: ["Count as old", "Copies from before you added Version"], fine: ["Still work", "Only copies that say an old version stop"] }, [rule.none ? "old" : "fine"]),
+      [go(rule.oldest ? "Change it" : "Set the oldest version", "note", "form:release", 1)],
+    ]);
+  }
   if (here === "log") return show("log", "Staff log", `${bot.place.log ? `Goes to <#${bot.place.log}>.` : "Pick a channel for it under **Channels and staff** first."}\n**Writes down:** ${names(LOGS, look.logs)}\nIf the server has a problem, that's always written down.`, [many("logs", "Nothing", LOGS, look.logs, 0)]);
   if (here === "words") return show("words", "Words", "Pick a message, and write it the way you like.", [menu("write", "Pick a message", Object.fromEntries(Object.entries(WORDS).map(([k, w]) => [k, look.words[k] === "-" ? [w.name, "Left out"] : look.words[k] || look.faces[k] ? [w.name, "Yours"] : w.name])), [])]);
   if (here === "word") {
@@ -4663,6 +4777,14 @@ async function desk({ db, request, secret, later }, ask) {
     return ok({ total, names: names.slice(0, 200).map((n) => ({ at: n.id, name: n.name, about: n.id === "nyx" ? "" : n.about, user: n.id === "nyx" ? n.about : "", job: forApp(n.job), open: n.id === "nyx" || !!n.open })), missing: says(missing) });
   }
 
+  if (what === "version") {
+    if (ask.set && typeof ask.set === "object") {
+      const rule = await setRelease(db, ask.set);
+      tell(rule.oldest ? `${rule.tell ? "tells" : "stops"} copies of the script older than **${clean(rule.oldest)}**` : "lets every version of the script work", "settings");
+    }
+    return ok(await versions(db));
+  }
+
   if (what === "bans") {
     const { all, missing } = await shutOut(ctx);
     return ok({ bans: all.slice(0, 500), total: all.length, missing: says(missing) });
@@ -5131,7 +5253,7 @@ export default {
 
     const icons = path === "/";
     const no = (message, status) => answer(icons ? { error: message } : { ok: false, message }, status);
-    if (!icons && path !== "/check" && path !== "/player" && path !== "/trial" && path !== "/admin") return no("Nothing here.", 404);
+    if (!icons && path !== "/check" && path !== "/player" && path !== "/trial" && path !== "/version" && path !== "/admin") return no("Nothing here.", 404);
 
     try {
       const fast = icons || path === "/admin" ? await tooFast(request, env.ICON_LIMIT, ICONS_PER_MINUTE, path) : await tooFast(request, env.LIMIT, TRIES_PER_MINUTE, path);
@@ -5153,6 +5275,10 @@ export default {
       await prepare(env.DB);
       if (icons) return await share(env.DB, ask);
       if (path === "/admin") return await manage(request, env.DB, ask, secret, ctx && ctx.waitUntil ? (work) => ctx.waitUntil(quietly(work)) : null);
+      if (path === "/version") {
+        const old = await outdated(env.DB, ask.version);
+        return answer({ ok: true, old: !!old, ...(old || {}) });
+      }
       const back = await (path === "/player" ? visit : path === "/trial" ? trial : check)(env.DB, ask);
       behind(env.DB, ctx, secret);
       return back;

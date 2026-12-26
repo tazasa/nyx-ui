@@ -104,6 +104,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | `examples/demo.lua` | The demo menu, using every element. |
 | `examples/billboards.lua` | Eight ready-made player card styles to try and copy. |
 | `examples/icons.lua` | A full menu for icons over heads: picker, sharing switch and size. |
+| `examples/version.lua` | A script that stops its old versions, or loads the newest one. |
 | `examples/keys.lua` | A menu with keys from Luarmor, and your own server as the fallback. |
 | `server/` | The small server that shares icons, logs players, can check keys and runs your Discord bot, and [how to set up your own](server/README.md), on Cloudflare or [another host](DOCS.md#on-another-host). |
 | `examples/overlays.lua` | Ready-made panels, target card, lists and action bar to try and copy. |

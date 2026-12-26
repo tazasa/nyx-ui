@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.45.1. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.46.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -26,6 +26,7 @@ Version 2.45.1. This file lists every option, method and field the library has, 
 | Change the key button at the top right | [The key button](#the-key-button) |
 | Only allow certain games | [Supported games](#supported-games) |
 | See who runs your script, or block someone | [Player log](#player-log) |
+| Stop people from running old copies of my script | [Stop old versions](#stop-old-versions) |
 | Make keys and block people from Discord | [Discord bot](#discord-bot) |
 | Get stats, reports and activity in a Discord channel | [Analytics](#analytics) |
 | Stop people whose executor can't run it | [Blocking unsupported executors](#blocking-unsupported-executors) |
@@ -65,6 +66,7 @@ Version 2.45.1. This file lists every option, method and field the library has, 
 - [Notifications](#notifications)
 - [Dialogs](#dialogs)
 - [Update notice](#update-notice)
+- [Stop old versions](#stop-old-versions): [with a file on GitHub](#with-a-file-on-github), [with your own server](#with-your-own-server), [load the newest one instead](#load-the-newest-one-instead), [options](#version-gate-options), [what it can't do](#what-it-cant-do)
 - [Tooltips](#tooltips)
 - [Search](#search)
 - [Keybind list](#keybind-list)
@@ -152,6 +154,7 @@ The files:
 | `examples/demo.lua` | The demo menu on its own. It uses every feature. |
 | `examples/billboards.lua` | Eight ready-made [billboard](#billboards) styles to try and copy. |
 | `examples/icons.lua` | A full menu for [icons over heads](#user-icons). |
+| `examples/version.lua` | A script that [stops its old versions](#stop-old-versions), or loads the newest one. |
 | `examples/keys.lua` | A menu with keys from [Luarmor](#key-services), and [your own server](#your-own-server) as the fallback. |
 | `server/` | [The small server](#your-own-server) that checks keys and shares icons, with a button to set up your own. |
 | `examples/overlays.lua` | Ready-made [panels](#panels), a [target card](#target-card), [lists](#live-lists) and an [action bar](#action-bar) to try and copy. |
@@ -275,6 +278,8 @@ local Window = Nyx:CreateWindow({
 | `BlockUnsupported` | boolean or table | `false` | `true` stops your script on executors that can't run it. See [Blocking unsupported executors](#blocking-unsupported-executors). |
 | `PlayerLog` | boolean, string or table | off | Logs who runs your script on your own server, where you can block people. See [Player log](#player-log). |
 | `ExecutorSupport` | table or function | worked out by itself | Decide the executor colour yourself. See [Executor support](#deciding-the-colour-yourself). |
+| `Version` | string | - | Your script's version, like `"1.5"`. Goes to your server with each start, so you can [stop old versions](#stop-old-versions). |
+| `VersionGate` | table | off | Stops old copies of your script, or loads the newest one instead. See [Stop old versions](#stop-old-versions). |
 | `Changelog` | table | off | Shows a "What's new" dialog once after you update your script. See [Update notice](#update-notice). |
 
 **Look**
@@ -1537,6 +1542,110 @@ Nyx:CreateWindow({
 4. Otherwise it waits until the menu is open with nothing else in front of it (the startup animation, the key card, another pop-up), then 1.3 seconds more, and shows the dialog. The version is saved as it shows.
 
 It needs `readfile` and `writefile` to remember. On executors without them, it never shows, unless `Always = true`. Any version different from the saved one counts as new, so going back to an older version shows it too.
+
+---
+
+## Stop old versions
+
+GitHub keeps every old version of a file. With this, an old copy of your script asks if it still works before it opens. If not, people see a card that says to update, or the newest version loads by itself.
+
+You need two things: your script says which version it is, and one place says which versions still work. That place is a small file on GitHub or your own Nyx server.
+
+#### With a file on GitHub
+
+Free, and you need no server. Make a file called `version.txt` next to your script, with only the oldest version that still works in it:
+
+```
+1.5
+```
+
+Then put this in your script:
+
+```lua
+Nyx:CreateWindow({
+	Title = "My Hub",
+	Credit = "Both",
+	Version = "1.5",
+	VersionGate = {
+		File = "https://raw.githubusercontent.com/you/my-hub/main/version.txt",
+		Get = { Discord = "https://discord.gg/yourserver" },
+	},
+})
+```
+
+**When you update:** first upload the new script with a higher `Version`, then change the number in `version.txt`. GitHub can take about 5 minutes until everyone gets the new file.
+
+Everything after the first line of the file is what people see on the card. Without it, they see the normal text. The address has to lead to the branch (`main` in the example). An address with a commit's long number in it always shows the old file.
+
+A file can only stop copies that already have `VersionGate` in them. For older ones, use your server.
+
+#### With your own server
+
+If your script has a [player log](#player-log) or keys from [your own server](#your-own-server), one line is enough:
+
+```lua
+Version = "1.5",
+```
+
+Then set the oldest version that still works. You can do that in three places, they all change the same thing:
+
+- **In Discord:** `/settings`, **Old versions**.
+- **In [the Nyx app](#the-nyx-app):** **Blocked**, **Old versions**.
+- **On your server's page:** **Players**, **Old versions**.
+
+You also see there which versions people started in the last 7 days.
+
+This stops old copies you made **before** you knew about any of this too, if they have the player log or keys from your server and load Nyx from GitHub. They don't say a version, and that counts as old. You can change that with **Copies without a version**.
+
+> **Put `Version` in your newest script first.** If you set the oldest version before your newest script has the line, it stops for everyone. All three places warn you when nobody has started that version yet.
+
+Without a player log and keys from your server, add `VersionGate = { Server = "https://your-worker.your-name.workers.dev" }`.
+
+Nobody is thrown out while they play. The version counts when someone starts the script or types a key. It needs version 2.46 or newer of your server.
+
+#### Load the newest one instead
+
+With `Newest`, nobody sees a card. The old copy loads your newest script and stops itself:
+
+```lua
+VersionGate = {
+	File = "https://raw.githubusercontent.com/you/my-hub/main/version.txt",
+	Newest = "https://raw.githubusercontent.com/you/my-hub/main/hub.lua",
+},
+```
+
+If the newest one can't be loaded, or it says it's old too, the card shows. So it never goes around in circles.
+
+#### Version gate options
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Version` | string | the one of the window | Your script's version. Numbers are compared part by part, so `1.10` is newer than `1.9`. Write it as text, because `1.10` without quotes is `1.1`. |
+| `File` | string | - | Address of a file with the oldest version that still works. |
+| `Server` | string | the one of `PlayerLog` or your Nyx keys | Your server's address. Not used when there's a `File`. |
+| `Newest` | string | - | Address of your newest script. It's loaded instead of the old one. |
+| `Old` | string | `"Stop"` | `"Tell"` opens old copies too, with a notification. Only for `File`: with a server, you pick it on the server. |
+| `Message` | string | a short text | What people see, when the file or server has no text. |
+| `Get` | table or string | the server's link | `{ Discord = link }` or `{ Web = link }`. A button on the card copies it. |
+| `WhenDown` | string | `"Open"` | What happens when GitHub or your server doesn't answer. `"Stop"` doesn't open the menu until it does. |
+| `OnOld` | function | - | `function(version, oldest)`, called when an old copy is stopped. |
+
+**Check before anything else.** `CreateWindow` never returns for an old copy, so nothing below it runs. Code above it does. To check at the very top of your script, use `CheckVersion`. It returns `true` when everything is fine, and `false` when the version is only told or couldn't be checked because an option is missing. An old copy stops there:
+
+```lua
+Nyx:CheckVersion({
+	Version = "1.5",
+	File = "https://raw.githubusercontent.com/you/my-hub/main/version.txt",
+})
+```
+
+#### What it can't do
+
+It makes old versions harder to use, not impossible. A script people can read is a script people can change: someone who edits the number in an old copy, or takes the lines out, gets past it. These help:
+
+- **Keep the code away from a public repo.** What was never public can't be found in its history. Obfuscating the script before you upload it makes the number harder to change.
+- **Use keys.** With keys from your own server, an old copy needs an answer from it, and gets a no.
+- **Change what an old copy needs.** If your script uses something of your own that lives online, move it with the update.
 
 ---
 
@@ -4753,6 +4862,7 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 | `/online` | Who's using your script right now. See [who's online](#whos-online). |
 | `/ban`, `/unban`, `/bans` | Blocks people by Roblox name, user ID, [Nyx ID or HWID](#nyx-id-or-hwid), with a time and a reason, and lets them back in. With Junkie, their devices are banned there too. |
 | `/announce` | Posts [announcements](#announcements) in one of your channels, now or later. |
+| `/settings`, **Old versions** | Stops [old copies of your script](#stop-old-versions). |
 | `/trial` | Gives a device a [new free trial](#giving-someone-a-new-trial). |
 | `/settings` | Changes [how the bot looks and what it says](#changing-how-the-bot-looks). Only for admins. |
 
@@ -4782,6 +4892,7 @@ Type `/settings`. Everything there is a menu or a button, it's saved right away,
 | **Keys** | [Which service the bot uses for keys](#which-service-the-bot-uses-for-keys): ask every time, or always the same one. Also what's already filled in when you make a key. |
 | **Panel** | Which numbers and buttons `/panel` has. |
 | **Announcements** | Which channel, ping and kind an [announcement](#announcements) starts with, and who can post them. |
+| **Old versions** | The [oldest version of your script](#stop-old-versions) that still works, what happens to older ones, and who runs what. |
 | **Staff log** | What gets written down: keys, blocks, new free trials, announcements and settings. |
 | **Channels and staff** | Where the bot posts, and who can use it. |
 
@@ -6213,7 +6324,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.45.1"`. |
+| `Nyx.Version` | string | `"2.46.0"`. |
 
 ### Window
 

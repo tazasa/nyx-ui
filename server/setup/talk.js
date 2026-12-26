@@ -6,9 +6,9 @@ import { chooser } from "./chooser.js";
 const HEADS = {
   theme: "Color", style: "Card", title: "Titles", emojis: "Emojis", extras: "Extras", logos: "How they're shown", parts: "What it shows", top: "Lists", reports: "Which ones", hour: "When", quick: "Quick pick", tells: "What gets posted", every: "How often",
   most: "How many lines", length: "How long", facts: "What they say about people", jobs: "Where the JobId shows", time: "Time", logs: "What gets written down", main: "Where keys go", write: "Messages",
-  counts: "What counts", shape: "How it looks", value: "Numbers", names: "Names", many: "How many", skip: "Leave out",
+  older: "What happens to old copies", bare: "Copies without a version", counts: "What counts", shape: "How it looks", value: "Numbers", names: "Names", many: "How many", skip: "Leave out",
 };
-const ICONS = { keys: "key", look: "palette", logos: "smile", stats: "bar-chart-3", used: "star", report: "calendar", feed: "activity", lines: "align-left", words: "pencil", log: "list", panel: "layout-grid", say: "megaphone", places: "hash" };
+const ICONS = { keys: "key", look: "palette", logos: "smile", stats: "bar-chart-3", used: "star", report: "calendar", feed: "activity", lines: "align-left", words: "pencil", release: "history", log: "list", panel: "layout-grid", say: "megaphone", places: "hash" };
 const LOOKS = { look: "see:lines", feed: "see:feed", lines: "see:lines", logos: "see:lines", stats: "see:stats", used: "see:used", report: "see:report" };
 const FLOAT = 0xe000;
 

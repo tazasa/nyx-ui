@@ -1,4 +1,4 @@
--- Nyx UI v2.45.1 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.46.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.45.1
+--[[ Nyx UI v2.46.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.45.1",
+	Version = "2.46.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -6450,9 +6450,14 @@ function Extra.LogAnswer(log, back)
 	if back.blocked == true then
 		local why = type(back.reason) == "string" and back.reason or back.message
 		if type(why) ~= "string" or not why:find("%S") or why == "You can't use this script." then why = "No reason given." end
-		log.Blocked = why:sub(1, 200)
+		log.Blocked, log.Old = why:sub(1, 200), nil
 		log.Ends = Extra.EndsAt(back.left)
+		if back.old == true then
+			log.Old = Extra.GateOld(back.oldest, back.plain ~= true and back.reason, back.link, true)
+			log.Blocked = log.Old and log.Old.Say or nil
+		end
 	else
+		if type(back.outdated) == "table" then Extra.GateOld(back.outdated.oldest, back.outdated.plain ~= true and back.outdated.message, back.outdated.link, false) end
 		log.Blocked = nil
 		if back.ok == true and back.look ~= true then log.Done = true end
 	end
@@ -6509,7 +6514,8 @@ function Extra.AppealLink(v, where)
 	end
 	link = type(link) == "string" and link:gsub("%s", "") or ""
 	if link == "" then
-		Report(where or "PlayerLog", "Appeal needs a link, like Appeal = { Discord = \"https://discord.gg/yourserver\" } or Appeal = { Web = \"https://your.site/appeal\" }")
+		local name = where == "VersionGate" and "Get" or "Appeal"
+		Report(where or "PlayerLog", name .. " needs a link, like " .. name .. " = { Discord = \"https://discord.gg/yourserver\" } or " .. name .. " = { Web = \"https://your.site\" }")
 		return nil
 	end
 	if discord and not link:find("[/%.]") then link = "discord.gg/" .. link end
@@ -6530,6 +6536,150 @@ function Extra.LogPass(win)
 		plan = info.Tier and Extra.Cut(info.Tier, 40) or info.Premium and "premium" or nil, service = info.Service and Extra.Cut(tostring(info.Service), 30) or nil,
 	}
 end
+function Extra.VersionText(v)
+	if type(v) ~= "string" and type(v) ~= "number" then return nil end
+	local text = Extra.Cut((tostring(v):gsub("%s+", " ")), 24)
+	return text:find("%d") and text or nil
+end
+function Extra.OlderThan(a, b)
+	local function parts(v)
+		local out = {}
+		for n in v:gmatch("%d+") do
+			if #out < 6 then out[#out + 1] = tonumber(n) end
+		end
+		return out
+	end
+	local x, y = parts(a), parts(b)
+	for i = 1, 6 do
+		local p, q = x[i] or 0, y[i] or 0
+		if p ~= q then return p < q end
+	end
+	return false
+end
+function Extra.GateSetup(version, rule, log, ks)
+	Extra.Gate = nil
+	local o = type(rule) == "table" and rule or {}
+	local own = o.Version
+	if own == nil then own = version end
+	local text = Extra.VersionText(own)
+	if own ~= nil and not text then
+		Report("CreateWindow", "Version needs a number in it, like Version = \"1.5\"")
+	end
+	if rule == nil or rule == false then
+		if text then
+			Extra.Gate = { Version = text, Server = nil, File = nil, Newest = nil, Stop = true, Say = nil, Get = nil, Down = false, OnOld = nil, Tell = nil, Told = false, Alone = false }
+		end
+		return nil
+	end
+	local function link(v)
+		return type(v) == "string" and v:find("^https://%S+$") and v or nil
+	end
+	local server = type(o.Server) == "string" and o.Server ~= "" and Extra.ServerAt(o.Server) or log and log.Server or nil
+	for _, one in ipairs(ks and Extra.KeyEntries(ks) or {}) do
+		if server == nil and one.Mine and type(one.Opt.Server) == "string" then server = Extra.ServerAt(one.Opt.Server) end
+	end
+	local file = link(o.File)
+	if o.File ~= nil and not file then Report("VersionGate", "File needs to be an address that starts with https://") end
+	if o.Newest ~= nil and not link(o.Newest) then Report("VersionGate", "Newest needs to be an address that starts with https://") end
+	local gate = {
+		Version = text, Server = not file and server or nil, File = file, Newest = link(o.Newest), Stop = o.Old ~= "Tell",
+		Say = type(o.Message) == "string" and o.Message:find("%S") and Extra.Cut(o.Message, 200) or nil, Get = Extra.AppealLink(o.Get, "VersionGate"),
+		Down = o.WhenDown == "Stop", OnOld = o.OnOld, Tell = nil, Told = false, Alone = false,
+	}
+	Extra.Gate = gate
+	if not text then
+		Report("VersionGate", "needs Version, like Version = \"1.5\"")
+		return nil
+	end
+	if not gate.File and not gate.Server then
+		Report("VersionGate", "needs File or Server, the place that knows which versions still work")
+		return nil
+	end
+	return gate
+end
+function Extra.GateOld(oldest, say, get, stop)
+	local gate = Extra.Gate
+	local mine = gate and gate.Version or nil
+	local text = type(say) == "string" and say:find("%S") and Extra.Cut(say, 200) or gate and gate.Say
+		or "This version of the script doesn't work anymore. Get the newest one to go on."
+	local old = {
+		Say = text, Mine = mine or "Unknown", Oldest = Extra.VersionText(oldest), Get = gate and gate.Get or type(get) == "string" and get ~= "" and Extra.AppealLink(get, "VersionGate") or nil,
+	}
+	if stop == nil then stop = not gate or gate.Stop end
+	if gate and not stop then
+		gate.Tell = old
+		if not gate.Told then
+			gate.Told = true
+			Spawn(Extra.GateTell, gate)
+		end
+		return nil
+	end
+	return old
+end
+function Extra.GateTell(gate)
+	local old = gate.Tell
+	while not gate.Alone and not (Library.Windows[1] and Library.Windows[1].Visible) do
+		task.wait(0.2)
+		if Extra.Gate ~= gate or Extra.Stopped then return end
+	end
+	Library:Notify({ Title = "A newer version is out", Content = old.Say .. (old.Get and "\n" .. old.Get.Short or ""), Icon = "download", Duration = 12 })
+end
+function Extra.GateAsk(gate)
+	local oldest, say, get, stop
+	if gate.File then
+		local body = tostring(Extra.Within(20, function() return game:HttpGet(gate.File) end))
+		local first, rest = body:gsub("^\239\187\191", ""):match("^%s*([^\r\n]*)%s*(.*)$")
+		oldest = first and first:match("^[vV]?%d[%w%._%-]*") == first:gsub("%s+$", "") and Extra.VersionText(first) or nil
+		if not oldest then error("the first line of File isn't a version", 0) end
+		if not Extra.OlderThan(gate.Version, oldest) then return nil end
+		say = rest
+	else
+		local back = Extra.SeekTable(gate.Server .. "/version", { version = gate.Version })
+		if type(back.ok) ~= "boolean" or back.old == nil then error("Server isn't a Nyx server from version 2.46 or newer", 0) end
+		if back.old ~= true then return nil end
+		oldest, say, get, stop = back.oldest, back.plain ~= true and back.message, back.link, back.tell ~= true
+	end
+	return Extra.GateOld(oldest, say, get, stop)
+end
+function Extra.GateFirst(gate, title)
+	local over, late, since, stop = false, false, os.clock(), nil
+	Spawn(function()
+		local ok, back = pcall(Extra.GateAsk, gate)
+		if not ok then
+			Report("VersionGate", type(back) == "table" and back.Say or back)
+			back = gate.Down and { Say = "The version couldn't be checked. Look at your internet connection and run the script again.", Mine = gate.Version, Oldest = nil, Get = gate.Get, Down = true } or nil
+		end
+		stop, over = back, true
+		if late and back then Extra.StopAll({ Blocked = back.Say, Old = back }, title, nil) end
+	end)
+	if not over and coroutine.isyieldable() then
+		Extra.Looking = true
+		while not over and (gate.Down or os.clock() - since < 6) do task.wait() end
+		Extra.Looking = false
+	end
+	late = not over
+	if stop then
+		Extra.StopAll({ Blocked = stop.Say, Old = stop }, title, nil)
+		while true do coroutine.yield() end
+	end
+end
+function Extra.GateSwap(gate)
+	local env = (getgenv and getgenv()) or _G
+	local last = env.__NYX_NEWEST
+	if type(last) == "table" and last.Url == gate.Newest and os.clock() - last.At < 120 then return false end
+	local ok, run = pcall(Extra.Within, 20, function()
+		local f, err = loadstring(game:HttpGet(gate.Newest))
+		if not f then error(err, 0) end
+		return f
+	end)
+	if not ok or type(run) ~= "function" then
+		Report("VersionGate", "couldn't load Newest. " .. tostring(type(run) == "table" and run.Say or run))
+		return false
+	end
+	env.__NYX_NEWEST = { Url = gate.Newest, At = os.clock() }
+	task.spawn(run)
+	return true
+end
 function Extra.LogJob(log)
 	local job = log.Job and tostring(game.JobId or "") or ""
 	return job ~= "" and Extra.Cut(job, 60) or nil
@@ -6539,7 +6689,7 @@ function Extra.LogAsk(log, look, win)
 	if not look then log.Done = true end
 	local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
 		user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(), look = look or nil,
-		access = not look and Extra.LogPass(win) or nil, job = not look and Extra.LogJob(log) or nil,
+		access = not look and Extra.LogPass(win) or nil, job = not look and Extra.LogJob(log) or nil, version = Extra.Gate and Extra.Gate.Version or nil,
 	})
 	if not ok or type(back.ok) ~= "boolean" then
 		local why = ok and "Server isn't the address of a Nyx server" or type(back) == "table" and back.Say or back
@@ -6631,7 +6781,13 @@ function Extra.StopAll(log, title, fill)
 		pcall(function() w:Destroy(true) end)
 	end
 	Extra.ClearOverlays()
-	if type(log.OnBlocked) == "function" then Spawn(log.OnBlocked, log.Blocked, log.Id) end
+	local old, gate = log.Old, Extra.Gate
+	if old then
+		if gate and type(gate.OnOld) == "function" and not old.Down then Spawn(gate.OnOld, old.Mine, old.Oldest) end
+		if gate and gate.Newest and not old.Down and Extra.GateSwap(gate) then return end
+	elseif type(log.OnBlocked) == "function" then
+		Spawn(log.OnBlocked, log.Blocked, log.Id)
+	end
 	local gui = Extra.BlockedGui()
 	Extra.StopGui = gui
 	Extra.ShowBlocked(gui, { Title = title, Destroyed = false, _fill = fill, _burst = nil }, log, function()
@@ -6660,7 +6816,7 @@ function Extra.LogSetup(rule, ks)
 	end
 	local live = o.Online == true or o.Online == nil and ks ~= nil and Extra.KeyPollSetup(ks.Recheck, true) ~= nil
 	local log = {
-		Server = Extra.ServerAt(server), OnBlocked = o.OnBlocked, Done = false, Told = false, Id = nil, Blocked = nil,
+		Server = Extra.ServerAt(server), OnBlocked = o.OnBlocked, Done = false, Told = false, Id = nil, Blocked = nil, Old = nil,
 		Heard = false, Ends = nil, Window = nil, Online = live or o.Analytics == true, Still = false, Since = 0, KeyNext = nil,
 		Stats = o.Analytics == true, Game = nil, Seen = {}, Features = {}, On = {}, Both = {}, Events = {}, Hurry = false, Appeal = Extra.AppealLink(o.Appeal) or ks and Extra.AppealLink(ks.Appeal, "KeySystem") or nil,
 		Quiet = o.Notice == false, Job = o.JobId ~= false,
@@ -6824,7 +6980,7 @@ function Extra.KeySetup()
 
 	S.nyx = { Name = "Nyx", Needs = { "Server" }, Check = function(o, key, still)
 		local server, log = Extra.ServerAt(o.Server), Extra.Log
-		local ask = { key = key, user = string.format("%.0f", LocalPlayer.UserId) }
+		local ask = { key = key, user = string.format("%.0f", LocalPlayer.UserId), version = Extra.Gate and Extra.Gate.Version or nil }
 		if log and log.Server ~= server then log = nil end
 		ask.still, ask.every = still or nil, still and o._every or nil
 		if log and (not still or o._wait) then ask.name, ask.device = LocalPlayer.Name, Extra.DeviceHash() end
@@ -6832,7 +6988,10 @@ function Extra.KeySetup()
 		if type(back.ok) ~= "boolean" then error("Server isn't the address of a Nyx server", 0) end
 		if still then o._wait = tonumber(back.wait) end
 		if log then Extra.LogAnswer(log, back) end
-		if back.blocked == true then
+		if back.old == true and not still then
+			local old = Extra.GateOld(back.oldest, back.plain ~= true and back.reason, back.link, true)
+			if old then Extra.KeyBan(nil, old.Say, nil, old) end
+		elseif back.blocked == true then
 			local why = back.reason or back.message
 			Extra.KeyBan(nil, why ~= "You can't use this script." and why or nil, back.left)
 		end
@@ -7432,8 +7591,8 @@ function Extra.KeyLinker(ks)
 end
 
 Extra.KeyBans = setmetatable({}, { __mode = "k" })
-function Extra.KeyBan(what, reason, left)
-	error({ Ban = { What = what, Reason = reason, Left = left } }, 0)
+function Extra.KeyBan(what, reason, left, old)
+	error({ Ban = { What = what, Reason = reason, Left = left, Old = old } }, 0)
 end
 function Extra.KeyBanned(ks, key, ban)
 	local function text(v) return type(v) == "string" and v:find("%S") and v:sub(1, 200) or nil end
@@ -7448,7 +7607,7 @@ function Extra.KeyBanned(ks, key, ban)
 	end
 	Extra.KeyBans[ks] = {
 		Blocked = why or text(ks.BanReason) or plain .. " The owner of this script can tell you why.",
-		Ends = Extra.EndsAt(left), Id = key, Key = key, OnBlocked = ks.OnBanned,
+		Ends = Extra.EndsAt(left), Id = not ban.Old and key or nil, Key = not ban.Old and key or nil, Old = ban.Old, OnBlocked = ks.OnBanned,
 		Appeal = Extra.AppealLink(ks.Appeal, "KeySystem") or Extra.Log and Extra.Log.Appeal or nil,
 	}
 	return why or plain
@@ -8527,7 +8686,7 @@ local function PanelShell(parent, win, onClose, floating, maxW, tone)
 	New("UISizeConstraint", { MaxSize = Vector2.new(190, 22), Parent = brandName })
 	Clip(brandName, 190)
 	New("TextLabel", {
-		Text = "v" .. Library.Version, FontFace = Fonts.Mono, TextSize = 10, AutomaticSize = Enum.AutomaticSize.X,
+		Text = "v" .. Library.Version, FontFace = Fonts.Mono, TextSize = 10, AutomaticSize = Enum.AutomaticSize.X, Visible = tone ~= "Warning",
 		Size = UDim2.fromScale(0, 1), LayoutOrder = 3, Bind = { TextColor3 = "Muted" }, Parent = brand,
 	})
 	if onClose then
@@ -10261,24 +10420,26 @@ local function CloseAskPanel(parent, win, onClose, hint, onMinimize, onDestroy)
 end
 
 function Extra.BlockedPanel(parent, win, log, onClose)
-	local shell = PanelShell(parent, win, onClose, true, 360, "Danger")
+	local old = log.Old
+	local tone = old and "Warning" or "Danger"
+	local shell = PanelShell(parent, win, onClose, true, 360, tone)
 	local card = shell.Card
 	local left = Enum.TextXAlignment.Left
-	local top = InfoTop(card, 1, "shield-close", "Danger", "You're blocked")
-	StatusPill(top.Sub, "Danger", "Access denied", 1)
+	local top = InfoTop(card, 1, old and "refresh-cw" or "shield-close", tone, old and (old.Down and "Couldn't check" or "Time to update") or "You're blocked")
+	StatusPill(top.Sub, tone, old and (old.Down and "No answer" or "Old version") or "Access denied", 1)
 
 	local box = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 0.9,
-		Bind = { BackgroundColor3 = "Danger" }, LayoutOrder = 2, Parent = card,
+		Bind = { BackgroundColor3 = tone }, LayoutOrder = 2, Parent = card,
 	})
 	Corner(box, 12)
-	New("UIStroke", { Thickness = 1, Transparency = 0.55, Bind = { Color = "Danger" }, Parent = box })
+	New("UIStroke", { Thickness = 1, Transparency = 0.55, Bind = { Color = tone }, Parent = box })
 	Pad(box, 14, 11, 14, 13)
 	List(box, 5)
 	local head = New("TextLabel", {
-		Text = "Reason:", FontFace = Fonts.Bold, TextSize = 12, TextXAlignment = left, Size = UDim2.new(1, 0, 0, 15), LayoutOrder = 1, Parent = box,
+		Text = old and (old.Down and "What happened:" or "What to do:") or "Reason:", FontFace = Fonts.Bold, TextSize = 12, TextXAlignment = left, Size = UDim2.new(1, 0, 0, 15), LayoutOrder = 1, Parent = box,
 	})
-	react(head, function() head.TextColor3 = Theme.Danger:Lerp(WHITE, 0.3) end)
+	react(head, function() head.TextColor3 = Theme[tone]:Lerp(WHITE, 0.3) end)
 	New("TextLabel", {
 		Text = log.Blocked, FontFace = Fonts.Medium, TextSize = 15, TextWrapped = true, TextXAlignment = left, LineHeight = 1.12,
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Bind = { TextColor3 = "Text" }, LayoutOrder = 2, Parent = box,
@@ -10300,7 +10461,10 @@ function Extra.BlockedPanel(parent, win, log, onClose)
 		})
 		return row, label
 	end
-	if log.Ends then
+	if old then
+		fact("Your version", old.Mine, 1)
+		if old.Oldest then fact("Oldest that works", old.Oldest, 2) end
+	elseif log.Ends then
 		local function text()
 			if log.Ends == 0 then return "Permanent" end
 			local rest = log.Ends - os.clock()
@@ -10316,7 +10480,7 @@ function Extra.BlockedPanel(parent, win, log, onClose)
 			end)
 		end
 	end
-	if log.Id then
+	if log.Id and not old then
 		local row, label = fact(log.Key and "Your key" or "Nyx ID", log.Key and maskKey(log.Key) or log.Id, 2)
 		label.Position = UDim2.new(1, -60, 0, 0)
 		label.FontFace = Fonts.Mono
@@ -10327,11 +10491,13 @@ function Extra.BlockedPanel(parent, win, log, onClose)
 	end
 
 	local appeal = log.Appeal
+	if old then appeal = old.Get end
 	if appeal then
 		local note = New("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, LayoutOrder = 4, Parent = card })
 		Pad(note, 2, 0, 2, 0)
 		New("TextLabel", {
-			Text = appeal.Discord and "Think this is a mistake? Appeal in our Discord:" or "Think this is a mistake? Appeal on our website:",
+			Text = old and (appeal.Discord and "The newest version is in our Discord:" or "The newest version is here:")
+				or appeal.Discord and "Think this is a mistake? Appeal in our Discord:" or "Think this is a mistake? Appeal on our website:",
 			TextSize = 12, TextXAlignment = left, Size = UDim2.new(1, 0, 0, 16), Bind = { TextColor3 = "SubText" }, Parent = note,
 		})
 		New("TextLabel", {
@@ -10344,7 +10510,7 @@ function Extra.BlockedPanel(parent, win, log, onClose)
 	local quit = KeyButton(buttons, "Close", false, appeal and UDim2.new(0.34, -4, 1, 0) or UDim2.fromScale(1, 1), 1)
 	quit.MouseButton1Click:Connect(Tap(Guard(onClose)))
 	if appeal then
-		local words = appeal.Discord and "Copy Discord invite" or "Copy appeal link"
+		local words = appeal.Discord and "Copy Discord invite" or old and "Copy the link" or "Copy appeal link"
 		local go, word = KeyButton(buttons, words, true, UDim2.new(0.66, -4, 1, 0), 2)
 		local middle = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 3, Parent = go })
 		NonInteract(middle)
@@ -11825,7 +11991,14 @@ end
 
 function Extra.ShowBlocked(gui, win, log, closed)
 	local lift
-	lift = Extra.Lockdown(gui, function()
+	local function enter(f)
+		if log.Old then
+			f()
+			return nil
+		end
+		return Extra.Lockdown(gui, f)
+	end
+	lift = enter(function()
 		if win.Destroyed or not gui.Parent then return end
 		win._burst = os.clock()
 		local panel, gone = nil, false
@@ -15216,6 +15389,16 @@ function WindowAPI:_conn(c)
 	return c
 end
 
+function Library:CheckVersion(rule)
+	while Extra.Stopped do coroutine.yield() end
+	local o = type(rule) == "table" and rule or {}
+	local gate = Extra.GateSetup(nil, o, nil, nil)
+	if not gate then return false end
+	gate.Alone = true
+	Extra.GateFirst(gate, o.Title or "Nyx")
+	return gate.Tell == nil
+end
+
 function Library:CreateWindow(o)
 	while Extra.Stopped do coroutine.yield() end
 	o = type(o) == "table" and o or {}
@@ -15236,6 +15419,8 @@ function Library:CreateWindow(o)
 	local perf = Extra.PerfSetup(o.Performance)
 	local log = Extra.LogSetup(o.PlayerLog, ks)
 	if ks then Extra.TrialSetup(ks, log) end
+	local gate = Extra.GateSetup(o.Version, o.VersionGate, log, ks)
+	if gate and (gate.File or gate.Down or not log or log.Server ~= gate.Server) then Extra.GateFirst(gate, title) end
 	local gated = ks ~= nil and (ks.Required ~= false or ks.Prompt ~= false)
 	local pre
 	local function precheck()
@@ -22413,15 +22598,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.45",
+		Version = "2.46",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Most used in your bot's stats counts what's already on too",
-			"Pick what counts: by hand, already on, or both",
-			"Show it as a list, in one line, with medals or as bars",
-			"Leave out features you don't want to see there",
-			"The bot and the app show which server people are in (JobId)",
+			"Stop old copies of your script, or load the newest one instead",
+			"Works with a small file on GitHub or your own server",
+			"See which versions people use, in Discord and in the app",
 		},
 	},
 })
