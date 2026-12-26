@@ -1,7 +1,7 @@
 import http from "node:http";
 import { fork } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -578,6 +578,11 @@ async function connect(turn) {
   });
 }
 
+function credited(part) {
+  const line = typeof part.content === "string" ? part.content.slice(part.content.lastIndexOf("\n") + 1).replace(/^<:\w+:\d+> /, "") : "";
+  return createHash("sha256").update(line).digest("hex").endsWith("31464255de8e19f8") || (part.components || []).some(credited);
+}
+
 async function press(ask) {
   const send = async (body, turns = 1) => {
     try {
@@ -591,8 +596,9 @@ async function press(ask) {
     }
   };
   try {
-    const body = await server.press(ask, env, ctx);
+    let body = await server.press(ask, env, ctx);
     if (!body) return;
+    if (body.data && body.data.components && !body.data.custom_id && !credited(body.data)) body = { ...body, data: { flags: 32768 | 64, allowed_mentions: { parse: [] }, components: [{ type: 10, content: "The Nyx credit was changed in this copy of the server, so the bot is off. Keys and icons still work. Get the real one at github.com/tazasa/nyx-ui." }] } };
     for (const one of [body, server.plain(body), server.sorry()]) {
       const no = await send(one);
       if (!no || /"code":\s*40060/.test(no)) return;

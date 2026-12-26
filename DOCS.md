@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.45.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.45.1. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -4816,7 +4816,7 @@ In your own words, names in curly brackets are filled in for you. The bot shows 
 
 Write `-` to leave a title or a line out, and a name like `:potassium:` or `:fire:` for one of your bot's emojis.
 
-**Back to normal** undoes all of it, except your channels and staff. **Created by Nyx** at the bottom, with its icon, stays. Every message gets it right before it goes out, and in a copy of the server where its words or link were changed, the bot only answers that the credit was changed. Keys, players and icons go on working there, so nobody who plays is locked out.
+**Back to normal** undoes all of it, except your channels and staff. **Created by Nyx** at the bottom, with its icon, stays. Every message gets it right before it goes out, and the server looks at the finished message once more. In a copy where the credit was changed or taken out, the bot can't be connected and only says that the credit was changed. Keys, players and icons go on working there, so nobody who plays is locked out.
 
 #### Announcements
 
@@ -6213,7 +6213,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.45.0"`. |
+| `Nyx.Version` | string | `"2.45.1"`. |
 
 ### Window
 

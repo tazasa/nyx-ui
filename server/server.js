@@ -29,7 +29,7 @@ let ONLINE_PER_DAY = 20000;
 let CHECKS_PER_DAY = 20000;
 const MOST_KEYS = 25;
 const SHAPE = 38;
-const VERSION = "2.45.0";
+const VERSION = "2.45.1";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -1730,14 +1730,50 @@ function real() {
   return sum === 1568548;
 }
 
+function notice(message) {
+  return { flags: ((message && message.flags) || 0) | 32768, allowed_mentions: { parse: [] }, components: [{ type: 10, content: CHANGED }] };
+}
+
 function signed(message) {
   if (!message || !Array.isArray(message.components) || message.custom_id) return message;
-  if (!real()) return { flags: (message.flags || 0) | 32768, allowed_mentions: { parse: [] }, components: [{ type: 10, content: CHANGED }] };
+  if (!real()) return notice(message);
   const all = message.components, at = all.findLastIndex((c) => c.type === 17), inside = at < 0 ? all : all[at].components;
   const last = inside.at(-1), text = last && last.type === 10 ? String(last.content) : "";
   if (text.endsWith(CREDIT) && /(^|\n)(<:\w+:\d+> )?$/.test(text.slice(0, -CREDIT.length))) return message;
   const more = [...inside, { type: 14, divider: true, spacing: 1 }, { type: 10, content: CREDIT }];
   return { ...message, components: at < 0 ? more : all.map((c, i) => (i === at ? { ...c, components: more } : c)) };
+}
+
+// looks at the finished message, not at what should have been added to it
+function leaving(message) {
+  if (!message || !Array.isArray(message.components) || message.custom_id) return message;
+  let found = false;
+  const look = (part) => {
+    const line = String(part.content || "").split("\n").at(-1).replace(/^<:\w+:\d+> /, "");
+    let sum = 11;
+    for (let i = 0; i < line.length; i++) sum = (sum * 37 + line.charCodeAt(i) * (i + 3)) % 2147483;
+    if (part.type === 10 && sum === 1104137) found = true;
+    if (Array.isArray(part.components)) part.components.forEach(look);
+  };
+  message.components.forEach(look);
+  return found ? message : notice(message);
+}
+
+// do the parts that write the credit still write it?
+function proper() {
+  const one = signed({ components: [{ type: 10, content: "-" }] }), about = introduce("", null);
+  return real() && one.components.length > 1 && leaving(one) === one && about.includes("Created by Nyx") && about.includes(SITE);
+}
+
+async function stamped(back) {
+  const { data } = back;
+  if (!data || !data.components || data.custom_id) return back;
+  const lines = [...JSON.stringify(data).matchAll(/(?:"|\\n)(?:<:\w+:\d+> )?([^"\\<]{20,90})"/g)].reverse();
+  for (const [, line] of lines) {
+    const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes.encode(line)));
+    if (Array.from(sum.slice(0, 8), (n) => n.toString(16).padStart(2, "0")).join("") === "fb8d2d11777123ce") return back;
+  }
+  return { ...back, data: notice(data) };
 }
 
 function bare(message) {
@@ -1796,7 +1832,7 @@ async function discord(token, method, path, body) {
     body: what === undefined ? undefined : JSON.stringify(what),
   }, "Discord"));
   if (!body || !path.includes("/messages")) return send(body);
-  const message = signed(body), back = await send(message);
+  const message = proper() ? leaving(signed(body)) : notice(body), back = await send(message);
   if (back.status !== 400) return back;
   console.error("Discord didn't take a message: " + JSON.stringify(back.data).slice(0, 300));
   const plain = bare(message);
@@ -4710,7 +4746,7 @@ async function hear(request, env, ctx, secret) {
   const ask = JSON.parse(raw);
   if (ask.type === 1) return Response.json({ type: 1 });
   const back = await reply(ask, { request, db: env.DB, bot, secret, ctx });
-  return Response.json({ ...back, data: signed(back.data) });
+  return Response.json(await stamped({ ...back, data: signed(back.data) }));
 }
 
 async function reply(ask, more) {
@@ -4874,7 +4910,7 @@ async function botAdmin(request, db, ask, secret) {
   }
 
   if (ask.do === "bot-on") {
-    if (!real()) return no(CHANGED);
+    if (!proper()) return no(CHANGED);
     const typed = typeof ask.token === "string" ? ask.token.trim().replace(/^Bot\s+/i, "") : "";
     if (!/^[\w-]{18,40}\.[\w-]{4,12}\.[\w-]{20,80}$/.test(typed)) return no("That isn't a bot token. On Discord's page for your bot, open Bot, then press Reset Token and copy it.");
     const { origin } = new URL(request.url);
@@ -5050,7 +5086,7 @@ export default {
     const bot = await quietly(() => loadBot(env.DB), null);
     if (bot && !bot.app) return null;
     const back = bot ? await reply(ask, { request: new Request("http://localhost/discord"), db: env.DB, bot, secret: env.ADMIN_PASSWORD, ctx }) : ask.type === 4 ? { type: 8, data: { choices: [] } } : { type: 4, data: sorry() };
-    return { ...back, data: signed(back.data) };
+    return stamped({ ...back, data: signed(back.data) });
   },
   async minute(env) {
     await prepare(env.DB);
