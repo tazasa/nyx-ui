@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.44.2. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.44.3. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -4220,6 +4220,16 @@ The app looks at your computer when it starts: processor cores, memory, graphics
 
 It looks the same with every choice. To pick one yourself, open the menu with your server's name on the dashboard and choose **Performance**: Automatic, Smooth, Lighter, Saver or Standing still.
 
+#### Discord gets too many requests
+
+Discord only takes so many questions at once. Nyx waits out short breaks by itself. For a longer one, the message says how long it takes, and until then Nyx doesn't ask again.
+
+- **"for this bot":** something asks for the same bot a lot. Check that the bot isn't running in two places, like an old host and a new one, or in another program with the same token.
+- **"blocks your internet connection":** that's the connection of the computer with the app. Your bot and its token are fine. Wait until the time is over, or use another connection, like your phone's.
+- **"the internet address of this server":** Discord blocks your host's address. On shared hosts many people have the same one, so it's often somebody else's bot. The bot connects by itself afterwards. If it keeps happening, ask your host for another address or use another host.
+
+A new token doesn't help with any of these.
+
 #### What's new after an update
 
 Update your server, and the app shows you what it can do now:
@@ -6159,7 +6169,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.44.2"`. |
+| `Nyx.Version` | string | `"2.44.3"`. |
 
 ### Window
 

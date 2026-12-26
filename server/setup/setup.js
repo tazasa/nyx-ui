@@ -95,7 +95,19 @@ async function far(address, ask, turns = 5) {
   throw trouble("Your server gets too many requests. Wait a minute and try again.");
 }
 
-async function discord(token, path) {
+// Discord says how long it wants a break. A short one is waited out, a long one is told, and until it's over nobody asks again
+const breaks = new Map();
+function tired(until, shut) {
+  const left = Math.max(1, Math.ceil((until - Date.now()) / 1000)), time = left < 90 ? `${left} seconds` : left < 5400 ? `${Math.ceil(left / 60)} minutes` : `${Math.ceil(left / 3600)} hours`;
+  return trouble(shut ? `Discord blocks your internet connection for about ${time}, because it got too many requests from it. Your bot and its token are fine. Wait until then, or use another connection, like your phone's.` : `Discord gets too many requests for this bot right now. It takes them again in about ${time}.`);
+}
+
+async function discord(token, path, spent = 0) {
+  const spot = path + " " + token.split(".")[0];
+  for (const one of ["", spot]) {
+    const { until = 0, shut = false } = breaks.get(one) || {};
+    if (until - Date.now() > 12000) throw tired(until, shut);
+  }
   let back;
   try {
     back = await fetch("https://discord.com/api/v10" + path, { headers: { Authorization: "Bot " + token, "User-Agent": AGENT }, signal: AbortSignal.timeout(10000) });
@@ -103,7 +115,17 @@ async function discord(token, path) {
     throw trouble("Discord didn't answer. Check your internet and try again.");
   }
   if (back.status === 401) throw Object.assign(trouble("Discord doesn't accept this token. Press Reset Token on its page and copy the new one."), { code: 401 });
-  if (back.status === 429) throw trouble("Discord gets too many requests right now. Try again in a minute.");
+  if (back.status === 429) {
+    const said = await back.json().catch(() => null), after = (Number(said && said.retry_after) || Number(back.headers.get("retry-after")) || 0) * 1000, pause = after > 0 ? after + 150 : 1000;
+    if (pause > 12000) {
+      const until = Date.now() + after;
+      breaks.set(!said || said.global === true ? "" : spot, { until, shut: !said });
+      throw tired(until, !said);
+    }
+    if (spent + pause > 12000 || (after === 0 && spent >= 3000)) throw trouble("Discord gets too many requests right now. Try again in a minute.");
+    await wait(pause);
+    return discord(token, path, spent + pause);
+  }
   if (back.status === 403 || back.status === 404) throw trouble("The bot can't see that server. Add it there first.");
   if (!back.ok) throw trouble("Discord didn't answer the way it should. Try again in a moment.");
   return back.json();
@@ -322,15 +344,17 @@ export async function finishing({ database, folder, out = folder, tell, pause = 
     if (s.use.bot && s.emojis && existsSync(join(folder, "emojis.zip"))) {
       const all = unzip(readFileSync(join(folder, "emojis.zip"))).filter(([name]) => name.endsWith(".gif"));
       const lost = [];
+      let given = false;
       for (const [i, [name, body]] of all.entries()) {
         tell({ name: "Adding the animated emojis", part: `${i + 1} of ${all.length}` });
         let back;
-        for (let turn = 0; turn < 6; turn++) {
+        for (let turn = 0; turn < (given ? 1 : 6); turn++) {
           back = await send({ do: "emoji", name, image: "data:image/gif;base64," + body.toString("base64") });
           if (back.ok || !/too many/i.test(back.message)) break;
           tell({ name: "Adding the animated emojis", part: `${i + 1} of ${all.length}. Discord wants a short break` });
           await wait(pause);
         }
+        given ||= !back.ok && /too many/i.test(back.message);
         if (!back.ok) lost.push(name.replace(".gif", ""));
         if (live) await wait(pause / 40);
       }

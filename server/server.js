@@ -29,7 +29,7 @@ let ONLINE_PER_DAY = 20000;
 let CHECKS_PER_DAY = 20000;
 const MOST_KEYS = 25;
 const SHAPE = 37;
-const VERSION = "2.44.2";
+const VERSION = "2.44.3";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -1707,7 +1707,10 @@ async function reach(address, options, name) {
   } catch {
     throw trouble(`${name} didn't answer. Try again in a moment.`);
   }
-  if (back.status === 429) throw trouble(`${name} gets too many requests right now. Try again in a minute.`);
+  if (back.status === 429) {
+    const said = await back.json().catch(() => null), after = Number(said && said.retry_after) || Number(back.headers.get("Retry-After")) || 0;
+    throw Object.assign(trouble(`${name} gets too many requests right now. Try again in a minute.`), { busy: true, after: after * 1000, all: !said || said.global === true, shut: !said });
+  }
   if (back.status >= 500) throw trouble(`${name} has a problem right now. Try again later.`);
   let data = null;
   try {
@@ -1749,12 +1752,44 @@ function sorry(message) {
   return drawing({ look: { ...LOOK, emojis: "normal" }, emojis: {}, logo: {}, app: {} }).bad(message || "Something went wrong. Try again in a moment.");
 }
 
+// Discord says how long it wants a break. A short one is waited out, a long one is told, and until it's over nobody asks again
+const breaks = new Map();
+function tired(until, shut) {
+  const left = Math.max(1, Math.ceil((until - Date.now()) / 1000)), time = left < 90 ? `${left} seconds` : left < 5400 ? `${Math.ceil(left / 60)} minutes` : `${Math.ceil(left / 3600)} hours`;
+  return trouble(shut ? `Discord gets too many requests from the internet address of this server, so it's blocked there for about ${time}. On a shared host that's often other people's bots. If it keeps happening, ask your host for another address.` : `Discord gets too many requests right now. It takes them again in about ${time}.`);
+}
+
+async function patient(spot, work) {
+  let spent = 0;
+  for (let turn = 0; ; turn++) {
+    for (const one of ["", spot]) {
+      const { until = 0, shut = false } = breaks.get(one) || {};
+      if (until - Date.now() > 5000) throw tired(until, shut);
+    }
+    try {
+      return await work();
+    } catch (problem) {
+      if (!problem.busy) throw problem;
+      const wait = problem.after > 0 ? problem.after + 150 : 1000;
+      if (wait > 5000) {
+        const until = Date.now() + problem.after;
+        if (breaks.size > 300) breaks.clear();
+        breaks.set(problem.all ? "" : spot, { until, shut: problem.shut });
+        throw tired(until, problem.shut);
+      }
+      if (turn > 3 || spent + wait > 5000) throw problem;
+      spent += wait;
+      await new Promise((done) => setTimeout(done, wait));
+    }
+  }
+}
+
 async function discord(token, method, path, body) {
-  const send = (what) => reach(DISCORD + path, {
+  const send = (what) => patient(`${method} ${path} ${String(token || "").split(".")[0]}`, () => reach(DISCORD + path, {
     method,
     headers: { "Content-Type": "application/json", "User-Agent": "DiscordBot (https://discord.com, 1)", ...(token ? { Authorization: "Bot " + token } : {}) },
     body: what === undefined ? undefined : JSON.stringify(what),
-  }, "Discord");
+  }, "Discord"));
   if (!body || !path.includes("/messages")) return send(body);
   const message = signed(body), back = await send(message);
   if (back.status !== 400) return back;
@@ -4726,10 +4761,25 @@ async function botAdmin(request, db, ask, secret) {
     if (before && before !== here && ask.sure !== true) return no("This bot already answers somewhere else.", { sure: "This bot already answers at " + before.slice(0, 150) + ". It will stop working there. Use it here anyway?" });
     await saveBot(db, "app", { id: data.id, name: data.name, verify: data.verify_key });
     await saveBot(db, "token", await seal(typed, secret));
-    if (bot.app && bot.app.id !== data.id) await db.prepare("DELETE FROM bot WHERE name IN ('place', 'emojis', 'logo', 'shelf', 'wish', 'about', 'commands', 'tick', 'soon')").run();
-    const set = await discord(typed, "PATCH", "/applications/@me", { interactions_endpoint_url: here });
+    // when this doesn't work out, the bot from before goes on
+    const undo = async () => {
+      for (const name of ["app", "token"]) {
+        if (bot.rows[name]) await saveBot(db, name, bot.rows[name]);
+        else await db.prepare("DELETE FROM bot WHERE name = ?").bind(name).run();
+      }
+    };
+    let set = { ok: true };
+    if ((before || "") !== here) {
+      try {
+        set = await discord(typed, "PATCH", "/applications/@me", { interactions_endpoint_url: here });
+      } catch (problem) {
+        await undo();
+        throw problem;
+      }
+    }
+    if (set.ok && bot.app && bot.app.id !== data.id) await db.prepare("DELETE FROM bot WHERE name IN ('place', 'emojis', 'logo', 'shelf', 'wish', 'about', 'commands', 'tick', 'soon')").run();
     if (!set.ok) {
-      await db.prepare("DELETE FROM bot WHERE name IN ('app', 'token', 'place')").run();
+      await undo();
       if (gate) return no("Discord didn't take that. Try again in a moment.");
       return no("Discord couldn't reach this server at " + here + ". The address has to start with https:// and be open to everyone.");
     }

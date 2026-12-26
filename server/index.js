@@ -488,6 +488,15 @@ async function connect(turn) {
       console.error(gate.problem);
       return rest(turn);
     }
+    if (back.status === 429) {
+      const said = await back.json().catch(() => null), after = Math.max(5, Number(said && said.retry_after) || Number(back.headers.get("retry-after")) || 60), time = after < 90 ? `${Math.ceil(after)} seconds` : `${Math.ceil(after / 60)} minutes`;
+      if (after > 20) {
+        gate.problem = said ? `Discord wants a break of about ${time}. The bot connects by itself after that.` : `Discord blocks the internet address of this server for about ${time}, because it got too many requests from it. On a shared host that's often other people's bots. The bot connects by itself after that. If it keeps happening, ask your host for another address.`;
+        console.error(gate.problem);
+      }
+      setTimeout(() => turn === gate.turn && connect(turn).catch((next) => again(turn, next)), after * 1000 + 1000);
+      return;
+    }
     if (!back.ok) throw new Error("no answer, " + back.status);
     const { url, session_start_limit: left } = await back.json();
     if (left && left.remaining < 5) {
