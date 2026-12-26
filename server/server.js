@@ -28,12 +28,12 @@ const ONLINE_EVERY = 300;
 let ONLINE_PER_DAY = 20000;
 let CHECKS_PER_DAY = 20000;
 const MOST_KEYS = 25;
-const SHAPE = 37;
-const VERSION = "2.44.3";
+const SHAPE = 38;
+const VERSION = "2.45.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
-  players: ["user", "name", "device", "id", "key", "first", "last", "runs", "refused", "app", "kind", "game", "pass", "seen"],
+  players: ["user", "name", "device", "id", "key", "first", "last", "runs", "refused", "app", "kind", "game", "pass", "seen", "job"],
   blocks: ["what", "name", "reason", "made", "until", "hit"],
   trials: ["device", "began", "used", "paid", "keyed"],
   days: ["day", "runs", "people", "fresh", "refused", "keyed", "trials", "blocked", "peak", "minutes"],
@@ -73,7 +73,7 @@ let rulesAt = 0;
 let fresh = false;
 let waiter = 0;
 let pulseAt = 0;
-let oneIn = 1;
+let startsNow = 0;
 let shareAt = 0;
 let missing = false;
 
@@ -1136,6 +1136,7 @@ async function prepare(db) {
   await addColumn(db, "players", "kind");
   await addColumn(db, "players", "game", "TEXT");
   await addColumn(db, "players", "pass", "TEXT");
+  await addColumn(db, "players", "job", "TEXT");
   await addColumn(db, "blocks", "until");
   await addColumn(db, "blocks", "hit");
   await addColumn(db, "trials", "keyed");
@@ -1197,6 +1198,9 @@ function remember(db, who, came, key, pass) {
   return who.device ? quietly(() => record(db, who, came, key, pass), shortId(who.device, 0)) : undefined;
 }
 
+// the game's own ID of the server somebody is in
+const readJob = (job) => (typeof job === "string" && /^[\w-]{8,60}$/.test(job) ? job : "");
+
 function readPass(from) {
   if (!from || typeof from !== "object" || !["trial", "key", "free", "none"].includes(from.kind)) return null;
   const left = Number(from.left), until = from.life === true ? 0 : left > 0 && left < LONGEST * 2 ? Math.floor(Date.now() / 1000 + left) : null;
@@ -1209,8 +1213,8 @@ async function record(db, who, came, key, pass = null) {
   const old = await db.prepare("SELECT last, runs, refused FROM players WHERE user = ?").bind(who.user).first();
   const here = came && (!old || old.runs === 0), first = came && (here || old.last < Math.floor(now / DAY) * DAY);
   await db.batch([db.prepare(
-    `INSERT INTO players (user, name, device, id, key, first, last, runs, refused, pass) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, CASE WHEN ?7 = 0 THEN NULL WHEN ?9 IS NOT NULL THEN ?9 WHEN EXISTS (SELECT 1 FROM trials WHERE device = ?3 AND began > 0 AND COALESCE(keyed, 0) = 0) THEN '{"k":"trial"}' END) ON CONFLICT (user) DO UPDATE SET name = excluded.name, device = excluded.device, id = excluded.id, key = COALESCE(excluded.key, players.key), last = excluded.last, runs = players.runs + excluded.runs, refused = players.refused + excluded.refused, pass = CASE WHEN excluded.runs > 0 THEN excluded.pass ELSE players.pass END`
-  ).bind(who.user, who.name, who.device, id, key, now, came ? 1 : 0, came ? 0 : 1, pass), count(db, came ? { runs: 1, people: first ? 1 : 0, fresh: here ? 1 : 0 } : { refused: 1 })]);
+    `INSERT INTO players (user, name, device, id, key, first, last, runs, refused, job, pass) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, NULLIF(?10, ''), CASE WHEN ?7 = 0 THEN NULL WHEN ?9 IS NOT NULL THEN ?9 WHEN EXISTS (SELECT 1 FROM trials WHERE device = ?3 AND began > 0 AND COALESCE(keyed, 0) = 0) THEN '{"k":"trial"}' END) ON CONFLICT (user) DO UPDATE SET name = excluded.name, device = excluded.device, id = excluded.id, key = COALESCE(excluded.key, players.key), last = excluded.last, runs = players.runs + excluded.runs, refused = players.refused + excluded.refused, job = CASE WHEN ?10 IS NULL THEN players.job ELSE excluded.job END, pass = CASE WHEN excluded.runs > 0 THEN excluded.pass ELSE players.pass END`
+  ).bind(who.user, who.name, who.device, id, key, now, came ? 1 : 0, came ? 0 : 1, pass, who.job ?? null), count(db, came ? { runs: 1, people: first ? 1 : 0, fresh: here ? 1 : 0 } : { refused: 1 })]);
   if (came) await note(db, here && (await feed(db)).tells?.includes("new") ? "new" : "start", who.user);
   else if (((old ? old.refused : 0) + 1) % 5 === 0) await note(db, "wrong", who.user, String(old.refused + 1));
   const today = Math.floor(now / DAY);
@@ -1243,6 +1247,7 @@ async function visit(db, ask) {
     await quietly(() => note(db, "open", who.user, who.name));
     return answer({ ok: true, look: true });
   }
+  who.job = readJob(ask.job);
   return answer({ ok: true, id: await remember(db, who, true, null, readPass(ask.access)) });
 }
 
@@ -1498,11 +1503,11 @@ async function people(db, ask) {
   const now = Math.floor(Date.now() / 1000);
   if (ask.do === "players") {
     const find = typeof ask.find === "string" ? ask.find.trim().slice(0, 80) : "";
-    const where = find === "" ? "" : " WHERE user = ?1 OR instr(lower(name), lower(?1)) > 0 OR id = upper(?1) OR key = upper(?1)";
+    const where = find === "" ? "" : " WHERE user = ?1 OR instr(lower(name), lower(?1)) > 0 OR id = upper(?1) OR key = upper(?1) OR job = lower(?1)";
     const args = find === "" ? [] : [find];
     await db.batch(tidyUp(db, now));
     const [rows, all, sums, stops] = await db.batch([
-      db.prepare("SELECT user, name, id, key, first, last, runs, refused, app, kind, game, pass, EXISTS (SELECT 1 FROM blocks WHERE what = 'u' || user) AS userOff, EXISTS (SELECT 1 FROM blocks WHERE what = 'd' || device) AS deviceOff FROM players" + where + " ORDER BY last DESC, user LIMIT 200").bind(...args),
+      db.prepare("SELECT user, name, id, key, first, last, runs, refused, app, kind, game, pass, job, seen, EXISTS (SELECT 1 FROM blocks WHERE what = 'u' || user) AS userOff, EXISTS (SELECT 1 FROM blocks WHERE what = 'd' || device) AS deviceOff FROM players" + where + " ORDER BY last DESC, user LIMIT 200").bind(...args),
       db.prepare("SELECT COUNT(*) AS n FROM players" + where).bind(...args),
       db.prepare("SELECT COUNT(*) AS everyone, COALESCE(SUM(last >= ?1), 0) AS today, COALESCE(SUM(last >= ?2), 0) AS week, COALESCE(SUM(first >= ?2), 0) AS fresh FROM players").bind(now - DAY, now - 7 * DAY),
       db.prepare(`SELECT what, name, reason, made, until FROM blocks ORDER BY ${sorted(ask.sort === "short" || ask.sort === "long" ? "new" : ask.sort, `(until - ${now})`, "0")}, what LIMIT 500`),
@@ -1860,7 +1865,7 @@ async function loadBot(db) {
   const rows = Object.fromEntries(results.map((row) => [row.name, row.value]));
   const read = (name, other) => parse(rows[name], other);
   const look = Object.entries(read("look", {})).filter(([k, v]) => Object.hasOwn(LOOK, k) && v !== null && typeof v === typeof LOOK[k] && Array.isArray(v) === Array.isArray(LOOK[k]));
-  return { rows, app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), shelf: read("shelf", {}), plugs: read("plugs", {}), look: { ...LOOK, ...Object.fromEntries(look) } };
+  return { rows, app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), shelf: read("shelf", {}), plugs: read("plugs", {}), look: { ...LOOK, ...Object.fromEntries(look), used: { ...LOOK.used, ...Object.fromEntries(look).used } } };
 }
 
 function saveBot(db, name, value) {
@@ -2650,6 +2655,7 @@ const SIZES = { big: "Big titles", medium: "Medium titles", small: "Small titles
 const FACES = { own: ["Animated emojis", "Yours, if you added them on your server's page"], normal: ["Normal emojis", "The ones Discord has"], none: ["No emojis", "Only words"] };
 const TIMES = { ago: ["How long ago", "2 minutes ago"], clock: ["The time", "16:20"], date: ["Date and time", "December 24, 2026 16:20"], none: ["No time", "Leave it out"] };
 const FACTS = { access: ["Trial or key", "With the time that's left"], app: "Executor", kind: "Phone or PC", game: "Game", runs: ["Which start it is", "Like their 12th"], id: "Nyx ID" };
+const JOBS = { lines: ["Activity lines", "Small, below each person"], online: ["Who's online", "In /online"], player: ["A player's page", "In /players"], app: ["The Nyx app", "On the dashboard"] };
 const HEIGHTS = { slim: ["Slim", "Just the lines, and who made the bot"], full: ["With a title", "Activity in big letters, and a divider"] };
 const LENGTHS = { full: ["Whole sentences", "StarryNoob started your script, with Wave, on a PC"], short: ["Short", "StarryNoob \u00B7 Trial, 3h left \u00B7 Wave \u00B7 PC"], names: ["Only names", "One line with everyone in it"] };
 const EVERY = { 0: ["Right away", "A few seconds after it happens"], 5: ["Every 5 minutes", "Fewer posts, with more in each"], 15: ["Every 15 minutes"], 60: ["Once an hour"] };
@@ -2658,6 +2664,12 @@ const LOGO_WAYS = { both: ["Logo and name", "For executors and key services"], o
 const EXTRAS = { rule: ["Line at the bottom", "Between the message and the Nyx credit"], hints: ["Small gray hints", "Like when the stats were updated"] };
 const LOGS = { keys: ["Keys", "Made, changed or deleted"], bans: ["Blocking", "Who got blocked or unblocked"], trials: "New free trials", posts: "Announcements", settings: ["Settings", "Channels, staff and key services"] };
 const PARTS = { online: "Online now", players: "Players", starts: "Starts", minutes: "Time played", keys: "New keys used", trials: "Free trials", wrong: "Wrong keys", blocked: "Blocked people who try", chart: "Chart of players a day", features: "Most used features", events: "Your own events", executors: "Executors", devices: "Phone or PC", access: "Trial or key", games: "Games" };
+// the list of features: what counts, and how it looks
+const COUNTED = { both: ["Both", "Used by hand, or already on when they start"], hand: ["Only by hand", "Pressed, changed or switched on while playing"], on: ["Only already on", "On by default, or from a saved config"], split: ["Both, as two lists", "By hand first, already on below it"] };
+const MANY = { 0: ["As long as the other lists", "Pick that under Stats"], 3: "Top 3", 5: "Top 5", 10: "Top 10", 15: "Top 15", 25: "Top 25" };
+const SHAPES = { list: ["One below the other"], line: ["All in one line", "Takes the least room"], ranks: ["Numbered", "1, 2, 3"], medals: ["Medals", "For the first three"], bars: ["Bars", "Longer means used more"] };
+const VALUES = { times: ["How many starts", "Like 4"], share: ["Percent of all starts", "Like 27%"], both: ["Both", "Like 4, 27%"], none: "No numbers" };
+const NAMED = { full: ["Section and name", "Visuals: Fullbright"], short: ["Only the name", "Fullbright"], group: ["Sorted by section", "Visuals, and its features below"] };
 const NUMBERS = { keys: "Keys", online: "Online now", players: "Players", blocked: "Blocked", trials: "Free trials", runs: "Starts" };
 const SAYS = {
   news: ["News", "bell", EMBER, "Something new to tell"],
@@ -2671,7 +2683,7 @@ const SAYS = {
 };
 const PINGS = { "": ["Nobody", "It just shows up"], here: ["@here", "Everyone who's online"], everyone: ["@everyone", "The whole server"], role: ["A role", "Pick it right below"] };
 const BUTTONS = { new: "New key", find: "Find a key", keys: "Keys", online: "Online", stats: "Stats", players: "Players", ban: "Ban", bans: "Blocked", say: "Announce", refresh: "Refresh" };
-const WHO = ["player", "details", "access", "left", "plan", "executor", "device", "game", "runs", "id"];
+const WHO = ["player", "details", "access", "left", "plan", "executor", "device", "game", "job", "runs", "id"];
 const WORDS = {
   new: { name: "New player", spot: "new", text: "{player} started your script for the first time, {details}", short: "{player} \u00B7 New \u00B7 {details}", can: WHO },
   start: { name: "Every start", spot: "rocket", text: "{player} started your script, {details}", short: "{player} \u00B7 {details}", can: WHO },
@@ -2687,6 +2699,8 @@ const WORDS = {
   live: { name: "Title of the stats message", spot: "stats", text: "{bot} today", can: ["bot"] },
   daily: { name: "Title of the daily report", spot: "stats", text: "Daily report", can: ["bot"] },
   weekly: { name: "Title of the weekly report", spot: "stats", text: "Weekly report", can: ["bot"] },
+  used: { name: "Title of Most used", spot: "star", text: "Most used", can: [] },
+  already: { name: "Title of Already on", spot: "ok", text: "Already on", can: [] },
   panel: { name: "Title of the panel", text: "{bot}", can: ["bot"] },
   gift: { name: "Title when you send a key", spot: "gift", text: "You got {keys}", can: ["keys", "time", "bot"] },
   gifted: { name: "Text when you send a key", spot: "time", text: "Works for **{time}**, starting when you first use it.", can: ["keys", "time", "bot"] },
@@ -2698,6 +2712,7 @@ const PAGES = {
   logos: ["Logos and emojis", "Executors, key services, and your own"],
   look: ["Look", "Colors, cards, titles and emojis"],
   stats: ["Stats", "What the stats show"],
+  used: ["Most used", "Which features count, and how the list looks"],
   report: ["Reports", "Every day, every week, and when"],
   keys: ["Keys", "Which service the bot uses for keys"],
   panel: ["Panel", "The numbers and buttons in /panel"],
@@ -2705,7 +2720,7 @@ const PAGES = {
   log: ["Staff log", "What gets written down"],
   places: ["Channels and staff", "Where the bot posts and who can use it"],
 };
-const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: ["access", "app", "kind", "game"], length: "short", size: "slim", every: 0, most: 25, merge: true, logos: "both", extras: Object.keys(EXTRAS), logs: Object.keys(LOGS), faces: {}, stats: Object.keys(PARTS), top: 5, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), main: "", among: [], spots: {}, filled: { time: "30d", count: "1", note: "" }, say: { channel: "", ping: "", kind: "news", who: "staff" }, words: {} };
+const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: ["access", "app", "kind", "game"], jobs: Object.keys(JOBS), length: "short", size: "slim", every: 0, most: 25, merge: true, logos: "both", extras: Object.keys(EXTRAS), logs: Object.keys(LOGS), faces: {}, stats: Object.keys(PARTS), top: 5, used: { count: "both", many: 0, shape: "list", value: "times", names: "full", skip: [] }, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), main: "", among: [], spots: {}, filled: { time: "30d", count: "1", note: "" }, say: { channel: "", ping: "", kind: "news", who: "staff" }, words: {} };
 
 function fill(text, values) {
   return text.replace(/(: |, | \u00B7 | )?\{(\w+)\}/g, (all, lead = "", name) => (!Object.hasOwn(values, name) ? all : values[name] === "" ? "" : lead + values[name])).trim();
@@ -2755,7 +2770,7 @@ function drawing(bot, whole) {
   const button = (label, spot, id, style = 2) => ({ type: 2, style, label, custom_id: id, ...(quiet ? {} : { emoji: own(spot) ? { id: own(spot).id, name: own(spot).name, animated: own(spot).animated } : { name: glyph(spot) } }) });
   const hints = whole || look.extras.includes("hints");
   const tidy = (text) => {
-    const some = hints ? text : text.split("\n").filter((line) => !line.startsWith("-# ")).join("\n").trim();
+    const some = hints ? text : text.split("\n").filter((line) => !line.startsWith("-# ") || line.startsWith("-# JobId ")).join("\n").trim();
     return quiet ? some.replace(/^ (?=\S)/gm, "") : some;
   };
   const card = (spot, title, parts, rows = [], color = EMBER, slim = false) => {
@@ -2778,7 +2793,11 @@ function drawing(bot, whole) {
     const slim = look.size === "slim";
     return { ...card(front(bot, id), slim && !look.words[id] ? "" : wording(bot, id), parts, [], EMBER, slim), flags: 32768 };
   };
-  return { face, put, logo, named, button, card, log, bad: (message) => card("no", "That didn't work", [clean(message, 600)], [], RED) };
+  const headed = (id) => {
+    const words = wording(bot, id);
+    return words && `${face(front(bot, id))} **${words}**`.trim();
+  };
+  return { face, put, logo, named, button, card, log, headed, quiet, bad: (message) => card("no", "That didn't work", [clean(message, 600)], [], RED) };
 }
 
 function form(id, title, fields) {
@@ -2936,12 +2955,15 @@ function commands(bot) {
   ];
 }
 
-async function online(db) {
-  const now = Math.floor(Date.now() / 1000);
+async function liveSince(db) {
   const pace = await db.prepare("SELECT wait FROM pace WHERE id = 3").first();
-  const since = now - Math.ceil(Math.max(ONLINE_EVERY, pace ? pace.wait : 0) * 2.5);
-  const { results } = await db.prepare("SELECT user, name, key FROM players WHERE seen >= ? ORDER BY name").bind(since).all();
-  return { total: results.length, names: results.slice(0, 50).map((p) => ({ name: p.name || p.user, about: p.user })) };
+  return Math.floor(Date.now() / 1000) - Math.ceil(Math.max(ONLINE_EVERY, pace ? pace.wait : 0) * 2.5);
+}
+
+async function online(db) {
+  const since = await liveSince(db);
+  const { results } = await db.prepare("SELECT user, name, job FROM players WHERE seen >= ? ORDER BY name").bind(since).all();
+  return { total: results.length, names: results.slice(0, 50).map((p) => ({ name: p.name || p.user, about: p.user, job: p.job || "" })) };
 }
 
 function label(text, most) {
@@ -2955,7 +2977,7 @@ async function still(db, who, ask) {
   const about = ask.about && typeof ask.about === "object" ? ask.about : {};
   const facts = [label(about.app, 40) || null, about.phone === true ? 2 : about.phone === false ? 1 : null, label(about.game, 60) || null];
   const work = [
-    db.prepare("UPDATE players SET seen = ?1, app = COALESCE(?2, app), kind = COALESCE(?3, kind), game = COALESCE(?4, game), pass = COALESCE(?6, pass) WHERE user = ?5").bind(ask.gone === true ? 0 : now, ...facts, who.user, readPass(ask.access)),
+    db.prepare("UPDATE players SET seen = ?1, app = COALESCE(?2, app), kind = COALESCE(?3, kind), game = COALESCE(?4, game), pass = COALESCE(?6, pass), job = COALESCE(?7, job) WHERE user = ?5").bind(ask.gone === true ? 0 : now, ...facts, who.user, readPass(ask.access), readJob(ask.job) || null),
     db.prepare("SELECT wait FROM pace WHERE id = 3"),
   ];
   if (Math.random() < 0.02) work.push(db.prepare("INSERT OR REPLACE INTO pace (id, wait) SELECT 3, CAST(MIN(1800, COUNT(*) * 86400.0 / ?) AS INTEGER) FROM players WHERE seen >= ?").bind(ONLINE_PER_DAY, now - 4500));
@@ -2965,14 +2987,18 @@ async function still(db, who, ask) {
   const events = (Array.isArray(ask.events) ? ask.events : []).filter((e) => e && typeof e === "object").slice(0, 20);
   for (const name of (Array.isArray(ask.features) ? ask.features : []).slice(0, 30)) add("f", label(name, 60), 1);
   for (const e of events) add("e", label(e.name, 60), Number.isInteger(e.count) ? Math.min(Math.max(e.count, 1), 100) : 1);
+  for (const name of (Array.isArray(ask.on) ? ask.on : []).slice(0, 60)) add("o", label(name, 60), 1);
+  for (const name of (Array.isArray(ask.both) ? ask.both : []).slice(0, 30)) add("b", label(name, 60), 1);
   if (used.size > 0 && Date.now() - shareAt > 60000) {
     const row = await db.prepare("SELECT runs FROM days WHERE day = ?").bind(day).first();
-    oneIn = Math.max(1, Math.ceil((row ? row.runs : 0) / BUSY_DAY));
+    startsNow = row ? row.runs : 0;
     shareAt = Date.now();
   }
+  // a long list writes more, so it's picked less often and counts for more
+  const oneIn = Math.max(1, Math.ceil((startsNow * Math.max(1, used.size / 15)) / BUSY_DAY));
   if (used.size > 0 && (oneIn === 1 || Math.random() < 1 / oneIn)) {
     const list = [...used].map(([what, n]) => [what, n * oneIn]);
-    await db.prepare("INSERT INTO uses (day, what, n) SELECT ?1, json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?2) WHERE (SELECT COUNT(*) FROM uses WHERE day = ?1) < 250 OR EXISTS (SELECT 1 FROM uses WHERE day = ?1 AND what = json_extract(value, '$[0]')) ON CONFLICT (day, what) DO UPDATE SET n = n + excluded.n").bind(day, JSON.stringify(list)).run();
+    await db.prepare("INSERT INTO uses (day, what, n) SELECT ?1, json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?2) WHERE (SELECT COUNT(*) FROM uses WHERE day = ?1) < 600 OR EXISTS (SELECT 1 FROM uses WHERE day = ?1 AND what = json_extract(value, '$[0]')) ON CONFLICT (day, what) DO UPDATE SET n = n + excluded.n").bind(day, JSON.stringify(list)).run();
   }
   for (const e of events.filter((x) => x.tell === true && label(x.name, 60)).slice(0, 5)) await note(db, "event", who.user, JSON.stringify([label(e.name, 60), label(e.detail, 150)]));
 
@@ -3070,9 +3096,10 @@ function happened(bot, draw, row) {
   const details = (short
     ? [has("access") && mine.access, has("app") && executor, has("kind") && kind, has("game") && game, has("runs") && row.kind !== "new" && runs && `${runs} start`, has("id") && id]
     : [has("access") && mine.access, has("app") && executor && "with " + executor, has("kind") && device && "on a " + device, has("game") && game && "in " + game, has("runs") && row.kind !== "new" && runs && `their ${runs} start`, has("id") && id && "Nyx ID " + id]).filter(Boolean).join(short ? " \u00B7 " : ", ");
+  const job = !open && row.job && !["wrong", "blocked"].includes(row.kind) ? `\`${row.job}\`` : "", under = job && bot.look.jobs.includes("lines") && !(bot.look.words[row.kind] || "").includes("{job}") ? "\n-# JobId " + job : "";
   const [title, detail] = row.kind === "event" ? parse(row.text, []) : [];
-  const words = wording(bot, row.kind, { player: called(bot, row), details, access: mine.access, left: mine.left, plan: mine.plan, executor, device: kind, game, runs, id, key: `\`${row.text}...\``, service: draw.named(row.text), count: clean(row.text), event: clean(title, 60), detail: clean(detail, 150) });
-  return words && [draw.face(front(bot, row.kind)), words, row.n > 1 && `**x${row.n}**`, time !== "none" && `<t:${row.at}:${{ ago: "R", clock: "t", date: "f" }[time]}>`].filter(Boolean).join(" ");
+  const words = wording(bot, row.kind, { player: called(bot, row), details, access: mine.access, left: mine.left, plan: mine.plan, executor, device: kind, game, job, runs, id, key: `\`${row.text}...\``, service: draw.named(row.text), count: clean(row.text), event: clean(title, 60), detail: clean(detail, 150) });
+  return words && [draw.face(front(bot, row.kind)), words, row.n > 1 && `**x${row.n}**`, time !== "none" && `<t:${row.at}:${{ ago: "R", clock: "t", date: "f" }[time]}>`].filter(Boolean).join(" ") + under;
 }
 
 function gathered(rows, merge) {
@@ -3148,7 +3175,7 @@ async function deliver(db, secret, old = 0) {
     return true;
   }
   const [{ results }, over, all] = await db.batch([
-    db.prepare("SELECT news.id, news.at, news.kind, news.user, news.text, players.name, players.app, players.kind AS phone, players.game, players.pass, players.runs, players.id AS nyx FROM news LEFT JOIN players ON players.user = news.user WHERE news.kind <> 'open' OR news.at <= ? ORDER BY news.id LIMIT ?").bind(until, room),
+    db.prepare("SELECT news.id, news.at, news.kind, news.user, news.text, players.name, players.app, players.kind AS phone, players.game, players.pass, players.runs, players.job, players.id AS nyx FROM news LEFT JOIN players ON players.user = news.user WHERE news.kind <> 'open' OR news.at <= ? ORDER BY news.id LIMIT ?").bind(until, room),
     db.prepare("SELECT wait FROM pace WHERE id = 10"),
     db.prepare("SELECT COUNT(*) AS n FROM news"),
   ]), lost = over.results[0] ? over.results[0].wait : 0, rest = all.results[0].n - results.length, wait = (at) => db.prepare("UPDATE pace SET wait = ? WHERE id = 4").bind(at).run();
@@ -3195,7 +3222,7 @@ async function history(db, from, to) {
   return (await db.batch([
     db.prepare("SELECT * FROM days WHERE day BETWEEN ? AND ? ORDER BY day").bind(Math.min(from - (to - from + 1), to - 6), to),
     db.prepare("SELECT app, kind, game, CASE WHEN json_valid(pass) THEN json_extract(pass, '$.k') END AS pass, SUM(last >= ?1) AS n, SUM(COALESCE(seen, 0) >= ?2) AS live FROM players WHERE last >= ?1 OR seen >= ?2 GROUP BY 1, 2, 3, 4").bind(from * DAY, since),
-    db.prepare("SELECT what, SUM(n) AS n FROM uses WHERE day BETWEEN ? AND ? GROUP BY what ORDER BY n DESC, what LIMIT 400").bind(from, to),
+    db.prepare("SELECT what, SUM(n) AS n FROM uses WHERE day BETWEEN ? AND ? GROUP BY what ORDER BY n DESC, what LIMIT 1500").bind(from, to),
   ])).map((r) => r.results);
 }
 
@@ -3207,8 +3234,62 @@ function shares(folk, name, most) {
   return [...all].sort((a, b) => b[1] - a[1]).slice(0, most).map(([what, n]) => [name === "kind" ? (what === 2 ? "Phone or tablet" : "PC") : name === "pass" ? HAS[what] || "Something else" : String(what), Math.round((n / sum) * 100)]);
 }
 
-async function board(db, { face, card, button, named }, look, from, to, title, extra, more = {}) {
-  const has = (part) => look.stats.includes(part);
+const skipped = (name, skip) => skip.some((s) => name.toLowerCase() === s.toLowerCase() || name.toLowerCase().startsWith(s.toLowerCase() + ": "));
+
+// f: used by hand, o: already on, b: both in the same run, so it isn't counted twice
+function ranked(used, { count, skip }) {
+  const all = new Map();
+  for (const { what, n } of used) {
+    if (!"fob".includes(what[0])) continue;
+    const name = what.slice(1), at = all.get(name) || { f: 0, o: 0, b: 0 };
+    at[what[0]] += n;
+    all.set(name, at);
+  }
+  return [...all].map(([name, { f, o, b }]) => [name, count === "hand" ? f : count === "on" ? o : Math.max(f, o, f + o - b)])
+    .filter(([name, n]) => n > 0 && !skipped(name, skip)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+}
+
+function mostUsed({ headed, quiet }, look, used, starts) {
+  const own = look.used, lists = own.count === "split" ? [["hand", "used"], ["on", "already"]] : [[own.count, "used"]];
+  const cut = (name) => { const at = name.indexOf(": "); return at > 0 ? [name.slice(0, at), name.slice(at + 2)] : ["", name]; };
+  const value = (n, bold) => {
+    const share = starts > 0 && Math.min(100, Math.round((n / starts) * 100)), part = share === false ? "" : share === 0 ? "<1%" : share + "%";
+    const all = own.value === "none" ? [] : own.value === "share" ? [part || big(n)] : own.value === "both" ? [big(n), part] : [big(n)];
+    return all.filter(Boolean).map((x, i) => (bold && i === 0 ? `**${x}**` : x)).join(" \u00B7 ");
+  };
+  return lists.map(([count, id]) => {
+    const rows = ranked(used, { ...own, count }).slice(0, own.many || look.top), head = headed(id), tall = rows.length > 0 ? rows[0][1] : 1;
+    const twice = new Set(rows.map(([name]) => cut(name)[1]).filter((name, i, all) => all.indexOf(name) !== i));
+    const draw = () => {
+      const groups = own.names === "group" ? [...new Set(rows.map(([name]) => cut(name)[0]))].sort((a, b) => (a === "") - (b === "")) : [null];
+      const plain = (text, most) => { const t = [...text.replace(/[\r\n`\u200b]+/g, " ")]; return t.length > most ? t.slice(0, most - 1).join("") + "\u2026" : t.join(""); };
+      const said = (name, section) => (section !== null || (own.names === "short" && !twice.has(cut(name)[1])) ? cut(name)[1] : name);
+      const wide = Math.min(26, Math.max(...rows.map(([name]) => [...said(name, groups[0])].length)));
+      const parts = groups.map((section) => {
+        const lines = rows.map(([name, n], i) => ({ name, n, i })).filter((x) => section === null || cut(x.name)[0] === section).map(({ name, n, i }) => {
+          const text = said(name, section);
+          if (own.shape === "bars") return `${plain(text, wide).padEnd(wide)} ${"\u2588".repeat(Math.max(1, Math.round((n / tall) * 6))).padEnd(6)} ${value(n)}`.trimEnd();
+          const front = own.shape === "ranks" || (own.shape === "medals" && (quiet || i > 2)) ? `${i + 1}\\. ` : own.shape === "medals" ? ["\u{1F947}", "\u{1F948}", "\u{1F949}"][i] + " " : "";
+          return `${front}${clean(text, 60)} ${value(n, own.shape !== "line")}`.trim();
+        });
+        const title = section === null ? "" : section || "Others";
+        if (own.shape === "bars") return [title && plain(title, wide), ...lines].filter(Boolean).join("\n");
+        if (own.shape === "line") return (title && `**${clean(title, 60)}:** `) + lines.join(", ");
+        return [title && `**${clean(title, 60)}**`, ...lines].filter(Boolean).join("\n");
+      });
+      return own.shape === "bars" ? "```\n" + parts.join("\n\n") + "\n```" : parts.join(own.shape === "line" ? "\n" : own.names === "group" ? "\n\n" : "\n");
+    };
+    let text = rows.length > 0 ? draw() : "";
+    while (text.length > 1500 / lists.length) {
+      rows.pop();
+      text = draw();
+    }
+    return text && [head, text].filter(Boolean).join("\n");
+  }).filter(Boolean).join("\n\n");
+}
+
+async function board(db, draw, look, from, to, title, extra, more = {}) {
+  const { face, card, button, named } = draw, has = (part) => look.stats.includes(part);
   const today = Math.floor(Date.now() / 1000 / DAY), span = to - from + 1;
   const [days, folk, used] = await history(db, from, to);
   const total = (name, a, b) => days.filter((d) => d.day >= a && d.day <= b).reduce((sum, d) => sum + d[name], 0);
@@ -3231,7 +3312,7 @@ async function board(db, { face, card, button, named }, look, from, to, title, e
     ? shown.map((n, i) => `${["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][(to - 6 + i) % 7]} ${"\u2588".repeat(Math.round(((n || 0) / tall) * 14)).padEnd(14)} ${n === null ? "-" : big(n)}`).join("\n")
     : shown.map((n) => (!n ? "\u2581" : String.fromCharCode(0x2581 + Math.max(1, Math.round((n / tall) * 7))))).join("") + `\nMost in a day: ${big(tall)}`;
   const wanted = ["features", "events", "executors", "devices", "access", "games"].some(has);
-  const about = [has("features") && list("star", "Most used", most("f")), has("events") && list("bell", "Your events", most("e")), [has("executors") && row("server", "Executors", top("app"), (name) => named(name)), has("devices") && row("player", "Devices", top("kind")), has("access") && row("key", "Trial or key", top("pass")), has("games") && row("rocket", "Games", top("game"))].filter(Boolean).join("\n")].filter(Boolean);
+  const about = [has("features") && mostUsed(draw, look, used, now_.runs), has("events") && list("bell", "Your events", most("e")), [has("executors") && row("server", "Executors", top("app"), (name) => named(name)), has("devices") && row("player", "Devices", top("kind")), has("access") && row("key", "Trial or key", top("pass")), has("games") && row("rocket", "Games", top("game"))].filter(Boolean).join("\n")].filter(Boolean);
   return card(more.front || "stats", title, [
     quiet ? has("online") && to === today && `${face(live > 0 ? "online" : "offline")} **${live}** online now${peak > live ? `, **${peak}** at most` : ""}` : [
       has("online") && to === today && `${face(live > 0 ? "online" : "offline")} **${live}** online now${peak > live ? `, **${peak}** at most` : ""}`,
@@ -3313,6 +3394,7 @@ function settingsForm(bot, what) {
   if (what === "colors") return form("set|nyx|colors", "Your own colors", [["color", "Main color"], ["good", "When something worked"], ["bad", "When something went wrong"]].map(([id, label]) => ({ id, label, about: "Like #ff6b4a. Empty is the normal one", most: 7, start: hex(bot.look[id]) })));
   if (what === "line") return form("set|nyx|line", "Your own line", [{ id: "text", label: "At the bottom of every message", about: "Like a link to your Discord. Empty takes it away", most: 200, start: bot.look.line }]);
   if (what === "filled") return form("set|nyx|filled", "Already filled in", [{ ...TIME_FIELD, about: "20m, 3h, 10d, 20mo or lifetime. Empty is 30d", must: false, start: bot.look.filled.time }, { id: "count", label: "How many", about: `1 to ${MOST_KEYS}`, most: 2, start: bot.look.filled.count }, { id: "note", label: "Note", about: "Only staff see it", most: 60, start: bot.look.filled.note }]);
+  if (what === "leave") return form("set|nyx|leave", "Leave things out", [{ id: "text", label: "One in each line", about: "A feature like Visuals: Fullbright, or a whole section like Visuals", most: 2500, long: true, start: bot.look.used.skip.join("\n") }]);
   const id = Object.hasOwn(WORDS, what) ? what : "new", w = WORDS[id], title = !Object.hasOwn(NEWS, id);
   return form("set|nyx|word:" + id, w.name.slice(0, 45), [
     { id: "text", label: "Words", about: title ? `Empty is normal${w.spot ? ", and - leaves it out" : ""}` : "The card behind this lists what you can use. Empty is normal", most: 300, long: true, start: bot.look.words[id] || normal(bot.look, id) },
@@ -3329,6 +3411,14 @@ function readFace(bot, typed) {
   if (/^<a?:\w{2,32}:\d{5,25}>$/.test(face) || (/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(face) && [...face].length <= 10 && !/[\s\w]{2}/.test(face))) return face;
   throw trouble("That isn't one emoji. Paste one, type a name like :potassium:, or - for none.");
 }
+
+const lately = async (db) => {
+  const today = Math.floor(Date.now() / 1000 / DAY);
+  return (await db.prepare("SELECT what, SUM(n) AS n FROM uses WHERE day > ? AND substr(what, 1, 1) IN ('f', 'o', 'b') GROUP BY what ORDER BY n DESC LIMIT 1500").bind(today - 30).all()).results;
+};
+// what can be left out with a click: what already is, then what's used most
+const countedNames = async (db, look) => [...new Set([...look.used.skip, ...ranked(await lately(db), { count: "both", skip: look.used.skip }).map(([name]) => name)])].slice(0, 25);
+const EXAMPLE = [["fVisuals: Fullbright", 41], ["oVisuals: Fullbright", 63], ["bVisuals: Fullbright", 12], ["fMovement: Speed", 58], ["oFarm: Auto farm", 77], ["fFarm: Auto farm", 30], ["bFarm: Auto farm", 21], ["fMovement: Jump power", 26], ["oVisuals: Night sky", 19]].map(([what, n]) => ({ what, n }));
 
 async function settings({ db, request, bot, secret, me, chief, later, tell }, key, values) {
   if (!chief) throw trouble(ONLY_ADMINS);
@@ -3399,6 +3489,20 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   } else if (what === "top") {
     page = "stats";
     if ([3, 5, 10].includes(Number(list[0]))) await keep({ top: Number(list[0]) });
+  } else if (what === "counts" || what === "many" || what === "shape" || what === "value" || what === "names") {
+    page = "used";
+    const [name, from] = { counts: ["count", COUNTED], many: ["many", MANY], shape: ["shape", SHAPES], value: ["value", VALUES], names: ["names", NAMED] }[what], pick = one(from);
+    if (pick) await keep({ used: { ...look.used, [name]: what === "many" ? Number(pick) : pick } });
+  } else if (what === "skip") {
+    page = "used";
+    const shown = await countedNames(db, look);
+    await keep({ used: { ...look.used, skip: [...look.used.skip.filter((name) => !shown.includes(name)), ...shown.filter((name) => list.includes(name))].slice(0, 40) } });
+  } else if (what === "leave") {
+    page = "used";
+    await keep({ used: { ...look.used, skip: [...new Set(text.split("\n").map((l) => label(l, 60)).filter(Boolean))].slice(0, 40) } });
+  } else if (what === "shown") {
+    page = "used";
+    await keep({ stats: Object.keys(PARTS).filter((k) => k === "features" || look.stats.includes(k)) });
   } else if (what === "compare") {
     page = "stats";
     await keep({ compare: arg === "on" });
@@ -3432,6 +3536,9 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   } else if (what === "size") {
     page = "lines";
     if (one(HEIGHTS)) await keep({ size: one(HEIGHTS) }, false);
+  } else if (what === "jobs") {
+    page = "lines";
+    await keep({ jobs: some(JOBS) }, false);
   } else if (what === "facts") {
     page = "lines";
     await keep({ facts: some(FACTS) }, false);
@@ -3482,7 +3589,7 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   } else if (what === "drop") {
     page = Object.hasOwn(WORDS, arg) ? "word:" + arg : "words";
     if (page !== "words" && !Object.hasOwn(NEWS, arg) && WORDS[arg].spot) await keep({ words: { ...look.words, [arg]: "-" } });
-  } else if (what === "write") [page, said] = [Object.hasOwn(WORDS, list[0]) ? "word:" + list[0] : "words", ""];
+  } else if (what === "write") [page, said] = [Object.hasOwn(WORDS, list[0] || arg) ? "word:" + (list[0] || arg) : "words", ""];
   else if (what === "place") {
     page = "places";
     const more = arg === "roles" ? { roles: list.filter((id) => id !== bot.place.guild) } : ["log", "stats", "feed"].includes(arg) ? { [arg]: list[0] || "" } : null;
@@ -3517,10 +3624,10 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   const done = said && `${draw.face(said === "Saved." ? "ok" : "bell")} ${said}`;
   const show = (id, title, words, rows) => card("gear", title, [words, done], [...rows, nav(id)]);
   const now = Math.floor(Date.now() / 1000), today = Math.floor(now / DAY);
-  const sample = (kind, more) => ({ kind, at: now - 120, user: "1", name: "StarryNoob", app: "Wave", phone: 1, game: "Blox Fruits", runs: kind === "new" ? 1 : 12, nyx: "K7QM-3XWD", pass: JSON.stringify({ k: "trial", until: now + 3 * 3600, plan: "", at: "" }), n: 1, got: [], ...more, text: { key: "NYX-7KQ2M", given: "Linkvertise", wrong: "5", event: JSON.stringify(["Beat the boss", "in 3 minutes"]) }[kind] || "" });
+  const sample = (kind, more) => ({ kind, at: now - 120, user: "1", name: "StarryNoob", app: "Wave", phone: 1, game: "Blox Fruits", runs: kind === "new" ? 1 : 12, nyx: "K7QM-3XWD", job: "3f6c1b2e-8a4d-4c19-9b07-5d2e71c0a8f4", pass: JSON.stringify({ k: "trial", until: now + 3 * 3600, plan: "", at: "" }), n: 1, got: [], ...more, text: { key: "NYX-7KQ2M", given: "Linkvertise", wrong: "5", event: JSON.stringify(["Beat the boss", "in 3 minutes"]) }[kind] || "" });
   const [here, sub] = page.split(":");
   const samples = () => {
-    const second = { user: "2", name: "PixelPia", app: "Delta", phone: 2, game: "Rivals", runs: 1, pass: JSON.stringify({ k: "key", until: now + 30 * DAY, plan: "", at: bot.plugs.junkie ? "Junkie" : "" }) }, third = { user: "3", name: "Mango", app: "Potassium", runs: 40, pass: JSON.stringify({ k: "key", until: 0, plan: "Premium", at: "" }), at: now - 60 };
+    const second = { user: "2", name: "PixelPia", app: "Delta", phone: 2, game: "Rivals", job: "a27e90d1-46bb-4f0e-8c35-19d84f7b6e02", runs: 1, pass: JSON.stringify({ k: "key", until: now + 30 * DAY, plan: "", at: bot.plugs.junkie ? "Junkie" : "" }) }, third = { user: "3", name: "Mango", app: "Potassium", runs: 40, pass: JSON.stringify({ k: "key", until: 0, plan: "Premium", at: "" }), at: now - 60 };
     const rows = [sample("start"), ...(look.merge ? [sample("start", { id: 2 })] : []), sample("new", second), sample("start", third)];
     return lettered(bot, draw, rows, 0).flat().join("\n");
   };
@@ -3547,8 +3654,21 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   }
   if (here === "stats") return show("stats", "Stats", `For the stats channel, the reports and **/stats**.\n**Shows:** ${names(PARTS, look.stats)}`, [
     many("parts", "What it shows", PARTS, look.stats, 1), menu("top", "How long the lists are", { 3: "Top 3 in lists", 5: "Top 5 in lists", 10: "Top 10 in lists" }, [String(look.top)]),
-    [look.compare ? go("Hide the changes in %", "stats", "compare:off") : go("Show the changes in %", "stats", "compare:on"), go("Preview", "search", "see:stats", 1)],
+    [look.compare ? go("Hide the changes in %", "stats", "compare:off") : go("Show the changes in %", "stats", "compare:on"), go("Most used", "star", "go:used"), go("Preview", "search", "see:stats", 1)],
   ]);
+  // the list as it is now, or an example when nothing was counted yet
+  const asUsed = async () => {
+    const seen = await lately(db), row = await db.prepare("SELECT SUM(runs) AS n FROM days WHERE day > ?").bind(today - 30).first(), real = ranked(seen, { count: "both", skip: [] }).length > 0;
+    return (real ? mostUsed(draw, look, seen, (row && row.n) || 0) + "\n-# The last 30 days." : mostUsed(draw, look, EXAMPLE, 120) + "\n-# An example, nothing was counted yet.").trim();
+  };
+  if (here === "used") {
+    const own = look.used, shown = await countedNames(db, look), on = look.stats.includes("features");
+    return show("used", "Most used", [`Each feature counts once every time someone starts your script.${on ? "" : "\n**It isn't shown right now.** Press **Show it in the stats**."}`, sub === "bare" ? "" : await asUsed()].filter(Boolean).join("\n\n"), [
+      menu("counts", "What counts", COUNTED, [own.count]), menu("shape", "How it looks", SHAPES, [own.shape]), menu("value", "Numbers", VALUES, [own.value]), menu("names", "Names", NAMED, [own.names]), menu("many", "How many", MANY, [String(own.many)]),
+      ...(shown.length > 0 ? [many("skip", "Nothing is left out", Object.fromEntries(shown.map((name) => [name, name])), own.skip, 0)] : []),
+      [!on && go("Show it in the stats", "new", "shown", 3), go("Type what to leave out", "note", "form:leave"), go("Title and emoji", "star", "write:used"), own.count === "split" && go("Second title", "ok", "write:already")],
+    ]);
+  }
   if (here === "report") {
     const on = [bot.place.report && "daily", look.weekly && "weekly"].filter(Boolean), at = `<t:${today * DAY + look.hour * 3600}:t>`;
     return show("report", "Reports", bot.place.stats ? `${on.length > 0 ? `**On:** ${on.join(" and ")}, around ${at} your time` : "No reports right now."}\nThe weekly one comes on Mondays. Days start at midnight UTC.` : "Pick a stats channel under **Channels and staff** first. Reports go there.", [
@@ -3566,7 +3686,7 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     ]);
   }
   if (here === "lines") return show("lines", "Activity lines", samples(), [
-    menu("length", "How long", LENGTHS, [look.length]), menu("size", "How big the posts are", HEIGHTS, [look.size]), many("facts", "Nothing extra about people", FACTS, look.facts, 0), menu("time", "Time", TIMES, [look.time]),
+    menu("length", "How long", LENGTHS, [look.length]), menu("size", "How big the posts are", HEIGHTS, [look.size]), many("facts", "Nothing extra about people", FACTS, look.facts, 0), many("jobs", "No JobId", JOBS, look.jobs, 0), menu("time", "Time", TIMES, [look.time]),
     [look.merge ? go("A line for everything", "list", "merge:off") : go("One line per person", "list", "merge:on"), go("Change the words", "note", "go:words"), go("Preview", "search", "see:feed", 1)],
   ]);
   if (here === "log") return show("log", "Staff log", `${bot.place.log ? `Goes to <#${bot.place.log}>.` : "Pick a channel for it under **Channels and staff** first."}\n**Writes down:** ${names(LOGS, look.logs)}\nIf the server has a problem, that's always written down.`, [many("logs", "Nothing", LOGS, look.logs, 0)]);
@@ -3574,7 +3694,7 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   if (here === "word") {
     const w = WORDS[sub], line = Object.hasOwn(NEWS, sub), words = wording(bot, sub, { keys: "a key", time: "30 days" });
     const text = line ? happened(bot, draw, sample(sub)) : words && `${w.spot ? draw.face(front(bot, sub)) + " " : ""}${words}`, some = w.can.filter((c) => !["bot"].includes(c) || !line);
-    return show("words", w.name, [text || "Left out.", `**You can use:** ${some.map((c) => `\`{${c}}\``).join(" ")}, and emojis like \`:delta:\``, look.length !== "full" && w.short && "This is the short version, because **Activity lines** is set to short."].filter(Boolean).join("\n\n"), [
+    return show("words", w.name, [text || "Left out.", `**You can use:** ${some.length > 0 ? some.map((c) => `\`{${c}}\``).join(" ") + ", and " : ""}emojis like \`:delta:\``, look.length !== "full" && w.short && "This is the short version, because **Activity lines** is set to short."].filter(Boolean).join("\n\n"), [
       [go("Change it", "note", "form:" + sub, 1), !line && w.spot && look.words[sub] !== "-" && go("Leave it out", "off", "drop:" + sub), (look.words[sub] || look.faces[sub]) && go("Back to normal", "reset", "plain:" + sub), go("Other messages", "list", "go:words")],
     ]);
   }
@@ -3625,9 +3745,10 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   }
   if (here === "ask") return card("warn", "Back to normal?", ["Your colors, words and choices go back to how they were at the start. Channels and staff stay."], [[go("Back to normal", "reset", "normal", 4), go("Keep mine", "ok", "go:home")]], RED);
   if (here === "see") {
-    const back = [go("Back", "list", "go:" + (["stats", "report", "lines"].includes(sub) ? sub : "feed"), 1)];
+    const back = [go("Back", "list", "go:" + (["stats", "report", "lines", "used"].includes(sub) ? sub : "feed"), 1)];
     const body = sub === "stats" ? await board(db, draw, look, today, today, wording(bot, "live"), "-# A preview, only you see it.", { ...(await outside(db, request, bot, secret, draw)), front: front(bot, "live") })
       : sub === "report" ? await board(db, draw, look, today - 1, today - 1, wording(bot, "daily"), "-# A preview, only you see it.", { front: front(bot, "daily") })
+        : sub === "used" ? draw.card(front(bot, "live"), wording(bot, "live"), [await asUsed()])
         : draw.log("feed", [sub === "lines" ? samples() : lettered(bot, draw, (bot.place.tells.length > 0 ? bot.place.tells : ["new"]).map((kind, i) => sample(kind, { id: i, ...(["new", "start", "open", "trial", "key"].includes(kind) ? { user: "u" + i } : {}), name: ["StarryNoob", "PixelPia", "Mango", "Lunar_K"][i % 4] })), 0).flat().slice(0, 30).join("\n"), "-# A preview, only you see it."]);
     const inside = look.style === "none" ? body.components : body.components[0].components;
     inside.splice((inside.at(-2) || {}).type === 14 ? -2 : -1, 0, { type: 1, components: back });
@@ -4337,8 +4458,9 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
     return [p.on ? `${face("online")} Playing right now${p.since ? `, since <t:${p.since}:R>` : ""}` : `${face("offline")} Not playing right now`, p.app && `**Executor:** ${draw.named(p.app)}`, p.key && `**${SERVICES[which].name} key:** \`${p.key.title.slice(0, 60).replaceAll("`", "")}\` ${clean(p.key.off ? "Turned off" : p.key.left)}`, await devices(which, p.devices)].filter(Boolean).join("\n");
   }
   async function player(p) {
+    const since = await liveSince(db);
     const { got } = p.name ? await each("person", (api) => api.person(p.name), linked.filter((x) => x !== "nyx")) : { got: [] }, found = got.filter((g) => g.data);
-    return card("player", clean(p.name || p.user, 60), [[`**User ID:** ${p.user}`, `**Nyx ID:** \`${p.id}\``, p.key && `**Key:** \`${p.key}...\``, `**Last run:** <t:${p.last}:R>`, `**First run:** <t:${p.first}:D>`, `**Runs:** ${p.runs}`, p.refused > 0 && `**Refused keys:** ${p.refused}`, p.pass && holds(p.pass) && `**Has:** ${clean(holds(p.pass))}`, p.app && `**Executor:** ${draw.named(p.app)}`, p.kind && `**Device type:** ${p.kind === 2 ? "Phone or tablet" : "PC"}`, p.game && `**Game:** ${clean(p.game, 60)}`].filter(Boolean).join("\n"), (p.userOff || p.deviceOff) && `${face("ban")} ${p.userOff && p.deviceOff ? "Account and device" : p.userOff ? "Account" : "Device"} blocked`, (await Promise.all(found.map((g) => theirs(g.id, g.data)))).join("\n")], [
+    return card("player", clean(p.name || p.user, 60), [[`**User ID:** ${p.user}`, `**Nyx ID:** \`${p.id}\``, p.key && `**Key:** \`${p.key}...\``, `**Last run:** <t:${p.last}:R>`, `**First run:** <t:${p.first}:D>`, `**Runs:** ${p.runs}`, p.refused > 0 && `**Refused keys:** ${p.refused}`, p.pass && holds(p.pass) && `**Has:** ${clean(holds(p.pass))}`, p.app && `**Executor:** ${draw.named(p.app)}`, p.kind && `**Device type:** ${p.kind === 2 ? "Phone or tablet" : "PC"}`, p.game && `**Game:** ${clean(p.game, 60)}`, p.job && bot.look.jobs.includes("player") && `**${p.seen >= since ? "JobId" : "Last JobId"}:** \`${p.job}\``].filter(Boolean).join("\n"), (p.userOff || p.deviceOff) && `${face("ban")} ${p.userOff && p.deviceOff ? "Account and device" : p.userOff ? "Account" : "Device"} blocked`, (await Promise.all(found.map((g) => theirs(g.id, g.data)))).join("\n")], [
       [!p.userOff && button("Ban account", "ban", `ban||${p.user}`, 4), !p.deviceOff && button("Ban device", "ban", `ban||${p.id}`, 4), p.userOff && button("Unblock account", "unban", `unban|nyx|u${p.user}`, 3), { type: 2, style: 5, label: "Roblox profile", url: `https://www.roblox.com/users/${p.user}/profile` }],
       [found[0] && found[0].data.key && `${found[0].id}|${found[0].data.key.id}`.length < 90 && button("Open their key", "key", `open|${found[0].id}|${found[0].data.key.id}`), button("Players", "player", "players||0"), ...home()],
     ], p.userOff || p.deviceOff ? RED : EMBER);
@@ -4359,9 +4481,9 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
   if (name === "online") {
     if (service !== "all") needs(await open(), "online");
     const { got, missing } = await each("online", (api) => api.online(), service === "all" ? linked : [service]);
-    const { total, names } = together(got.map((g) => ({ id: g.id, ...g.data }))), shown = names.slice(0, 50);
+    const { total, names } = together(got.map((g) => ({ id: g.id, ...g.data }))), ids = bot.look.jobs.includes("online") && names.some((n) => n.job), shown = names.slice(0, ids ? 25 : 50);
     const options = shown.filter((n) => (n.id === "nyx" ? n.about : n.open)).slice(0, 25).map((n) => ({ label: n.name.slice(0, 100), value: n.id === "nyx" ? n.about : `${n.id}:${n.open}`, ...(n.id !== "nyx" && n.about ? { description: n.about.slice(0, 100) } : {}) }));
-    return card(total > 0 ? "online" : "offline", `Online now: ${big(total)}` + label, [shown.map((n) => `${face("online")} ${clean(n.name, 40)}${n.about ? ", " + clean(n.about, 40) : ""}`).join("\n") || (service === "nyx" ? "Nobody right now. Your script needs **Analytics = true** in **PlayerLog** for this list." : "Nobody right now."), total > shown.length && shown.length > 0 && `And ${big(total - shown.length)} more.`, missing], [
+    return card(total > 0 ? "online" : "offline", `Online now: ${big(total)}` + label, [shown.map((n) => `${face("online")} ${clean(n.name, 40)}${n.about ? ", " + clean(n.about, 40) : ""}${ids && n.job ? `\n-# JobId \`${n.job}\`` : ""}`).join("\n") || (service === "nyx" ? "Nobody right now. Your script needs **Analytics = true** in **PlayerLog** for this list." : "Nobody right now."), total > shown.length && shown.length > 0 && `And ${big(total - shown.length)} more.`, missing], [
       options.length > 0 ? [{ type: 3, custom_id: "player", placeholder: "Open a player", options: options.filter((o, i) => options.findIndex((x) => x.value === o.value) === i) }] : [],
       [button("Refresh", "refresh", `online|${service}`), ...home()],
     ], total > 0 ? GREEN : EMBER);
@@ -4430,10 +4552,11 @@ async function desk({ db, request, secret, later }, ask) {
   if (what === "stats") {
     const span = [7, 30, 90].includes(ask.days) ? ask.days : 7, from = today - span + 1, [days, folk, used] = await history(db, from, today), base = parse(bot.rows.base, null);
     const zero = Object.fromEntries(COUNTS.map((c) => [c, 0])), sum = (a, b) => days.filter((d) => d.day >= a && d.day <= b).reduce((all, d) => Object.fromEntries(COUNTS.map((c) => [c, c === "peak" ? Math.max(all[c], d[c]) : all[c] + d[c]])), zero);
+    const ways = Object.fromEntries(["both", "hand", "on"].map((count) => [count, ranked(used, { count, skip: bot.look.used.skip }).slice(0, 10)]));
     const most = (kind) => used.filter((u) => u.what[0] === kind).slice(0, 10).map((u) => [u.what.slice(1), u.n]), { begun } = told(bot, drawing(bot), await quietly(async () => (await sums(db, request, bot, secret)).back, {}));
     return ok({
       from, days: Array.from({ length: span }, (_, i) => ({ ...zero, ...(days.find((d) => d.day === from + i) || {}), day: from + i, others: begun[from + i] ?? null })), sum: { ...sum(from, today), folk: folk.reduce((n, r) => n + r.n, 0) }, before: sum(from - span, from - 1), counted: !!base,
-      top: { features: most("f"), events: most("e"), executors: shares(folk, "app", 10), devices: shares(folk, "kind", 10), games: shares(folk, "game", 10) },
+      top: { features: ways[bot.look.used.count] || ways.both, ways, way: ways[bot.look.used.count] ? bot.look.used.count : "both", events: most("e"), executors: shares(folk, "app", 10), devices: shares(folk, "kind", 10), games: shares(folk, "game", 10) },
     });
   }
 
@@ -4484,9 +4607,10 @@ async function desk({ db, request, secret, later }, ask) {
     return ok({ key: await full(await quietly(() => api.get(id), null)) });
   }
 
+  const forApp = (job) => (bot.look.jobs.includes("app") && job) || "";
   if (what === "players") {
     const { players, extra, total, sums: count, missing } = await folkOf(ctx, words(ask.find, 200));
-    return ok({ players: players.map((p) => ({ ...p, userOff: !!p.userOff, deviceOff: !!p.deviceOff })), others: extra.map((p) => ({ name: p.name, user: p.user, at: p.at, key: p.key, left: p.left })), total, count, missing: says(missing) });
+    return ok({ players: players.map((p) => ({ ...p, job: forApp(p.job), userOff: !!p.userOff, deviceOff: !!p.deviceOff })), others: extra.map((p) => ({ name: p.name, user: p.user, at: p.at, key: p.key, left: p.left })), total, count, missing: says(missing) });
   }
 
   if (what === "player") {
@@ -4495,12 +4619,12 @@ async function desk({ db, request, secret, later }, ask) {
     const { got, missing } = name ? await gather(ctx, "person", (api) => api.person(name), linked.filter((x) => x !== "nyx")) : { got: [], missing: [] };
     const there = await Promise.all(got.filter((g) => g.data).map(async (g) => ({ at: g.id, ...g.data, same: await Promise.all((g.data.devices || []).slice(0, 10).map((d) => nyxOf(db, d))) })));
     if (!player && there.length === 0) throw trouble(missing.length > 0 ? missing[0].say : "They aren't on the list anymore.");
-    return ok({ player: player && { ...player, has: holds(player.pass), userOff: !!player.userOff, deviceOff: !!player.deviceOff }, there, missing: says(missing) });
+    return ok({ player: player && { ...player, job: forApp(player.job), now: player.seen >= await liveSince(db), has: holds(player.pass), userOff: !!player.userOff, deviceOff: !!player.deviceOff }, there, missing: says(missing) });
   }
 
   if (what === "online") {
     const { got, missing } = await gather(ctx, "online", (api) => api.online()), { total, names } = together(got.map((g) => ({ id: g.id, ...g.data })));
-    return ok({ total, names: names.slice(0, 200).map((n) => ({ at: n.id, name: n.name, about: n.id === "nyx" ? "" : n.about, user: n.id === "nyx" ? n.about : "", open: n.id === "nyx" || !!n.open })), missing: says(missing) });
+    return ok({ total, names: names.slice(0, 200).map((n) => ({ at: n.id, name: n.name, about: n.id === "nyx" ? "" : n.about, user: n.id === "nyx" ? n.about : "", job: forApp(n.job), open: n.id === "nyx" || !!n.open })), missing: says(missing) });
   }
 
   if (what === "bans") {
@@ -4529,7 +4653,7 @@ async function desk({ db, request, secret, later }, ask) {
   if (what === "settings") {
     if (!bot.app || !bot.place) throw trouble("Messages need a Discord bot. This server has none yet.");
     const key = words(ask.key, 80) || "go:home", from = ask.values && typeof ask.values === "object" ? ask.values : {}, values = {};
-    for (const [k, v] of Object.entries(from)) if (k === "list" ? Array.isArray(v) && v.length <= 25 && v.every((x) => typeof x === "string") : typeof v === "string") values[k] = k === "list" ? v : v.slice(0, 500);
+    for (const [k, v] of Object.entries(from)) if (k === "list" ? Array.isArray(v) && v.length <= 25 && v.every((x) => typeof x === "string") : typeof v === "string") values[k] = k === "list" ? v : v.slice(0, k === "text" ? 2500 : 500);
     if (key.startsWith("form:")) return ok({ form: settingsForm(bot, key.slice(5)).data });
     const { components } = signed(await settings({ db, request, bot, secret, me: "", chief: true, later, tell }, key, values));
     return ok({ card: components, bot: bot.app.name, said: bot.said, page: bot.page, colors: Object.fromEntries(Object.entries(THEMES).map(([id, [, color]]) => [id, hex(color)])) });

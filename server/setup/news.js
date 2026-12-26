@@ -1,6 +1,8 @@
 // What came with which version, and where it is in this app. The newest is first. Every update adds its lines here.
 // page: a page of the dashboard. spot: a page of Messages, light: the choices on it. code: a line for the script. for: what has to be there
 export const NEWS = [
+  { since: "2.45.0", id: "job", icon: "server", name: "See which server people are in", words: "The JobId is in the messages, in /online and on each player's page. Pick where.", page: "talk", spot: "lines", light: ["jobs"], for: "bot" },
+  { since: "2.45.0", id: "used", icon: "star", name: "Most used counts what's already on", words: "Also things on by default or from a saved config. Pick what counts and how the list looks.", page: "talk", spot: "used", light: ["counts", "shape"], for: "bot" },
   { since: "2.44.0", id: "short", icon: "align-left", name: "Shorter log messages", words: "One tight line per person, without a big title. On by default.", page: "talk", spot: "lines", light: ["length", "size"], for: "bot" },
   { since: "2.44.0", id: "recheck", icon: "shield", name: "Keys and bans are checked while people play", words: "A key you cancel or a person you ban is out within minutes. It works with every key service.", code: "Recheck = true,", put: "KeySystem = { ... }", about: "It checks every 5 minutes. Write \"1m\" or \"15m\" instead of true for another time." },
   { since: "2.44.0", id: "count", icon: "refresh-cw", name: "This app tells you when something changes", words: "A number next to the refresh button, or it refreshes by itself.", menu: true },

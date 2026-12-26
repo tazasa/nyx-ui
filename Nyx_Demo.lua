@@ -1,4 +1,4 @@
--- Nyx UI v2.44.3 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.45.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.44.3
+--[[ Nyx UI v2.45.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.44.3",
+	Version = "2.45.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -2672,16 +2672,77 @@ function Extra.LetGo(win, gui)
 	Extra.Recheck()
 end
 
+function Extra.UsedName(o)
+	if o._nyxOwn or o.Track == false then return nil end
+	local from, name = o._nyxFrom, o.Name or o.Flag or o.Text
+	if from and from._nyxOwn then return nil end
+	if type(o.Track) == "string" and o.Track:find("%S") then return Extra.Cut(o.Track, 60) end
+	if type(name) ~= "string" or not name:find("%S") then return nil end
+	if from and type(from.Name) == "string" and from.Name ~= "Section" then name = from.Name .. ": " .. name end
+	return Extra.Cut(name, 60)
+end
+
+function Extra.Mark(o, how)
+	local log = Extra.Log
+	if not log or not log.Stats or how == "Skip" then return end
+	local name = Extra.UsedName(o)
+	if not name then return end
+	local seen = log.Seen[name]
+	if how == "On" then
+		if seen then return end
+		log.Seen[name] = "On"
+		table.insert(log.On, name)
+	elseif seen ~= "Hand" then
+		log.Seen[name] = "Hand"
+		table.insert(log.Features, name)
+		if seen == "On" then table.insert(log.Both, name) end
+	end
+end
+
 function Extra.Used(o, v)
 	local log = Extra.Log
-	if not log or not log.Stats or v == false or o._nyxOwn or o.Track == false then return end
-	local from, name = o._nyxFrom, o.Name or o.Flag or o.Text
-	if type(name) ~= "string" or not name:find("%S") or from and from._nyxOwn then return end
-	if from and type(from.Name) == "string" and from.Name ~= "Section" then name = from.Name .. ": " .. name end
-	name = Extra.Cut(name, 60)
-	if log.Seen[name] then return end
-	log.Seen[name] = true
-	table.insert(log.Features, name)
+	if v == false or not log then return end
+	local starting = not log.Still or os.clock() - log.Since < 1
+	Extra.Mark(o, Extra.Filling or starting and "On" or "Hand")
+end
+
+function Extra.Fill(how, f, ...)
+	local was = Extra.Filling
+	Extra.Filling = how
+	local ok, err = pcall(f, ...)
+	Extra.Filling = was
+	if not ok then error(err, 0) end
+end
+
+function Extra.Same(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+	for k, v in pairs(a) do
+		if not Extra.Same(v, b[k]) then return false end
+	end
+	for k in pairs(b) do
+		if a[k] == nil then return false end
+	end
+	return true
+end
+
+function Extra.Loaded(obj, raw)
+	if obj.Type == "Toggle" then return "On" end
+	local now = obj:Get()
+	if now == nil then return type(raw) == "table" and raw.__n and "Skip" or "On" end
+	return Extra.Same(Library:_raw(now), raw) and "Skip" or "On"
+end
+
+function Extra.UsedOn()
+	for _, win in ipairs(Library.Windows) do
+		for _, tab in ipairs(win.Tabs) do
+			for _, sec in ipairs(tab.Sections) do
+				for _, e in ipairs(sec._items) do
+					if e._see then e:_see() end
+				end
+			end
+		end
+	end
+	Extra.SeeBars()
 end
 
 function Extra.Cut(text, most)
@@ -2877,6 +2938,9 @@ function SectionAPI:AddToggle(o)
 		if want == false or o._nyxOwn or not state or obj._gone or obj._told ~= true and locked() then return end
 		state, obj.Value, obj._told = false, false, false
 		Extra.TurnOff(o, false)
+	end
+	function obj:_see()
+		if state and not obj._gone and not locked() then Extra.Mark(o, "On") end
 	end
 	function obj:Get() return state end
 	function obj:Destroy() row:Destroy() end
@@ -6010,7 +6074,9 @@ function Extra.Start(win, o, obj)
 		return set(self, ...)
 	end
 	local function run()
-		if obj.Type == "Toggle" then obj:Set(obj:Get()) elseif obj._again then obj._again() else fire(o, obj:Get()) end
+		Extra.Fill(obj.Type == "Toggle" and "On" or "Skip", function()
+			if obj.Type == "Toggle" then obj:Set(obj:Get()) elseif obj._again then obj._again() else fire(o, obj:Get()) end
+		end)
 	end
 	local list = win._starts
 	list[#list + 1] = { obj = obj, run = run }
@@ -6099,7 +6165,11 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 				veil:Hide(instant)
 				local held = self._held
 				self._held = nil
-				if held ~= nil then Spawn(held.Run or function() self:Set(held.Value) end) end
+				if held ~= nil then
+					Spawn(held.Run or function()
+						Extra.Fill(Extra.Loaded(self, held.Raw), function() self:Set(held.Value) end)
+					end)
+				end
 			end
 		end
 		function obj:Lock(reason)
@@ -6460,12 +6530,16 @@ function Extra.LogPass(win)
 		plan = info.Tier and Extra.Cut(info.Tier, 40) or info.Premium and "premium" or nil, service = info.Service and Extra.Cut(tostring(info.Service), 30) or nil,
 	}
 end
+function Extra.LogJob(log)
+	local job = log.Job and tostring(game.JobId or "") or ""
+	return job ~= "" and Extra.Cut(job, 60) or nil
+end
 function Extra.LogAsk(log, look, win)
 	if log.Done then return end
 	if not look then log.Done = true end
 	local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
 		user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(), look = look or nil,
-		access = not look and Extra.LogPass(win) or nil,
+		access = not look and Extra.LogPass(win) or nil, job = not look and Extra.LogJob(log) or nil,
 	})
 	if not ok or type(back.ok) ~= "boolean" then
 		local why = ok and "Server isn't the address of a Nyx server" or type(back) == "table" and back.Say or back
@@ -6475,21 +6549,33 @@ function Extra.LogAsk(log, look, win)
 	Extra.LogAnswer(log, back)
 end
 function Extra.LogSend(log, gone)
-	local function take(list, most)
+	if log.Stats and not gone then Extra.UsedOn() end
+	local room = 1300
+	local function take(list, most, free)
 		local out = {}
-		while #list > 0 and #out < most do table.insert(out, table.remove(list, 1)) end
+		while #list > 0 and #out < most and (free or #list[1] + 3 <= room) do
+			if not free then room = room - #list[1] - 3 end
+			table.insert(out, table.remove(list, 1))
+		end
 		return out
 	end
-	local features, events = take(log.Features, 12), take(log.Events, 8)
-	local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
+	local function back(list, taken)
+		for i = #taken, 1, -1 do table.insert(list, 1, taken[i]) end
+	end
+	local events, features, both = take(log.Events, 8, true), take(log.Features, 12), take(log.Both, 12)
+	local on = take(log.On, 60)
+	local ok, answer = pcall(Extra.SeekTable, log.Server .. "/player", {
 		user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(), look = true, still = true,
 		gone = gone or nil, features = #features > 0 and features or nil, events = #events > 0 and events or nil,
-		access = Extra.LogPass(log.Window), key = not gone and Extra.KeyPollMine(log.Window, log) or nil,
+		on = #on > 0 and on or nil, both = #both > 0 and both or nil,
+		access = Extra.LogPass(log.Window), job = Extra.LogJob(log), key = not gone and Extra.KeyPollMine(log.Window, log) or nil,
 		about = log.Stats and { app = Extra.Cut(Library.Executor.Name, 40), phone = Library.IsMobile == true, game = log.Game } or nil,
 	})
-	if ok and back.ok ~= nil then return back end
-	for i = #features, 1, -1 do table.insert(log.Features, 1, features[i]) end
-	for i = #events, 1, -1 do table.insert(log.Events, 1, events[i]) end
+	if ok and answer.ok ~= nil then return answer end
+	back(log.Features, features)
+	back(log.Events, events)
+	back(log.Both, both)
+	back(log.On, on)
 	return nil
 end
 function Extra.LogStill(win, log)
@@ -6575,12 +6661,12 @@ function Extra.LogSetup(rule, ks)
 	local live = o.Online == true or o.Online == nil and ks ~= nil and Extra.KeyPollSetup(ks.Recheck, true) ~= nil
 	local log = {
 		Server = Extra.ServerAt(server), OnBlocked = o.OnBlocked, Done = false, Told = false, Id = nil, Blocked = nil,
-		Heard = false, Ends = nil, Window = nil, Online = live or o.Analytics == true, Still = false, KeyNext = nil,
-		Stats = o.Analytics == true, Game = nil, Seen = {}, Features = {}, Events = {}, Hurry = false, Appeal = Extra.AppealLink(o.Appeal) or ks and Extra.AppealLink(ks.Appeal, "KeySystem") or nil,
-		Quiet = o.Notice == false,
+		Heard = false, Ends = nil, Window = nil, Online = live or o.Analytics == true, Still = false, Since = 0, KeyNext = nil,
+		Stats = o.Analytics == true, Game = nil, Seen = {}, Features = {}, On = {}, Both = {}, Events = {}, Hurry = false, Appeal = Extra.AppealLink(o.Appeal) or ks and Extra.AppealLink(ks.Appeal, "KeySystem") or nil,
+		Quiet = o.Notice == false, Job = o.JobId ~= false,
 		Notice = type(o.Notice) == "string" and o.Notice:find("%S") and o.Notice
-			or o.Analytics == true and "This script saves your Roblox name and ID, a device ID, your executor, the game and which features you use, to see how it's used and stop abuse."
-			or "This script saves your Roblox name and ID, a device ID and when you " .. (live and "use" or "run") .. " it, to see how it's used and stop abuse.",
+			or o.Analytics == true and "This script saves your Roblox name and ID, a device ID, your executor, the game" .. (o.JobId ~= false and " server" or "") .. " and which features you use, to see how it's used and stop abuse."
+			or "This script saves your Roblox name and ID, a device ID" .. (o.JobId ~= false and ", the game server you're in" or "") .. " and when you " .. (live and "use" or "run") .. " it, to see how it's used and stop abuse.",
 	}
 	Extra.Log = log
 	return log
@@ -16896,7 +16982,7 @@ function Library:CreateWindow(o)
 		if not log then return end
 		Spawn(Extra.LogTell, self, log)
 		if log.Online and not log.Still then
-			log.Still = true
+			log.Still, log.Since = true, os.clock()
 			Spawn(Extra.LogStill, self, log)
 		end
 		if log.Done then return end
@@ -17314,7 +17400,7 @@ function Library:LoadConfig(name)
 				elseif opt.Type == "Toggle" and opt._told == v and opt:Get() == v then
 					opt._held = nil
 				elseif v ~= nil or opt:Get() ~= nil then
-					opt:Set(v)
+					Extra.Fill(Extra.Loaded(opt, value), function() opt:Set(v) end)
 				end
 			elseif not opt and Extra.Kept[flag] ~= nil then
 				Extra.Kept[flag] = value
@@ -21249,7 +21335,7 @@ function Extra.Overlays()
 					end
 					if not spec.Toggle then return true end
 				end
-				if not silent then Extra.Used(spec, on) end
+				if not silent and spec.Toggle == true then Extra.Used(spec, on) end
 				if not silent and type(spec.Callback) == "function" then Spawn(spec.Callback, on, item.handle) end
 				return true
 			end
@@ -22073,6 +22159,11 @@ function Extra.Overlays()
 			end))
 			pcall(function() conns[4] = UserInputService.WindowFocusReleased:Connect(Guard(letGo)) end)
 
+			b._see = function()
+				for _, item in ipairs(items) do
+					if item.on and not item.gone and item.spec.Toggle == true then Extra.Mark(item.spec, "On") end
+				end
+			end
 			handle(b, o, {
 				update = update, every = 0.1,
 				build = function()
@@ -22156,6 +22247,11 @@ function Extra.Overlays()
 		end
 	end
 
+	function Extra.SeeBars()
+		for b in pairs(boards) do
+			if b._see then b._see() end
+		end
+	end
 	function Extra.ClearOverlays()
 		Extra.Clearing = Library:_snapshot()
 		for g in pairs(copyOf(groups)) do g:Destroy() end
@@ -22317,14 +22413,15 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.44",
+		Version = "2.45",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Scripts can check keys and bans again while people play",
-			"It works with every key service, Recheck = true turns it on",
-			"The Nyx app shows a number when something changed",
-			"Your bot's log messages are short by default",
+			"Most used in your bot's stats counts what's already on too",
+			"Pick what counts: by hand, already on, or both",
+			"Show it as a list, in one line, with medals or as bars",
+			"Leave out features you don't want to see there",
+			"The bot and the app show which server people are in (JobId)",
 		},
 	},
 })

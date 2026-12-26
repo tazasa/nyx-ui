@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.44.3. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.45.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -461,7 +461,7 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `Premium` | boolean | `false` | Locked until a key is accepted. |
 | `LockReason` | string | - | The reason shown for `Locked = true` or `Premium = true`. |
 | `Search` | boolean | `true` | `false` keeps it out of [search](#search) results. |
-| `Track` | boolean | `true` | `false` keeps it out of your [analytics](#analytics). Without analytics it does nothing. |
+| `Track` | boolean or string | `true` | `false` keeps it out of your [analytics](#analytics). A string is the name it has there. Without analytics it does nothing. |
 | `Tooltip` | string | - | A short explanation shown when the element is hovered, or held on a phone. See [Tooltips](#tooltips). |
 | `TextColor` | [a text color](#text-colors) | the theme's | The color of its name. Can be a gradient. |
 | `ValueColor` | [a text color](#text-colors) | the theme's | The color of the value on the right: a slider's number, a dropdown's choice, a keybind's key and so on. |
@@ -4466,6 +4466,7 @@ Roblox can't open links, so the button copies it. The link is also written on th
 |---|---|---|---|
 | `Server` | string | your `Nyx` key server | Your server's address. |
 | `Notice` | string | a short line about what's saved | The line players see. Write your own words, or use `false` to [show nothing](#telling-players). |
+| `JobId` | boolean | `true` | Saves [which server people are in](#which-server-people-are-in). `false` never sends it. |
 | `Appeal` | table or string | the one in `KeySystem` | `{ Discord = link }` or `{ Web = link }`. See [the appeal link](#the-appeal-link). |
 | `OnBlocked` | function | - | `function(reason, deviceId)`, called when someone is blocked. |
 | `Online` | boolean | `false` | Also sees who's on right now, and blocks people while they play. See [who's online](#whos-online). Turned on by itself with [`Recheck`](#checking-again-while-they-play). |
@@ -4540,6 +4541,25 @@ The Roblox name and user ID, the Nyx ID, the first and last run, the number of r
 - **The real hardware ID never leaves the player's computer.** Nyx scrambles it first, and your server turns that into the short [Nyx ID](#nyx-id-or-hwid).
 - **Players are told,** unless you [turn that off](#telling-players).
 - **It's deleted after 30 days** without a run, except for the [free trials](#free-trial). The server cleans up once a day when someone starts your script, and when you open the list. Blocks stay until they end or you remove them. **Forget** deletes someone right away, for when they ask you to.
+
+#### Which server people are in
+
+Every Roblox server has its own ID, the **JobId**. The player log saves it with each start, so you can see which server someone is in, or was in last. It's on by default, and shows here:
+
+| Where | What you see |
+|---|---|
+| **The activity channel** | A small line below each person. Not in a channel everyone can see. |
+| **`/online`** | Below everyone who's playing. |
+| **`/players`**, one player | **JobId** while they play, **Last JobId** once they left. |
+| **[The Nyx app](#the-dashboard)** | In **Players** under **Online now**, and on each player's page with a button to copy it. |
+
+Type a JobId in `/players` or in the app's search to find everyone who was last in that server.
+
+- **To pick where it shows,** use `/settings`, **Activity lines**, or **Messages** in the app. Tick only the places you want, or none.
+- **To never save it,** put `JobId = false` in `PlayerLog`. The app has it under **More options** of the player log.
+- In your own words for the messages, it's `{job}`.
+
+It needs version 2.45 or newer of your server. Roblox Studio has no JobId.
 
 #### Telling players
 
@@ -4636,14 +4656,37 @@ It works with every [key service](#key-services), your own keys and [free trials
 | **Players**, **new**, **starts** | How many people, how many of them for the first time, and how often your script was started. Someone who stayed away for more than 30 days counts as new again. |
 | **Minutes a day each** | About how long people use it. |
 | **Keys, free trials, wrong keys, blocked** | Only for keys and trials on your own server. |
-| **Most used** | Your buttons, toggles, sliders and the rest, with how many times people started your script and used them. |
+| **Most used** | Your buttons, toggles, sliders and the rest, with how many times people started your script and used them, or had them on already. [You pick how it looks](#most-used). |
 | **Your events** | What you count with `Window:Track`. |
 | **Executors, devices, games** | What people use, in percent. |
 | **Trial or key** | How many people are on a free trial, have a key, or neither, in percent. |
 
 Players, starts, keys and trials are counted for everyone with the player log. Time, features, executors and games need `Analytics = true`.
 
-A feature counts once each time someone runs your script, so moving a slider 50 times is still one. Switching a toggle on counts, switching it off doesn't. To leave an element out, give it `Track = false`. Nyx's own settings are never counted.
+#### Most used
+
+A feature counts once each time someone runs your script, so moving a slider 50 times is still one. Two things count:
+
+- **Used by hand:** someone pressed it, changed it or switched it on. Switching something off doesn't count.
+- **Already on:** a toggle that's on by default, or that a saved config or your script switched on. From a saved config, sliders, dropdowns and the rest count too when they aren't at their normal value. A locked element only counts once it's unlocked.
+
+If something is already on and someone also switches it by hand in the same run, it still counts once. The same goes for an action bar button that switches a toggle: only the toggle counts.
+
+Change the list in `/settings` under **Most used**, or in [the Nyx app](#the-dashboard) under **Messages**. It's the same in the stats channel, the reports and `/stats`:
+
+| Setting | What you can pick |
+|---|---|
+| **What counts** | Both, only by hand, only already on, or both as two lists. |
+| **How it looks** | One below the other, all in one line, numbered, medals, or bars. |
+| **Numbers** | How many starts, percent of all starts, both, or none. |
+| **Names** | `Visuals: Fullbright`, only `Fullbright`, or sorted by section. |
+| **How many** | 3, 5, 10, 15 or 25, or as many as the other lists. |
+| **Leave out** | Tick features you don't want to see. With **Type what to leave out** you can write a whole section, like `Visuals`. They're still counted, so you can bring them back. |
+| **Title and emoji** | Your own words and emoji, or no title. |
+
+From your script, `Track = false` leaves an element out completely, and `Track = "ESP"` gives it another name in the list. Nyx's own settings are never counted.
+
+Things that are already on are counted from version 2.45 on, and your server has to be 2.45 or newer for it. Older numbers only have what people used by hand.
 
 #### Your own events
 
@@ -4729,11 +4772,12 @@ Type `/settings`. Everything there is a menu or a button, it's saved right away,
 | Page | What you can change |
 |---|---|
 | **Activity** | [What gets posted](#what-the-activity-channel-posts), how often, and how many lines at most. |
-| **Activity lines** | Short lines, whole sentences, or only the names. Slim posts, or with a title and a divider. What they say about people: trial or key, executor, phone or PC, game, which start it is, and their [Nyx ID](#nyx-id-or-hwid). How the time is written, or no time. One line per person, or a line for everything. |
+| **Activity lines** | Short lines, whole sentences, or only the names. Slim posts, or with a title and a divider. What they say about people: trial or key, executor, phone or PC, game, which start it is, and their [Nyx ID](#nyx-id-or-hwid). Where the [JobId](#which-server-people-are-in) shows. How the time is written, or no time. One line per person, or a line for everything. |
 | **Words** | Every message in your own words, with its own emoji. Titles and lines you don't want can go completely. |
 | **Logos and emojis** | [Logos](#logos-of-executors-and-key-services) with the name, only the logo, or none. |
 | **Look** | The color (eight themes or your own), cards with a color bar, without one, or no cards, the size of titles, animated, normal or no emojis, the line and the small gray hints at the bottom, and a line of your own. |
 | **Stats** | Which numbers, lists and charts are shown, how long the lists are, and the changes in %. |
+| **Most used** | [Which features count and how the list looks](#most-used): already on, by hand or both, numbers or percent, bars, medals, sorted by section, and what to leave out. |
 | **Reports** | Daily, weekly, both or none, and at what time. The weekly one comes on Mondays. |
 | **Keys** | [Which service the bot uses for keys](#which-service-the-bot-uses-for-keys): ask every time, or always the same one. Also what's already filled in when you make a key. |
 | **Panel** | Which numbers and buttons `/panel` has. |
@@ -6169,7 +6213,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.44.3"`. |
+| `Nyx.Version` | string | `"2.45.0"`. |
 
 ### Window
 

@@ -5,10 +5,11 @@ import { chooser } from "./chooser.js";
 
 const HEADS = {
   theme: "Color", style: "Card", title: "Titles", emojis: "Emojis", extras: "Extras", logos: "How they're shown", parts: "What it shows", top: "Lists", reports: "Which ones", hour: "When", quick: "Quick pick", tells: "What gets posted", every: "How often",
-  most: "How many lines", length: "How long", facts: "What they say about people", time: "Time", logs: "What gets written down", main: "Where keys go", write: "Messages",
+  most: "How many lines", length: "How long", facts: "What they say about people", jobs: "Where the JobId shows", time: "Time", logs: "What gets written down", main: "Where keys go", write: "Messages",
+  counts: "What counts", shape: "How it looks", value: "Numbers", names: "Names", many: "How many", skip: "Leave out",
 };
-const ICONS = { keys: "key", look: "palette", logos: "smile", stats: "bar-chart-3", report: "calendar", feed: "activity", lines: "align-left", words: "pencil", log: "list", panel: "layout-grid", say: "megaphone", places: "hash" };
-const LOOKS = { look: "see:lines", feed: "see:feed", lines: "see:lines", logos: "see:lines", stats: "see:stats", report: "see:report" };
+const ICONS = { keys: "key", look: "palette", logos: "smile", stats: "bar-chart-3", used: "star", report: "calendar", feed: "activity", lines: "align-left", words: "pencil", log: "list", panel: "layout-grid", say: "megaphone", places: "hash" };
+const LOOKS = { look: "see:lines", feed: "see:feed", lines: "see:lines", logos: "see:lines", stats: "see:stats", used: "see:used", report: "see:report" };
 const FLOAT = 0xe000;
 
 export function talk({ ask, room, written, spoken, sheet, shut, toast, sure, doing, line, news, old }) {
@@ -56,7 +57,7 @@ export function talk({ ask, room, written, spoken, sheet, shut, toast, sure, doi
   }
   // everything back to how it was, and still on the same page
   async function again(e, was) {
-    const done = await doing(e, () => ask("settings", { key: "normal" })), back = done && await ask("settings", { key: "go:" + (was === "word" ? "words" : was) });
+    const done = await doing(e, () => ask("settings", { key: "normal", values: {} })), back = done && await ask("settings", { key: "go:" + (was === "word" ? "words" : was) });
     if (!back || back.late) return;
     if (back.ok) show(back);
     toast("Everything looks normal again");
@@ -115,14 +116,14 @@ export function talk({ ask, room, written, spoken, sheet, shut, toast, sure, doi
     let head = [];
     for (const c of rest) {
       if (c.type === 10) { const [, name, about = ""] = /^\*\*([^*]+)\*\*:? ?([^]*)$/.exec(c.content) || ["", c.content]; head = [name.replace(/:$/, ""), about && about[0].toUpperCase() + about.slice(1)]; continue; }
-      const controls = c.components.filter((x) => x.type !== 2 && x !== nav), buttons = c.components.filter((x) => x.type === 2 && !strip(x.custom_id).startsWith("see:") && x.custom_id !== "panel" && !["go:lines", "go:words"].includes(strip(x.custom_id)) && !(spot === "word" && strip(x.custom_id).startsWith("form:")));
+      const controls = c.components.filter((x) => x.type !== 2 && x !== nav), buttons = c.components.filter((x) => x.type === 2 && !strip(x.custom_id).startsWith("see:") && x.custom_id !== "panel" && !["go:lines", "go:words", "go:used"].includes(strip(x.custom_id)) && !(spot === "word" && strip(x.custom_id).startsWith("form:")));
       body.append(...controls.map((x) => control(x, head)));
       const made = buttons.map((x) => h("button.go.small" + (x.style === 1 ? "" : ".calm"), { type: "button", disabled: x.disabled === true, onclick: (e) => press(x, e.currentTarget) }, x.label));
       if (spot === "word") body.more = [...(body.more || []), ...made];
       else if (made.length > 0) body.append(h("div.row.n-does", {}, made));
       head = [];
     }
-    const [text, can = ""] = spot === "word" ? words.join("\n\n").split(/\n\n(?=\*\*You can use)/) : [words.join("\n\n")], sample = ["feed", "lines", "word", "look"].includes(spot), shown = !sample && text;
+    const [text, can = ""] = spot === "word" ? words.join("\n\n").split(/\n\n(?=\*\*You can use)/) : [words.join("\n\n")], sample = ["feed", "lines", "word", "look"].includes(spot), shown = !sample && (spot === "used" ? text.split("\n\n")[0] : text);
     const rail = h("div.n-pages", { role: "tablist", "aria-label": "Messages" }, pages.map((o) => h("button", { type: "button", role: "tab", title: o.description || null, "aria-selected": String(o.value === home.value), onclick: (e) => act(e.currentTarget, "go:" + o.value, {}) }, glyph(ICONS[o.value] || "settings", 17), h("span", {}, o.label))));
     const looks = spot === "word" ? "" : LOOKS[spot];
     box.replaceChildren(rail, h("div" + (looks || spot === "word" ? ".n-write" : ""), {}, h("div.n-card.n-talk", {}, h("header", {}, h("div", {}, h("h2", {}, spot === "word" ? inside(back.card)[0].content.replace(/^#+ |<a?:\w+:\d+> ?|\*\*/g, "").replace(/^\P{L}+/u, "") : home.label || "Messages"), home.description && h("p", {}, spot === "word" ? "What it says, and its emoji" : home.description)), h("button.link", { type: "button", onclick: (e) => press({ custom_id: spot === "word" ? "set|nyx|go:words" : "set|nyx|ask" }, e.currentTarget) }, spot === "word" ? "All messages" : "Back to normal")), shown && said(shown), body, can && h("div.n-can", {}, said(can))), (looks || spot === "word") && side));

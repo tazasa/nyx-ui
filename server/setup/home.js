@@ -45,7 +45,7 @@ const written = (text) => text.split("\n").map((l) => {
 
 export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, renew }) {
   let all = { list: [], last: "", past: [] }, now = null, info = null, wrong = null, tab = "start", timer = 0, asked = 0, on = false, adding = false;
-  const keys = { service: "all", kind: "all", find: "", from: 0, lists: null }, folk = { show: "all", find: "" }, stats = { days: 30, field: "people", table: false, back: null };
+  const keys = { service: "all", kind: "all", find: "", from: 0, lists: null }, folk = { show: "all", find: "" }, stats = { days: 30, field: "people", table: false, way: "", back: null };
   let draft = null, fetched = 0, room0 = "";
   let watch = { ...NORMAL }, seen = null, base = null, peeked = null, listed = 0, last = 0, mine0 = false, late0 = "", pressed = false;
   let tour = null, reread = false;
@@ -499,8 +499,9 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     return h("dl.n-sums", {}, list.map(([name, n, b]) => h("div", {}, h("dt", {}, name), h("dd", {}, number(n), diff(n, b)))));
   }
   function most() {
-    const top2 = stats.back && stats.back.top, list = top2 ? [["Most used features", top2.features], ["Your events", top2.events], ["Executors", top2.executors, "%"], ["Devices", top2.devices, "%"], ["Games", top2.games, "%"]].filter(([, x]) => x.length > 0) : [];
-    return h("div.n-most", {}, list.map(([name, rows, end = ""]) => { const tall = Math.max(...rows.map((r) => r[1])); return h("section.n-card", {}, h("h2", {}, name), h("ul", {}, rows.slice(0, 6).map(([what, n]) => h("li", {}, h("span" + (name === "Executors" ? ".n-with2" : ""), {}, name === "Executors" && appMark(what), what), h("b", {}, number(n) + end), h("i", { style: `--n:${n / tall}` }))))); }));
+    const top2 = stats.back && stats.back.top, ways = top2 && top2.ways, picks = ways ? [["both", "All"], ["hand", "By hand"], ["on", "Already on"]] : [], way = stats.way || (top2 && top2.way);
+    const list = top2 ? [["Most used features", ways ? ways[way] : top2.features], ["Your events", top2.events], ["Executors", top2.executors, "%"], ["Devices", top2.devices, "%"], ["Games", top2.games, "%"]].filter(([, x], i) => x.length > 0 || (i === 0 && ways && ways.both.length > 0)) : [], choose = ways && ways.hand.length > 0 && ways.on.length > 0;
+    return h("div.n-most", {}, list.map(([name, rows, end = ""]) => { const tall = Math.max(1, ...rows.map((r) => r[1])); return h("section.n-card", {}, h("h2", {}, name), name === "Most used features" && choose && chips(picks, () => way, (v) => { stats.way = v; view.querySelector(".n-most").replaceWith(most()); }, "What counts"), h("ul", {}, rows.slice(0, 6).map(([what, n]) => h("li", {}, h("span" + (name === "Executors" ? ".n-with2" : ""), {}, name === "Executors" && appMark(what), what), h("b", {}, number(n) + end), h("i", { style: `--n:${n / tall}` }))))); }));
   }
   function service(x) {
     const s = x.sum || {}, rows = x.problem ? [] : [s.used !== null && s.used !== undefined ? [number(s.used), `in use of ${number(s.keys)}`] : s.keys !== null && s.keys !== undefined ? [number(s.keys), s.keys === 1 ? "key" : "keys"] : null, s.online !== null && s.online !== undefined && x.can.includes("online") ? [number(s.online), "online"] : null, x.begun !== null && x.begun !== undefined ? [number(x.begun), "starts today"] : s.starts > 0 ? [number(s.starts), "starts"] : null].filter(Boolean);
@@ -645,7 +646,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     const row = (first, second, third, end, open) => h("button.n-row.n-one", { type: "button", onclick: open }, h("span.n-face", {}, (first[0] || "?").slice(0, 1).toUpperCase()), h("span", {}, h("b", {}, first[0]), h("small", {}, first[1] || "\u00a0")), h("span", {}, second || "\u00a0"), h("span", {}, third || "\u00a0"), end || h("em"));
     let rows = [], count = "";
     if (show === "online") {
-      rows = back.names.map((n) => row([n.name, n.at === "nyx" ? n.user : `Key on ${nameOf(n.at)}`], n.about, "", h("em.pill.good", {}, "Playing"), () => openOne(n.user ? { user: n.user, name: n.name } : { name: n.name })));
+      rows = back.names.map((n) => row([n.name, n.at === "nyx" ? n.user : `Key on ${nameOf(n.at)}`], n.job ? h("span.n-job", { title: "JobId " + n.job }, h("small", {}, "JobId"), h("code", {}, n.job)) : n.about, "", h("em.pill.good", {}, "Playing"), () => openOne(n.user ? { user: n.user, name: n.name } : { name: n.name })));
       if (back.total > back.names.length && back.names.length > 0) count = `${some(back.total, "player")}. The first ${back.names.length} are here.`;
       if (rows.length === 0) rows = [none("Nobody is playing right now", info.log || info.services.some((s) => s.id !== "nyx" && s.can.includes("online")) ? "They show up here a few seconds after they start your script." : "Your script needs Analytics = true in PlayerLog for this list.")];
     } else if (show === "trials") {
@@ -668,6 +669,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     const free = (what, words) => h("button.go.small", { type: "button", onclick: async (e) => { if (await doing(e.currentTarget, () => get("unban", { id: "nyx:" + what }))) { toast("Unblocked"); openOne({ user, name }); redo(); } } }, words);
     sheet((p && p.name) || name || user, "", h("p.n-pills", {}, live && h("em.pill.good", {}, "Playing now"), p && (p.userOff || p.deviceOff) && h("em.pill.bad", {}, p.userOff ? "Account blocked" : "Device blocked")),
       facts(fact("Roblox ID", id), fact("Nyx ID", p && p.id), fact("Last start", p && `${ago(p.last)}, ${clock(p.last)}`), fact("First start", p && clock(p.first)), fact("Starts", p && number(p.runs)), fact("Wrong keys", p && p.refused > 0 && number(p.refused)), fact("Executor", ((p && p.app) || (live && live.app)) && h("span.n-with2", {}, appMark((p && p.app) || live.app), (p && p.app) || live.app)), fact("Has", p && p.has), fact("Plays on", p && p.kind && (p.kind === 2 ? "Phone or tablet" : "PC")), fact("Game", p && p.game), fact("Key", p && p.key && `${p.key}...`)),
+      p && p.job && h("div.n-ids", {}, h("h3", {}, p.now ? "JobId" : "Last JobId"), h("small", {}, p.now ? `The ${p.game ? p.game + " " : ""}server they're in` : "The server they were in last"), mono(p.job, "Copy the JobId")),
       there.map((t) => [t.key && h("div.n-ids", {}, h("h3", {}, `${nameOf(t.at)} key`), h("button.n-row.n-key.n-inside", { type: "button", onclick: () => openKey(t.at, t.key.id) }, mark(t.at, "tiny"), h("span", {}, h("code", {}, t.key.title), h("small", {}, t.key.off ? "Turned off" : t.key.left)), pic("more"))), devices(nameOf(t.at), t.devices, t.same)]), lost(back.missing),
       h("div.n-acts", {}, p && p.userOff ? free("u" + p.user, "Unblock the account") : (id || name) && h("button.go.small.calm.n-red", { type: "button", onclick: () => ban(id || name, name) }, pic("shield"), "Block"), p && !p.deviceOff && h("button.go.small.calm.n-red", { type: "button", onclick: () => ban(p.id, `the device of ${p.name || p.user}`) }, pic("shield"), "Block the device"), /^\d+$/.test(id || "") && h("button.go.small.calm", { type: "button", onclick: () => post("/open", { player: id }) }, pic("out"), "Roblox profile")));
   }
@@ -699,8 +701,14 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   }
 
   // what the bot writes
+  // the overview counts by the same rule, so it asks again after a change
+  const counted = async (what, more) => {
+    const back = await get(what, more);
+    if (more && more.values && /^(counts|skip|leave|normal)$/.test(more.key)) [stats.back, stats.way] = [null, ""];
+    return back;
+  };
   const loadTalk = talk({
-    ask: get, room: () => post("/desk", { do: "ask", id: now.id, body: { do: "bot" } }), written, spoken, sheet, shut: () => side.close(), toast, sure, doing, line, news: () => go("posts"),
+    ask: counted, room: () => post("/desk", { do: "ask", id: now.id, body: { do: "bot" } }), written, spoken, sheet, shut: () => side.close(), toast, sure, doing, line, news: () => go("posts"),
     old: () => h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("refresh-cw", 26)), h("h2", {}, "Your server needs an update"), h("p", {}, "The bot works like always, but it's older than this app. The update keeps your keys, players and settings."), updates()),
   });
 

@@ -58,14 +58,15 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.44",
+		Version = "2.45",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Scripts can check keys and bans again while people play",
-			"It works with every key service, Recheck = true turns it on",
-			"The Nyx app shows a number when something changed",
-			"Your bot's log messages are short by default",
+			"Most used in your bot's stats counts what's already on too",
+			"Pick what counts: by hand, already on, or both",
+			"Show it as a list, in one line, with medals or as bars",
+			"Leave out features you don't want to see there",
+			"The bot and the app show which server people are in (JobId)",
 		},
 	},
 })
