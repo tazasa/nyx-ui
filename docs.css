@@ -53,6 +53,7 @@ html{scroll-padding-top:92px}
 .text th{padding:13px 16px 11px;text-align:left;font-weight:600;font-size:.92rem;color:var(--sub);white-space:nowrap}
 .text td{padding:13px 16px;vertical-align:top;color:var(--soft);border-top:1px solid var(--line)}
 .text td:first-child,.text th:first-child{padding-left:20px}
+.text .bare tr:first-child td{border-top:0}
 .text tr{position:relative}
 .text tbody tr{transition:background .2s}
 @media (hover:hover){.text tbody tr:hover{background:color-mix(in srgb,var(--element) 46%,transparent)}}
@@ -144,7 +145,7 @@ tr:target,tr.hit{background:color-mix(in srgb,var(--a) 13%,transparent)!importan
   .ex{--tall:470px}
   .do p{display:none}.do p+.cp{margin-left:auto}
   .text .two{table-layout:fixed}.text th{white-space:normal}
-  .text .two th:first-child{width:36%}.text .two code{overflow-wrap:anywhere}
+  .text .two th:first-child,.text .bare td:first-child{width:36%}.text .two code{overflow-wrap:anywhere}
   .text .lead{padding-top:clamp(180px,27vh,226px)}.text .lead h1{text-shadow:0 4px 30px var(--bg)}
   .hunt{margin:0;width:100vw;height:100dvh;border-radius:0}
   .hits{max-height:none}

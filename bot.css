@@ -63,7 +63,8 @@
 .discord hr{width:100%;margin:1px 0;border:0;border-top:1px solid var(--dl)}
 .discord .r{display:flex;flex-wrap:wrap;gap:8px}
 .discord .b,.discord .p{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 14px;border:0;border-radius:8px;background:#4a4c54;color:#fff;font-weight:600;font-size:1rem;line-height:1.2}
-.discord .b img{width:19px;height:19px}
+.discord .b img{width:19px;height:19px}.discord .b i{font-style:normal}
+.discord .t code{display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .discord .s1{background:#4c58d9}.discord .s3{background:#22783c}.discord .s4{background:#c9333a}
 .discord button.b{transition:filter .15s,transform .15s}
 .discord button.b:hover,.discord button.p:hover,.discord select.p:hover{filter:brightness(1.18)}
@@ -130,6 +131,46 @@
 .facts b{display:block;color:var(--text);font-size:1.08rem}
 .facts code,.three code{font:600 .95em 'Roboto Mono',monospace;color:var(--text)}
 
+/* the server builder: its templates, and the server they make */
+.desk.flip{grid-template-columns:minmax(0,1fr) minmax(270px,330px)}
+.flip .kinds{grid-column:2;grid-row:1}
+.kinds button{grid-template-rows:auto 0fr;gap:0;padding:11px 15px;transition:grid-template-rows .4s cubic-bezier(.2,.8,.2,1),background .2s,transform .3s cubic-bezier(.2,1.5,.4,1),box-shadow .2s}
+.kinds button[aria-pressed=true]{grid-template-rows:auto 1fr}
+.kinds b{display:flex;align-items:center;gap:11px;font-size:1.06rem;line-height:1.5}
+.kinds i{font-style:normal;font-size:1.15rem;line-height:1}
+.kinds button>span{overflow:hidden;min-height:0}
+.kinds span span{display:block;padding:3px 0 3px 32px}
+.made{grid-template-columns:252px minmax(0,1fr)}
+.made .rooms{overflow:hidden auto;padding:0 8px 16px;gap:0;scrollbar-width:thin;scrollbar-color:#1a1b1e transparent}
+.flag{position:relative;flex:none;margin:0 -8px 6px;height:142px;overflow:hidden}
+.flag img{width:100%;height:100%;object-fit:cover}
+.flag::after{content:'';position:absolute;inset:0;background:linear-gradient(rgb(16 11 16/.9),rgb(16 11 16/.62) 34%,transparent 62%,rgb(43 45 49/.1) 70%,var(--d1))}
+.flag p{position:absolute;z-index:1;inset:13px 16px auto;display:grid;color:#fff;text-shadow:0 1px 8px rgb(0 0 0/.7)}
+.flag small{color:#efe7ec;font-variant-numeric:tabular-nums}
+.part h4{margin:0;padding:13px 8px 5px;font:600 .86rem/1.3 Figtree,sans-serif;letter-spacing:.01em;color:var(--ds)}
+.made .rooms button{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;line-height:1.35}
+.made .rooms button::before{display:none}
+.made .rooms span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.made .rooms .ico{flex:none;width:18px;height:18px;color:#80848e}.made .rooms span+.ico{width:14px;height:14px}
+.grow h4,.grow button{animation:grow .36s cubic-bezier(.2,1.3,.4,1) both;animation-delay:calc(var(--i)*34ms)}
+.made .rooms .fresh{animation:grow .5s cubic-bezier(.2,1.3,.4,1) both;background:#404249;color:#fff}
+@keyframes grow{from{opacity:0;transform:translateX(-14px) scale(.96)}}
+.made .wide{display:block;margin:-14px -16px 3px;aspect-ratio:4;overflow:hidden;border-radius:4px 8px 0 0}
+.made .wide img{width:100%;height:100%;object-fit:cover}
+.made blockquote{margin:1px 0 5px;padding-left:11px;border-left:4px solid #4e5058;border-radius:3px}
+button.at{border:0;font:inherit;line-height:1.35;cursor:pointer;transition:background .15s,color .15s}
+button.at:hover{background:#4c58d9;color:#fff}
+.made .b[aria-pressed=true]{background:#22783c}
+.feed .said1{margin-top:16px}
+.made .topic b:empty::before{display:none}
+.made .topic.voice b::before{display:none}
+.made .type.shut span:empty::before{content:'Only the team can write here'}
+.blank{display:grid;justify-items:start;gap:4px;color:var(--ds);max-width:36em}
+.blank .ico{width:62px;height:62px;padding:15px;margin-bottom:8px;border-radius:50%;background:#41434a;color:#fff}
+.blank b{font-size:1.5rem;line-height:1.3;color:#f2f3f5;overflow-wrap:anywhere}
+.near{color:var(--text);font-weight:600}
+#build>.fine{margin-top:26px}#build .fine code{font:600 .95em 'Roboto Mono',monospace;color:var(--text)}#build .fine b,#build .fine a{color:var(--text)}
+
 /* the pages of the dashboard, and the five steps */
 .five{position:relative;display:grid;grid-template-columns:minmax(290px,.58fr) minmax(0,1.42fr);gap:8px clamp(22px,3vw,54px);margin-top:clamp(30px,5vh,58px)}
 .five li{display:contents}
@@ -145,7 +186,8 @@
 .five.held [aria-pressed=true]::after{animation-play-state:paused}
 @keyframes run{to{transform:scaleX(1)}}
 .five .win{grid-column:2;grid-row:1/span 5;align-self:center;opacity:0;visibility:hidden;transform:translateY(22px) scale(.975);transition:opacity .45s,transform .7s cubic-bezier(.2,.8,.2,1),visibility .45s}
-.five.four .win{grid-row:1/span 4}
+.five.four .win{grid-row:1/span 4}.five.six .win{grid-row:1/span 6}
+.five.six{row-gap:3px}
 .five .win.on{opacity:1;visibility:visible;transform:none;z-index:1}
 
 /* services and servers */
@@ -184,18 +226,20 @@
 @media (max-width:1180px){
   .top{grid-template-columns:minmax(0,1fr);min-height:0;gap:44px;padding-top:128px}
   .stand .win{transform:none}.float{left:-8px;width:min(372px,48%)}
-  .desk{grid-template-columns:minmax(0,1fr)}
+  .desk,.desk.flip{grid-template-columns:minmax(0,1fr)}.flip .kinds{grid-column:auto;grid-row:auto}
   .says{grid-template-columns:repeat(2,minmax(0,1fr))}
   .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .five{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 8px}.five.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .five{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 8px}.five.four{grid-template-columns:repeat(4,minmax(0,1fr))}.five.six{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .five button{grid-column:auto;grid-row:1;grid-template-columns:minmax(0,1fr);gap:9px;padding:12px}
   .five button span{font-size:1rem}
   .five .win,.five.four .win{grid-column:1/-1;grid-row:2}
+  .five.six button{grid-row:auto}.five.six .win{grid-row:3;margin-top:8px}.five.six li:nth-child(n+4) button{grid-row:2}.kinds{align-items:start}
 }
 @media (max-width:860px){
   .homes,.three,.under{grid-template-columns:minmax(0,1fr)}
   .apps{grid-template-columns:minmax(0,1fr)}.apps p,.marks{grid-column:auto;grid-row:auto}.marks{margin-top:14px}
   .app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:auto;min-height:0}
+  .made{grid-template-rows:auto auto}.made .rooms{flex-direction:column;max-height:min(400px,52svh);padding:0 10px 10px}.made .rooms button{padding:9px 8px}.made .flag{height:112px;margin:0 -10px 4px}
   .rooms{flex-direction:row;padding:8px;overflow:auto;scrollbar-width:none}.rooms>b{display:none}.rooms button{padding:7px 12px}.rooms button::before{margin-right:4px}
   .room{grid-template-rows:minmax(420px,auto) auto}.topic{display:none}
   .feed{overflow:visible;padding:16px 12px 8px}.msg{margin-top:0}
@@ -212,7 +256,7 @@
   .first{--card:27.68% 14.13% 13.39%;--round:8.26%/6.79%;--sy:56.74cqw;--s:15.65cqw;--bx:8.04cqw;--by:6.74cqw}
   .stand .float{position:relative;left:auto;width:auto;margin:-116px 12px 0}
   .says{display:flex;gap:8px;overflow:auto;margin:0 calc(-1*var(--pad));padding:2px var(--pad) 4px;scrollbar-width:none}
-  .says button{flex:none;padding:10px 15px}.says span{display:none}
+  .says button{flex:none;padding:10px 15px}.says span{display:none}.kinds button,.kinds button[aria-pressed=true]{grid-template-rows:auto}
   .app{margin:0 calc(8px - var(--pad))}
   .from{grid-template-columns:minmax(0,1fr)}.from>i.face{display:none}
   .ask{margin-left:6px}
@@ -220,8 +264,8 @@
   /* on a phone the steps are cards to swipe through */
   .five{display:flex;gap:12px;overflow:auto;scroll-snap-type:x mandatory;margin-inline:calc(-1*var(--pad));padding:2px var(--pad) 14px;scrollbar-width:none}
   .five li{display:grid;grid-template-rows:auto 1fr;gap:12px;flex:none;width:min(82vw,360px);scroll-snap-align:center}
-  .five .win,.five.four .win{order:-1;opacity:1;visibility:visible;transform:none;grid-area:auto;align-self:start}
-  .five button{grid-area:auto;grid-template-columns:auto minmax(0,1fr);background:none!important;box-shadow:none!important;padding:4px 2px}
+  .five .win,.five.four .win,.five.six .win{order:-1;margin:0;opacity:1;visibility:visible;transform:none;grid-area:auto;align-self:start}
+  .five button,.five.six li:nth-child(n) button{grid-area:auto;grid-template-columns:auto minmax(0,1fr);background:none!important;box-shadow:none!important;padding:4px 2px}
   .five button::after{display:none}
   .five button b{color:var(--text)}.five button i{background:var(--grad)!important;color:var(--on)!important}
 }
