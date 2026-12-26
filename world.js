@@ -586,6 +586,9 @@ export class World {
     canvas.getContext('2d').drawImage(cv, 0, cv.height - h, w, h, 0, 0, w, h);
     this.eye = old || this.eye;
     this.stage = st;
+    // it was painted into a corner of the big picture, so that one has to be painted again while somebody can see it
+    const at = old && cv.parentNode && cv.getBoundingClientRect();
+    if (at && at.width > 0 && at.bottom > 0 && at.top < innerHeight) this.draw();
     return was;
   }
   // where a point of the page meets the ground

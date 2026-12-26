@@ -31,7 +31,7 @@ function bring(s) {
 }
 function place(s) {
   scenes.push(s);
-  new IntersectionObserver((l) => { s.seen = l[l.length - 1].isIntersecting; if (s.seen) bring(s); }, {}).observe(s.host);
+  new IntersectionObserver((l) => { s.seen = l[l.length - 1].isIntersecting; if (s.seen) return bring(s); const other = on === s && scenes.find((x) => x.seen); if (other) bring(other); }, {}).observe(s.host);
   return s;
 }
 const walk = (n, f) => { if (f(n)) return n; for (const k of n.kids || []) { if (k.p && k.p.Visible === false) continue; const r = walk(k, f); if (r) return r; } return null; };
@@ -333,20 +333,21 @@ near($('.sea'), async () => {
 
 if (world) {
   const host = $('.dawn'), st = scene(host);
-  const s = place({ host, stage: st, enter() { world.mode = 'isle'; world.auto = true; world.playable = false; world.drag.yaw = -0.4; world.drag.pitch = -0.05; const w = small.matches ? 0.98 : 0.58; world.frame = { x: small.matches ? 0.5 : 0.69, y: small.matches ? 0.4 : 0.45, w }; } });
+  const s = place({ host, stage: st, enter() { world.mode = 'isle'; world.auto = true; world.playable = false; world.drag.yaw = -0.4; world.drag.pitch = -0.05; const w = small.matches ? 0.98 : 0.58; world.frame = { x: small.matches ? 0.5 : 0.69, y: small.matches ? 0.4 : 0.45, w }; begin(); } });
   let last = performance.now(), going = false;
   const loop = (t) => {
-    going = !!s.seen;
+    going = !!s.seen && on === s;
     if (!going) return;
     requestAnimationFrame(loop);
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
-    if (on !== s) return;
     st.resize();
     const r = host.getBoundingClientRect(), p = Math.max(0, Math.min(1, 1 - r.top / innerHeight));
     st.lighting.p.ClockTime = 4.7 + p * 1.75;
     world.update(dt, st); world.draw(); world.tune();
   };
-  new IntersectionObserver(() => { if (s.seen !== false && !going) { last = performance.now(); setTimeout(() => { if (s.seen && !going) requestAnimationFrame(loop); }, 0); } }, {}).observe(host);
+  // starts again whenever this island comes back into view, or gets the canvas back from another one
+  function begin() { if (going || !s.seen || on !== s) return; going = true; last = performance.now(); requestAnimationFrame(loop); }
+  new IntersectionObserver(() => setTimeout(begin, 0), {}).observe(host);
 }
 
 window.nyx = { world: () => world, on: () => on, menus };
