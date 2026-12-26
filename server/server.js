@@ -27,10 +27,12 @@ const AD_HOURS = 6;
 const ONLINE_EVERY = 300;
 let ONLINE_PER_DAY = 20000;
 let CHECKS_PER_DAY = 20000;
+const LOOKS_PER_MINUTE = 30;
+const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
-const SHAPE = 39;
+const SHAPE = 41;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.46.0";
+const VERSION = "2.48.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -41,8 +43,11 @@ const MOVES = {
   uses: ["day", "what", "n"],
   posts: ["id", "made", "who", "state", "at", "channel", "message", "body"],
   passes: ["hash", "made"],
+  holders: ["hash", "name", "user", "device", "at", "ref", "first", "last"],
+  tickets: ["id", "user", "name", "kind", "state", "made", "closed", "channel", "call", "staff", "body"],
+  pictures: ["name", "type", "data"],
 };
-const CARRY = ["look", "place", "bans", "base", "tick", "emojis", "logo", "shelf", "about", "release"];
+const CARRY = ["look", "place", "bans", "base", "tick", "emojis", "logo", "shelf", "about", "release", "build", "built", "tickets", "faces"];
 const STATS_EVERY = 900;
 const STATS_DAYS = 400;
 let BUSY_DAY = 2000;
@@ -780,7 +785,7 @@ async function show() {
     const buttons = [k.off ? act("Turn on", "on") : act("Turn off", "off")];
     if (k.account) buttons.push(act("Free from account", "free", "Let another Roblox account use this key?"));
     buttons.push(act("Delete", "delete", "Delete this key for good?"));
-    return line([k.hint + "...", k.note, k.account || "Not used yet", k.lasts, k.off ? off(k.left) : k.left], buttons);
+    return line([k.hint + "...", k.note, k.account ? (k.name ? k.name + ", " : "") + k.account : "Not used yet", k.lasts, k.off ? off(k.left) : k.left], buttons);
   }), $("find").value ? "No key found." : "No keys here yet.");
   return true;
 }
@@ -992,7 +997,7 @@ $("save").onclick = async () => {
       if (!back) break;
       out.tables[table].push(...back.rows);
       n += back.rows.length;
-      more = back.rows.length === 500;
+      more = back.more ?? back.rows.length === 500;
       say("Saving, " + n + " so far.");
       await pause();
     }
@@ -1013,9 +1018,14 @@ $("load").onsubmit = async (e) => {
   if (!file || file.nyx !== "server" || !file.tables) { say("This file isn't from a Nyx server."); return; }
   go.disabled = true;
   for (const table of moves) {
-    const rows = Array.isArray(file.tables[table]) ? file.tables[table] : [];
-    for (let i = 0; i < rows.length; i += 400) {
-      const back = await ask({ do: "load", table, rows: rows.slice(i, i + 400) });
+    const rows = Array.isArray(file.tables[table]) ? file.tables[table] : [], big = table === "pictures", asks = [];
+    if (big) for (const [name, type, data] of rows) for (let at = 0; at < data.length; at += 300000) asks.push({ do: "load", table, rows: [[name, type, data.slice(at, at + 300000)]], part: at / 300000, last: at + 300000 >= data.length });
+    else for (let i = 0; i < rows.length; i += 400) asks.push({ do: "load", table, rows: rows.slice(i, i + 400) });
+    let there = false;
+    for (const one of asks) {
+      if (big && one.part > 0 && there) continue;
+      const back = await ask(one);
+      if (big && one.part === 0 && back) there = back.added === 0;
       if (!back) { go.disabled = false; return; }
       n += back.added;
       say("Loading, " + n + " so far.");
@@ -1158,10 +1168,13 @@ async function prepare(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS trials (device TEXT PRIMARY KEY, began INTEGER NOT NULL, used INTEGER NOT NULL, paid INTEGER NOT NULL, keyed INTEGER) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS ads (id TEXT PRIMARY KEY, link TEXT NOT NULL, token TEXT NOT NULL, lasts INTEGER NOT NULL) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS passes (hash TEXT PRIMARY KEY, made INTEGER NOT NULL) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS holders (hash TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, user TEXT NOT NULL, device TEXT NOT NULL, at TEXT NOT NULL, ref TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (hash, name)) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS bot (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, " + COUNTS.map((c) => c + " INTEGER NOT NULL DEFAULT 0").join(", ") + ")"),
     db.prepare("CREATE TABLE IF NOT EXISTS uses (day INTEGER NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what)) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, user TEXT NOT NULL, text TEXT NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY, user TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, state INTEGER NOT NULL, made INTEGER NOT NULL, closed INTEGER NOT NULL, channel TEXT NOT NULL, call TEXT NOT NULL, staff TEXT NOT NULL, body TEXT NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS pictures (name TEXT PRIMARY KEY, type TEXT NOT NULL, data TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY, made INTEGER NOT NULL, who TEXT NOT NULL, state INTEGER NOT NULL, at INTEGER NOT NULL, channel TEXT NOT NULL, message TEXT NOT NULL, body TEXT NOT NULL) WITHOUT ROWID"),
   ]);
   await addColumn(db, "keys", "lasts");
@@ -1305,6 +1318,7 @@ function tidyUp(db, now) {
   return [
     db.prepare("DELETE FROM players WHERE last < ?").bind(now - KEEP_DAYS * DAY),
     db.prepare("DELETE FROM blocks WHERE until <= ?").bind(now),
+    db.prepare("DELETE FROM holders WHERE last < ?").bind(now - KEEP_DAYS * DAY),
     db.prepare("DELETE FROM days WHERE day < ?").bind(Math.floor(now / DAY) - STATS_DAYS),
     db.prepare("DELETE FROM uses WHERE day < ?").bind(Math.floor(now / DAY) - 60),
     db.prepare("DELETE FROM news WHERE at < ?").bind(now - DAY),
@@ -1394,10 +1408,134 @@ async function checkPace(db, every) {
     await db.prepare("INSERT INTO pace (id, wait) VALUES (11, ?1) ON CONFLICT (id) DO UPDATE SET wait = wait + ?1").bind(part).run();
     if (await claim(db, 12, now, 1800)) {
       const people = (row[11] || 0) / 100;
-      await db.batch([db.prepare("INSERT OR REPLACE INTO pace (id, wait) VALUES (13, ?)").bind(Math.round(Math.min(1800, Math.max(60, people * DAY / CHECKS_PER_DAY)))), db.prepare("INSERT OR REPLACE INTO pace (id, wait) VALUES (11, 0)")]);
+      await db.batch([db.prepare("INSERT OR REPLACE INTO pace (id, wait) VALUES (15, ?)").bind(Math.round(people)), db.prepare("INSERT OR REPLACE INTO pace (id, wait) VALUES (13, ?)").bind(Math.round(Math.min(1800, Math.max(60, people * DAY / CHECKS_PER_DAY)))), db.prepare("INSERT OR REPLACE INTO pace (id, wait) VALUES (11, 0)")]);
     }
   }
   return row[13] || 60;
+}
+
+// a key's real time, also for keys of the connected services: scripts ask at the start and every few minutes, so time that was added shows up
+const clocks = new Map();
+const OURS = ["nyx", "linkvertise", "lootlabs"];
+async function clock(request, db, ask, secret) {
+  const who = visitor(ask), key = typeof ask.key === "string" ? ask.key.trim() : "";
+  if (!who || key.length < 4 || key.length > 200) return answer({ ok: false, message: "Bad request." }, 400);
+  const pace = await quietly(() => checkPace(db, ask.every), 60), now = Math.floor(Date.now() / 1000);
+  const say = (found, wait = pace) => answer({ ok: true, found: !!found, ...(found || {}), wait });
+  const name = typeof ask.service === "string" ? ask.service.toLowerCase().replace(/[^a-z]/g, "") : "", known = Object.hasOwn(SERVICES, name);
+  if (OURS.includes(name) || !known) {
+    const row = await db.prepare(`SELECT account, until, ${LENGTH} AS lasts FROM keys WHERE hash = ?`).bind(await hash(tidy(key))).first();
+    if (row && row.account !== null && row.account !== who.user) return say(null);
+    if (row) return say({ until: row.until, since: row.until !== null && row.lasts > 0 ? row.until - row.lasts : null, forever: row.until === null && !(row.lasts > 0), service: "Nyx" });
+    if (OURS.includes(name)) return say(null);
+  }
+  const bot = await loadBot(db), among = plugged(bot).filter((id) => id !== "nyx" && (!known || id === name));
+  if (among.length === 0) return answer({ ok: true, found: false, off: true, wait: 1800 });
+  const row = await db.prepare("SELECT wait FROM pace WHERE id = 15").first(), wait = Math.max(pace, Math.min(3600, Math.ceil(((row && row.wait) || 0) * 150 / LOOKS_PER_MINUTE)));
+  for (const id of among) {
+    const spot = id + "|" + key, old = clocks.get(spot);
+    let k = old && Date.now() - old.at < LOOK_KEPT * 1000 && Date.now() >= old.at && !(old.k && old.k.until && old.k.until <= now) ? old.k : undefined;
+    if (k === undefined) {
+      if (!(await myTurn(db))) return answer({ ok: true, found: false, busy: true, wait: 60 + Math.floor(Math.random() * 90) });
+      try {
+        const api = await opened(db, request, bot, secret, id, true), back = await (api.exact || api.get)(key);
+        k = back && back.title === key ? back : null;
+      } catch (problem) {
+        if (!problem.say) console.error(problem);
+        return answer({ ok: true, found: false, busy: true, wait: 300 });
+      }
+      if (clocks.size > 2000) clocks.clear();
+      clocks.set(spot, { at: Date.now(), k });
+    }
+    if (!k) continue;
+    if (ask.who !== false) await quietly(() => learn(db, id, [{ key, name: who.name, user: who.user, device: who.device, ref: k.id }]));
+    const until = Number.isFinite(k.until) && k.until > 0 ? k.until : null;
+    return say({ until, since: until !== null && k.since && k.since < until ? k.since : null, forever: until === null && k.left === "Lifetime", service: SERVICES[id].name }, until === null && k.left !== "Lifetime" ? 60 : wait);
+  }
+  return say(null, wait);
+}
+
+// Junkie allows 60 questions a minute, and the bot needs some of them too
+async function myTurn(db) {
+  const minute = Math.floor(Date.now() / 60000) * 1000;
+  const row = await db.prepare("INSERT INTO pace (id, wait) VALUES (14, ?1 + 1) ON CONFLICT (id) DO UPDATE SET wait = CASE WHEN wait >= ?1 AND wait < ?1 + 1000 THEN MIN(wait + 1, ?1 + 999) ELSE ?1 + 1 END RETURNING wait").bind(minute).first();
+  return !row || row.wait - minute <= LOOKS_PER_MINUTE;
+}
+
+// who uses a key of another service. The key itself is only kept scrambled
+const holder = (id, key) => hash(id + "|" + key);
+const spots = (list) => list.map(() => "?").join(", ");
+async function learn(db, id, folk) {
+  const now = Math.floor(Date.now() / 1000), some = new Map();
+  for (const f of folk) if (f.key && /^\w{1,30}$/.test(f.name || "") && some.size < 60) some.set(f.key + "|" + f.name.toLowerCase(), { ...f, hash: await holder(id, f.key) });
+  const list = [...some.values()];
+  if (list.length === 0) return;
+  const hashes = [...new Set(list.map((f) => f.hash))], { results } = await db.prepare(`SELECT hash, name, user, last FROM holders WHERE hash IN (${spots(hashes)})`).bind(...hashes).all();
+  const fresh = list.filter((f) => !results.some((r) => r.hash === f.hash && r.name.toLowerCase() === f.name.toLowerCase() && r.last > now - 6 * 3600 && (!f.user || r.user === f.user)));
+  if (fresh.length > 0) await db.batch(fresh.map((f) => db.prepare("INSERT INTO holders (hash, name, user, device, at, ref, first, last) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7) ON CONFLICT (hash, name) DO UPDATE SET user = COALESCE(NULLIF(excluded.user, ''), user), device = COALESCE(NULLIF(excluded.device, ''), device), ref = COALESCE(NULLIF(excluded.ref, ''), ref), last = excluded.last").bind(f.hash, f.name, f.user || "", f.device || "", id, f.ref && f.ref !== f.key ? f.ref : "", now)));
+}
+
+async function named(db, id, api, keys) {
+  const some = keys.filter(Boolean).slice(0, 60);
+  if (some.length === 0) return keys;
+  return quietly(async () => {
+    if (id === "nyx") {
+      const users = [...new Set(some.map((k) => k.account).filter(Boolean))];
+      if (users.length === 0) return keys;
+      const { results } = await db.prepare(`SELECT user, name FROM players WHERE name <> '' AND user IN (${spots(users)})`).bind(...users).all();
+      return keys.map((k) => { const p = k && results.find((r) => r.user === k.account); return p ? { ...k, who: `${p.name}, ${k.who}` } : k; });
+    }
+    if (api.playing) await quietly(async () => learn(db, id, (await api.playing()).filter((s) => some.some((k) => k.title === s.key))));
+    const hashes = new Map(await Promise.all(some.map(async (k) => [k, await holder(id, k.title)])));
+    const devices = new Map(await Promise.all(some.flatMap((k) => (k.devices || []).slice(0, 3)).slice(0, 80).map(async (d) => [d, await hash("nyx-device|" + d)])));
+    const [held, seen] = await db.batch([
+      db.prepare(`SELECT hash, name FROM holders WHERE hash IN (${spots(some)}) ORDER BY last DESC`).bind(...hashes.values()),
+      db.prepare(`SELECT device, name FROM players WHERE name <> '' AND device IN (${[...devices].map(() => "?").join(", ") || "''"}) ORDER BY last DESC`).bind(...devices.values()),
+    ]);
+    return keys.map((k) => {
+      if (!hashes.has(k)) return k;
+      const mine = held.results.filter((r) => r.hash === hashes.get(k)).map((r) => r.name), theirs = (k.devices || []).flatMap((d) => seen.results.filter((r) => r.device === devices.get(d)).map((r) => r.name));
+      const before = [k.who].flat().filter((w) => w && !/^(one|\d+) devices?$/i.test(w)), all = [...before];
+      for (const n of mine.length > 0 ? mine : theirs) if (!all.some((w) => String(w).toLowerCase() === n.toLowerCase())) all.push(n);
+      return all.length === before.length ? k : { ...k, used: true, who: all.slice(0, 5) };
+    });
+  }, keys);
+}
+
+// every service answers with the names this server knows, and can be searched by them
+function withNames(db, id, api) {
+  const { find, get, list, free, remove, person } = api, all = (keys) => named(db, id, api, keys), out = { ...api };
+  const forget = (work) => async (x) => {
+    const k = await quietly(() => get(x), null), back = await work(x);
+    if (k) await quietly(async () => db.prepare("DELETE FROM holders WHERE hash = ?").bind(await holder(id, k.title)).run());
+    return back;
+  };
+  const theirs = async (name) => {
+    if (!/^@?\w{3,30}$/.test(name)) return [];
+    const { results } = await db.prepare("SELECT ref FROM holders WHERE at = ? AND name = ? AND ref <> '' ORDER BY last DESC LIMIT 5").bind(id, name.replace("@", "")).all();
+    return (await Promise.all(results.map((r) => quietly(() => get(r.ref), null)))).filter(Boolean);
+  };
+  if (get) out.get = async (x) => (await all([await get(x)]))[0];
+  if (list) out.list = async (...a) => {
+    if (api.playing) api.playing().catch(() => {});
+    const back = await list(...a);
+    return { ...back, keys: await all(back.keys) };
+  };
+  if (id !== "nyx" && find) out.find = async (text) => {
+    const [keys, more] = await Promise.all([find(text), quietly(() => theirs(text), [])]);
+    return all([...keys, ...more.filter((k) => !keys.some((x) => x.id === k.id))]);
+  };
+  else if (find) out.find = async (text) => all(await find(text));
+  if (id !== "nyx" && free) out.free = forget(free);
+  if (id !== "nyx" && remove) out.remove = forget(remove);
+  if (id !== "nyx" && person) out.person = async (name) => {
+    const one = await person(name);
+    if (one && one.key) return one;
+    const [key] = await quietly(() => theirs(name), []);
+    if (!key) return one;
+    return one ? { ...one, key, devices: [...new Set([...one.devices, ...(key.devices || [])])] } : { name, user: "", key, devices: key.devices || [], on: false, since: null, app: "", place: "" };
+  };
+  return out;
 }
 
 // claim: false only looks, so a key that was just freed isn't taken again by whoever still plays with it
@@ -1619,8 +1757,8 @@ async function people(db, ask) {
   }
 
   if (typeof ask.id !== "string") return answer({ ok: false, message: "Unknown request." }, 400);
-  const sql = ask.do === "unblock" ? "DELETE FROM blocks WHERE what = ?" : "DELETE FROM players WHERE user = ?";
-  await db.prepare(sql).bind(ask.id).run();
+  if (ask.do === "unblock") await db.prepare("DELETE FROM blocks WHERE what = ?").bind(ask.id).run();
+  else await db.batch(["players", "holders"].map((table) => db.prepare(`DELETE FROM ${table} WHERE user = ?`).bind(ask.id)));
   return answer({ ok: true });
 }
 
@@ -1683,7 +1821,7 @@ async function manage(request, db, ask, secret, later) {
     const where = find === "" ? (Object.hasOwn(kinds, ask.kind) ? kinds[ask.kind] : "") : " WHERE hash = ?1 OR hash = ?2 OR account = ?2 OR instr(lower(note), lower(?2)) > 0 OR hint = upper(?2)";
     const args = find === "" ? [] : [await hash(tidy(find)), find];
     const [rows, all] = await db.batch([
-      db.prepare(`SELECT hash, hint, note, ${LENGTH} AS lasts, account, until, off FROM keys${where} ORDER BY ${sorted(ask.sort, `(${left})`, LENGTH)}, hash LIMIT 200`).bind(...args),
+      db.prepare(`SELECT hash, hint, note, ${LENGTH} AS lasts, account, (SELECT name FROM players WHERE user = keys.account) AS name, until, off FROM keys${where} ORDER BY ${sorted(ask.sort, `(${left})`, LENGTH)}, hash LIMIT 200`).bind(...args),
       db.prepare("SELECT COUNT(*) AS n FROM keys" + where).bind(...args),
     ]);
     const keys = rows.results.map((k) => ({
@@ -1703,9 +1841,17 @@ async function manage(request, db, ask, secret, later) {
     const cols = Object.hasOwn(MOVES, String(ask.table)) ? MOVES[ask.table] : null;
     if (!cols) return answer({ ok: false, message: "This file isn't from a Nyx server." }, 400);
     if (ask.do === "save") {
-      const from = Number.isInteger(ask.from) && ask.from > 0 ? ask.from : 0;
-      const { results } = await db.prepare(`SELECT ${cols.join(", ")} FROM ${ask.table} ORDER BY 1, 2 LIMIT ? OFFSET ?`).bind(Number.isInteger(ask.most) && ask.most > 0 ? Math.min(ask.most, 4000) : 500, from).all();
-      return answer({ ok: true, rows: results.map((row) => cols.map((c) => row[c])) });
+      // pictures are big, so they go one by one
+      const from = Number.isInteger(ask.from) && ask.from > 0 ? ask.from : 0, big_ = ask.table === "pictures";
+      const { results } = await db.prepare(`SELECT ${cols.join(", ")} FROM ${ask.table} ORDER BY 1, 2 LIMIT ? OFFSET ?`).bind(big_ ? 1 : Number.isInteger(ask.most) && ask.most > 0 ? Math.min(ask.most, 4000) : 500, from).all();
+      return answer({ ok: true, rows: results.map((row) => cols.map((c) => row[c])), ...(big_ ? { more: results.length > 0 } : {}) });
+    }
+    if (ask.table === "pictures") {
+      const [[name, type, data] = []] = Array.isArray(ask.rows) ? ask.rows : [], part = Number.isInteger(ask.part) ? ask.part : 0;
+      if (!text(name, 40) || !text(type, 40) || !text(data, 400000)) return answer({ ok: false, message: "This file isn't from a Nyx server." }, 400);
+      if (part === 0 && (await db.prepare("SELECT 1 AS n FROM pictures WHERE name = ?").bind(name).first())) return answer({ ok: true, added: 0 });
+      await keepPicture(db, name, { type, data, part, last: ask.last !== false });
+      return answer({ ok: true, added: part === 0 ? 1 : 0 });
     }
     const fine = (v) => v === null || typeof v === "string" || Number.isSafeInteger(v);
     if (!Array.isArray(ask.rows) || ask.rows.length > 500 || !ask.rows.every((row) => Array.isArray(row) && row.length <= cols.length && row.length >= Math.max(2, cols.length - 6) && row.every(fine))) return answer({ ok: false, message: "This file isn't from a Nyx server." }, 400);
@@ -1768,9 +1914,16 @@ function trouble(message) {
 }
 
 function base64(list) {
+  const all = new Uint8Array(list);
   let out = "";
-  for (const b of new Uint8Array(list)) out += String.fromCharCode(b);
+  for (let i = 0; i < all.length; i += 8192) out += String.fromCharCode(...all.subarray(i, i + 8192));
   return btoa(out);
+}
+
+function unbase64(text) {
+  const all = atob(text), out = new Uint8Array(all.length);
+  for (let i = 0; i < all.length; i++) out[i] = all.charCodeAt(i);
+  return out;
 }
 
 async function lock(secret) {
@@ -1791,10 +1944,10 @@ async function unseal(text, secret) {
   }
 }
 
-async function reach(address, options, name) {
+async function reach(address, options, name, ms = 10000) {
   let back;
   try {
-    back = await fetch(address, { ...options, signal: AbortSignal.timeout(10000) });
+    back = await fetch(address, { ...options, signal: AbortSignal.timeout(ms) });
   } catch {
     throw trouble(`${name} didn't answer. Try again in a moment.`);
   }
@@ -1881,17 +2034,18 @@ function sorry(message) {
 
 // Discord says how long it wants a break. A short one is waited out, a long one is told, and until it's over nobody asks again
 const breaks = new Map();
-function tired(until, shut) {
+function tired(until, shut, all = true) {
   const left = Math.max(1, Math.ceil((until - Date.now()) / 1000)), time = left < 90 ? `${left} seconds` : left < 5400 ? `${Math.ceil(left / 60)} minutes` : `${Math.ceil(left / 3600)} hours`;
-  return trouble(shut ? `Discord gets too many requests from the internet address of this server, so it's blocked there for about ${time}. On a shared host that's often other people's bots. If it keeps happening, ask your host for another address.` : `Discord gets too many requests right now. It takes them again in about ${time}.`);
+  return Object.assign(trouble(shut ? `Discord gets too many requests from the internet address of this server, so it's blocked there for about ${time}. On a shared host that's often other people's bots. If it keeps happening, ask your host for another address.` : `Discord gets too many requests right now. It takes them again in about ${time}.`), { until, all });
 }
 
-async function patient(spot, work) {
+async function patient(spot, work, free) {
   let spent = 0;
   for (let turn = 0; ; turn++) {
     for (const one of ["", spot]) {
       const { until = 0, shut = false } = breaks.get(one) || {};
-      if (until - Date.now() > 5000) throw tired(until, shut);
+      // answers to a press don't count towards the bot's own limit
+      if (until - Date.now() > 5000 && !(free && one === "" && !shut)) throw tired(until, shut, one === "");
     }
     try {
       return await work();
@@ -1902,7 +2056,7 @@ async function patient(spot, work) {
         const until = Date.now() + problem.after;
         if (breaks.size > 300) breaks.clear();
         breaks.set(problem.all ? "" : spot, { until, shut: problem.shut });
-        throw tired(until, problem.shut);
+        throw tired(until, problem.shut, problem.all);
       }
       if (turn > 3 || spent + wait > 5000) throw problem;
       spent += wait;
@@ -1911,12 +2065,19 @@ async function patient(spot, work) {
   }
 }
 
-async function discord(token, method, path, body) {
+async function discord(token, method, path, body, files = []) {
+  const whole = (what) => {
+    if (files.length === 0) return what === undefined ? undefined : JSON.stringify(what);
+    const parts = new FormData();
+    parts.append("payload_json", JSON.stringify(what));
+    files.forEach((f, i) => parts.append(`files[${i}]`, new Blob([f.bytes], { type: f.type }), f.name));
+    return parts;
+  };
   const send = (what) => patient(`${method} ${path} ${String(token || "").split(".")[0]}`, () => reach(DISCORD + path, {
     method,
-    headers: { "Content-Type": "application/json", "User-Agent": "DiscordBot (https://discord.com, 1)", ...(token ? { Authorization: "Bot " + token } : {}) },
-    body: what === undefined ? undefined : JSON.stringify(what),
-  }, "Discord"));
+    headers: { ...(files.length === 0 ? { "Content-Type": "application/json" } : {}), "User-Agent": "DiscordBot (https://discord.com, 1)", ...(token ? { Authorization: "Bot " + token } : {}) },
+    body: whole(what),
+  }, "Discord", files.length > 0 ? 45000 : method === "PATCH" && path.startsWith("/guilds/") ? 30000 : 10000), !token);
   if (!body || !path.includes("/messages")) return send(body);
   const message = proper() ? leaving(signed(body)) : notice(body), back = await send(message);
   if (back.status !== 400) return back;
@@ -1987,7 +2148,10 @@ async function loadBot(db) {
   const rows = Object.fromEntries(results.map((row) => [row.name, row.value]));
   const read = (name, other) => parse(rows[name], other);
   const look = Object.entries(read("look", {})).filter(([k, v]) => Object.hasOwn(LOOK, k) && v !== null && typeof v === typeof LOOK[k] && Array.isArray(v) === Array.isArray(LOOK[k]));
-  return { rows, app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), shelf: read("shelf", {}), plugs: read("plugs", {}), look: { ...LOOK, ...Object.fromEntries(look), used: { ...LOOK.used, ...Object.fromEntries(look).used } } };
+  const { used } = Object.fromEntries(look);
+  // saved before 2.48, when one below the other was the normal way, so nobody picked it
+  if (used && used.same === undefined && used.shape === "list") delete used.shape;
+  return { rows, app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), shelf: read("shelf", {}), plugs: read("plugs", {}), built: shaped(structuredClone(BUILT), read("built", {})), desk: shaped(structuredClone(DESK), read("tickets", {})), look: { ...LOOK, ...Object.fromEntries(look), used: { ...LOOK.used, ...Object.fromEntries(look).used } } };
 }
 
 function saveBot(db, name, value) {
@@ -2111,7 +2275,7 @@ const SERVICES = {
         if (!back.ok) throw trouble(back.message);
         return back;
       };
-      const shape = (k) => ({ id: k.hash, title: k.hint + "...", note: k.note, who: k.account ? "Roblox ID " + k.account : "", lasts: k.lasts, left: k.left, off: k.off === 1, tied: k.account !== null });
+      const shape = (k) => ({ id: k.hash, title: k.hint + "...", note: k.note, who: k.account ? "Roblox ID " + k.account : "", account: k.account, lasts: k.lasts, left: k.left, off: k.off === 1, tied: k.account !== null });
       const list = async (find) => {
         const back = await go({ do: "list", kind: "all", find });
         return { keys: back.keys.map(shape), total: back.total };
@@ -2133,7 +2297,7 @@ const SERVICES = {
         remove: (id) => go({ do: "delete", id }),
         more: async (id, seconds) => {
           const now = Math.floor(Date.now() / 1000);
-          const done = await db.prepare(`UPDATE keys SET lasts = CASE WHEN until IS NULL THEN ${LENGTH} + ?1 ELSE lasts END, until = CASE WHEN until IS NULL THEN NULL ELSE MAX(until, ?2) + ?1 END WHERE hash = ?3 AND (until IS NOT NULL OR ${LENGTH} > 0)`).bind(seconds, now, id).run();
+          const done = await db.prepare(`UPDATE keys SET lasts = CASE WHEN until IS NULL OR until > ?2 THEN ${LENGTH} + ?1 ELSE ?1 END, until = CASE WHEN until IS NULL THEN NULL ELSE MAX(until, ?2) + ?1 END WHERE hash = ?3 AND (until IS NOT NULL OR ${LENGTH} > 0)`).bind(seconds, now, id).run();
           if (done.meta.changes < 1) throw trouble("This key is lifetime already.");
         },
         online: () => online(db),
@@ -2169,13 +2333,14 @@ const SERVICES = {
       const stampNow = () => new Date().toISOString().slice(0, 16).replace("T", " ") + ":00";
       const yes = (v) => v === true || v === 1;
       const shape = (k) => {
-        const now = Math.floor(Date.now() / 1000), until = readDate(k.expires_at), used = !!k.used_at, made = readDate(k.created_at), first = readDate(k.used_at);
-        const lasts = k.validity_minutes > 0 ? sayTime(k.validity_minutes * 60) : until === null ? "Lifetime" : "";
-        const tied = Array.isArray(k.keys_hwid) ? k.keys_hwid : [];
+        const now = Math.floor(Date.now() / 1000), until = readDate(k.expires_at), made = readDate(k.created_at), first = readDate(k.used_at), length = k.validity_minutes > 0 ? k.validity_minutes * 60 : 0;
+        const lasts = length > 0 ? sayTime(first && until !== null && until - first > length + 60 ? Math.round((until - first) / 60) * 60 : length) : until === null ? "Lifetime" : "";
+        const tied = [...new Set([...(Array.isArray(k.keys_hwid) ? k.keys_hwid : []), ...(Array.isArray(k.hwids) ? k.hwids.map((h) => h && h.hwid) : [])].filter((h) => typeof h === "string" && h !== ""))];
+        const used = !!k.used_at || tied.length > 0 || (yes(k.expiry_on_first_use) && until !== null);
         return {
           id: String(k.id), title: k.key_value, note: k.key_name || "", who: [k.roblox_username, k.discord_id && `<@${String(k.discord_id).replace(/\D/g, "")}>`].filter(Boolean), lasts,
           left: until !== null ? sayLeft(until, now) : k.validity_minutes > 0 && !used ? "Starts at first use" : "Lifetime",
-          off: yes(k.is_invalidated), tied: tied.length > 0, devices: tied, until, used, minutes: k.validity_minutes || 0, premium: yes(k.is_premium),
+          off: yes(k.is_invalidated), tied: tied.length > 0, devices: tied, until, since: first, used, minutes: k.validity_minutes || 0, premium: yes(k.is_premium),
           name: k.roblox_username || "", user: k.roblox_user_id ? String(k.roblox_user_id) : "",
           extra: [
             ["Service", k.service_name], ["Provider", k.provider_name], ["Folder", k.folder_name], ["Tier", yes(k.is_premium) ? "Premium" : "Standard"],
@@ -2286,6 +2451,7 @@ const SERVICES = {
           for (const s of all) folk.set((s.robloxUsername || "?" + s.sessionId).toLowerCase(), { name: s.robloxUsername || "?", about: s.executorName && s.executorName !== "Unknown" ? s.executorName : "", open: s.robloxUsername || "" });
           return { total: full ? folk.size : Math.max(folk.size, total), names: [...folk.values()], full };
         },
+        playing: async () => (await live()).all.map((s) => ({ key: String(s.key || ""), name: String(s.robloxUsername || "") })),
         people: async () => {
           const folk = new Map();
           for (const k of await known()) if (k.name && !folk.has(k.name.toLowerCase())) folk.set(k.name.toLowerCase(), { name: k.name, user: k.user, key: k.id, left: k.off ? "Turned off" : k.left, devices: k.devices });
@@ -2336,7 +2502,7 @@ const SERVICES = {
         return {
           id: String(k.key || id), title: String(k.key || id), note: k.note || "", who: user ? String(user) : "", lasts: "",
           left: until !== null && until > 1e9 ? sayLeft(until, now) : said, off: /ban/i.test(said) || Number(k.banned) > 0, tied: user !== "",
-          user, extra: [["Status", said], ["Level", k.level], ["Made by", k.createdby || k.genby], ["Made", k.creationdate]],
+          user, until: until !== null && until > 1e9 ? until : null, extra: [["Status", said], ["Level", k.level], ["Made by", k.createdby || k.genby], ["Made", k.creationdate]],
         };
       };
       const get = async (id) => {
@@ -2570,6 +2736,10 @@ const SERVICES = {
           const one = await go("GET", "/key/" + encodeURIComponent(text));
           return one ? [shape(one)] : [];
         },
+        exact: async (text) => {
+          const one = await go("GET", "/key/" + encodeURIComponent(text));
+          return one ? shape(one) : null;
+        },
         get,
         list: async (from) => {
           const { licenses, count } = await go("GET", `?take=10&skip=${from}`);
@@ -2613,6 +2783,10 @@ const SERVICES = {
           const { meta } = (await page(0, 1)) || {};
           const n = (meta && meta.page && meta.page.total) || 0;
           return { says: `${n} ${n === 1 ? "key" : "keys"} sold` };
+        },
+        exact: async (text) => {
+          const { data } = await reach("https://api.lemonsqueezy.com/v1/licenses/validate", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ license_key: text }).toString() }, "Lemon Squeezy");
+          return data && data.license_key ? get(String(data.license_key.id)) : null;
         },
         find: async (text) => {
           const { data } = await reach("https://api.lemonsqueezy.com/v1/licenses/validate", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ license_key: text }).toString() }, "Lemon Squeezy");
@@ -2662,6 +2836,10 @@ const SERVICES = {
           if (!/^[0-9a-f-]{36}$/i.test(plug.more)) throw trouble("Put in your organization ID. It looks like 1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f.");
           const back = await page(0, 1), n = back ? back.pagination.total_count : 0;
           return { says: `${n} ${n === 1 ? "key" : "keys"} sold` };
+        },
+        exact: async (text) => {
+          const one = await go("POST", "/customer-portal/license-keys/validate", { key: text, organization_id: plug.more });
+          return one ? get(one.id) : null;
         },
         find: async (text) => {
           const one = await go("POST", "/customer-portal/license-keys/validate", { key: text, organization_id: plug.more });
@@ -2726,7 +2904,7 @@ const SERVICES = {
         if (!data || data.ok !== true) throw trouble(data && typeof data.message === "string" ? data.message.slice(0, 300) : "Your API has to answer with { \"ok\": true }.");
         return data;
       };
-      const shape = (k) => ({ id: String(k.id), title: String(k.title || k.id), note: String(k.note || ""), who: String(k.who || ""), lasts: String(k.lasts || ""), left: String(k.left || ""), off: k.off === true, tied: k.tied !== false, devices: (Array.isArray(k.devices) ? k.devices : []).map(String).slice(0, 20) });
+      const shape = (k) => ({ id: String(k.id), title: String(k.title || k.id), note: String(k.note || ""), who: String(k.who || ""), lasts: String(k.lasts || ""), left: String(k.left || ""), off: k.off === true, tied: k.tied !== false, until: Number(k.until) > 0 ? Math.floor(Number(k.until)) : null, since: Number(k.since) > 0 ? Math.floor(Number(k.since)) : null, devices: (Array.isArray(k.devices) ? k.devices : []).map(String).slice(0, 20) });
       const keys = (back) => (Array.isArray(back.keys) ? back.keys : []);
       return {
         test: async () => {
@@ -2735,6 +2913,7 @@ const SERVICES = {
           return { says: new URL(plug.link).host, can: Array.isArray(back.can) ? back.can.map(String).slice(0, 20) : undefined };
         },
         make: async ({ count, lasts, note }) => keys(await go({ do: "make", count, lasts, note })).map(String),
+        exact: async (find) => keys(await go({ do: "find", find })).map(shape).find((k) => k.title === find) || null,
         find: async (find) => keys(await go({ do: "find", find })).map(shape),
         get: async (id) => keys(await go({ do: "get", id })).map(shape)[0] || null,
         list: async (from) => {
@@ -2779,19 +2958,23 @@ const TIMES = { ago: ["How long ago", "2 minutes ago"], clock: ["The time", "16:
 const FACTS = { access: ["Trial or key", "With the time that's left"], app: "Executor", kind: "Phone or PC", game: "Game", runs: ["Which start it is", "Like their 12th"], id: "Nyx ID" };
 const JOBS = { lines: ["Activity lines", "Small, below each person"], online: ["Who's online", "In /online"], player: ["A player's page", "In /players"], app: ["The Nyx app", "On the dashboard"] };
 const HEIGHTS = { slim: ["Slim", "Just the lines, and who made the bot"], full: ["With a title", "Activity in big letters, and a divider"] };
-const LENGTHS = { full: ["Whole sentences", "StarryNoob started your script, with Wave, on a PC"], short: ["Short", "StarryNoob \u00B7 Trial, 3h left \u00B7 Wave \u00B7 PC"], names: ["Only names", "One line with everyone in it"] };
+const LENGTHS = { rows: ["Neat rows", "Name and time, what they have, then the game"], short: ["One line", "StarryNoob \u00B7 Trial, 3h left \u00B7 Wave \u00B7 PC"], full: ["Whole sentences", "StarryNoob started your script, with Wave, on a PC"], names: ["Only names", "One line with everyone in it"] };
 const EVERY = { 0: ["Right away", "A few seconds after it happens"], 5: ["Every 5 minutes", "Fewer posts, with more in each"], 15: ["Every 15 minutes"], 60: ["Once an hour"] };
 const MOST = { 10: ["10 lines a post", "The rest is counted: and 40 more"], 25: ["25 lines a post", "The rest is counted: and 25 more"], 0: ["Every single one", "Can be a lot of posts"] };
 const LOGO_WAYS = { both: ["Logo and name", "For executors and key services"], only: ["Only the logo", "The name if there's no logo"], none: ["Only the name", "No logos"] };
 const EXTRAS = { rule: ["Line at the bottom", "Between the message and the Nyx credit"], hints: ["Small gray hints", "Like when the stats were updated"] };
+// what the staff log says about a key or a person
+const ENTRY = { key: ["Which key", "Its first and last letters"], note: ["Note, plan and provider", "And what they were before"], who: ["Who it's about", "Roblox name, Discord and Nyx ID"], left: ["How long", "Before and after, if it changed"], device: "HWID", why: ["Reason", "When someone gets blocked"], open: ["Buttons", "Open the key, or the player"] };
+const MASKED = { part: ["First and last letters", "Nobody can copy a working key from the log"], whole: ["The whole key", "Everyone who sees the log can use it"] };
 const LOGS = { keys: ["Keys", "Made, changed or deleted"], bans: ["Blocking", "Who got blocked or unblocked"], trials: "New free trials", posts: "Announcements", settings: ["Settings", "Channels, staff and key services"] };
-const PARTS = { online: "Online now", players: "Players", starts: "Starts", minutes: "Time played", keys: "New keys used", trials: "Free trials", wrong: "Wrong keys", blocked: "Blocked people who try", chart: "Chart of players a day", features: "Most used features", events: "Your own events", executors: "Executors", devices: "Phone or PC", access: "Trial or key", games: "Games" };
+const PARTS = { online: "Online now", players: "Players", starts: "Starts", minutes: "Time played", keys: "New keys used", trials: "Free trials", wrong: "Wrong keys", blocked: "Blocked people who try", chart: "Chart of players a day", features: ["Most used features", "Your menu's toggles, buttons and sliders"], events: ["Your own events", "What your script counts with Window:Track"], executors: "Executors", devices: "Phone or PC", access: "Trial or key", games: "Games" };
 // the list of features: what counts, and how it looks
 const COUNTED = { both: ["Both", "Used by hand, or already on when they start"], hand: ["Only by hand", "Pressed, changed or switched on while playing"], on: ["Only already on", "On by default, or from a saved config"], split: ["Both, as two lists", "By hand first, already on below it"] };
 const MANY = { 0: ["As long as the other lists", "Pick that under Stats"], 3: "Top 3", 5: "Top 5", 10: "Top 10", 15: "Top 15", 25: "Top 25" };
-const SHAPES = { list: ["One below the other"], line: ["All in one line", "Takes the least room"], ranks: ["Numbered", "1, 2, 3"], medals: ["Medals", "For the first three"], bars: ["Bars", "Longer means used more"] };
+const SHAPES = { front: ["Numbers in front", "Lined up below each other"], list: ["Numbers behind", "One below the other"], line: ["All in one line", "Takes the least room"], ranks: ["Numbered", "1, 2, 3"], medals: ["Medals", "For the first three"], bars: ["Bars", "Longer means used more"] };
 const VALUES = { times: ["How many starts", "Like 4"], share: ["Percent of all starts", "Like 27%"], both: ["Both", "Like 4, 27%"], none: "No numbers" };
-const NAMED = { full: ["Section and name", "Visuals: Fullbright"], short: ["Only the name", "Fullbright"], group: ["Sorted by section", "Visuals, and its features below"] };
+const NAMED = { full: ["Name and section", "Fullbright, in Visuals"], short: ["Only the name", "Fullbright"], group: ["Sorted by section", "Visuals, and its features below"] };
+const SAME = { both: ["Show it in both lists", "Most used, and Your events"], once: ["Only in Most used", "Left out of Your events"] };
 const NUMBERS = { keys: "Keys", online: "Online now", players: "Players", blocked: "Blocked", trials: "Free trials", runs: "Starts" };
 const SAYS = {
   news: ["News", "bell", EMBER, "Something new to tell"],
@@ -2804,7 +2987,7 @@ const SAYS = {
   plain: ["Only your words", "", EMBER, "No emoji in front"],
 };
 const PINGS = { "": ["Nobody", "It just shows up"], here: ["@here", "Everyone who's online"], everyone: ["@everyone", "The whole server"], role: ["A role", "Pick it right below"] };
-const BUTTONS = { new: "New key", find: "Find a key", keys: "Keys", online: "Online", stats: "Stats", players: "Players", ban: "Ban", bans: "Blocked", say: "Announce", refresh: "Refresh" };
+const BUTTONS = { new: "New key", find: "Find a key", keys: "Keys", online: "Online", stats: "Stats", players: "Players", ban: "Ban", bans: "Blocked", say: "Announce", server: "Server builder", refresh: "Refresh" };
 const WHO = ["player", "details", "access", "left", "plan", "executor", "device", "game", "job", "runs", "id"];
 const WORDS = {
   new: { name: "New player", spot: "new", text: "{player} started your script for the first time, {details}", short: "{player} \u00B7 New \u00B7 {details}", can: WHO },
@@ -2823,6 +3006,7 @@ const WORDS = {
   weekly: { name: "Title of the weekly report", spot: "stats", text: "Weekly report", can: ["bot"] },
   used: { name: "Title of Most used", spot: "star", text: "Most used", can: [] },
   already: { name: "Title of Already on", spot: "ok", text: "Already on", can: [] },
+  events: { name: "Title of Your events", spot: "bell", text: "Your events", can: [] },
   panel: { name: "Title of the panel", text: "{bot}", can: ["bot"] },
   gift: { name: "Title when you send a key", spot: "gift", text: "You got {keys}", can: ["keys", "time", "bot"] },
   gifted: { name: "Text when you send a key", spot: "time", text: "Works for **{time}**, starting when you first use it.", can: ["keys", "time", "bot"] },
@@ -2843,7 +3027,7 @@ const PAGES = {
   log: ["Staff log", "What gets written down"],
   places: ["Channels and staff", "Where the bot posts and who can use it"],
 };
-const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: ["access", "app", "kind", "game"], jobs: Object.keys(JOBS), length: "short", size: "slim", every: 0, most: 25, merge: true, logos: "both", extras: Object.keys(EXTRAS), logs: Object.keys(LOGS), faces: {}, stats: Object.keys(PARTS), top: 5, used: { count: "both", many: 0, shape: "list", value: "times", names: "full", skip: [] }, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), main: "", among: [], spots: {}, filled: { time: "30d", count: "1", note: "" }, say: { channel: "", ping: "", kind: "news", who: "staff" }, words: {} };
+const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: ["access", "app", "kind", "game"], jobs: Object.keys(JOBS), length: "rows", size: "slim", every: 0, most: 25, merge: true, logos: "both", extras: Object.keys(EXTRAS), logs: Object.keys(LOGS), entry: Object.keys(ENTRY), masked: "part", faces: {}, stats: Object.keys(PARTS), top: 5, used: { count: "both", many: 0, shape: "front", value: "times", names: "full", same: "both", skip: [] }, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), main: "", among: [], spots: {}, filled: { time: "30d", count: "1", note: "" }, say: { channel: "", ping: "", kind: "news", who: "staff" }, words: {} };
 
 function fill(text, values) {
   return text.replace(/(: |, | \u00B7 | )?\{(\w+)\}/g, (all, lead = "", name) => (!Object.hasOwn(values, name) ? all : values[name] === "" ? "" : lead + values[name])).trim();
@@ -2896,11 +3080,11 @@ function drawing(bot, whole) {
     const some = hints ? text : text.split("\n").filter((line) => !line.startsWith("-# ") || line.startsWith("-# JobId ")).join("\n").trim();
     return quiet ? some.replace(/^ (?=\S)/gm, "") : some;
   };
-  const card = (spot, title, parts, rows = [], color = EMBER, slim = false) => {
+  const card = (spot, title, parts, rows = [], color = EMBER, slim = false, small = false) => {
     const head = [face(spot), title].filter(Boolean).join(" ");
     const inside = [
       title && { type: 10, content: look.title === "big" && !slim ? "## " + head : look.title === "medium" && !slim ? "### " + head : `${face(spot)} **${title}**`.trim() },
-      ...parts.filter(Boolean).map((content) => tidy(content).slice(0, 3400)).filter(Boolean).map((content) => ({ type: 10, content })),
+      ...parts.filter(Boolean).map((content) => (small ? content : tidy(content)).slice(0, 3400)).filter(Boolean).map((content) => ({ type: 10, content })),
     ].filter(Boolean);
     if (spot === "nyx" && bot.logo.id && inside.length > 0) inside.unshift({ type: 9, components: inside.splice(0, 2), accessory: { type: 11, media: { url: `https://cdn.discordapp.com/emojis/${bot.logo.id}.png?size=128` }, description: "Created by Nyx" } });
     inside.push(
@@ -2912,9 +3096,9 @@ function drawing(bot, whole) {
     return { flags: 32768 | 64, allowed_mentions: { parse: [] }, components: look.style === "none" ? inside : [{ type: 17, ...(look.style === "bar" ? { accent_color: accent } : {}), components: inside }] };
   };
   // what lands in a log channel: only the lines, and a title when somebody wrote their own
-  const log = (id, parts) => {
-    const slim = look.size === "slim";
-    return { ...card(front(bot, id), slim && !look.words[id] ? "" : wording(bot, id), parts, [], EMBER, slim), flags: 32768 };
+  const log = (id, parts, rows = [], color = EMBER) => {
+    const slim = look.size === "slim", plain = quiet ? parts.map((text) => text.replace(/^ (?=\S)/gm, "")) : parts;
+    return { ...card(front(bot, id), slim && !look.words[id] ? "" : wording(bot, id), plain, rows, color, slim, true), flags: 32768 };
   };
   const headed = (id) => {
     const words = wording(bot, id);
@@ -2967,8 +3151,9 @@ function mainOf(bot) {
   return alwaysOn(bot) || (bot.look.main === "ask" ? asked(bot) : makers(bot)).find((id) => id !== "nyx") || "nyx";
 }
 
-async function opened(db, request, bot, secret, id) {
-  return SERVICES[id].open({ db, request, plug: id === "nyx" ? {} : JSON.parse(await unseal(bot.plugs[id].sealed, secret)) });
+async function opened(db, request, bot, secret, id, plain) {
+  const api = SERVICES[id].open({ db, request, plug: id === "nyx" ? {} : JSON.parse(await unseal(bot.plugs[id].sealed, secret)) });
+  return plain ? api : withNames(db, id, api);
 }
 
 function allows(bot, api, id, what) {
@@ -2980,7 +3165,10 @@ async function sums(db, request, bot, secret, only) {
   await Promise.all(plugged(bot).filter((id) => id !== "nyx" && (!only || id === only)).map(async (id) => {
     try {
       const api = await opened(db, request, bot, secret, id), able = (what) => allows(bot, api, id, what);
-      if (api.sum) back[id] = await api.sum();
+      if (api.sum) {
+        back[id] = await api.sum();
+        if (api.playing) await quietly(async () => learn(db, id, await api.playing()));
+      }
       else {
         const [keys, on, stops] = await Promise.all([able("list") ? api.list(0) : null, able("online") ? api.online() : null, able("bans") ? api.bans() : null]);
         back[id] = { keys: keys ? keys.total ?? (keys.next ? null : keys.keys.length) : null, used: null, online: on ? on.total : null, blocked: stops ? stops.length : null, starts: null };
@@ -3074,6 +3262,13 @@ function commands(bot) {
       ],
     },
     { name: "settings", description: "Change how the bot looks and what it shows", ...staff, default_member_permissions: "8" },
+    {
+      name: "server", description: "Build this Discord server, or change it", ...staff, default_member_permissions: "8",
+      options: [
+        { type: 1, name: "build", description: "Channels, roles, tickets and pictures from a template" },
+        { type: 1, name: "picture", description: "Use a picture of your own", options: [{ type: 3, name: "where", description: "Where it shows up", required: true, choices: [...DRESS.map((id) => ({ name: DRESSED[id][0], value: id })), ...DRAWN.map((id) => ({ name: "Banner in " + ROOMS[id][2], value: id }))] }, { type: 11, name: "file", description: "PNG, JPG, GIF or WebP. A GIF moves", required: true }] },
+      ],
+    },
     { name: "trial", description: "Give a device a new free trial", ...staff, options: [text("who", "Name or Nyx ID", { required: true, autocomplete: true })] },
   ];
 }
@@ -3213,16 +3408,20 @@ function called(bot, row) {
 }
 
 function happened(bot, draw, row) {
-  const { facts, time, length } = bot.look, short = length !== "full", open = bot.place.feedOpen, has = (fact) => facts.includes(fact);
+  const { facts, time, length } = bot.look, short = length !== "full", open = bot.place.feedOpen, has = (fact) => facts.includes(fact), rows = length === "rows" && !bot.look.words[row.kind];
   const mine = access(row, draw, bot.shelf || {}, short), executor = row.app ? draw.named(row.app) : "", game = clean(short ? plainGame(row.game || "") : row.game || "", 60), id = !open && row.nyx ? `\`${row.nyx}\`` : "", runs = row.runs > 0 ? nth(row.runs) : "";
   const device = row.phone ? (row.phone === 2 ? "phone" : "PC") : "", mark = device && short && draw.logo(row.phone === 2 ? "phone" : "pc"), kind = mark ? (bot.look.logos === "only" ? mark : `${mark} ${capital(device)}`) : short ? capital(device) : device;
   const details = (short
     ? [has("access") && mine.access, has("app") && executor, has("kind") && kind, has("game") && game, has("runs") && row.kind !== "new" && runs && `${runs} start`, has("id") && id]
     : [has("access") && mine.access, has("app") && executor && "with " + executor, has("kind") && device && "on a " + device, has("game") && game && "in " + game, has("runs") && row.kind !== "new" && runs && `their ${runs} start`, has("id") && id && "Nyx ID " + id]).filter(Boolean).join(short ? " \u00B7 " : ", ");
-  const job = !open && row.job && !["wrong", "blocked"].includes(row.kind) ? `\`${row.job}\`` : "", under = job && bot.look.jobs.includes("lines") && !(bot.look.words[row.kind] || "").includes("{job}") ? "\n-# JobId " + job : "";
+  const job = !open && row.job && !["wrong", "blocked"].includes(row.kind) ? `\`${row.job}\`` : "", under = job && bot.look.jobs.includes("lines") && !(bot.look.words[row.kind] || "").includes("{job}") ? "JobId " + job : "";
   const [title, detail] = row.kind === "event" ? parse(row.text, []) : [];
-  const words = wording(bot, row.kind, { player: called(bot, row), details, access: mine.access, left: mine.left, plan: mine.plan, executor, device: kind, game, job, runs, id, key: `\`${row.text}...\``, service: draw.named(row.text), count: clean(row.text), event: clean(title, 60), detail: clean(detail, 150) });
-  return words && [draw.face(front(bot, row.kind)), words, row.n > 1 && `**x${row.n}**`, time !== "none" && `<t:${row.at}:${{ ago: "R", clock: "t", date: "f" }[time]}>`].filter(Boolean).join(" ") + under;
+  const words = wording(bot, row.kind, { player: called(bot, row), details: rows ? "" : details, access: mine.access, left: mine.left, plan: mine.plan, executor, device: kind, game, job, runs, id, key: `\`${row.text}...\``, service: draw.named(row.text), count: clean(row.text), event: clean(title, 60), detail: clean(detail, 150) });
+  const face = draw.face(front(bot, row.kind)), times = row.n > 1 && `**x${row.n}**`, when = time !== "none" && `<t:${row.at}:${{ ago: "R", clock: "t", date: "f" }[time]}>`;
+  if (!rows) return words && [face, words, times, when].filter(Boolean).join(" ") + (under && "\n-# " + under);
+  // name and time, then what they have, then where they play
+  const whole = WORDS[row.kind].short.includes("{details}"), line = (list) => list.filter(Boolean).join(" \u00B7 "), where = line([whole && has("game") && game, whole && has("id") && id && "Nyx ID " + id, under]);
+  return words && [`${face} ${line([words, whole && has("runs") && row.kind !== "new" && runs && `${runs} start`, times, when])}`.trim(), whole && line([has("access") && mine.access, has("app") && executor, has("kind") && kind]), where && "-# " + where].filter(Boolean).join("\n");
 }
 
 function gathered(rows, merge) {
@@ -3282,7 +3481,7 @@ function lettered(bot, draw, rows, lost) {
   const posts = [];
   for (const line of lines.filter(Boolean).map((l) => l.slice(0, 1500))) {
     const last = posts.at(-1);
-    if (last && last.join("\n").length + line.length < 3200) last.push(line);
+    if (last && last.length < 25 && last.join("\n").length + line.length < 3200) last.push(line);
     else posts.push([line]);
   }
   return posts;
@@ -3311,7 +3510,7 @@ async function deliver(db, secret, old = 0) {
   if (await quietly(() => stock(db, bot, token, 6), false)) posts = lettered(bot, drawing(bot), results, lost);
   try {
     for (const lines of posts) {
-      const back = await discord(token, "POST", `/channels/${place.feed}/messages`, drawing(bot).log("feed", [lines.join("\n")]));
+      const back = await discord(token, "POST", `/channels/${place.feed}/messages`, drawing(bot).log("feed", look.length === "rows" ? lines : [lines.join("\n")]));
       if (!back.ok && ![400, 403, 404].includes(back.status)) throw trouble("Discord didn't take the activity.");
       sent++;
     }
@@ -3328,9 +3527,90 @@ async function deliver(db, secret, old = 0) {
   return rest === 0 || look.every > 0;
 }
 
-async function logged(bot, secret, kind, words) {
-  if (!bot.app || !bot.place || !bot.place.log || !bot.look.logs.includes(kind)) return;
-  await discord(await unseal(bot.rows.token, secret), "POST", `/channels/${bot.place.log}/messages`, drawing(bot).log("log", [words]));
+// the staff log: who did what, and below it what it was about. say is { spot, did, lines, open, color }, or a function that finds it out
+const watched = (bot, kind) => !!bot.app && !!bot.place && !!bot.place.log && bot.look.logs.includes(kind);
+async function logged(bot, secret, kind, by, say) {
+  if (!watched(bot, kind)) return;
+  const { spot = "bell", did, lines = [], open = [], color } = typeof say === "function" ? await say() : say, draw = drawing(bot), rows = bot.look.entry.includes("open") ? open.filter((b) => b && b.custom_id.length <= 100).slice(0, 5) : [];
+  await discord(await unseal(bot.rows.token, secret), "POST", `/channels/${bot.place.log}/messages`, draw.log("log", [[`${draw.face(spot)} ${by} ${did}`.trim(), ...lines.filter(Boolean)].join("\n")], rows.length > 0 ? [rows] : [], color));
+}
+
+const dots = (list) => list.filter(Boolean).join(" \u00B7 ");
+// an emoji says what the line is about, or a word when emojis are turned off
+const fact = (bot, draw, what, spot, name, text) => (text && bot.look.entry.includes(what) ? (draw.quiet ? `**${name}:** ${text}` : `${draw.face(spot)} ${text}`) : "");
+const leftOf = (k) => (/^\d/.test(k.left || "") ? k.left + " left" : clean(k.left));
+const quoted = (text) => "`" + String(text).replace(/[`\r\n]/g, "") + "`";
+
+// enough of a key to know which one it is, and not enough to use it
+function masked(bot, key, whole) {
+  const text = String(key).replace(/[`\r\n]/g, "");
+  if (whole || bot.look.masked === "whole" || text.endsWith("...")) return quoted(text.slice(0, 120));
+  const shown = Math.max(3, Math.min(16, text.length - Math.max(4, Math.ceil(text.length / 3)))), back = Math.min(4, Math.floor(shown / 3));
+  return quoted(text.slice(0, shown - back) + "..." + text.slice(-back));
+}
+
+function keyEntry(bot, service, { spot, did, was, now, gone, freed, added, changed, ban, color }) {
+  const draw = drawing(bot), k = now || was, say = (...a) => fact(bot, draw, ...a);
+  if (!k) return { spot, did, color, lines: ban ? banLines(bot, draw, ban) : [] };
+  const extra = (one) => new Map((one.extra || []).filter(([, v, plain]) => v && !plain).map(([n, v]) => [n, String(v)])), more = extra(k), old = freed || gone || !now ? was || k : k;
+  const folk = [old.who].flat().filter(Boolean).slice(0, 4).map((w) => { const [name, ...rest] = String(w).split(", "); return /^<@\d+>$/.test(w) ? w : [`**${clean(name, 60)}**`, ...rest.map((x) => clean(x, 60))].join(", "); });
+  const facts = (one) => new Map([["Note", one.note || ""], ["Used by", [one.who].flat().filter(Boolean).join(", ")], ...extra(one)]);
+  const news = changed && was && now ? [...new Set([...facts(was).keys(), ...facts(now).keys()])].filter((n) => (facts(was).get(n) || "") !== (facts(now).get(n) || "")).map((n) => `${n}: ${[was, now].map((one) => { const v = facts(one).get(n); return v ? v.split(", ").map((w) => (/^<@\d+>$/.test(w) ? w : clean(w, 80))).join(", ") : "none"; }).join(" \u2192 ")}`) : [];
+  const name = k.name || [k.who].flat().find((w) => /^\w{3,20}$/.test(w || "")) || "", player = service === "nyx" ? k.account : name && `${service}:${name}`;
+  return {
+    spot, did, color,
+    lines: [
+      say("key", "key", "Key", dots([masked(bot, k.title, gone), bot.look.entry.includes("note") && dots([more.get("Tier") === "Premium" && "Premium", more.get("Level") && "Level " + clean(more.get("Level"), 20), [more.get("Service"), more.get("Provider")].filter(Boolean).map((x) => clean(x, 40)).join(", "), k.note && k.note !== "Discord" && !news.some((n) => n.startsWith("Note: ")) && clean(k.note, 80)])])),
+      say("who", "player", "Used by", folk.join(", ") || (old.used ? "Someone, their name isn't known" : "Nobody yet")),
+      ...(ban ? banLines(bot, draw, ban) : [say("left", "trial", "Time", added && was && now ? `${leftOf(was)} \u2192 ${leftOf(now)}` : leftOf(spot === "off" && was ? was : old))]),
+      ...news.map((text) => say("note", "note", "Changed", text)),
+    ],
+    open: [now && !gone && String(k.id) !== String(k.title) && draw.button("Open the key", "key", `open|${service}|${k.id}`), player && draw.button("Open the player", "player", `player|nyx|${player}`)],
+  };
+}
+
+function banLines(bot, draw, { lasts, reason, devices = [], more }) {
+  const say = (...a) => fact(bot, draw, ...a);
+  return [
+    say("device", "server", "HWID", devices.slice(0, 3).map(({ hwid, nyx }) => quoted(cut(hwid)) + (nyx ? `, Nyx ID \`${nyx}\`` : "")).join("\n") + (devices.length > 3 ? ` and ${devices.length - 3} more` : "")), say("device", "server", "Also", more),
+    say("left", "trial", "Time", lasts > 0 ? sayTime(lasts) : "Permanent"), say("why", "note", "Reason", reason && clean(reason)),
+  ];
+}
+
+function madeEntry(bot, service, { made, lasts, note, place, person, on }) {
+  const draw = drawing(bot), say = (...a) => fact(bot, draw, ...a), show = (key) => (service === "nyx" && bot.look.masked !== "whole" ? quoted(key.slice(0, KEY_START.length + 6) + "...") : masked(bot, key)), from = place && ((bot.plugs[service] || {}).places || []).find((p) => p.id === place);
+  return {
+    spot: "new", did: `made ${made.length === 1 ? "a key" : made.length + " keys"}${on}`, color: GREEN,
+    lines: [
+      say("key", "key", made.length === 1 ? "Key" : "Keys", made.slice(0, 5).map(show).join(", ") + (made.length > 5 ? ` and ${made.length - 5} more` : "")), say("left", "trial", "Time", lasts > 0 ? `${sayTime(lasts)}${made.length > 1 ? " each" : ""}` : "Lifetime"),
+      say("who", "gift", "For", /^\d{5,25}$/.test(person || "") && `For <@${person}>`), say("note", "note", "Note", dots([from && clean(from.name, 40), note && clean(note, 80)])),
+    ],
+  };
+}
+
+// who a block or a trial is about. what is "u" and a Roblox ID, or "d" and a device
+async function folkOn(db, what) {
+  if (!what) return [];
+  return (await db.prepare(`SELECT name, user, id FROM players WHERE ${what[0] === "u" ? "user" : "device"} = ? ORDER BY last DESC LIMIT 3`).bind(what.slice(1)).all()).results;
+}
+
+const releaseEntry = (rule) => ({ spot: "off", did: rule.oldest.trim() ? `${rule.tell ? "tells" : "stops"} copies of the script older than **${clean(rule.oldest.trim())}**` : "lets every version of the script work" });
+
+function placeEntry(was, now, arg) {
+  const roles = arg === "roles", show = (from, id) => (roles ? from.roles.map((r) => `<@&${r}>`).join(", ") || "only admins" : from[id] ? `<#${from[id]}>` : "none");
+  const names = { log: "Staff log", stats: "Stats", feed: "Activity" }, lines = roles ? [`${show(was)} \u2192 ${show(now)}`] : Object.keys(names).filter((id) => (was[id] || "") !== (now[id] || "")).map((id) => `${names[id]}: ${show(was, id)} \u2192 ${show(now, id)}`);
+  return { spot: "gear", did: `changed ${roles ? "who can use the bot" : "the bot's channels"}`, lines };
+}
+
+function postEntry(bot, row, did, more = "") {
+  const draw = drawing(bot), link = row.message && bot.place.guild ? `[Go to it](https://discord.com/channels/${bot.place.guild}/${row.channel}/${row.message})` : "";
+  return { spot: "bell", did, lines: [fact(bot, draw, "note", "list", "Where", dots([more, link])), row.state !== 2 || !row.body.ping ? "" : fact(bot, draw, "who", "player", "Pinged", `Pinged ${/^\d+$/.test(row.body.ping) ? `<@&${row.body.ping}>` : "@" + row.body.ping}`)] };
+}
+
+async function whoEntry(db, bot, { spot, did, what, color, lines = () => [] }) {
+  const draw = drawing(bot), folk = await quietly(() => folkOn(db, what), []), user = what && what[0] === "u" ? what.slice(1) : "", one = folk[0];
+  const about = user ? dots(["Roblox ID " + user, one && one.id && `Nyx ID \`${one.id}\``]) : folk.filter((p) => p.name).map((p) => `**${clean(p.name, 40)}**, Roblox ID ${p.user}`).join("\n");
+  return { spot, did: typeof did === "function" ? did(one) : did, color, lines: [fact(bot, draw, "who", "player", "Who", about), ...lines(draw)], open: [one && draw.button("Open the player", "player", `player|nyx|${one.user}`)] };
 }
 
 function grew(now, before) {
@@ -3372,43 +3652,57 @@ function ranked(used, { count, skip }) {
     .filter(([name, n]) => n > 0 && !skipped(name, skip)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
 }
 
-function mostUsed({ headed, quiet }, look, used, starts) {
-  const own = look.used, lists = own.count === "split" ? [["hand", "used"], ["on", "already"]] : [[own.count, "used"]];
-  const cut = (name) => { const at = name.indexOf(": "); return at > 0 ? [name.slice(0, at), name.slice(at + 2)] : ["", name]; };
-  const value = (n, bold) => {
+// a list of names with numbers, in the shape that was picked. whole: a colon in the name is just a colon
+function ranking({ headed, quiet }, own, id, rows, starts, room, whole) {
+  const cut = (name) => { const at = whole ? 0 : name.indexOf(": "); return at > 0 ? [name.slice(0, at), name.slice(at + 2)] : ["", name]; };
+  const values = (n) => {
     const share = starts > 0 && Math.min(100, Math.round((n / starts) * 100)), part = share === false ? "" : share === 0 ? "<1%" : share + "%";
-    const all = own.value === "none" ? [] : own.value === "share" ? [part || big(n)] : own.value === "both" ? [big(n), part] : [big(n)];
-    return all.filter(Boolean).map((x, i) => (bold && i === 0 ? `**${x}**` : x)).join(" \u00B7 ");
+    return (own.value === "none" ? [] : own.value === "share" ? [part || big(n)] : own.value === "both" ? [big(n), part] : [big(n)]).filter(Boolean);
   };
-  return lists.map(([count, id]) => {
-    const rows = ranked(used, { ...own, count }).slice(0, own.many || look.top), head = headed(id), tall = rows.length > 0 ? rows[0][1] : 1;
-    const twice = new Set(rows.map(([name]) => cut(name)[1]).filter((name, i, all) => all.indexOf(name) !== i));
-    const draw = () => {
-      const groups = own.names === "group" ? [...new Set(rows.map(([name]) => cut(name)[0]))].sort((a, b) => (a === "") - (b === "")) : [null];
-      const plain = (text, most) => { const t = [...text.replace(/[\r\n`\u200b]+/g, " ")]; return t.length > most ? t.slice(0, most - 1).join("") + "\u2026" : t.join(""); };
-      const said = (name, section) => (section !== null || (own.names === "short" && !twice.has(cut(name)[1])) ? cut(name)[1] : name);
-      const wide = Math.min(26, Math.max(...rows.map(([name]) => [...said(name, groups[0])].length)));
-      const parts = groups.map((section) => {
-        const lines = rows.map(([name, n], i) => ({ name, n, i })).filter((x) => section === null || cut(x.name)[0] === section).map(({ name, n, i }) => {
-          const text = said(name, section);
-          if (own.shape === "bars") return `${plain(text, wide).padEnd(wide)} ${"\u2588".repeat(Math.max(1, Math.round((n / tall) * 6))).padEnd(6)} ${value(n)}`.trimEnd();
-          const front = own.shape === "ranks" || (own.shape === "medals" && (quiet || i > 2)) ? `${i + 1}\\. ` : own.shape === "medals" ? ["\u{1F947}", "\u{1F948}", "\u{1F949}"][i] + " " : "";
-          return `${front}${clean(text, 60)} ${value(n, own.shape !== "line")}`.trim();
-        });
-        const title = section === null ? "" : section || "Others";
-        if (own.shape === "bars") return [title && plain(title, wide), ...lines].filter(Boolean).join("\n");
-        if (own.shape === "line") return (title && `**${clean(title, 60)}:** `) + lines.join(", ");
-        return [title && `**${clean(title, 60)}**`, ...lines].filter(Boolean).join("\n");
+  const value = (n, bold) => values(n).map((x, i) => (bold && i === 0 ? `**${x}**` : x)).join(" \u00B7 ");
+  const list = [...rows], head = headed(id), tall = rows.length > 0 ? rows[0][1] : 1;
+  const plain = (text, most) => { const t = [...text.replace(/[\r\n`\u200b]+/g, " ")]; return t.length > most ? t.slice(0, most - 1).join("") + "\u2026" : t.join(""); };
+  const draw = () => {
+    const twice = new Set(list.map(([name]) => cut(name)[1]).filter((name, i, all) => all.indexOf(name) !== i)), sorted = own.names === "group" && !whole;
+    const groups = sorted ? [...new Set(list.map(([name]) => cut(name)[0]))].sort((a, b) => (a === "") - (b === "")) : [null];
+    const said = (name, section) => (section !== null || (own.names === "short" && !twice.has(cut(name)[1])) ? cut(name)[1] : name);
+    const wide = Math.min(26, Math.max(...list.map(([name]) => [...said(name, groups[0])].length))), box = Math.max(...list.map(([, n]) => (values(n)[0] || "").length));
+    const parts = groups.map((section) => {
+      const lines = list.map(([name, n], i) => ({ name, n, i })).filter((x) => section === null || cut(x.name)[0] === section).map(({ name, n, i }) => {
+        const text = said(name, section);
+        if (own.shape === "bars") return `${plain(text, wide).padEnd(wide)} ${"\u2588".repeat(Math.max(1, Math.round((n / tall) * 6))).padEnd(6)} ${value(n)}`.trimEnd();
+        if (own.shape === "front") {
+          const [first, ...more] = values(n), [from, short] = text === name ? cut(name) : ["", text];
+          return [`${first ? `\`${first.padStart(box, "\u00A0")}\` ` : ""}${clean(short, 60)}`, from && clean(from, 40), ...more].filter(Boolean).join(" \u00B7 ");
+        }
+        const front = own.shape === "ranks" || (own.shape === "medals" && (quiet || i > 2)) ? `${i + 1}\\. ` : own.shape === "medals" ? ["\u{1F947}", "\u{1F948}", "\u{1F949}"][i] + " " : "";
+        return `${front}${clean(text, 60)} ${value(n, own.shape !== "line")}`.trim();
       });
-      return own.shape === "bars" ? "```\n" + parts.join("\n\n") + "\n```" : parts.join(own.shape === "line" ? "\n" : own.names === "group" ? "\n\n" : "\n");
-    };
-    let text = rows.length > 0 ? draw() : "";
-    while (text.length > 1500 / lists.length) {
-      rows.pop();
-      text = draw();
-    }
-    return text && [head, text].filter(Boolean).join("\n");
-  }).filter(Boolean).join("\n\n");
+      const title = section === null ? "" : section || "Others";
+      if (own.shape === "bars") return [title && plain(title, wide), ...lines].filter(Boolean).join("\n");
+      if (own.shape === "line") return (title && `**${clean(title, 60)}:** `) + lines.join(", ");
+      return [title && `**${clean(title, 60)}**`, ...lines].filter(Boolean).join("\n");
+    });
+    return own.shape === "bars" ? "```\n" + parts.join("\n\n") + "\n```" : parts.join(own.shape === "line" ? "\n" : sorted ? "\n\n" : "\n");
+  };
+  let text = list.length > 0 ? draw() : "";
+  while (text.length > room) {
+    list.pop();
+    text = list.length > 0 ? draw() : "";
+  }
+  return text && [head, text].filter(Boolean).join("\n");
+}
+
+function mostUsed(draw, look, used, starts) {
+  const own = look.used, lists = own.count === "split" ? [["hand", "used"], ["on", "already"]] : [[own.count, "used"]];
+  return lists.map(([count, id]) => ranking(draw, own, id, ranked(used, { ...own, count }).slice(0, own.many || look.top), starts, 1500 / lists.length)).filter(Boolean).join("\n\n");
+}
+
+// what the script counts itself. A percent of all starts would say nothing, because an event can happen many times
+function ownEvents(draw, look, used) {
+  const own = look.used, short = (name) => name.slice(name.indexOf(": ") + 1).trim().toLowerCase(), known = own.same === "once" ? new Set(ranked(used, { count: "both", skip: [] }).flatMap(([name]) => [name.toLowerCase(), short(name)])) : new Set();
+  const rows = used.filter((u) => u.what[0] === "e").map((u) => [u.what.slice(1), u.n]).filter(([name]) => !known.has(name.toLowerCase())).slice(0, look.top);
+  return ranking(draw, { ...own, value: own.value === "none" ? "none" : "times" }, "events", rows, 0, 900, true);
 }
 
 async function board(db, draw, look, from, to, title, extra, more = {}) {
@@ -3423,8 +3717,6 @@ async function board(db, draw, look, from, to, title, extra, more = {}) {
   const bare = folk.length === 0 && used.length === 0 && !days.some((d) => d.people > 0 || d.runs > 0), quiet = !!more.text && bare, begun = more.begun || {};
   const up = (name) => (!look.compare || (to === today && span === 1) ? "" : grew(now_[name], before[name]));
   const top = (name) => shares(folk, name, look.top).map(([what, n]) => [what, n + "%"]);
-  const most = (kind) => used.filter((u) => u.what[0] === kind).slice(0, look.top).map((u) => [u.what.slice(1), big(u.n)]);
-  const list = (spot, head, rows) => rows.length > 0 && `${face(spot)} **${head}**\n` + rows.map(([name, n]) => `${clean(name, 60)} **${n}**`).join("\n");
   const row = (spot, head, rows, say = (name) => clean(name, 60)) => rows.length > 0 && `${face(spot)} **${head}:** ${rows.map(([name, n]) => `${say(name)} ${n}`).join(", ")}`;
   const minutes = now_.people > 0 ? Math.round(now_.minutes / now_.people) : 0;
   const long = Math.max(7, Math.min(span, 30)), shown = Array.from({ length: long }, (_, i) => {
@@ -3435,7 +3727,7 @@ async function board(db, draw, look, from, to, title, extra, more = {}) {
     ? shown.map((n, i) => `${["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][(to - 6 + i) % 7]} ${"\u2588".repeat(Math.round(((n || 0) / tall) * 14)).padEnd(14)} ${n === null ? "-" : big(n)}`).join("\n")
     : shown.map((n) => (!n ? "\u2581" : String.fromCharCode(0x2581 + Math.max(1, Math.round((n / tall) * 7))))).join("") + `\nMost in a day: ${big(tall)}`;
   const wanted = ["features", "events", "executors", "devices", "access", "games"].some(has);
-  const about = [has("features") && mostUsed(draw, look, used, now_.runs), has("events") && list("bell", "Your events", most("e")), [has("executors") && row("server", "Executors", top("app"), (name) => named(name)), has("devices") && row("player", "Devices", top("kind")), has("access") && row("key", "Trial or key", top("pass")), has("games") && row("rocket", "Games", top("game"))].filter(Boolean).join("\n")].filter(Boolean);
+  const about = [has("features") && mostUsed(draw, look, used, now_.runs), has("events") && ownEvents(draw, look, used), [has("executors") && row("server", "Executors", top("app"), (name) => named(name)), has("devices") && row("player", "Devices", top("kind")), has("access") && row("key", "Trial or key", top("pass")), has("games") && row("rocket", "Games", top("game"))].filter(Boolean).join("\n")].filter(Boolean);
   return card(more.front || "stats", title, [
     quiet ? has("online") && to === today && `${face(live > 0 ? "online" : "offline")} **${live}** online now${peak > live ? `, **${peak}** at most` : ""}` : [
       has("online") && to === today && `${face(live > 0 ? "online" : "offline")} **${live}** online now${peak > live ? `, **${peak}** at most` : ""}`,
@@ -3605,10 +3897,16 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     if (what === "older" && list[0]) rule.tell = list[0] === "tell";
     if (what === "bare" && list[0]) rule.none = list[0] === "old";
     bot.rows.release = JSON.stringify(await setRelease(db, rule));
-    if (what === "release") tell(rule.oldest.trim() ? `${rule.tell ? "tells" : "stops"} copies of the script older than **${clean(rule.oldest.trim())}**` : "lets every version of the script work", "settings");
+    if (what === "release") tell(releaseEntry(rule), "settings");
   } else if (what === "logs") {
     page = "log";
     await keep({ logs: some(LOGS) }, false);
+  } else if (what === "entry") {
+    page = "log";
+    await keep({ entry: some(ENTRY) }, false);
+  } else if (what === "masked") {
+    page = "log";
+    if (one(MASKED)) await keep({ masked: one(MASKED) }, false);
   } else if (what === "colors") {
     page = "look";
     const next = {};
@@ -3627,9 +3925,9 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   } else if (what === "top") {
     page = "stats";
     if ([3, 5, 10].includes(Number(list[0]))) await keep({ top: Number(list[0]) });
-  } else if (what === "counts" || what === "many" || what === "shape" || what === "value" || what === "names") {
+  } else if (["counts", "many", "shape", "value", "names", "same"].includes(what)) {
     page = "used";
-    const [name, from] = { counts: ["count", COUNTED], many: ["many", MANY], shape: ["shape", SHAPES], value: ["value", VALUES], names: ["names", NAMED] }[what], pick = one(from);
+    const [name, from] = { counts: ["count", COUNTED], many: ["many", MANY], shape: ["shape", SHAPES], value: ["value", VALUES], names: ["names", NAMED], same: ["same", SAME] }[what], pick = one(from);
     if (pick) await keep({ used: { ...look.used, [name]: what === "many" ? Number(pick) : pick } });
   } else if (what === "skip") {
     page = "used";
@@ -3733,8 +4031,9 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     const more = arg === "roles" ? { roles: list.filter((id) => id !== bot.place.guild) } : ["log", "stats", "feed"].includes(arg) ? { [arg]: list[0] || "" } : null;
     if (more) {
       if (arg === "feed" && list[0] && bot.place.tells.length === 0) more.tells = QUICK.normal[2];
+      const was = { ...bot.place };
       said = (await move(more)) || said;
-      tell(`changed ${arg === "roles" ? "who can use the bot" : "the bot's channels"}`, "settings");
+      tell(placeEntry(was, bot.place, arg), "settings");
     }
   } else if (what === "say") {
     page = "say";
@@ -3767,7 +4066,7 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   const samples = () => {
     const second = { user: "2", name: "PixelPia", app: "Delta", phone: 2, game: "Rivals", job: "a27e90d1-46bb-4f0e-8c35-19d84f7b6e02", runs: 1, pass: JSON.stringify({ k: "key", until: now + 30 * DAY, plan: "", at: bot.plugs.junkie ? "Junkie" : "" }) }, third = { user: "3", name: "Mango", app: "Potassium", runs: 40, pass: JSON.stringify({ k: "key", until: 0, plan: "Premium", at: "" }), at: now - 60 };
     const rows = [sample("start"), ...(look.merge ? [sample("start", { id: 2 })] : []), sample("new", second), sample("start", third)];
-    return lettered(bot, draw, rows, 0).flat().join("\n");
+    return lettered(bot, draw, rows, 0).flat().join(look.length === "rows" ? "\n\n" : "\n");
   };
 
   if (here === "look") {
@@ -3802,9 +4101,9 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   if (here === "used") {
     const own = look.used, shown = await countedNames(db, look), on = look.stats.includes("features");
     return show("used", "Most used", [`Each feature counts once every time someone starts your script.${on ? "" : "\n**It isn't shown right now.** Press **Show it in the stats**."}`, sub === "bare" ? "" : await asUsed()].filter(Boolean).join("\n\n"), [
-      menu("counts", "What counts", COUNTED, [own.count]), menu("shape", "How it looks", SHAPES, [own.shape]), menu("value", "Numbers", VALUES, [own.value]), menu("names", "Names", NAMED, [own.names]), menu("many", "How many", MANY, [String(own.many)]),
+      menu("counts", "What counts", COUNTED, [own.count]), menu("shape", "How it looks", SHAPES, [own.shape]), menu("value", "Numbers", VALUES, [own.value]), menu("names", "Names", NAMED, [own.names]), menu("many", "How many", MANY, [String(own.many)]), menu("same", "An event with the same name", SAME, [own.same]),
       ...(shown.length > 0 ? [many("skip", "Nothing is left out", Object.fromEntries(shown.map((name) => [name, name])), own.skip, 0)] : []),
-      [!on && go("Show it in the stats", "new", "shown", 3), go("Type what to leave out", "note", "form:leave"), go("Title and emoji", "star", "write:used"), own.count === "split" && go("Second title", "ok", "write:already")],
+      [!on && go("Show it in the stats", "new", "shown", 3), go("Type what to leave out", "note", "form:leave"), go("Title and emoji", "star", "write:used"), own.count === "split" && go("Second title", "ok", "write:already"), go("Title of Your events", "bell", "write:events")],
     ]);
   }
   if (here === "report") {
@@ -3839,12 +4138,12 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
       [go(rule.oldest ? "Change it" : "Set the oldest version", "note", "form:release", 1)],
     ]);
   }
-  if (here === "log") return show("log", "Staff log", `${bot.place.log ? `Goes to <#${bot.place.log}>.` : "Pick a channel for it under **Channels and staff** first."}\n**Writes down:** ${names(LOGS, look.logs)}\nIf the server has a problem, that's always written down.`, [many("logs", "Nothing", LOGS, look.logs, 0)]);
+  if (here === "log") return show("log", "Staff log", `${bot.place.log ? `Goes to <#${bot.place.log}>.` : "Pick a channel for it under **Channels and staff** first."}\n**Writes down:** ${names(LOGS, look.logs)}\n**Says:** ${names(ENTRY, look.entry)}\nIf the server has a problem, that's always written down.${look.masked === "whole" ? "" : "\nA deleted key is written down whole, because nobody can use it anymore."}`, [many("logs", "Nothing", LOGS, look.logs, 0), many("entry", "Only what happened", ENTRY, look.entry, 0), menu("masked", "How keys look", MASKED, [look.masked])]);
   if (here === "words") return show("words", "Words", "Pick a message, and write it the way you like.", [menu("write", "Pick a message", Object.fromEntries(Object.entries(WORDS).map(([k, w]) => [k, look.words[k] === "-" ? [w.name, "Left out"] : look.words[k] || look.faces[k] ? [w.name, "Yours"] : w.name])), [])]);
   if (here === "word") {
     const w = WORDS[sub], line = Object.hasOwn(NEWS, sub), words = wording(bot, sub, { keys: "a key", time: "30 days" });
     const text = line ? happened(bot, draw, sample(sub)) : words && `${w.spot ? draw.face(front(bot, sub)) + " " : ""}${words}`, some = w.can.filter((c) => !["bot"].includes(c) || !line);
-    return show("words", w.name, [text || "Left out.", `**You can use:** ${some.length > 0 ? some.map((c) => `\`{${c}}\``).join(" ") + ", and " : ""}emojis like \`:delta:\``, look.length !== "full" && w.short && "This is the short version, because **Activity lines** is set to short."].filter(Boolean).join("\n\n"), [
+    return show("words", w.name, [text || "Left out.", `**You can use:** ${some.length > 0 ? some.map((c) => `\`{${c}}\``).join(" ") + ", and " : ""}emojis like \`:delta:\``, look.length !== "full" && w.short && "This is the short version. For the long one, pick **Whole sentences** under **Activity lines**."].filter(Boolean).join("\n\n"), [
       [go("Change it", "note", "form:" + sub, 1), !line && w.spot && look.words[sub] !== "-" && go("Leave it out", "off", "drop:" + sub), (look.words[sub] || look.faces[sub]) && go("Back to normal", "reset", "plain:" + sub), go("Other messages", "list", "go:words")],
     ]);
   }
@@ -3899,7 +4198,7 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     const body = sub === "stats" ? await board(db, draw, look, today, today, wording(bot, "live"), "-# A preview, only you see it.", { ...(await outside(db, request, bot, secret, draw)), front: front(bot, "live") })
       : sub === "report" ? await board(db, draw, look, today - 1, today - 1, wording(bot, "daily"), "-# A preview, only you see it.", { front: front(bot, "daily") })
         : sub === "used" ? draw.card(front(bot, "live"), wording(bot, "live"), [await asUsed()])
-        : draw.log("feed", [sub === "lines" ? samples() : lettered(bot, draw, (bot.place.tells.length > 0 ? bot.place.tells : ["new"]).map((kind, i) => sample(kind, { id: i, ...(["new", "start", "open", "trial", "key"].includes(kind) ? { user: "u" + i } : {}), name: ["StarryNoob", "PixelPia", "Mango", "Lunar_K"][i % 4] })), 0).flat().slice(0, 30).join("\n"), "-# A preview, only you see it."]);
+        : draw.log("feed", [...(sub === "lines" ? samples().split("\n\n") : lettered(bot, draw, (bot.place.tells.length > 0 ? bot.place.tells : ["new"]).map((kind, i) => sample(kind, { id: i, ...(["new", "start", "open", "trial", "key"].includes(kind) ? { user: "u" + i } : {}), name: ["StarryNoob", "PixelPia", "Mango", "Lunar_K"][i % 4] })), 0).map((lines) => (look.length === "rows" ? lines : [lines.join("\n")])).flat().slice(0, 25)), "-# A preview, only you see it."]);
     const inside = look.style === "none" ? body.components : body.components[0].components;
     inside.splice((inside.at(-2) || {}).type === 14 ? -2 : -1, 0, { type: 1, components: back });
     return body;
@@ -3956,9 +4255,12 @@ async function keepPost(db, row) {
 }
 
 function newPost(bot, who, body, channel = "") {
-  const now = Math.floor(Date.now() / 1000), { say } = bot.look;
-  return { id: Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => LETTERS[b % LETTERS.length]).join("").toLowerCase(), made: now, who: String(who), state: 0, at: now, channel: channel || say.channel, message: "", body: { kind: say.kind, ping: say.ping === "role" ? "" : say.ping, ...body } };
+  const now = Math.floor(Date.now() / 1000), { say } = bot.look, kind = body.kind || say.kind, path = pathOf(bot, kind);
+  return { id: Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => LETTERS[b % LETTERS.length]).join("").toLowerCase(), made: now, who: String(who), state: 0, at: now, channel: channel || say.channel || path.channel, message: "", body: { kind, ping: say.ping === "role" ? "" : say.ping || path.ping, ...(!channel && !say.channel && path.follow ? { share: true, follow: true } : {}), ...body } };
 }
+
+// where news of a kind goes in a server the bot built
+const pathOf = (bot, kind) => (bot.place && bot.built.guild === bot.place.guild && bot.built.paths[kind]) || { channel: "", ping: "", follow: false };
 
 const NO_CHANNEL = "The bot can't write in that channel. In Discord, open the channel's settings, then Permissions, and add the bot.";
 async function publish(db, bot, secret, row) {
@@ -4036,12 +4338,16 @@ async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, 
       row.body = written(values, row.body);
       if (row.state === 2) {
         await publish(db, bot, secret, row);
-        tell(`changed the announcement **${called(row)}**`, "posts");
+        tell(postEntry(bot, row, `changed the announcement **${called(row)}**`), "posts");
         said = "Changed.";
       } else await keepPost(db, row);
     }
     if (row.body.ping && !pings) row = await keepPost(db, { ...row, body: { ...row.body, ping: "" } });
-  } else if (what === "kind" && Object.hasOwn(SAYS, list[0])) await keepPost(db, Object.assign(row, { body: { ...row.body, kind: list[0] } }));
+  } else if (what === "kind" && Object.hasOwn(SAYS, list[0])) {
+    // it moves to the channel for that kind, as long as nobody picked another one
+    const old = pathOf(bot, row.body.kind), next = pathOf(bot, list[0]), moves = next.channel && (!row.channel || row.channel === old.channel);
+    await keepPost(db, Object.assign(row, { ...(moves ? { channel: next.channel } : {}), body: { ...row.body, kind: list[0], ...(moves ? { share: next.follow, follow: next.follow, ...((row.body.ping || "") === old.ping ? { ping: pings ? next.ping : "" } : {}) } : {}) } }));
+  }
   else if (what === "where") {
     const type = ((values.resolved || {}).channels || {})[list[0]];
     await keepPost(db, Object.assign(row, { channel: list[0] || "", body: { ...row.body, share: !!type && type.type === 5, follow: !!type && type.type === 5 } }));
@@ -4056,7 +4362,7 @@ async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, 
     if (row.body.ping) needPing();
     const { why, ...body } = row.body;
     row = await publish(db, bot, secret, { ...row, state: 0, body });
-    tell(`posted the announcement **${called(row)}** in <#${row.channel}>`, "posts");
+    tell(postEntry(bot, row, `posted the announcement **${called(row)}** in <#${row.channel}>`), "posts");
     said = "Posted.";
   } else if (what === "later") {
     const wait = readTime(values.time || "");
@@ -4065,13 +4371,13 @@ async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, 
     if (row.body.ping === "role") throw trouble("Pick the role first, or ping nobody.");
     if (row.body.ping) needPing();
     await keepPost(db, Object.assign(row, { state: 1, at: now + wait }));
-    tell(`set the announcement **${called(row)}** for <t:${row.at}:f>`, "posts");
+    tell(postEntry(bot, row, `set the announcement **${called(row)}** for <t:${row.at}:f>`, `Goes to <#${row.channel}>`), "posts");
   } else if (what === "stop") {
     if (row.state === 1) await keepPost(db, Object.assign(row, { state: 0, made: now, at: now }));
   } else if (what === "gone") return card("warn", row.state === 2 ? "Delete this announcement?" : "Throw it away?", [`**${called(row)}**\n${row.state === 2 ? "It goes away in Discord too." : "Nobody has seen it yet."}`], [[go(row.state === 2 ? "Delete it" : "Throw it away", "trash", "gone-sure:" + row.id, 4), go("Keep it", "ok", "see:" + row.id)]], RED);
   else if (what === "gone-sure") {
     await dropPost(db, bot, secret, row);
-    if (row.state === 2) tell(`deleted the announcement **${called(row)}**`, "posts");
+    if (row.state === 2) tell(postEntry(bot, { ...row, message: "", state: 0 }, `deleted the announcement **${called(row)}**`, `Was in <#${row.channel}>`), "posts");
     return card("ok", row.state === 2 ? "Deleted" : "Thrown away", ["It's gone."], [[go("Write one", "new", "form:new", 3), ...ends]], GREEN);
   }
 
@@ -4187,8 +4493,9 @@ async function unshut(ctx, key, service) {
   if (service !== "nyx") {
     const api = await opened(db, ctx.request, bot, ctx.secret, service);
     if (!allows(bot, api, service, "unban")) throw trouble(`${SERVICES[service].name} doesn't let a bot do that. Use its own dashboard.`);
+    const old = (watched(bot, "bans") && api.bans && (await quietly(() => api.bans(), [])).find((b) => b.id === key)) || {};
     await api.unban(key);
-    return { at: service };
+    return { at: service, hwid: old.hwid || "", reason: old.reason || "" };
   }
   let what = key;
   if (!/^[ud][0-9a-f]+$/.test(what)) {
@@ -4205,12 +4512,27 @@ async function unshut(ctx, key, service) {
     const device = who.includes("-") ? await db.prepare("SELECT hash FROM devices WHERE id = ?").bind(who.toUpperCase()).first() : null;
     what = who.includes("-") ? "d" + (device ? device.hash : "") : "u" + who;
   }
-  const row = await db.prepare("SELECT name FROM blocks WHERE what = ?").bind(what).first();
+  const row = await db.prepare("SELECT name, reason, made FROM blocks WHERE what = ?").bind(what).first();
   if (!row) throw trouble("They aren't blocked.");
   await db.prepare("DELETE FROM blocks WHERE what = ?").bind(what).run();
   await lift(ctx, what);
-  return { name: (what[0] === "d" ? "Nyx ID " : "") + row.name };
+  return { name: (what[0] === "d" ? "Nyx ID " : "") + row.name, what, reason: row.reason, made: row.made };
 }
+
+// a person by name, a device by its Nyx ID or HWID
+const whom = (what, name, one) => (what && what[0] === "u" ? `**${clean((one && one.name) || name.split(", ")[0], 40)}**` : what ? `the Nyx ID ${quoted(name.replace("Nyx ID ", ""))}` : `the HWID ${quoted(cut(name))}`);
+const blockEntry = (db, bot, back, { lasts, reason }) => whoEntry(db, bot, {
+  spot: "ban", did: (one) => `blocked ${whom(back.what, back.name, one)}`, what: back.what, color: RED,
+  lines: (draw) => banLines(bot, draw, { lasts, reason, devices: back.hwid && back.nyx ? [{ hwid: back.hwid }] : [], more: back.at.length > 0 ? "Also on " + back.at.map((g) => `**${SERVICES[g.id].name}**, ${g.n} ${g.keys ? (g.n === 1 ? "key" : "keys") : g.n === 1 ? "HWID" : "HWIDs"}`).join(" and ") : "" }),
+});
+
+const freeEntry = (db, bot, done, service, label) => whoEntry(db, bot, {
+  spot: "unban", did: (one) => (done.there ? `unblocked a HWID on ${done.there.join(" and ")}` : done.name ? `unblocked ${whom(done.what, done.name, one)}` : `unbanned a HWID${label || " on " + SERVICES[service].name}`), what: done.what || "", color: GREEN,
+  lines: (draw) => [
+    fact(bot, draw, "device", "server", "HWID", done.hwid && quoted(cut(done.hwid))),
+    fact(bot, draw, "why", "note", "Was blocked for", (done.reason || done.made) && [done.reason ? `Was blocked for: ${clean(done.reason)}` : "Was blocked without a reason", done.made && `since <t:${done.made}:D>`].filter(Boolean).join(", ")),
+  ],
+});
 
 async function shutOut(ctx, service = "all") {
   const { db, bot } = ctx, others = plugged(bot).filter((x) => x !== "nyx" && (service === "all" || x === service));
@@ -4300,8 +4622,1769 @@ async function suggest({ db, request, bot, secret }, name, typed) {
   ].slice(0, 25);
 }
 
-async function act({ db, request, bot, secret, me, chief, pings, draw, later }, name, id, values, more = {}) {
-  const tell = (words, kind = "keys") => later(() => logged(bot, secret, kind, `<@${me}> ${words}`));
+// ---- the server builder ----
+// the parts a Discord server can have: [emoji, name, what other people call it]
+const SECTIONS = {
+  start: ["\u{1F44B}", "Start here", "information info welcome important readme"], news: ["\u{1F4E3}", "News", "news announcements updates"], keys: ["\u{1F511}", "Keys", "keys keysystem script"], shop: ["\u{1F6D2}", "Shop", "shop store buy"],
+  chat: ["\u{1F4AC}", "Chat", "textchannels text chat community general main"], help: ["\u{1F3AB}", "Support", "support help tickets"], calls: ["\u{1F4DE}", "Support calls", "supportcalls supportvoice"], events: ["\u{1F389}", "Events", "events giveaways"],
+  customers: ["\u{1F48E}", "Customers", "customers customer premium vip"], test: ["\u{1F9EA}", "Testing", "testing testers beta"], voice: ["\u{1F50A}", "Voice", "voicechannels voice voicechats"], team: ["\u{1F6E1}\uFE0F", "Team", "team staff moderation admin mods"],
+};
+
+// every channel it knows: [part, emoji, name, who it's for, topic, more]
+// read: only the team writes. open: everyone writes. team, customer and tester: nobody else sees it
+// voice: talk is for everyone, wait and afk too but nobody can speak there, call is only for the team to join, crew is hidden
+const ROOMS = {
+  welcome: ["start", "\u{1F44B}", "welcome", "read", "What this server is about, and where to find things.", { like: "start starthere info information" }],
+  rules: ["start", "\u{1F4DC}", "rules", "read", "Please read them before you write.", { like: "rule guidelines serverrules", say: "The few rules we have" }],
+  roles: ["start", "\u{1F514}", "notifications", "read", "Pick what you want to hear about.", { like: "roles selfroles reactionroles pickyourroles getroles", say: "Pick what you get pinged for" }],
+  faq: ["start", "\u2753", "faq", "read", "Quick answers to what people ask most.", { like: "faqs questions", say: "Quick answers" }],
+  news: ["news", "\u{1F4E3}", "announcements", "read", "News about everything here.", { news: true, like: "announcement news", say: "News" }],
+  updates: ["news", "\u{1F680}", "updates", "read", "What's new in every version.", { news: true, like: "update changelog changelogs updatelog updatelogs", say: "What's new in every version" }],
+  status: ["news", "\u{1F7E2}", "status", "read", "If the script works right now.", { like: "scriptstatus", say: "If the script works right now" }],
+  peeks: ["news", "\u{1F440}", "sneak-peeks", "read", "A first look at what's coming.", { like: "sneakpeek teasers" }],
+  polls: ["news", "\u{1F5F3}\uFE0F", "polls", "read", "Have a say in what comes next.", { like: "poll votes voting" }],
+  getkey: ["keys", "\u{1F511}", "get-a-key", "read", "How to get a key, step by step.", { like: "getkey key keys keysystem", say: "How to get a key" }],
+  howto: ["keys", "\u{1F4D8}", "how-to-use", "read", "How to start the script.", { like: "howtouse tutorial tutorials guide guides", say: "How to start the script" }],
+  works: ["keys", "\u{1F9E9}", "executors", "read", "Which executors work with it.", { like: "executor supportedexecutors", say: "Which executors work" }],
+  prices: ["shop", "\u{1F3F7}\uFE0F", "prices", "read", "What it costs.", { like: "price pricing", say: "What it costs" }],
+  buy: ["shop", "\u{1F6D2}", "how-to-buy", "read", "How to buy, step by step.", { like: "howtobuy buy purchase", say: "How to buy" }],
+  reviews: ["shop", "\u2B50", "reviews", "open", "Bought something? Say how it was.", { slow: 3600, like: "review vouches vouch feedback" }],
+  general: ["chat", "\u{1F4AC}", "general", "open", "Talk about anything that fits here.", { like: "chat mainchat generalchat main lounge", say: "Talk with everyone" }],
+  offtopic: ["chat", "\u{1F319}", "off-topic", "open", "Everything that has nothing to do with the script.", { like: "offtopicchat random" }],
+  media: ["chat", "\u{1F4F8}", "media", "open", "Pictures and clips.", { slow: 10, like: "clips pictures images screenshots photos" }],
+  memes: ["chat", "\u{1F602}", "memes", "open", "Only the good ones.", { slow: 10, like: "meme" }],
+  show: ["chat", "\u2728", "showcase", "open", "Show what you made.", { slow: 30, like: "showoff creations" }],
+  ideas: ["chat", "\u{1F4A1}", "suggestions", "open", "One idea at a time. Vote with a reaction.", { slow: 60, forum: ["Idea", "Planned", "Done"], like: "suggestion ideas idea", say: "Share your ideas" }],
+  bot: ["chat", "\u{1F916}", "bot-commands", "open", "For everything with a slash.", { like: "commands cmds botcommands bots botspam" }],
+  tickets: ["help", "\u{1F3AB}", "open-a-ticket", "read", "Get help in a channel only you and the team can see.", { like: "openaticket ticket tickets createaticket createticket support", say: "Get help from the team" }],
+  help: ["help", "\u{1F64B}", "help", "open", "Ask here. Say which executor you use and what happens.", { slow: 5, forum: ["Question", "Key", "Script", "Solved"], like: "helpchat gethelp supportchat", say: "Ask a question" }],
+  bugs: ["help", "\u{1F41B}", "bug-reports", "open", "What happened, what you expected, and your executor.", { slow: 60, forum: ["New", "Known", "Fixed"], like: "bugs bugreport bugreports bug" }],
+  wait: ["calls", "\u23F3", "Waiting room", "wait", "", { like: "waitingroom waiting supportwaitingroom" }],
+  call1: ["calls", "\u{1F4DE}", "Support 1", "call", "", { like: "support1 supportcall1" }],
+  call2: ["calls", "\u{1F4DE}", "Support 2", "call", "", { like: "support2 supportcall2" }],
+  call3: ["calls", "\u{1F4DE}", "Support 3", "call", "", { like: "support3 supportcall3" }],
+  gifts: ["events", "\u{1F381}", "giveaways", "read", "Free keys and other gifts.", { like: "giveaway", say: "Free keys and other gifts" }],
+  events: ["events", "\u{1F4C5}", "events", "read", "What's on, and when.", { like: "event", say: "What's on, and when" }],
+  party: ["events", "\u{1F389}", "event-chat", "open", "Talk about what's going on.", { like: "eventchat" }],
+  winners: ["events", "\u{1F3C6}", "winners", "read", "Who won.", { like: "winner" }],
+  cnews: ["customers", "\u{1F48E}", "customer-news", "customer", "First looks and news for customers.", { quiet: true, like: "customernews premiumnews vipnews" }],
+  cchat: ["customers", "\u{1F942}", "customer-chat", "customer", "Only customers and the team are here.", { like: "customerchat premiumchat vipchat premium vip" }],
+  builds: ["test", "\u{1F4E6}", "test-builds", "tester", "The newest test versions.", { quiet: true, like: "testbuilds betabuilds beta builds" }],
+  tchat: ["test", "\u{1F9EA}", "test-chat", "tester", "Talk about the test versions.", { like: "testchat betachat testerchat" }],
+  tbugs: ["test", "\u{1F41E}", "test-bugs", "tester", "What broke, and how to make it happen again.", { like: "testbugs betabugs" }],
+  talk: ["voice", "\u{1F50A}", "General", "talk", "", { like: "general generalvoice voice" }],
+  talk2: ["voice", "\u{1F50A}", "Hangout", "talk", "", { like: "hangout general2" }],
+  duo: ["voice", "\u{1F465}", "Duo", "talk", "", { limit: 2, like: "duo duos" }],
+  squad: ["voice", "\u{1F3AE}", "Squad", "talk", "", { limit: 5, like: "squad squads" }],
+  music: ["voice", "\u{1F3B5}", "Music", "talk", "", { like: "music" }],
+  afk: ["voice", "\u{1F4A4}", "AFK", "afk", "", { like: "afk away" }],
+  crew: ["team", "\u{1F6E1}\uFE0F", "team-chat", "team", "Only the team sees this.", { like: "teamchat staffchat modchat adminchat staff" }],
+  todo: ["team", "\u{1F4CC}", "to-do", "team", "What has to be done.", { like: "todo tasks" }],
+  log: ["team", "\u{1F4CB}", "staff-log", "team", "Who changed what with the bot.", { quiet: true, place: "log", like: "stafflog logs log botlog botlogs modlog modlogs auditlog" }],
+  feed: ["team", "\u{1F4C8}", "activity", "team", "Who starts the script, and with what.", { quiet: true, place: "feed", like: "activity activitylog activitylogs executions executionlog executionlogs" }],
+  stats: ["team", "\u{1F4CA}", "stats", "team", "How the script is doing.", { quiet: true, place: "stats", like: "stats statistics analytics" }],
+  tlog: ["team", "\u{1F5C2}\uFE0F", "ticket-log", "team", "Closed tickets, and who helped.", { quiet: true, like: "ticketlog ticketlogs transcripts" }],
+  base: ["team", "\u{1F512}", "Team", "crew", "", { like: "team staff staffvoice" }],
+};
+const VOICE = ["talk", "wait", "call", "afk", "crew"], HIDDEN = ["team", "customer", "tester", "crew"];
+
+// [name, emoji, what it's good for, its channels]. Without a mark in every size, + from Normal on, * only in Big
+const TEMPLATES = {
+  hub: ["Script hub", "\u{1F680}", "News, keys, help and a place to talk. Fits most scripts", "welcome rules roles+ faq news updates status+ peeks* getkey howto general offtopic+ media* ideas+ bot+ tickets help+ bugs+ wait* call1* call2* gifts+ winners* talk+ squad* afk* crew todo* log feed stats tlog+ base*"],
+  active: ["Active community", "\u{1F4AC}", "Lots of places to talk, events and voice channels", "welcome rules roles faq* news updates+ polls* general offtopic media memes+ show+ ideas bot tickets+ help* gifts events+ party* winners* talk talk2+ duo+ squad+ music* afk+ crew todo* log feed stats+ tlog+ base+"],
+  help: ["Support", "\u{1F3AB}", "Tickets, answers and support calls", "welcome rules roles* faq status news+ updates* howto+ tickets help bugs+ wait call1 call2+ call3* general+ ideas* crew todo* log feed+ stats+ tlog base*"],
+  news: ["Announcements only", "\u{1F4E3}", "People read, and only your team writes", "welcome rules roles faq+ news updates status+ peeks+ polls* getkey* howto* gifts* crew log feed stats+"],
+  shop: ["Key shop", "\u{1F6D2}", "Prices, tickets for buying, and a place for customers", "welcome rules roles+ faq+ news updates+ status+ prices buy reviews getkey+ howto+ general offtopic* ideas* bot* tickets help* bugs* wait* call1* gifts+ winners* cnews+ cchat talk* crew todo* log feed stats tlog"],
+  test: ["Beta testers", "\u{1F9EA}", "Test versions, bug reports and feedback", "welcome rules roles* faq* news updates general ideas+ tickets+ builds tchat tbugs talk+ crew todo* log feed stats+ tlog+"],
+  party: ["Giveaways and events", "\u{1F381}", "Gifts, winners and places to meet", "welcome rules roles news polls* gifts winners events+ party+ general offtopic+ media* memes* bot+ tickets+ talk+ talk2* squad+ music* afk* crew log feed* stats* tlog+"],
+  small: ["Small and simple", "\u{1F331}", "A few channels that are easy to look after", "welcome rules news updates+ general tickets+ bugs* talk* crew log feed stats+ tlog+"],
+  tickets: ["Only tickets", "\u{1F4E8}", "Adds tickets and support calls to your server, nothing else", "tickets wait+ call1+ call2* tlog"],
+  team: ["Only for your team", "\u{1F6E1}\uFE0F", "Adds a hidden place for your team, the logs and the stats", "crew todo+ log feed stats tlog* base+"],
+  own: ["Start empty", "\u270F\uFE0F", "Pick every channel yourself", ""],
+};
+const HOW_BIG = { small: ["Small", "Only what it needs"], normal: ["Normal", "The best size for most servers"], big: ["Big", "Everything that fits"] };
+const FRONTS = { dot: ["\u{1F4AC}\u30FBgeneral", "Emoji and a dot"], bar: ["\u{1F4AC}\u2503general", "Emoji and a thick line"], line: ["\u{1F4AC}\u2502general", "Emoji and a thin line"], dash: ["\u{1F4AC}-general", "Emoji and a dash"], box: ["\u300C\u{1F4AC}\u300Dgeneral", "Emoji in brackets"], none: ["general", "Only the name"] };
+const HEADS = { caps: ["START HERE", "Capital letters"], plain: ["Start here", "Normal letters"], face: ["\u{1F44B} Start here", "With its emoji"], lines: ["\u2500\u2500 Start here \u2500\u2500", "Between lines"], stars: ["\u2726 Start here \u2726", "Between stars"], box: ["[ Start here ]", "In brackets"] };
+
+// roles it can make: [name, color, kind, what it's for]. pick: people get it with a button
+const RANKS = {
+  lead: ["Team", 0xff6b4a, "team", "Everyone who works here"], mod: ["Moderator", 0x3b9eff, "team", "Deletes messages and times people out"], aid: ["Support", 0x35c98a, "team", "Answers tickets"], dev: ["Developer", 0x9b6bff, "team", "Makes the script"],
+  customer: ["Customer", 0xffb938, "give", "Sees the customer channels"], tester: ["Tester", 0xff8fc2, "give", "Sees the test channels"], member: ["Member", 0, "gate", "Read the rules"],
+  pnews: ["News", 0, "pick", "Pinged for news"], pup: ["Updates", 0, "pick", "Pinged for new versions"], pstat: ["Status", 0, "pick", "Pinged when it stops working or works again"], pgift: ["Giveaways", 0, "pick", "Pinged for giveaways"], pev: ["Events", 0, "pick", "Pinged for events"],
+};
+const RANK_ICONS = { pnews: "\u{1F4E3}", pup: "\u{1F680}", pstat: "\u{1F7E2}", pgift: "\u{1F381}", pev: "\u{1F4C5}" };
+const PATHS = { news: ["news", "pnews"], update: ["updates", "pup"], down: ["status", "pstat"], back: ["status", "pstat"], event: ["events", "pev"], gift: ["gifts", "pgift"], soon: ["news", "pnews"] };
+
+// what the bot writes in the new channels: [title, text]. A line goes away when its channel isn't there
+const SAID = {
+  welcome: ["Welcome to {server}", "Good to have you here. This is where to find things:\n\n{places}"],
+  rules: ["Rules", "**1. Be kind.** No insults, no hate, no threats.\n**2. Keep it clean.** Nothing sexual, violent or illegal.\n**3. Don't spam.** That goes for pings too.\n**4. No ads.** Not here, and not in other people's DMs.\n**5. Stay on topic.** Every channel says what it's for.\n**6. Keep private things private,** yours and everyone else's.\n**7. Don't share keys.** A key is for one person.\n**8. Listen to the team.**\nSomething feels unfair? Open a ticket: {tickets}\n\n-# Discord's [own rules](https://discord.com/guidelines) count here too."],
+  roles: ["What do you want to hear about?", "Press a button to get pinged for it. Press it again to stop."],
+  faq: ["Quick answers", "Pick your question. Only you see the answer.\nNot in the list? Ask in {help}\nStill stuck? The team helps you in {tickets}"],
+  getkey: ["Get a key", "**1.** Start the script and press **Get key**.\n**2.** Do what the page says.\n**3.** Copy the key, put it in the script and press **Unlock**.\n\nIt doesn't work? {tickets}\n-# A key is for one person. The team never sells keys in DMs."],
+  howto: ["How to use it", "**1.** Open your executor and join a game.\n**2.** {script}\n**3.** If it asks for a key, get one here: {getkey}\n\nIt doesn't start? {faq} has quick answers.\n{tickets} is for everything else."],
+  works: ["Which executors work", "{works}\n\nYours is missing, or doesn't work? Tell us in {bugs}"],
+  prices: ["Prices", "Ask for the prices in {tickets}\nHow it works is in {buy}"],
+  buy: ["How to buy", "**1.** Open a ticket in {tickets}\n**2.** Say what you'd like. The team tells you the price and how to pay.\n**3.** You get your key in the ticket.\n\n-# Only buy here. Nobody from the team sells anything in DMs."],
+  crew: ["For the team", "Only you can see this part of the server.\n\n{log} says who changed what with the bot\n{feed} shows who starts the script\n{stats} has the numbers\n{tlog} keeps the closed tickets\n\nType **/panel** for keys and players, and **/announce** to post news."],
+  tickets: ["Need help?", "Pick what it's about and write a few words. You get your own channel that only you and the team can see.\n\nThe answer may be in {faq}\nRather talk? Join {wait} and someone from the team comes."],
+};
+const ASKED = [
+  ["How do I get a key?", "{getkey} shows every step."],
+  ["My key doesn't work", "Copy all of it, without spaces before or after. A key usually works on one device only.\nStill not? Open a ticket: {tickets}"],
+  ["Does the script work right now?", "{status} says it. After a Roblox update it can take a while."],
+  ["The script doesn't start", "Close Roblox, open it again and run the newest version.\n{howto} shows how.\nIf that doesn't help, open a ticket and say which executor and which game: {tickets}"],
+  ["Which executors work?", "{works} has the list."],
+  ["How do I buy something?", "{buy} shows every step."],
+  ["How do I get fewer pings?", "Pick what you want to hear about in {roles}"],
+  ["Someone asks me for my password", "Don't tell anyone. The team never asks for your password, your account or money in DMs."],
+  ["How do I report someone?", "Only you and the team can see a ticket: {tickets}"],
+];
+
+const MAY = {
+  kick: [1, "Kick Members"], ban: [2, "Ban Members"], channels: [4, "Manage Channels"], server: [5, "Manage Server"], react: [6, "Add Reactions"], video: [9, "Video"], view: [10, "View Channels"], send: [11, "Send Messages"], clean: [13, "Manage Messages"], links: [14, "Embed Links"], files: [15, "Attach Files"], history: [16, "Read Message History"],
+  everyone: [17, "Mention Everyone"], faces: [18, "Use External Emojis"], join: [20, "Connect"], talk: [21, "Speak"], mute: [22, "Mute Members"], move: [24, "Move Members"], roles: [28, "Manage Roles"], tend: [34, "Manage Threads"], threads: [35, "Create Public Threads"], own: [36, "Create Private Threads"], inside: [38, "Send Messages in Threads"], time: [40, "Time out Members"],
+};
+const may = (words) => words.split(" ").filter(Boolean).reduce((sum, name) => sum | (1n << BigInt(MAY[name][0])), 0n);
+
+const DRAFT = {
+  kind: "hub", size: "normal", name: "", front: "dot", head: "caps", rooms: {}, edit: {}, more: [], order: [], roles: {}, texts: {}, asked: [], script: "", works: [], pics: "moving", art: {}, color: -1,
+  use: {}, rest: "stay", restyle: true, hide: {}, gate: false, tough: false, calm: true,
+};
+const BUILT = { guild: "", at: 0, first: false, state: "", why: "", until: 0, tried: "", back: false, by: "", ids: {}, made: { channels: [], roles: [] }, was: { channels: {}, guild: {}, place: {} }, last: {}, posts: {}, drop: {}, dress: {}, bare: false, flow: 0, name: "", asked: [], did: [], all: 0, problems: [], pick: {}, team: [], paths: {}, spare: [] };
+const shaped = (from, saved) => ({ ...from, ...Object.fromEntries(Object.entries(saved && typeof saved === "object" ? saved : {}).filter(([k, v]) => Object.hasOwn(from, k) && v !== null && typeof v === typeof from[k] && Array.isArray(v) === Array.isArray(from[k]))) });
+
+function roomsOf(plan) {
+  const list = (TEMPLATES[plan.kind] || TEMPLATES.hub)[3], level = Math.max(0, Object.keys(HOW_BIG).indexOf(plan.size));
+  const from = new Map(list.split(" ").filter(Boolean).map((word) => [word.replace(/[+*]$/, ""), word.endsWith("*") ? 2 : word.endsWith("+") ? 1 : 0]));
+  const known = Object.entries(ROOMS).map(([id, [part, icon, name, see, topic, more]]) => ({ id, part, icon, name, see, topic, ...more, given: from.has(id) && from.get(id) <= level }));
+  const all = [...known, ...plan.more.map((r) => ({ ...r, own: true, given: true }))], spot = (r) => { const at = plan.order.indexOf(r.id); return at < 0 ? 1e6 + all.indexOf(r) : at; };
+  return all.map((r) => ({ ...r, was: r.name, ...plan.edit[r.id], on: plan.rooms[r.id] ?? (r.given || (r.id === "works" && plan.works.length > 0)), at: spot(r) })).sort((a, b) => a.at - b.at);
+}
+
+function ranksOf(plan, rooms) {
+  const on = (id) => rooms.some((r) => r.id === id && r.on), some = (see) => rooms.some((r) => r.on && r.see === see), picks = on("roles");
+  const needed = {
+    lead: some("team") || on("tickets"), mod: some("team") && plan.kind !== "tickets", aid: on("tickets") || on("help") || on("wait"), dev: ["hub", "test"].includes(plan.kind) && plan.size !== "small", customer: some("customer"), tester: some("tester"), member: plan.gate,
+    pnews: picks && on("news"), pup: picks && on("updates"), pstat: picks && on("status"), pgift: picks && on("gifts"), pev: picks && on("events"),
+  };
+  const known = Object.entries(RANKS).map(([id, [name, color, kind, about]]) => {
+    const own = plan.roles[id] || {};
+    return { id, name: own.name || name, was: name, color: own.color ?? color, icon: own.icon || RANK_ICONS[id] || "", kind, about, on: own.on ?? !!needed[id] };
+  });
+  return [...known, ...Object.entries(plan.roles).filter(([id, r]) => !Object.hasOwn(RANKS, id) && r && r.name).map(([id, r]) => ({ id, name: r.name, was: r.name, color: r.color || 0, icon: r.icon || "", kind: r.team ? "team" : r.pick === false ? "give" : "pick", about: "", on: r.on !== false, own: true }))];
+}
+
+// the name a channel gets in Discord
+function styled(plan, room) {
+  const voice = VOICE.includes(room.see), name = voice ? room.name.trim() : room.name.trim().toLowerCase().replace(/\s+/g, "-"), icon = room.icon.trim();
+  if (!icon || plan.front === "none") return name.slice(0, 100);
+  return (plan.front === "box" ? `\u300C${icon}\u300D${name}` : `${icon}${{ dot: "\u30FB", bar: "\u2503", line: "\u2502", dash: voice ? " " : "-" }[plan.front] || "\u30FB"}${name}`).slice(0, 100);
+}
+
+function headed(plan, icon, name) {
+  return ({ caps: name.toUpperCase(), face: `${icon} ${name}`, lines: `\u2500\u2500 ${name} \u2500\u2500`, stars: `\u2726 ${name} \u2726`, box: `[ ${name} ]` }[plan.head] || name).trim().slice(0, 100);
+}
+
+const guilds = new Map();
+async function guildNow(token, id, hurry) {
+  const kept = guilds.get(id);
+  if (hurry && kept && Date.now() - kept.at < 60000) return kept;
+  const get = (path) => discord(token, "GET", path), [guild, channels, app] = await Promise.all([get(`/guilds/${id}`), get(`/guilds/${id}/channels`), get("/applications/@me")]);
+  const me = app.ok && app.data && app.data.bot && app.data.bot.id ? { ok: true, data: app.data.bot } : await get("/users/@me");
+  if (!guild.ok || !channels.ok || !me.ok) throw trouble("The bot isn't in your Discord server anymore. Add it again first.");
+  const mine = await get(`/guilds/${id}/members/${me.data.id}`), has = [id, ...((mine.ok && mine.data.roles) || [])], g = guild.data, held = g.roles.filter((r) => has.includes(r.id));
+  const sum = held.reduce((all, r) => all | BigInt(r.permissions || "0"), 0n);
+  const own = g.roles.find((r) => r.managed && has.includes(r.id) && r.tags && r.tags.bot_id === me.data.id), low = g.roles.filter((r) => !r.managed && r.id !== id && BigInt(r.permissions || "0") & may("view")).sort((a, b) => a.position - b.position)[0];
+  const now = {
+    at: Date.now(), id, name: g.name, reads: !!(Number(app.data && app.data.flags) & ALLOWED_TEXT), icon: g.icon, banner: g.banner, splash: g.splash, features: g.features || [], afk: g.afk_channel_id, rules: g.rules_channel_id, calm: g.default_message_notifications, me: me.data.id, can: sum & 8n ? (1n << 60n) - 1n : sum, own: own ? BigInt(own.permissions || "0") : 0n,
+    // where @everyone sees nothing, people get a role that lets them in
+    crowd: [id, ...(low && !(BigInt((g.roles.find((r) => r.id === id) || {}).permissions || "0") & may("view")) ? [low.id] : [])], roles: g.roles, channels: channels.data,
+  };
+  if (guilds.size > 20) guilds.clear();
+  guilds.set(id, now);
+  return now;
+}
+
+function openTo(guild, channel) {
+  let can = guild.roles.filter((r) => guild.crowd.includes(r.id)).reduce((sum, r) => sum | BigInt(r.permissions || "0"), 0n);
+  for (const id of guild.crowd) {
+    const rule = (channel.permission_overwrites || []).find((o) => o.id === id);
+    if (rule) can = (can & ~BigInt(rule.deny || "0")) | BigInt(rule.allow || "0");
+  }
+  return (can & may("view")) !== 0n;
+}
+
+// names count as the same without their emojis and dashes, and in other alphabets when they're written the same
+const alike = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase() || (plain(a) !== "" && plain(a) === plain(b));
+
+// a staff log that everyone could see gets hidden, unless somebody wants it open. The stats and the activity stay the way they are
+const hides = (plan, r) => plan.hide[r.id] ?? r.id === "log";
+
+// puts the plan and what's already in the server together. Nothing is changed here
+function layout(bot, plan, guild) {
+  const built = bot.built.guild === guild.id ? bot.built : BUILT, { ids, made } = built, by = new Map(guild.channels.map((c) => [c.id, c])), taken = new Set(), there = new Map(), place = bot.place && bot.place.guild === guild.id ? bot.place : {};
+  const rooms = roomsOf(plan), wanted = rooms.filter((r) => r.on || (r.place && plan.rooms[r.id] !== false && !["tickets", "team", "own"].includes(plan.kind))), fits = (r, c) => (VOICE.includes(r.see) ? c.type === 2 : [0, 5, 15].includes(c.type));
+  const use = (r, c) => {
+    if (!c || taken.has(c.id) || there.has(r.id) || !fits(r, c)) return;
+    there.set(r.id, c);
+    taken.add(c.id);
+  };
+  for (const r of wanted) use(r, by.get(plan.use[r.id]));
+  for (const r of wanted) if (plan.use[r.id] !== "new" || made.channels.includes(ids[r.id])) use(r, by.get(ids[r.id]));
+  for (const r of wanted) if (r.place && plan.use[r.id] !== "new") use(r, by.get(place[r.place]));
+  const known = { rules: guild.rules, afk: guild.afk };
+  for (const r of wanted) if (known[r.id] && plan.use[r.id] !== "new") use(r, by.get(known[r.id]));
+  for (const r of wanted) {
+    if (there.has(r.id) || plan.use[r.id] === "new") continue;
+    const names = [r.name, r.was, ...(r.like || "").split(" ")].filter(Boolean), free = guild.channels.filter((c) => !taken.has(c.id) && fits(r, c) && (r.place || openTo(guild, c) !== HIDDEN.includes(r.see)));
+    use(r, names.map((name) => free.find((c) => alike(c.name, name))).find(Boolean));
+  }
+  const now = (id) => by.get(id) || null, mine = (c) => !!c && made.channels.includes(c.id), kept = new Set(), out = [];
+  const full = wanted.filter((r) => r.on || there.has(r.id)).map((r) => {
+    const c = there.get(r.id) || null, voice = VOICE.includes(r.see), open = !!c && !mine(c) && r.part === "team" && openTo(guild, c) && !hides(plan, r), rename = !c || mine(c) || plan.restyle || !!(plan.edit[r.id] || {}).name;
+    const type = c ? c.type : voice ? 2 : r.forum && guild.features.includes("COMMUNITY") ? 15 : r.news && guild.features.includes("NEWS") ? 5 : 0;
+    return { ...r, part: open ? "news" : r.part, now: c, mine: mine(c), open, voice, type, title: rename ? styled(plan, r) : c.name, limit: r.limit || 0, slow: voice ? 0 : r.slow || 0 };
+  });
+  for (const [id, [icon, name, like]] of Object.entries(SECTIONS)) {
+    const inside = full.filter((r) => r.part === id);
+    if (inside.length === 0) continue;
+    const own = plan.edit["#" + id] || {}, said = own.name || name, face = own.icon ?? icon, words = [said, name, ...like.split(" ")], old = now(ids["#" + id]) || guild.channels.find((c) => c.type === 4 && !kept.has(c.id) && !Object.values(ids).includes(c.id) && words.some((w) => alike(c.name, w)) && (id !== "team" || !openTo(guild, c))) || null;
+    if (old) kept.add(old.id);
+    out.push({ id, icon: face, name: said, now: old, mine: mine(old), title: headed(plan, face, said), rooms: inside });
+  }
+  const flow = plan.order.filter((id) => id[0] === "#").map((id) => id.slice(1)), spot = (g) => (flow.includes(g.id) ? flow.indexOf(g.id) : 100 + Object.keys(SECTIONS).indexOf(g.id));
+  out.sort((a, b) => spot(a) - spot(b));
+  const extra = (id, icon, name) => {
+    const old = now(ids["#" + id]);
+    if (old) kept.add(old.id);
+    const said = (plan.edit["#" + id] || {}).name || name;
+    return { id, icon, name: said, now: old, mine: mine(old), title: headed(plan, icon, said), rooms: [], hidden: true };
+  };
+  const desk = full.some((r) => r.id === "tickets") ? extra("desk", "\u{1F4E8}", "Open tickets") : null, rest = guild.channels.filter((c) => c.type !== 4 && !taken.has(c.id) && c.parent_id !== (ids["#desk"] || "-")), leave = rest.filter((c) => !ids["#old"] || c.parent_id !== ids["#old"]);
+  const old = plan.rest === "archive" && rest.length > 0 ? { ...extra("old", "\u{1F4E6}", "Archive"), hidden: false } : null;
+  if (desk) out.splice(out.findIndex((g) => g.id === "team") >= 0 ? out.findIndex((g) => g.id === "team") : out.length, 0, desk);
+  if (old) out.push(old);
+  const roles = ranksOf(plan, rooms).filter((r) => r.on).map((r) => {
+    const own = guild.roles.find((x) => x.id === ids["@" + r.id]) || guild.roles.find((x) => x.id !== guild.id && !x.managed && alike(x.name, r.name)) || null;
+    return { ...r, now: own, mine: !!own && made.roles.includes(own.id) };
+  });
+  for (const r of full) if (r.id === "roles" && !roles.some((x) => x.kind === "pick")) r.mute = true;
+  return { rooms: full, groups: out, roles, rest, leave };
+}
+
+// ---- building it ----
+const WHY = { 50013: "The bot isn't allowed to do that.", 50001: "The bot can't see that channel.", 30013: "Discord allows 500 channels in a server, and this one is full.", 30005: "Discord allows 250 roles in a server, and this one is full.", 60003: "Discord wants whoever owns the bot to have two-factor login for that." };
+async function change(work, method, path, body, files) {
+  work.asked = (work.asked || 0) + 1;
+  const back = await discord(work.token, method, path, body, files);
+  if (back.ok) return back.data;
+  const { code, message } = back.data || {};
+  throw Object.assign(trouble(WHY[code] || `Discord said no${message ? `: ${String(message).slice(0, 150)}` : "."}`), { code, status: back.status });
+}
+
+const teamOf = (bot, built) => [...new Set([...Object.keys(built.ids).filter((id) => id[0] === "@" && ((RANKS[id.slice(1)] || [])[2] === "team" || (built.team || []).includes(id.slice(1)))).map((id) => built.ids[id]), ...((bot.place && bot.place.guild === built.guild && bot.place.roles) || [])])];
+
+// who can do what in a channel. The bot can only hand out what it may do itself
+function rulesFor({ bot, plan, guild, built }, see, { quiet, start, people = [], voice, shut } = {}) {
+  const list = new Map(), set = (id, type, yes, not = "") => {
+    const allow = may(yes) & guild.can, deny = may(not) & guild.can & ~allow;
+    if (id && (allow | deny) !== 0n) list.set(id, { id, type, allow: String(allow), deny: String(deny) });
+  };
+  const team = teamOf(bot, built), member = plan.gate && !start && built.ids["@member"], write = "view send history links files inside", watch = "view history", shy = member ? " view" : "", all = (not) => set(guild.id, 0, "", (not + shy).trim()), staff = (yes, not) => team.forEach((id) => set(id, 0, yes, not));
+  if (see === "read") {
+    all("send threads own inside");
+    staff("send inside" + shy);
+    set(guild.me, 1, write);
+  } else if (see === "open" || see === "talk") {
+    if (member) {
+      all("");
+      staff("view");
+      set(guild.me, 1, "view");
+    }
+  } else if (see === "wait" || see === "afk") {
+    all("talk video");
+    if (see === "wait") staff("talk move mute" + shy);
+    else if (member) staff("view");
+  } else if (see === "call") {
+    all("join");
+    staff("join talk video move mute" + shy);
+  } else if (see === "crew") {
+    set(guild.id, 0, "", "view join");
+    staff("view join talk video move mute");
+    set(guild.me, 1, "view join");
+  } else {
+    set(guild.id, 0, "", see === "ticket" && voice ? "view join" : "view");
+    if (see === "customer" || see === "tester") set(built.ids["@" + see], 0, quiet ? watch : write, quiet ? "send" : "");
+    if (see !== "desk") staff(quiet && see === "team" ? watch : voice ? "view join talk video move mute" : write, quiet && see === "team" ? "send" : "");
+    for (const id of people) set(id, 1, voice ? "view join talk video" : shut ? watch : write, shut ? "send" : "");
+    set(guild.me, 1, voice ? "view join" : write);
+  }
+  if (member && !HIDDEN.includes(see) && !["desk", "ticket"].includes(see)) set(member, 0, "view");
+  return [...list.values()];
+}
+const seeOf = (id) => ({ start: "read", news: "read", keys: "read", customers: "customer", test: "tester", team: "team", desk: "desk" })[id] || "open";
+
+// what the bot has to be allowed for this plan, and what of it is missing
+function needs(plan, drawn, guild) {
+  const has = (see) => drawn.rooms.some((r) => see.includes(r.see)), on = (id) => drawn.rooms.some((r) => r.id === id);
+  const must = ["view", "send", "links", "files", "history", "channels", "roles", ...(has(["read"]) ? ["threads", "own", "inside"] : []), ...(has(["wait", "call", "crew", "afk"]) ? ["join", "talk", "video", "move", "mute"] : []), ...(on("tickets") ? ["inside"] : []), ...(drawn.roles.some((r) => r.id === "mod") ? ["clean", "tend", "time", ...(plan.tough ? ["kick", "ban"] : [])] : [])];
+  const nice = Object.values(dressed(plan, drawn, guild)).some((v) => v !== "off") ? ["server"] : [];
+  const lacks = (list) => [...new Set(list)].filter((name) => !(may(name) & guild.can));
+  return { must: lacks(must), nice: lacks(nice), all: [...new Set([...must, "server", "everyone", "faces"])] };
+}
+const inviteTo = (bot, guild, names) => `https://discord.com/oauth2/authorize?client_id=${bot.app.id}&scope=bot+applications.commands&permissions=${may(names.join(" ")) | guild.own | 150528n}&guild_id=${guild.id}&disable_guild_select=true`;
+
+// the server's own pictures and settings. One that's there already stays, unless somebody picked another
+function dressed(plan, drawn, guild, built = BUILT, color = 0) {
+  const out = {}, has = (name) => guild.features.includes(name), moving = plan.pics === "moving", pick = (id, there, ok, lively) => {
+    const own = plan.art[id];
+    if (own === "none" || (!own && ((there && !built.dress[id]) || plan.pics === "none"))) return;
+    if (ok || own) out[id] = !ok ? "off" : /^(https?|own):/.test(own || "") ? own : lively && (own === "moving" || (!own && moving)) ? "moving" : "still";
+  };
+  pick("icon", guild.icon, true, has("ANIMATED_ICON"));
+  pick("banner", guild.banner, has("BANNER"), has("ANIMATED_BANNER"));
+  pick("splash", guild.splash, has("INVITE_SPLASH"), false);
+  if (["tickets", "team"].includes(plan.kind)) for (const id of DRESS) if (!plan.art[id]) delete out[id];
+  for (const id of DRESS) if (out[id] && guild[id] && built.dress[id] === `${out[id]} ${color}`) delete out[id];
+  if (plan.calm && guild.calm === 0 && built.was.guild.calm === undefined && !["tickets", "team"].includes(plan.kind)) out.calm = true;
+  if (!guild.afk && drawn.rooms.some((r) => r.id === "afk" && r.on)) out.afk = true;
+  return out;
+}
+
+// the pictures only use one row of colors, from dark to bright, so a new color is a new row
+function rowOf(color, i) {
+  const v = (i >> 3) / 31, h = (i & 7) / 7, rgb = [16, 8, 0].map((n) => ((color >> n) & 255) / 255), top = Math.max(...rgb), low = Math.min(...rgb), gray = top - low < 0.08;
+  const turned = gray ? rgb : [rgb[0] * 0.72 + rgb[1] * 0.28, rgb[1] * 0.72 + rgb[2] * 0.28, rgb[2] * 0.72 + rgb[0] * 0.28], mid = rgb.map((x, k) => x + (turned[k] - x) * h), night = [0.035, 0.035, 0.07].map((x, k) => x + mid[k] * 0.05);
+  return mid.map((x, k) => Math.round(255 * (v < 0.6 ? night[k] + (x - night[k]) * (v / 0.6) ** 1.25 : x + (1 - x) * ((v - 0.6) / 0.4))));
+}
+
+function crc(list) {
+  let sum = -1;
+  for (const b of list) {
+    sum ^= b;
+    for (let i = 0; i < 8; i++) sum = (sum >>> 1) ^ (0xedb88320 & -(sum & 1));
+  }
+  return (sum ^ -1) >>> 0;
+}
+
+function tinted(list, color) {
+  const row = Uint8Array.from({ length: 768 }, (_, i) => rowOf(color, Math.floor(i / 3))[i % 3]);
+  if (list[0] === 0x47) {
+    if ((list[10] & 0x87) === 0x87) list.set(row, 13);
+    return list;
+  }
+  const view = new DataView(list.buffer, list.byteOffset, list.byteLength);
+  for (let at = 8; at + 12 <= list.length; at += 12 + view.getUint32(at)) {
+    if (String.fromCharCode(...list.subarray(at + 4, at + 8)) !== "PLTE" || view.getUint32(at) !== 768) continue;
+    list.set(row, at + 8);
+    view.setUint32(at + 776, crc(list.subarray(at + 4, at + 776)));
+    break;
+  }
+  return list;
+}
+
+const DRAWN = ["welcome", "rules", "roles", "faq", "getkey", "howto", "works", "prices", "buy", "tickets", "crew"], DRESS = ["icon", "banner", "splash"];
+const colorOf = (bot, plan) => (plan.color >= 0 ? plan.color : bot.look.color);
+// a title in somebody's own words gets the picture without words in it
+const drawnFor = (plan, id) => (!DRESS.includes(id) && (!DRAWN.includes(id) || (plan.texts[id] || {}).title) ? "plain" : id);
+const noArt = (say) => Object.assign(trouble(say), { code: "art" });
+async function artOf(work, id, how) {
+  const { db, bot, plan } = work;
+  work.asked = (work.asked || 0) + 1;
+  if (/^https?:/.test(how)) {
+    const back = await fetch(how, { signal: AbortSignal.timeout(15000) }).catch(() => null), type = ((back && back.headers.get("Content-Type")) || "").split(";")[0], bytes_ = back && back.ok ? new Uint8Array(await back.arrayBuffer()) : new Uint8Array();
+    if (!/^image\/(png|jpeg|gif|webp)$/.test(type) || bytes_.length < 50) throw noArt("One of your pictures didn't load. Check its link.");
+    if (bytes_.length > 9e6) throw noArt("One of your pictures is bigger than 9 MB.");
+    return { type, name: `${id}.${type.slice(6).replace("jpeg", "jpg")}`, bytes: bytes_ };
+  }
+  if (how.startsWith("own:")) {
+    const row = await db.prepare("SELECT type, data FROM pictures WHERE name = ?").bind(id).first();
+    if (!row) throw noArt("Your own picture is gone. Add it again.");
+    return { type: row.type, name: `${id}.${row.type.slice(6).replace("jpeg", "jpg")}`, bytes: unbase64(row.data) };
+  }
+  const end = how === "moving" ? "gif" : "png", back = await fetch(`${LOOKS}art/${drawnFor(plan, id)}.${end}`, { signal: AbortSignal.timeout(15000) }).catch(() => null);
+  if (!back || !back.ok) throw noArt("The Nyx pictures didn't load. Press Update my server later to try it again.");
+  return { type: "image/" + end, name: `${id}.${end}`, bytes: tinted(new Uint8Array(await back.arrayBuffer()), colorOf(bot, plan)) };
+}
+// these pictures say the title already, so the message under them doesn't say it again
+const TITLED = ["rules", "faq", "getkey", "howto", "works", "prices", "buy", "tickets", "crew"];
+const titled = (plan, id) => TITLED.includes(id) && ["moving", "still"].includes(howOf(plan, id)) && drawnFor(plan, id) === id;
+const howOf = (plan, id) => (plan.art[id] || (DRAWN.includes(id) || (plan.texts[id] || {}).text ? plan.pics : "none"));
+// the bot writes in its own new channels. In one that was there before only when it has to, or when somebody wants it
+const posts = (plan, r) => {
+  const own = plan.texts[r.id] || {};
+  return r.on && !r.voice && r.type !== 15 && !own.off && !r.mute && (r.id !== "works" || plan.works.length > 0 || !!own.text) && (!!own.text || Object.hasOwn(SAID, r.id)) && (!r.now || r.mine || own.there === true || r.id === "tickets" || r.id === "roles");
+};
+
+// what a full welcome message keeps
+const MATTERS = ["rules", "tickets", "news", "getkey", "prices", "buy", "howto", "updates", "status", "faq", "general", "help", "roles", "gifts", "events"];
+
+// fills in channels, the name of the server and lists. A line that needs a channel which isn't there goes away
+function saidIn({ bot, plan, guild, built, layout: drawn, early }, text) {
+  const there = (name) => drawn.rooms.find((r) => r.id === name), id = (name) => there(name) && (built.ids[name] || early), draw = drawing(bot), link = (name) => (built.ids[name] ? `<#${built.ids[name]}>` : `**#${there(name).title}**`);
+  const spots = drawn.groups.flatMap((g) => g.rooms || []).filter((r) => r.say && !HIDDEN.includes(r.see) && id(r.id)), weight = (r) => (MATTERS.indexOf(r.id) + 100) % 100, some = [...spots].sort((a, b) => weight(a) - weight(b)).slice(0, 12);
+  const places = () => spots.filter((r) => some.includes(r)).map((r) => `${draw.quiet || r.title.includes(r.icon) ? "" : r.icon + " "}${link(r.id)} ${r.say}`).join("\n");
+  const own = {
+    server: () => clean(plan.name || guild.name, 80), places, works: () => plan.works.map((x) => (Object.hasOwn(EXECUTORS, x) ? draw.named(EXECUTORS[x], x) : clean(x, 40))).join("\n"),
+    script: () => (plan.script ? "Paste this and run it:\n```lua\n" + plan.script.replaceAll("```", "") + "\n```" : "Paste the script and run it."),
+  };
+  return text.split("\n").flatMap((line) => {
+    const names = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    if (names.some((n) => (Object.hasOwn(ROOMS, n) && !id(n)) || (Object.hasOwn(own, n) && !own[n]()))) return [];
+    return [line.replace(/\{(\w+)\}/g, (all, n) => (Object.hasOwn(ROOMS, n) ? link(n) : Object.hasOwn(own, n) ? own[n]() : all))];
+  }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+const askedIn = (work) => (work.plan.asked.length > 0 ? work.plan.asked : ASKED).map(([q, a], i) => [i, String(q).slice(0, 100), saidIn(work, String(a))]).filter(([, q, a]) => q && a).slice(0, 25);
+
+const titleFor = (work, r) => saidIn(work, (work.plan.texts[r.id] || {}).title ?? (SAID[r.id] || [""])[0]);
+function noteFor(work, r, pictured = false) {
+  const { bot, plan, built, layout: drawn, early } = work, own = plan.texts[r.id] || {}, [, text] = SAID[r.id] || ["", ""], draw = drawing(bot), rows = [], roleId = (x) => built.ids["@" + x.id] || (early && x.id);
+  const face = (icon) => (icon && !draw.quiet ? { emoji: iconOf(icon) } : {});
+  if (r.id === "roles") {
+    const picks = drawn.roles.filter((x) => x.kind === "pick" && roleId(x)).slice(0, 25);
+    for (let i = 0; i < picks.length; i += 5) rows.push(picks.slice(i, i + 5).map((x) => ({ type: 2, style: 2, label: x.name.slice(0, 80), custom_id: `role|nyx|${roleId(x)}`, ...face(x.icon) })));
+  }
+  if (r.id === "faq") {
+    const all = askedIn(work);
+    if (all.length > 0) rows.push([{ type: 3, custom_id: "faq|nyx|", placeholder: "Pick your question", options: all.map(([i, q]) => ({ label: q, value: String(i) })) }]);
+  }
+  if (r.id === "rules" && plan.gate && (early || built.ids["@member"])) rows.push([{ type: 2, style: 3, label: "I read the rules", custom_id: "gate|nyx|ok", ...face("\u2705") }]);
+  if (r.id === "tickets") rows.push(...ticketRows(bot, draw, early && plan));
+  return draw.card("=" + r.icon, pictured && titled(plan, r.id) ? "" : titleFor(work, r), [saidIn(work, own.text || text)], rows);
+}
+
+const iconOf = (icon) => {
+  const own = /^<(a?):(\w+):(\d+)>$/.exec(icon);
+  return own ? { id: own[3], name: own[2], animated: own[1] === "a" } : { name: icon };
+};
+const sumOf = (text) => {
+  let sum = text.length;
+  for (let i = 0; i < text.length; i++) sum = (sum * 31 + text.charCodeAt(i)) % 2147483647;
+  return sum;
+};
+
+// a channel of theirs is written down before anything about it changes, so it can go back
+function noteDown({ built }, c) {
+  if (!built.made.channels.includes(c.id) && !built.was.channels[c.id]) built.was.channels[c.id] = { name: c.name, parent: c.parent_id || null, topic: c.topic || "", position: c.position, rules: c.permission_overwrites || [] };
+}
+
+const ruled = (work, r) => rulesFor(work, r.see, { quiet: r.quiet, start: r.part === "start" });
+const wantOf = (work, r, parent) => ({ name: r.title, parent_id: parent || null, ...(r.voice ? { user_limit: r.limit } : { topic: r.topic || "", rate_limit_per_user: r.slow }), rules: sumOf(JSON.stringify(ruled(work, r))) });
+// only what's different from the last time counts, so a name somebody changed by hand in Discord stays
+function changesTo(work, r, parent) {
+  const { plan, built } = work, c = r.now, last = built.last[r.id] || {}, want = wantOf(work, r, parent), body = {};
+  const set = (key, now) => {
+    if ((last[key] === undefined ? now : last[key]) !== want[key]) body[key] = want[key];
+  };
+  set("name", c.name);
+  set("parent_id", c.parent_id || null);
+  if (!r.voice && (r.mine || (!c.topic && r.topic))) set("topic", c.topic || "");
+  if (r.mine) set(...(r.voice ? ["user_limit", c.user_limit || 0] : ["rate_limit_per_user", c.rate_limit_per_user || 0]));
+  if (r.mine ? last.rules !== undefined && last.rules !== want.rules : HIDDEN.includes(r.see) && !r.open && openTo(work.guild, c)) body.permission_overwrites = ruled(work, r);
+  return body;
+}
+
+const gone = (work_) => work_.catch((problem) => {
+  if (problem.status !== 404) throw problem;
+});
+const byPlace = (a, b) => a.position - b.position;
+function worklist(work) {
+  const { bot, plan, guild, built, layout: drawn, db } = work, { ids, made } = built, list = [], add = (id, says, run, must = false) => list.push({ id, says, run, must });
+  const keep = (key, data, what) => {
+    ids[key] = data.id;
+    if (what) made[what].push(data.id);
+  };
+  for (const r of drawn.roles) {
+    const key = "@" + r.id, can = r.id === "mod" ? "clean tend time" + (plan.tough ? " kick ban" : "") : "", want = { name: r.name.slice(0, 100), permissions: String(may(can) & guild.can), color: r.id === "lead" && (plan.roles.lead || {}).color === undefined ? colorOf(bot, plan) : r.color };
+    if (r.now) {
+      ids[key] = r.now.id;
+      if (r.mine && built.last[key] && JSON.stringify(built.last[key]) !== JSON.stringify(want)) add(key + "+", `the role ${r.name}`, async () => {
+        Object.assign(r.now, await change(work, "PATCH", `/guilds/${guild.id}/roles/${r.now.id}`, want));
+        built.last[key] = want;
+      });
+    } else add(key, `the role ${r.name}`, async () => {
+      const data = await change(work, "POST", `/guilds/${guild.id}/roles`, { ...want, hoist: r.kind === "team" || r.id === "customer", mentionable: false });
+      keep(key, data, "roles");
+      built.last[key] = want;
+      guild.roles.push(data);
+    }, r.kind !== "pick");
+  }
+  built.team = drawn.roles.filter((r) => r.kind === "team").map((r) => r.id);
+  built.pick = Object.fromEntries(drawn.roles.filter((r) => r.kind === "pick" && ids["@" + r.id]).map((r) => [ids["@" + r.id], r.name]));
+  const later = drawn.rooms.filter((r) => posts(plan, r)).length + 2, born = async (body, key) => {
+    let data;
+    try {
+      data = await change(work, "POST", `/guilds/${guild.id}/channels`, body);
+    } catch (problem) {
+      if (![5, 15].includes(body.type) || problem.status !== 400) throw problem;
+      const { available_tags, default_reaction_emoji, ...rest } = body;
+      data = await change(work, "POST", `/guilds/${guild.id}/channels`, { ...rest, type: 0 });
+    }
+    keep(key, data, "channels");
+    guild.channels.push({ ...data, parent_id: data.parent_id ?? body.parent_id ?? null, permission_overwrites: data.permission_overwrites || body.permission_overwrites });
+  };
+  for (const g of drawn.groups) {
+    const key = "#" + g.id, last = (built.last[key] || {}).name, named_ = () => { built.last[key] = { name: g.title }; };
+    if (g.now) ids[key] = g.now.id;
+    else add(key, g.title, () => born({ name: g.title, type: 4, permission_overwrites: rulesFor(work, seeOf(g.id), { start: g.id === "start" }) }, key).then(named_), true);
+    if (g.now && (g.mine || plan.restyle) && (last ?? g.now.name) !== g.title) add(key + "+", g.title, async () => {
+      noteDown(work, g.now);
+      Object.assign(g.now, await change(work, "PATCH", `/channels/${g.now.id}`, { name: g.title }));
+      named_();
+    });
+  }
+  for (const g of drawn.groups) for (const r of g.rooms) {
+    if (!r.now) {
+      add(r.id, r.title, () => born({
+        name: r.title, type: r.type, parent_id: ids["#" + g.id], permission_overwrites: ruled(work, r), ...(r.voice ? { user_limit: r.limit } : { topic: r.topic, rate_limit_per_user: r.slow }),
+        ...(r.type === 15 ? { available_tags: r.forum.map((name) => ({ name })), default_reaction_emoji: { emoji_id: null, emoji_name: "\u{1F44D}" } } : {}),
+      }, r.id).then(() => { built.last[r.id] = wantOf(work, r, ids["#" + g.id]); }), true);
+      continue;
+    }
+    ids[r.id] = r.now.id;
+    if (ids["#" + g.id] && Object.keys(changesTo(work, r, ids["#" + g.id])).length > 0) add(r.id + "+", r.title, async () => {
+      noteDown(work, r.now);
+      Object.assign(r.now, await change(work, "PATCH", `/channels/${r.now.id}`, changesTo(work, r, ids["#" + g.id])));
+      built.last[r.id] = wantOf(work, r, ids["#" + g.id]);
+    });
+  }
+  if (plan.rest === "archive" && ids["#old"]) for (const c of drawn.leave) add("rest:" + c.id, c.name, async () => {
+    noteDown(work, c);
+    Object.assign(c, await change(work, "PATCH", `/channels/${c.id}`, { parent_id: ids["#old"] }));
+  });
+  // the rest needs the ids of everything above
+  if (list.some((s) => !built.did.includes(s.id))) return Object.assign(list, { later });
+  const flow_ = () => drawn.groups.map((g) => [ids["#" + g.id], g.rooms.map((r) => ids[r.id])]);
+  if (built.flow !== sumOf(JSON.stringify(flow_()))) add("order", "the order", async () => {
+    const own = drawn.groups.map((g) => ids["#" + g.id]).filter(Boolean), others = guild.channels.filter((c) => c.type === 4 && !own.includes(c.id)).sort(byPlace), last = ["tickets", "team"].includes(plan.kind), late = drawn.groups.some((g) => g.id === "old") ? [ids["#old"]] : [], first = own.filter((id) => !late.includes(id));
+    const inside = drawn.groups.flatMap((g) => {
+      const mine_ = g.rooms.map((r) => ids[r.id]);
+      return [...mine_, ...guild.channels.filter((c) => c.type !== 4 && c.parent_id && c.parent_id === ids["#" + g.id] && !mine_.includes(c.id)).sort(byPlace).map((c) => c.id)];
+    }).filter(Boolean);
+    for (const c of guild.channels) if (c.type === 4 || inside.includes(c.id)) noteDown(work, c);
+    const flow = last ? [...others.map((c) => c.id), ...first, ...late] : [...first, ...others.map((c) => c.id), ...late], spots = [...flow.map((id, position) => ({ id, position })), ...inside.map((id, position) => ({ id, position }))];
+    if (spots.length > 0) await change(work, "PATCH", `/guilds/${guild.id}/channels`, spots).catch((problem) => {
+      // some of the others may be hidden from the bot, so at least its own ones get in line
+      if (problem.status !== 403 || others.length === 0) throw problem;
+      return change(work, "PATCH", `/guilds/${guild.id}/channels`, spots.filter((s) => !others.some((c) => c.id === s.id)));
+    });
+    built.flow = sumOf(JSON.stringify(flow_()));
+  });
+  // a picture that doesn't load is no reason to stop. It's said once, and the next update tries it again
+  const artFor = (id, how) => artOf(work, id, how).catch((problem) => {
+    const why = problem.say || "A picture didn't load.";
+    if (!built.problems.includes(why)) built.problems.push(why);
+    return null;
+  });
+  for (const r of drawn.rooms) {
+    if (!ids[r.id] || !posts(plan, r)) continue;
+    const note = noteFor(work, r), how = howOf(plan, r.id), sum = sumOf(JSON.stringify(note) + how + colorOf(bot, plan)), old = built.posts[r.id];
+    if (!old || old.sum !== sum || old.channel !== ids[r.id]) add("post:" + r.id, `the message in ${r.title}`, async () => {
+      const art = how === "none" ? null : await artFor(r.id, how), { flags, ...body } = noteFor(work, r, !!art), says = titleFor(work, r).slice(0, 1000);
+      if (art) (body.components[0].type === 17 ? body.components[0].components : body.components).unshift({ type: 12, items: [{ media: { url: "attachment://" + art.name }, ...(says ? { description: says } : {}) }] });
+      const same = old && old.channel === ids[r.id], path = `/channels/${ids[r.id]}/messages`, files = art ? [art] : [], send = (id) => change(work, id ? "PATCH" : "POST", id ? `${path}/${id}` : path, { ...body, flags: 32768, attachments: files.map((f, i) => ({ id: i, filename: f.name })) }, files);
+      if (r.id === "faq") built.asked = plan.asked;
+      const data = await (same ? send(old.message).catch((problem) => (problem.status === 404 || problem.code === 50005 ? send() : Promise.reject(problem))) : send());
+      built.posts[r.id] = { channel: ids[r.id], message: String(data.id), sum: art || how === "none" ? sum : 0 };
+    });
+  }
+  // a message that's turned off now, and what the plan doesn't have anymore
+  for (const [id, { channel, message }] of Object.entries(built.posts)) if (!drawn.rooms.some((r) => r.id === id && ids[id] === channel && posts(plan, r))) add("unpost:" + id, "an old message", async () => {
+    await gone(change(work, "DELETE", `/channels/${channel}/messages/${message}`));
+    delete built.posts[id];
+  });
+  for (const one of spareIn(work)) if (one.off) add("drop:" + one.id, one.name, async () => {
+    await gone(change(work, "DELETE", one.role ? `/guilds/${guild.id}/roles/${one.id}` : `/channels/${one.id}`));
+    const from = one.role ? guild.roles : guild.channels, list_ = made[one.role ? "roles" : "channels"];
+    from.splice(from.findIndex((x) => x.id === one.id), 1);
+    list_.splice(list_.indexOf(one.id), 1);
+    for (const [key, id] of Object.entries(ids)) if (id === one.id) for (const all of [ids, built.last]) delete all[key];
+  });
+  for (const c of guild.channels) if (c.type === 4 && made.channels.includes(c.id) && c.id !== ids["#old"] && !drawn.groups.some((g) => ids["#" + g.id] === c.id) && !guild.channels.some((x) => x.parent_id === c.id)) add("drop:" + c.id, c.name, async () => {
+    await gone(change(work, "DELETE", `/channels/${c.id}`));
+    guild.channels.splice(guild.channels.indexOf(c), 1);
+    made.channels.splice(made.channels.indexOf(c.id), 1);
+    for (const [key, id] of Object.entries(ids)) if (id === c.id) for (const all of [ids, built.last]) delete all[key];
+  });
+  const dress = dressed(plan, drawn, guild, built, colorOf(bot, plan)), wants = Object.values(dress).some((v) => v !== "off");
+  built.bare = wants && !(guild.can & may("server"));
+  if (wants && !built.bare) add("server", "the server's own look", async () => {
+    const body = {}, was = built.was.guild, old = {}, dresses = {};
+    for (const id of DRESS) if (dress[id] && dress[id] !== "off") {
+      const art = await artFor(id, dress[id]);
+      if (!art) continue;
+      if (guild[id] && was[id] === undefined) {
+        const end = gate && guild[id].startsWith("a_") ? "gif" : "png", back = await fetch(`https://cdn.discordapp.com/${{ icon: "icons", banner: "banners", splash: "splashes" }[id]}/${guild.id}/${guild[id]}.${end}?size=${gate ? 512 : 256}`, { signal: AbortSignal.timeout(10000) }).catch(() => null);
+        work.asked++;
+        if (back && back.ok) old[id] = `data:image/${end};base64,${base64(await back.arrayBuffer())}`;
+      }
+      body[id] = `data:${art.type};base64,${base64(art.bytes)}`;
+      if (was[id] === undefined) was[id] = guild[id] ? "old" : null;
+      dresses[id] = `${dress[id]} ${colorOf(bot, plan)}`;
+    }
+    if (dress.calm) [body.default_message_notifications, was.calm] = [1, guild.calm];
+    if (dress.afk && ids.afk) [body.afk_channel_id, body.afk_timeout, was.afk] = [ids.afk, 900, guild.afk || null];
+    if (Object.keys(body).length === 0) return;
+    if (Object.keys(old).length > 0) await saveBot(db, "faces", { ...parse(bot.rows.faces, {}), ...old });
+    const data = await change(work, "PATCH", `/guilds/${guild.id}`, body);
+    Object.assign(built.dress, dresses);
+    for (const id of DRESS) if (body[id]) guild[id] = (data && data[id]) || "new";
+    [guild.calm, guild.afk] = [body.default_message_notifications ?? guild.calm, body.afk_channel_id ?? guild.afk];
+  });
+  if (bot.place) {
+    const next = { ...bot.place, tells: [...bot.place.tells] }, spot = (id) => ids[id] && drawn.rooms.some((r) => r.id === id);
+    for (const id of ["log", "stats", "feed"]) {
+      if (next[id] && !guild.channels.some((c) => c.id === next[id])) next[id] = null;
+      if (!next[id] && spot(id)) next[id] = ids[id];
+    }
+    if (next.feed && next.tells.length === 0) next.tells = QUICK.normal[2];
+    built.paths = Object.fromEntries(Object.entries(PATHS).filter(([, [room]]) => spot(room)).map(([kind, [room, rank]]) => [kind, { channel: ids[room], ping: ids["@" + rank] || "", follow: guild.channels.some((c) => c.id === ids[room] && c.type === 5) }]));
+    if (JSON.stringify(next) !== JSON.stringify(bot.place)) add("place", "the bot's own channels", async () => {
+      if (!built.was.place.tells) built.was.place = { log: bot.place.log, stats: bot.place.stats, feed: bot.place.feed, tells: bot.place.tells };
+      const feed = guild.channels.find((c) => c.id === next.feed);
+      next.feedOpen = !!feed && openTo(guild, feed);
+      bot.place = next;
+      await saveBot(db, "place", next);
+      rules = null;
+      if (next.stats && !built.was.place.stats) await quietly(() => pulse(db, work.secret, true));
+    });
+  }
+  return list;
+}
+
+// everything the builder made goes away, and what it changed goes back
+function backlist(work) {
+  const { bot, guild, built, db } = work, { ids, made, was } = built, list = [], add = (id, says, run) => list.push({ id: "back:" + id, says, run, must: false }), there = new Map(guild.channels.map((c) => [c.id, c])), spare = new Set(built.spare);
+  if (was.place.tells && bot.place) add("place", "the bot's own channels", async () => {
+    const next = { ...bot.place };
+    for (const id of ["log", "stats", "feed"]) if (made.channels.includes(next[id]) && !spare.has(next[id])) next[id] = was.place[id];
+    if (!next.feed) next.tells = was.place.tells;
+    bot.place = next;
+    await saveBot(db, "place", next);
+    rules = null;
+  });
+  for (const [id, { channel, message }] of Object.entries(built.posts)) if (!made.channels.includes(channel) && there.has(channel)) add("post:" + id, "a message", () => gone(change(work, "DELETE", `/channels/${channel}/messages/${message}`)));
+  for (const [id, old] of Object.entries(was.channels)) if (there.has(id)) add(id, old.name, async () => {
+    const c = there.get(id), body = {};
+    if (c.name !== old.name) body.name = old.name;
+    if ((c.topic || "") !== old.topic && c.type !== 4 && c.type !== 2) body.topic = old.topic;
+    if (c.type !== 4 && (c.parent_id || null) !== old.parent) body.parent_id = old.parent && there.has(old.parent) ? old.parent : null;
+    if (JSON.stringify(c.permission_overwrites || []) !== JSON.stringify(old.rules)) body.permission_overwrites = old.rules;
+    if (Object.keys(body).length > 0) Object.assign(c, await gone(change(work, "PATCH", `/channels/${id}`, body)));
+  });
+  const last = made.channels.filter((id) => there.has(id) && !spare.has(id)).sort((a, b) => (there.get(a).type === 4) - (there.get(b).type === 4));
+  for (const id of last) if (there.get(id).type !== 4 || !guild.channels.some((c) => c.parent_id === id && (spare.has(c.id) || (!made.channels.includes(c.id) && !was.channels[c.id])))) add(id, there.get(id).name, async () => {
+    await gone(change(work, "DELETE", `/channels/${id}`));
+    guild.channels.splice(guild.channels.findIndex((c) => c.id === id), 1);
+  });
+  if (Object.keys(was.channels).length > 0) add("order", "the old order", async () => {
+    const spots = Object.entries(was.channels).filter(([id]) => there.has(id)).map(([id, { position }]) => ({ id, position }));
+    if (spots.length > 0) await change(work, "PATCH", `/guilds/${guild.id}/channels`, spots);
+  });
+  if (Object.keys(was.guild).length > 0) add("server", "the server's own look", async () => {
+    const faces = parse(bot.rows.faces, {}), body = {};
+    for (const id of DRESS) if (was.guild[id] !== undefined) body[id] = was.guild[id] === null ? null : faces[id] || undefined;
+    if (was.guild.calm !== undefined) body.default_message_notifications = was.guild.calm;
+    if (was.guild.afk !== undefined) body.afk_channel_id = was.guild.afk;
+    await change(work, "PATCH", `/guilds/${guild.id}`, body);
+    await db.prepare("DELETE FROM bot WHERE name = 'faces'").run();
+  });
+  for (const id of made.roles) if (guild.roles.some((r) => r.id === id)) add("role:" + id, `the role ${guild.roles.find((r) => r.id === id).name}`, () => gone(change(work, "DELETE", `/guilds/${guild.id}/roles/${id}`)));
+  return list;
+}
+
+const planOf = (bot) => {
+  const plan = shaped(DRAFT, parse(bot.rows.build, {}));
+  plan.more = plan.more.filter((r) => r && /^x\w{1,10}$/.test(r.id) && Object.hasOwn(SECTIONS, r.part) && Object.hasOwn(SEES, r.see) && r.name);
+  return plan;
+};
+const wroteIn = (guild, built) => guild.channels.filter((c) => built.made.channels.includes(c.id) && [0, 5, 15].includes(c.type) && c.last_message_id && !Object.values(built.posts).some((p) => p.message === c.last_message_id) && !["log", "feed", "stats", "tlog"].some((id) => built.ids[id] === c.id));
+
+// what the bot made earlier and the plan doesn't have anymore. It goes away with the next update, but nothing people wrote in, unless somebody picked it
+function spareIn({ guild, built, plan, layout: drawn }) {
+  const { made, ids, drop } = built, used = new Set([...drawn.rooms, ...drawn.groups, ...drawn.roles].map((x) => x.now && x.now.id).filter(Boolean)), said = Object.values(built.posts).map((p) => p.message), out = [];
+  for (const c of guild.channels) if (c.type !== 4 && made.channels.includes(c.id) && !used.has(c.id) && c.parent_id !== (ids["#desk"] || "-")) {
+    const wrote = !!c.last_message_id && !said.includes(c.last_message_id);
+    out.push({ id: c.id, name: c.name, wrote, off: drop[c.id] ?? !wrote });
+  }
+  const known = ranksOf(plan, []);
+  for (const r of guild.roles) if (made.roles.includes(r.id) && !used.has(r.id)) out.push({ id: r.id, name: r.name, role: true, off: drop[r.id] ?? (known.find((x) => ids["@" + x.id] === r.id) || {}).kind === "pick" });
+  return out;
+}
+
+async function workFor({ db, bot, secret }, hurry) {
+  if (!bot.app || !bot.place) throw trouble("Connect a bot and pick your Discord server first.");
+  const token = await unseal(bot.rows.token, secret), guild = await guildNow(token, bot.place.guild, hurry), plan = planOf(bot);
+  const built = structuredClone(bot.built.guild === guild.id ? bot.built : { ...BUILT, guild: guild.id });
+  return { db, bot, token, secret, plan, guild, built, layout: layout(bot, plan, guild) };
+}
+
+// does a part of the work and says how far it is. most: how many requests before it takes a break
+// halt: somebody pressed Stop here
+let halt = false;
+async function buildOn({ db, bot, secret }, { back = false, fresh = false, most = 30, ms = 20000, by = "" } = {}) {
+  const now = () => Math.floor(Date.now() / 1000), answer_ = (built, says = "") => ({ state: built.state, back: built.back, done: built.did.length, all: Math.max(built.all, built.did.length), says, problems: built.problems, why: built.why, until: built.until });
+  if (!(await claim(db, 16, now(), 60))) return { ...answer_(bot.built), state: "busy" };
+  const began = Date.now();
+  let says = "", held = began, guild = null;
+  try {
+    const work = await workFor({ db, bot, secret }), { built, plan } = work, keep = () => saveBot(db, "built", built);
+    guild = work.guild;
+    bot.built = built;
+    if (fresh || !["going", "waiting", "stopped"].includes(built.state) || built.back !== back) Object.assign(built, { first: !back && (built.made.channels.length + built.made.roles.length === 0 || (built.first && built.state !== "done")), did: [], problems: [], all: 0, tried: "", by });
+    Object.assign(built, { state: "going", at: now(), back, why: "", until: 0, name: guild.name });
+    work.asked = 0;
+    for (;;) {
+      work.layout = layout(bot, plan, guild);
+      const list = back ? backlist(work) : worklist(work), left = list.filter((step) => !built.did.includes(step.id)), [step] = left;
+      built.all = Math.max(built.all, built.did.length + left.length + (list.later || 0));
+      if (!step) {
+        if (back) Object.assign(built, structuredClone(BUILT), { guild: guild.id, state: "undone", back, did: built.did, problems: built.problems, at: now(), made: { channels: built.made.channels.filter((id) => guild.channels.some((c) => c.id === id)), roles: [] } });
+        else {
+          Object.assign(built, { state: "done", at: now() });
+          for (const [key, id] of Object.entries(built.ids)) if (!(key[0] === "@" ? guild.roles : guild.channels).some((x) => x.id === id)) for (const all of [built.ids, built.last]) delete all[key];
+        }
+        built.all = built.did.length;
+        // the live connection has to know if it should tell who joins the waiting room
+        if (gate && gate.hears !== undefined && gate.hears !== hears(bot)) gate.restart();
+        break;
+      }
+      if (halt) {
+        halt = false;
+        Object.assign(built, { state: "stopped", why: "You stopped it." });
+        break;
+      }
+      if (work.asked >= most || Date.now() - began > ms) break;
+      if (Date.now() - held > 20000) {
+        held = Date.now();
+        await db.prepare("UPDATE pace SET wait = ? WHERE id = 16").bind(now() + 60).run();
+      }
+      says = step.says;
+      try {
+        await step.run();
+        built.did.push(step.id);
+      } catch (problem) {
+        if (!problem.say) console.error(problem);
+        const why = problem.say || "Something went wrong.", long = problem.until && !problem.all && !step.must;
+        if ((problem.until || problem.busy) && !long) {
+          Object.assign(built, { state: "waiting", until: Math.ceil((problem.until || Date.now() + 60000) / 1000), why });
+          break;
+        }
+        if (step.must || (!problem.code && !long && built.tried !== step.id)) {
+          Object.assign(built, { state: "stopped", tried: step.id, why: `${why} It stopped at ${step.says}.` });
+          break;
+        }
+        built.problems.push(`${step.says}: ${why}`.slice(0, 300));
+        built.did.push(step.id);
+      }
+      await keep();
+    }
+    await keep();
+    return answer_(built, says);
+  } finally {
+    if (guild) guilds.delete(guild.id);
+    await db.prepare("UPDATE pace SET wait = 0 WHERE id = 16").run();
+  }
+}
+
+// ---- /server: the cards for it, in Discord and in the app ----
+const SEES = {
+  open: ["Everyone writes", "A normal channel"], read: ["Everyone reads", "Only your team writes"], team: ["Only your team", "Nobody else sees it"], customer: ["Customers and your team", "Nobody else sees it"], tester: ["Testers and your team", "Nobody else sees it"],
+  talk: ["Everyone talks", "A normal voice channel"], wait: ["Waiting room", "Everyone can join, nobody can talk"], call: ["Your team lets people in", "Only your team can join by itself"], afk: ["Away", "Nobody can talk"], crew: ["Only your team", "Nobody else sees it"],
+};
+const BUILD_PAGES = {
+  rooms: ["Channels", "Which ones, their names, and who can write"],
+  roles: ["Roles", "For your team, your customers, and for pings"],
+  style: ["Look", "How the names look, and the color"],
+  texts: ["Texts", "Welcome, rules, quick answers and more"],
+  pics: ["Pictures", "Banners and the server's icon, moving or still"],
+  desk: ["Tickets", "What people can ask, and what happens after"],
+  mine: ["What's already there", "Which of your channels get used, and where the rest goes"],
+  more: ["More", "Your script's line, executors and safety"],
+};
+const PICS = { moving: ["Moving", "Nyx banners that move, in your color"], still: ["Still", "The same banners, as pictures"], none: ["No pictures", "Only words"] };
+const DRESSED = { icon: ["Server icon", "The round picture on the left. It only moves in a boosted server"], banner: ["Server banner", "On top of the channel list. Discord gives it to boosted servers"], splash: ["Invite background", "Behind the invite. Discord gives it to boosted servers"] };
+const FLAGS = { gate: ["Rules first", "People press a button below the rules, then they see the rest"], tough: ["Moderators can kick and ban", "Without it they delete messages and time people out"], calm: ["Fewer notifications", "New people only get one when somebody pings them"] };
+const LEFT = { stay: ["They stay where they are", "Below the new ones"], archive: ["They go into an archive", "One category at the bottom. Nothing is deleted"] };
+const TO_BUILD = "Only admins of this Discord server can build it.";
+const many = (n, one, more = one + "s") => `${n} ${n === 1 ? one : more}`;
+
+const roomName = (r) => (r.now && r.now.name === r.title ? `<#${r.now.id}>` : r.now && !r.mine ? `<#${r.now.id}> \u2192 \`${r.title.replaceAll("`", "")}\`` : `\`${r.title.replaceAll("`", "")}\``);
+const sketch = (drawn) => drawn.groups.filter((g) => g.rooms.length > 0).map((g) => `**${clean(g.title, 100)}**\n${g.rooms.map(roomName).join("  ")}`).join("\n");
+
+function countUp(work, steps) {
+  const { layout: drawn } = work, rooms = drawn.rooms, spare = spareIn(work).filter((x) => x.off);
+  const fresh = rooms.filter((r) => !r.now).length, theirs = rooms.filter((r) => r.now && !r.mine).length, ranks = drawn.roles.filter((r) => !r.now).length;
+  return { fresh, theirs, ranks, moved: steps.filter((s) => /\+$/.test(s.id)).length, rest: work.plan.rest === "archive" ? drawn.leave.length : 0, off: spare.filter((x) => !x.role).length, lost: spare.filter((x) => x.role).length, all: steps.length + (steps.later || 0) };
+}
+
+const bar = (done, all) => {
+  const n = all > 0 ? Math.min(12, Math.round((done / all) * 12)) : 0;
+  return "\u25B0".repeat(n) + "\u25B1".repeat(12 - n);
+};
+
+function builtCard(bot, back) {
+  const draw = drawing(bot), { card, button, face } = draw, go = (label, spot, id, style) => button(label, spot, "srv|nyx|" + id, style), { built } = bot;
+  const troubles = back.problems.length > 0 && `**Didn't work:**\n${back.problems.slice(0, 8).map((p) => `${face("warn")} ${clean(p, 250)}`).join("\n")}${back.problems.length > 8 ? `\nand ${back.problems.length - 8} more` : ""}`;
+  if (back.state === "undone") return card("ok", "Everything is back", [`What the bot made is gone, and your own channels are the way they were.${built.made.channels.length > 0 ? ` ${many(built.made.channels.length, "channel")} stayed.` : ""}`, troubles], [[go("Start again", "new", "go:home"), button("Panel", "list", "panel")]], GREEN);
+  if (back.state === "done") {
+    const { ids } = built, at = (id) => ids[id] && `<#${ids[id]}>`, staff = Object.keys(ids).filter((id) => id[0] === "@" && built.team.includes(id.slice(1))).map((id) => ids[id]), open = staff.filter((id) => !bot.place.roles.includes(id));
+    const todo = [
+      ids["@lead"] && `Give your team its roles: open **Server Settings**, **Members**, and give them <@&${ids["@lead"]}>${["@mod", "@aid", "@dev"].filter((id) => ids[id]).map((id) => `, <@&${ids[id]}>`).join("")}.`,
+      open.length > 0 && "Your team can't use **/panel** yet. Press **Let the team use the bot** if they should.",
+      at("prices") && `Your prices aren't in ${at("prices")} yet. Write them under **Texts**.`,
+      at("howto") && !planOf(bot).script && `Put your script's line into ${at("howto")}, under **More**.`,
+      at("tickets") && `Try it out: open a ticket in ${at("tickets")}.`,
+    ].filter(Boolean);
+    return card("rocket", "Your server is ready", [todo.length > 0 && `**What's left for you**\n${todo.map((t) => `\u2022 ${t}`).join("\n")}`, troubles, "-# You can change everything later. Type **/server build** and press **Update my server**."], [
+      [open.length > 0 && go("Let the team use the bot", "on", "team", 3), at("welcome") && { type: 2, style: 5, label: "Look at it", url: `https://discord.com/channels/${bot.place.guild}/${ids.welcome}` }, go("Change something", "note", "go:home"), go("Undo it all", "reset", "go:undo")],
+    ], GREEN);
+  }
+  const wait = back.state === "waiting", stop = back.state === "stopped", percent = back.all > 0 ? Math.floor((back.done / back.all) * 100) : 0;
+  return card(stop ? "warn" : wait ? "time" : "gear", back.back ? "Putting it back" : stop ? "It stopped" : "Building your server", [
+    `${bar(back.done, back.all)} **${percent}%**${back.state === "busy" ? "\nIt's already being built. Look again in a moment." : back.says && !stop && !wait ? `\n-# ${clean(back.says, 100)}` : ""}`,
+    (stop || wait) && back.why && `${clean(back.why, 400)}${wait && back.until ? ` It can go on <t:${back.until}:R>.` : ""}`, troubles,
+  ], [[(back.state !== "going" || !gate) && go("Go on", "rocket", back.back ? "undoing" : "going", 3), back.state === "going" && !!gate && go("Stop here", "off", "halt"), back.state !== "going" && go("Back to the plan", "list", "go:home")]], stop ? RED : EMBER);
+}
+
+function topicsOf(bot, plan) {
+  const { desk } = bot, shop = plan ? roomsOf(plan).some((r) => r.on && ["prices", "buy"].includes(r.id)) : !!(bot.built.ids.prices || bot.built.ids.buy);
+  const all = [...Object.entries(TOPICS).map(([id, [icon, name, about, asks]]) => ({ id, icon, name, about, asks })), ...Object.entries(desk.own).filter(([id]) => !Object.hasOwn(TOPICS, id)).map(([id, t]) => ({ id, icon: "", name: "", about: "", asks: [], ...t, own: true }))];
+  return all.map((t) => ({ ...t, ...desk.own[t.id], on: desk.on.length > 0 ? desk.on.includes(t.id) : t.id !== "buy" || shop })).sort((a, b) => (b.id === "buy") - (a.id === "buy"));
+}
+
+function ticketRows(bot, draw, plan) {
+  const topics = topicsOf(bot, plan).filter((t) => t.on).slice(0, 25), face = (t) => (t.icon && !draw.quiet ? { emoji: iconOf(t.icon) } : {});
+  if (bot.desk.way === "menu" || topics.length > 10) return [[{ type: 3, custom_id: "tk|nyx|new", placeholder: "What's it about?", options: topics.map((t) => ({ label: t.name.slice(0, 100), value: t.id, ...(t.about ? { description: t.about.slice(0, 100) } : {}), ...face(t) })) }]];
+  const rows = [], buttons = topics.map((t, i) => ({ type: 2, style: i === 0 ? 1 : 2, label: t.name.slice(0, 80), custom_id: "tk|nyx|new:" + t.id, ...face(t) }));
+  while (buttons.length > 0) rows.push(buttons.splice(0, buttons.length === 4 ? 2 : 3));
+  return rows;
+}
+
+// the forms behind the buttons
+function builderForm(bot, what, picked = "") {
+  const plan = planOf(bot), [name, id = ""] = what.split(":"), to = "srv|nyx|", rooms = roomsOf(plan), icon = (start) => ({ id: "icon", label: "Emoji", about: "One normal emoji, or nothing", most: 30, start });
+  if (name === "room") {
+    const r = rooms.find((x) => x.id === id);
+    if (!r) return null;
+    const voice = VOICE.includes(r.see);
+    return form(`${to}edit:${id}`, "Change this channel", [{ id: "name", label: "Name", must: true, most: 80, start: r.name }, icon(r.icon), ...(voice ? [{ id: "limit", label: "How many people fit in", about: "0 is no limit", most: 2, start: String(r.limit || 0) }] : [
+      { id: "topic", label: "Topic", about: "Shows up next to the channel's name", most: 1000, long: true, start: r.topic }, { id: "slow", label: "Slow mode", about: "Seconds between two messages of one person. 0 turns it off", most: 5, start: String(r.slow || 0) },
+    ])]);
+  }
+  if (name === "part") {
+    const own = plan.edit["#" + id] || {}, [face, called] = SECTIONS[id] || ["", ""];
+    return form(`${to}part:${id}`, "Change this category", [{ id: "name", label: "Name", must: true, most: 80, start: own.name || called }, icon(own.icon ?? face)]);
+  }
+  if (name === "add") return plan.more.length >= 40 ? null : form(`${to}add:${id}`, "Add a channel", [{ id: "name", label: "Name", must: true, most: 80 }, icon(""), { id: "topic", label: "Topic", about: "Shows up next to the channel's name", most: 1000 }, { id: "see", label: "Who is it for", pick: Object.entries(SEES).map(([value, [label, description]]) => ({ value, label: VOICE.includes(value) ? "Voice: " + label : label, description })) }]);
+  if (name === "note") {
+    const one = picked || id, own = plan.texts[one] || {}, [title, said] = SAID[one] || ["", ""];
+    return form(`${to}note:${one}${picked ? ":texts" : ""}`, "Change the message", [{ id: "title", label: "Title", most: 150, start: own.title ?? title }, { id: "text", label: "Text", about: "{server} is your server's name, {rules} or {tickets} link to a channel", most: 3000, long: true, start: own.text || said }]);
+  }
+  if (name === "rank") {
+    const r = ranksOf(plan, rooms).find((x) => x.id === (picked || id)) || null, on = r || { name: "", color: 0, icon: "", kind: "pick" };
+    return form(`${to}rank:${r ? r.id : "new"}`, r ? "Change this role" : "Add a role", [
+      { id: "name", label: "Name", ...(r ? { about: r.own ? "Empty it to take the role out" : "Empty it to go back to normal" } : { must: true }), most: 80, start: on.name }, { id: "color", label: "Color", about: "Like #ff6b4a. Empty for none", most: 7, start: on.color ? hex(on.color) : "" },
+      ...(!r || r.kind === "pick" ? [icon(on.icon)] : []), ...(r ? [] : [{ id: "kind", label: "What it's for", pick: [{ value: "pick", label: "People pick it themselves", description: "With a button, to get pinged for something" }, { value: "give", label: "You give it to people", description: "Without any rights" }, { value: "team", label: "For your team", description: "Sees the team's channels, answers tickets" }] }]),
+    ]);
+  }
+  if (name === "ask") {
+    const i = picked || id, [q, a] = (plan.asked.length > 0 ? plan.asked : ASKED)[Number(i)] || ["", ""];
+    return form(`${to}ask:${q ? i : "new"}`, q ? "Change this question" : "Add a question", [{ id: "title", label: "Question", about: q ? "Empty it to take the question out" : "The way people would ask it", most: 100, start: q, must: !q }, { id: "text", label: "Answer", about: "{tickets} or {getkey} link to a channel", most: 1500, long: true, start: a, must: !q }]);
+  }
+  if (name === "art") return form(`${to}art:${id}`, "Your own picture", [{ id: "link", label: "Link to the picture", about: "PNG, JPG, GIF or WebP. A GIF moves", must: true, most: 500, hint: "https://", start: /^https?:/.test(plan.art[id] || "") ? plan.art[id] : "" }]);
+  if (name === "script") return form(`${to}script`, "Your script's line", [{ id: "text", label: "What people paste", about: "It's shown in how-to-use", most: 1000, long: true, start: plan.script, hint: "loadstring(game:HttpGet(\"https://...\"))()" }]);
+  if (name === "called") return form(`${to}called`, "Name in the texts", [{ id: "name", label: "Name", about: "Empty takes the name of your Discord server", most: 80, start: plan.name }]);
+  if (name === "color") return form(`${to}color`, "Your own color", [{ id: "color", label: "Color", about: "Like #ff6b4a", most: 7, must: true, start: hex(colorOf(bot, plan)) }]);
+  if (name === "topic") {
+    const t = topicsOf(bot, plan).find((x) => x.id === (picked || id));
+    if (!t && Object.keys(bot.desk.own).length > 25) return null;
+    return form(`${to}topic:${t ? t.id : "new"}`, t ? "Change this topic" : "Add a topic", [
+      { id: "name", label: "Name", ...(t ? { about: t.own ? "Empty it to take the topic out" : "Empty it to go back to normal" } : { about: "On the button", must: true }), most: 80, start: t ? t.name : "" }, icon(t ? t.icon : ""), { id: "about", label: "Small text", about: "Below the name, in a dropdown", most: 100, start: t ? t.about : "" },
+      { id: "text", label: "Questions", about: "One per line, 4 at most. A * at the end means it has to be answered", most: 250, long: true, start: t ? t.asks.map(([q, , must]) => q + (must ? " *" : "")).join("\n") : "What's it about? *" },
+    ]);
+  }
+  if (name === "hello") return form(`${to}hello`, "First message in a ticket", [{ id: "text", label: "Text", about: "{user} is who opened it. Empty is the normal one", most: 1000, long: true, start: bot.desk.hello || HELLO }]);
+  if (name === "shut") return form(`${to}shut:on`, "Pause tickets", [{ id: "text", label: "What people see", most: 300, long: true, start: bot.desk.shutSay || SHUT }]);
+  return null;
+}
+
+const oneFace = (text) => {
+  const icon = String(text || "").trim();
+  if (icon.length > 24 || /[a-z0-9<>:\s]{2,}/i.test(icon)) throw trouble("That isn't one emoji. Channel names only take normal ones, like \u{1F4AC}.");
+  return icon;
+};
+const oneLink = (text) => {
+  if (!/^https?:\/\/[^\s"'<>]+\.[^\s"'<>]+$/.test(text)) throw trouble("A picture needs a link that starts with https://");
+  return text;
+};
+const oneNumber = (text, most, what) => {
+  const n = Number(String(text || "0").trim() || 0);
+  if (!Number.isInteger(n) || n < 0 || n > most) throw trouble(`${what} has to be a number from 0 to ${most}.`);
+  return n;
+};
+const oneColor = (text) => {
+  const typed = String(text || "").trim().replace(/^#/, "");
+  if (typed && !/^[0-9a-f]{6}$/i.test(typed)) throw trouble("A color looks like #ff6b4a: a # and 6 letters or numbers.");
+  return typed ? parseInt(typed, 16) : 0;
+};
+
+async function builder(ctx, key, values) {
+  const { db, bot, secret, chief, later, tell, show } = ctx;
+  if (!chief) throw trouble(TO_BUILD);
+  const [what, arg = "", more = ""] = key.split(":"), list = values.list || [], text = (values.text || "").trim();
+  let work = await workFor({ db, bot, secret }, what !== "check" && key !== "go:undo" && !values.fresh), { plan } = work, page = "home", said = "";
+  const redo = () => {
+    work.plan = plan = planOf(bot);
+    work.layout = layout(bot, plan, work.guild);
+  };
+  const keep = async (next) => {
+    const all = { ...plan, ...next };
+    bot.rows.build = JSON.stringify(Object.fromEntries(Object.entries(all).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(DRAFT[k]))));
+    await saveBot(db, "build", bot.rows.build);
+    if (["waiting", "stopped"].includes(bot.built.state) && bot.built.did.length > 0) {
+      bot.built.did = [];
+      await saveBot(db, "built", bot.built);
+    }
+    redo();
+    said = said || "Saved.";
+  };
+  const edit = (id, next) => {
+    if (plan.more.some((r) => r.id === id)) return keep({ more: plan.more.map((r) => (r.id === id ? { ...r, ...next } : r)) });
+    const own = Object.fromEntries(Object.entries({ ...plan.edit[id], ...next }).filter(([, v]) => v !== undefined)), { [id]: _, ...others } = plan.edit;
+    return keep({ edit: Object.keys(own).length > 0 ? { ...others, [id]: own } : others });
+  };
+  const keepDesk = async (next) => {
+    const all = { ...bot.desk, ...next };
+    bot.desk = all;
+    await saveBot(db, "tickets", Object.fromEntries(Object.entries(all).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(DESK[k]))));
+    said = "Saved.";
+    if (gate && gate.hears !== undefined && gate.hears !== hears(bot)) later(async () => gate.restart());
+    if (bot.built.posts.tickets && !["going", "waiting"].includes(bot.built.state)) later(() => refresh({ db, bot, secret }, "tickets"));
+  };
+  const find = (id) => roomsOf(plan).find((r) => r.id === id);
+  const inPart = (part) => roomsOf(plan).filter((r) => r.part === part);
+
+  // building happens after the answer, a part at a time
+  const run = (back) => {
+    halt = false;
+    later(async () => {
+      const me = ctx.me ? `<@${ctx.me}>` : "";
+      let state = await buildOn({ db, bot, secret }, { back, fresh: what === "run" || what === "undo-run", by: me, ...(gate ? { most: 6 } : {}) });
+      for (let n = 0; gate && state.state === "going" && n < 300; n++) {
+        await quietly(() => show(builtCard(bot, state)));
+        state = await buildOn({ db, bot, secret }, { back, most: 6 });
+      }
+      if (["done", "undone"].includes(state.state) && state.done > 0) tell(serverEntry(bot, state), "settings");
+      await show(builtCard(bot, state));
+    });
+    return builtCard(bot, { state: "going", back, done: what === "going" || what === "undoing" ? bot.built.did.length : 0, all: bot.built.all || worklist(work).length + 10, says: "", problems: [], why: "", until: 0 });
+  };
+
+  if (what === "go") page = list[0] || (more ? `${arg}:${more}` : arg) || "home";
+  else if ((what === "kind" && Object.hasOwn(TEMPLATES, list[0])) || (what === "size" && Object.hasOwn(HOW_BIG, list[0]))) {
+    if (Object.keys(plan.rooms).length > 0) said = `This ${what === "kind" ? "template" : "size"} starts with its own channels, so what you turned on and off before is gone. Names and texts stayed.`;
+    await keep({ [what]: list[0], rooms: {} });
+  }
+  else if (what === "rooms") page = "rooms:" + (list[0] || arg);
+  else if (what === "on") {
+    page = "rooms:" + arg;
+    await keep({ rooms: { ...plan.rooms, ...Object.fromEntries(inPart(arg).map((r) => [r.id, list.includes(r.id)])) } });
+  } else if (what === "open") page = "room:" + list[0];
+  else if (what === "flip" && find(arg)) {
+    page = "room:" + arg;
+    await keep({ rooms: { ...plan.rooms, [arg]: !find(arg).on } });
+  } else if (what === "edit" && find(arg)) {
+    page = "room:" + arg;
+    const r = find(arg), next = { name: label(values.name, 80), icon: oneFace(values.icon), ...(VOICE.includes(r.see) ? { limit: oneNumber(values.limit, 99, "How many people fit in") } : { topic: (values.topic || "").trim().slice(0, 1000), slow: oneNumber(values.slow, 21600, "Slow mode") }) };
+    const [, icon, called, , topic, extra = {}] = ROOMS[arg] || [], first = r.own ? {} : { name: called, icon, topic, slow: extra.slow || 0, limit: extra.limit || 0 };
+    if (!next.name) throw trouble("A channel needs a name.");
+    await edit(arg, Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v === first[k] ? undefined : v])));
+  } else if (what === "see" && find(arg) && Object.hasOwn(SEES, list[0]) && VOICE.includes(list[0]) === VOICE.includes(find(arg).see)) {
+    page = "room:" + arg;
+    await edit(arg, { see: list[0] === (ROOMS[arg] || [])[3] ? undefined : list[0] });
+  } else if (what === "in" && find(arg) && Object.hasOwn(SECTIONS, list[0])) {
+    page = "room:" + arg;
+    await edit(arg, { part: list[0] === (ROOMS[arg] || [])[0] ? undefined : list[0] });
+  } else if (what === "use" && find(arg)) {
+    page = "room:" + arg;
+    const { [arg]: _, ...others } = plan.use;
+    await keep({ use: list[0] ? { ...others, [arg]: list[0] } : { ...others, [arg]: "new" } });
+    const r = work.layout.rooms.find((x) => x.id === arg);
+    if (list[0] && r && (!r.now || r.now.id !== list[0])) {
+      await keep({ use: others });
+      said = "That channel doesn't fit here. It's another kind, or used for something else already.";
+    }
+  } else if ((what === "up" || what === "down") && find(arg)) {
+    page = "room:" + arg;
+    const part = find(arg).part, ids = inPart(part).map((r) => r.id), on = inPart(part).filter((r) => r.on || r.id === arg).map((r) => r.id), at = on.indexOf(arg), other = on[at + (what === "up" ? -1 : 1)];
+    if (other) {
+      const [a, b] = [ids.indexOf(arg), ids.indexOf(other)];
+      ids.splice(a, 1);
+      ids.splice(b, 0, arg);
+      await keep({ order: [...plan.order.filter((id) => !ids.includes(id)), ...ids] });
+    }
+  } else if (what === "place" && find(arg) && Object.hasOwn(SECTIONS, list[0])) {
+    // dragged in the app: its new category, and everything in there in its new order
+    page = "";
+    const [part, ...flow] = list, here = inPart(part).map((r) => r.id), all = [...new Set([...flow, ...here])].filter((id) => id === arg || here.includes(id));
+    await edit(arg, { part: part === (ROOMS[arg] || [])[0] ? undefined : part });
+    await keep({ order: [...plan.order.filter((id) => !all.includes(id)), ...all] });
+  } else if (what === "sort") {
+    // the app sends whole lists: categories as #name, channels by their id
+    const ids = roomsOf(plan).map((r) => r.id), fine = list.filter((id) => ids.includes(id) || Object.hasOwn(SECTIONS, id.slice(1)));
+    await keep({ order: [...plan.order.filter((id) => !fine.includes(id)), ...fine] });
+  } else if (what === "plain" && find(arg)) {
+    page = "room:" + arg;
+    const cut_ = (from) => Object.fromEntries(Object.entries(from).filter(([k]) => k !== arg));
+    await keep({ edit: cut_(plan.edit), texts: cut_(plan.texts), art: cut_(plan.art), use: cut_(plan.use), order: plan.order.filter((id) => id !== arg) });
+  } else if (what === "part" && Object.hasOwn(SECTIONS, arg)) {
+    page = "rooms:" + arg;
+    const [icon, name] = SECTIONS[arg], next = { name: label(values.name, 80), icon: oneFace(values.icon) };
+    await edit("#" + arg, { name: next.name && next.name !== name ? next.name : undefined, icon: next.icon !== icon ? next.icon : undefined });
+  } else if (what === "add" && Object.hasOwn(SECTIONS, arg)) {
+    const id = "x" + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => LETTERS[b % LETTERS.length]).join("").toLowerCase(), name = label(values.name, 80);
+    if (!name) throw trouble("A channel needs a name.");
+    page = "room:" + id;
+    await keep({ more: [...plan.more, { id, part: arg, icon: oneFace(values.icon), name, see: Object.hasOwn(SEES, values.see) ? values.see : "open", topic: (values.topic || "").trim().slice(0, 1000), slow: 0, limit: 0 }].slice(0, 40) });
+  } else if (what === "drop" && arg) {
+    page = "rooms:" + ((plan.more.find((r) => r.id === arg) || {}).part || "start");
+    await keep({ more: plan.more.filter((r) => r.id !== arg) });
+  } else if (what === "ranks") {
+    page = "roles";
+    const all = ranksOf(plan, roomsOf(plan)), roles = { ...plan.roles };
+    for (const r of all) if (r.on !== list.includes(r.id)) roles[r.id] = { ...roles[r.id], on: list.includes(r.id) };
+    await keep({ roles });
+  } else if (what === "rank") {
+    page = "roles";
+    const old = ranksOf(plan, roomsOf(plan)).find((r) => r.id === arg), name = label(values.name, 80), color = oneColor(values.color), id = old ? old.id : "y" + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => LETTERS[b % LETTERS.length]).join("").toLowerCase();
+    if (!name && !old) throw trouble("A role needs a name.");
+    if (!old && Object.keys(plan.roles).length >= 40) throw trouble("That's enough roles.");
+    if (!name) {
+      const { [arg]: _, ...roles } = plan.roles;
+      await keep({ roles });
+    } else await keep({ roles: { ...plan.roles, [id]: { ...plan.roles[id], name, color, ...(values.icon !== undefined ? { icon: oneFace(values.icon) } : {}), ...(old ? {} : { on: true, team: values.kind === "team", pick: values.kind === "pick" }) } } });
+  } else if (what === "front" || what === "head") {
+    page = "style";
+    if (Object.hasOwn(what === "front" ? FRONTS : HEADS, list[0])) await keep({ [what]: list[0] });
+  } else if (what === "theme") {
+    page = "style";
+    await keep({ color: list[0] === "bot" ? -1 : Object.hasOwn(THEMES, list[0]) ? THEMES[list[0]][1] : plan.color });
+  } else if (what === "color") {
+    page = "style";
+    await keep({ color: oneColor(values.color) });
+  } else if (what === "note" && find(arg)) {
+    page = more === "texts" ? "texts" : "room:" + arg;
+    const [title, normal_] = SAID[arg] || ["", ""], own = { ...plan.texts[arg] }, typed = { title: label(values.title, 150), text: (values.text || "").trim().slice(0, 3000) };
+    for (const [k, first] of [["title", title], ["text", normal_]]) {
+      if (typed[k] === first || (k === "text" && typed[k] === "")) delete own[k];
+      else own[k] = typed[k];
+    }
+    delete own.off;
+    await keep({ texts: { ...plan.texts, [arg]: own } });
+  } else if (what === "quiet" && find(arg)) {
+    page = "room:" + arg;
+    const own = { ...plan.texts[arg] }, r = work.layout.rooms.find((x) => x.id === arg), on = !!r && posts(plan, r);
+    if (on) Object.assign(own, { off: true, there: false });
+    else {
+      delete own.off;
+      own.there = true;
+    }
+    await keep({ texts: { ...plan.texts, [arg]: own } });
+  } else if (what === "ask") {
+    page = "asked";
+    const all = structuredClone(plan.asked.length > 0 ? plan.asked : ASKED), i = Number(arg), q = label(values.title, 100);
+    if (arg === "new") all.push([q, text]);
+    else if (!q || !text) all.splice(i, 1);
+    else all[i] = [q, text];
+    if (all.length > 25) throw trouble("Discord shows 25 questions at most.");
+    await keep({ asked: all });
+  } else if (what === "asked-plain") {
+    page = "asked";
+    await keep({ asked: [] });
+  } else if (what === "pics" && Object.hasOwn(PICS, list[0])) {
+    page = "pics";
+    await keep({ pics: list[0] });
+  } else if (what === "pic") {
+    page = "pic:" + arg;
+    const { [arg]: _, ...others } = plan.art;
+    if (["moving", "still", "none"].includes(list[0])) await keep({ art: { ...others, [arg]: list[0] } });
+    else if (list[0] === "same") await keep({ art: others });
+    else if (list[0] === "file") await keep({ art: { ...others, [arg]: "own:" + ((await db.prepare("SELECT length(data) AS n FROM pictures WHERE name = ?").bind(arg).first()) || { n: 0 }).n } });
+  } else if (what === "art") {
+    page = "pic:" + arg;
+    await keep({ art: { ...plan.art, [arg]: oneLink((values.link || "").trim()) } });
+  } else if (what === "picture" && (DRESS.includes(arg) || Object.hasOwn(ROOMS, arg) || plan.more.some((r) => r.id === arg))) {
+    page = "pic:" + arg;
+    const n = await keepPicture(db, arg, values.picture && values.picture.url ? await loaded(values.picture) : values.picture);
+    if (n > 0) await keep({ art: { ...plan.art, [arg]: "own:" + n } });
+    if (n > 0 && !DRESS.includes(arg) && !work.layout.rooms.some((r) => r.id === arg && posts(plan, r))) {
+      page = "pics";
+      said = `Saved, but the bot writes no message in ${arg} right now, so nobody sees it. Turn that channel on under **Channels**.`;
+    }
+  } else if (what === "rest" && Object.hasOwn(LEFT, list[0])) {
+    page = "mine";
+    await keep({ rest: list[0] });
+  } else if (what === "restyle") {
+    page = "mine";
+    await keep({ restyle: arg === "on" });
+  } else if (what === "hide") {
+    page = "mine";
+    await keep({ hide: { ...plan.hide, ...Object.fromEntries(work.layout.rooms.filter((r) => r.place && r.now && !r.mine).map((r) => [r.id, list.includes(r.id)])) } });
+  } else if (what === "flags") {
+    page = "more";
+    await keep(Object.fromEntries(Object.keys(FLAGS).map((k) => [k, list.includes(k)])));
+  } else if (what === "works") {
+    page = "more";
+    const half = worksHalf(Number(arg));
+    await keep({ works: [...plan.works.filter((id) => !half.includes(id)), ...half.filter((id) => list.includes(id))] });
+  } else if (what === "script") {
+    page = "more";
+    await keep({ script: text.slice(0, 1000) });
+  } else if (what === "called") {
+    page = "more";
+    await keep({ name: label(values.name, 80) });
+  } else if (what === "topics") {
+    page = "desk";
+    if (list.length > 0) await keepDesk({ on: list });
+  } else if (what === "topic") {
+    page = "desk";
+    const old = topicsOf(bot, plan).find((t) => t.id === arg), id = old ? arg : "z" + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => LETTERS[b % LETTERS.length]).join("").toLowerCase(), name = label(values.name, 80);
+    if (!name && !old) throw trouble("A topic needs a name.");
+    const asks = text.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 4).map((l, i) => {
+      const q = label(l.replace(/\s*\*$/, ""), 45), same = old && old.asks.find(([x]) => x === q);
+      return [q, same ? same[1] : i === 0 ? 1 : 0, /\*$/.test(l) ? 1 : 0];
+    });
+    const on = bot.desk.on.length > 0 ? bot.desk.on : topicsOf(bot, plan).filter((t) => t.on).map((t) => t.id);
+    if (!name) {
+      const { [arg]: _, ...own } = bot.desk.own;
+      await keepDesk({ own, on: Object.hasOwn(TOPICS, arg) ? bot.desk.on : bot.desk.on.filter((one) => one !== arg) });
+    } else await keepDesk({ own: { ...bot.desk.own, [id]: { name, icon: oneFace(values.icon), about: label(values.about, 100), asks } }, ...(old ? {} : { on: [...on, id] }) });
+  } else if (["most", "quiets", "keep", "ping"].includes(what)) {
+    page = "desk";
+    const value = list[0] || "", next = what === "most" ? { most: Number(value) } : what === "quiets" ? { quiet: Number(value) } : what === "keep" ? { keep: Number(value) } : { ping: value === "auto" ? "" : value };
+    if (what === "ping" || Object.hasOwn({ most: TICKETS_MOST, quiets: TICKETS_QUIET, keep: TICKETS_KEEP }[what], value)) await keepDesk(next);
+  } else if (what === "ways") {
+    page = "desk";
+    await keepDesk({ way: arg === "menu" ? "menu" : "buttons" });
+  } else if (what === "extras") {
+    page = "desk";
+    await keepDesk(Object.fromEntries(extrasOf().map(([k]) => [k, list.includes(k)])));
+  } else if (what === "hello") {
+    page = "desk";
+    await keepDesk({ hello: text === HELLO ? "" : text.slice(0, 1000) });
+  } else if (what === "shut") {
+    page = "desk";
+    await keepDesk(arg === "on" ? { shut: true, shutSay: text === SHUT ? "" : text.slice(0, 300) } : { shut: false });
+  } else if (what === "team") {
+    const staff = bot.built.team.map((id) => bot.built.ids["@" + id]).filter(Boolean), was = bot.place, next = { ...bot.place, roles: [...new Set([...bot.place.roles, ...staff])].slice(0, 25) };
+    bot.place = next;
+    await saveBot(db, "place", next);
+    if (was.roles.length === 0) later(async () => sendCommands(bot, await unseal(bot.rows.token, secret)));
+    tell(placeEntry(was, next, "roles"), "settings");
+    return builtCard(bot, { state: "done", problems: bot.built.problems });
+  } else if (what === "check") page = "ready";
+  else if (what === "run" || what === "going") return run(false);
+  else if (what === "undo-run" || what === "undoing") return run(true);
+  else if (what === "halt") {
+    halt = true;
+    return drawing(bot).card("off", "Stopping", ["It finishes the step it's at."], [[{ ...drawing(bot).button("Back to the plan", "list", "srv|nyx|go:home") }]]);
+  } else if (what === "spare") {
+    page = "undo";
+    bot.built.spare = list.filter((id) => bot.built.made.channels.includes(id));
+    work.built.spare = bot.built.spare;
+    await saveBot(db, "built", bot.built);
+  } else if (what === "drop" && !arg) {
+    page = "ready";
+    const all = spareIn(work).slice(0, 25);
+    bot.built.drop = { ...bot.built.drop, ...Object.fromEntries(all.map((x) => [x.id, list.includes(x.id)])) };
+    work.built.drop = bot.built.drop;
+    await saveBot(db, "built", bot.built);
+  } else if (what === "fresh") {
+    await keep(Object.fromEntries(Object.entries(DRAFT)));
+    said = "Back to the start. Your server didn't change.";
+  } else throw trouble("This button is from an older version. Type /server build again.");
+
+  Object.assign(bot, { said, page, view: work });
+  return builderPage(ctx, work, page, said);
+}
+
+const worksHalf = (n) => {
+  const all = Object.keys(EXECUTORS), half = Math.ceil(all.length / 2);
+  return n ? all.slice(half) : all.slice(0, half);
+};
+
+function builderPage({ bot }, work, page, said) {
+  const { plan, guild, built, layout: drawn } = work, draw = drawing(bot), { card, button, face } = drawing(bot, true), [here, sub = ""] = page.split(":"), rooms = roomsOf(plan);
+  const go = (label_, spot, id, style) => button(label_, spot, "srv|nyx|" + id, style), emoji = (icon) => (icon && !draw.quiet ? { emoji: iconOf(icon) } : {});
+  const menu = (id, placeholder, from, chosen, min = 1, max = 1) => [{
+    type: 3, custom_id: "srv|nyx|" + id, placeholder, min_values: min, max_values: Math.max(1, max),
+    options: from.slice(0, 25).map(({ id: value, name, about, icon }) => ({ value, label: name.slice(0, 100), ...(about ? { description: about.slice(0, 100) } : {}), ...emoji(icon), default: chosen.includes(value) })),
+  }];
+  const of = (from) => Object.entries(from).map(([id, words]) => ({ id, name: [words].flat()[0], about: [words].flat()[1] }));
+  const nav = (id) => menu("go", "What do you want to change?", [{ id: "home", name: "The plan", about: "All channels at a glance" }, ...of(BUILD_PAGES)], [id]);
+  const done = said && `${draw.face(said === "Saved." ? "ok" : "bell")} ${said}`, show = (id, title, words, rows, color) => card("gear", title, [words, done], [...rows, nav(id)], color);
+  const old = built.made.channels.length > 0, steps = worklist({ ...work, built: structuredClone(built) }), sum = countUp(work, steps), going = ["going", "waiting", "stopped"].includes(built.state) && built.did.length > 0;
+  work.todo = sum.all;
+
+  if (here === "rooms" && Object.hasOwn(SECTIONS, sub)) {
+    const all = rooms.filter((r) => r.part === sub), on = all.filter((r) => r.on), [icon, name] = SECTIONS[sub], own = plan.edit["#" + sub] || {}, there = drawn.rooms.filter((r) => r.part === sub);
+    return show("rooms", clean(own.name || name, 80), on.length > 0 ? on.map((r) => `${roomName(there.find((x) => x.id === r.id) || { ...r, title: styled(plan, r) })} ${r.topic || SEES[r.see][0]}`).join("\n") : "No channels here, so this category isn't made.", [
+      menu("rooms", "Another category", Object.entries(SECTIONS).map(([id, [face_, called]]) => ({ id, icon: face_, name: (plan.edit["#" + id] || {}).name || called, about: `${rooms.filter((r) => r.part === id && r.on).length} of ${rooms.filter((r) => r.part === id).length}` })), [sub]),
+      ...(all.length > 0 ? [menu("on:" + sub, "No channels", all.map((r) => ({ id: r.id, icon: r.icon, name: r.name, about: r.topic || SEES[r.see][0] })), on.map((r) => r.id), 0, Math.min(25, all.length))] : []),
+      ...(on.length > 0 ? [menu("open", "Open one to change it", on.map((r) => ({ id: r.id, icon: r.icon, name: r.name, about: SEES[r.see][0] })), [])] : []),
+      [go("Add your own", "new", "form:add:" + sub, 1), go("Rename the category", "note", "form:part:" + sub)],
+    ]);
+  }
+  if (here === "rooms") return show("rooms", "Channels", "Pick a category. Then you can turn its channels on and off, change them, or add your own.", [menu("rooms", "Pick a category", Object.entries(SECTIONS).map(([id, [icon, name]]) => ({ id, icon, name: (plan.edit["#" + id] || {}).name || name, about: rooms.filter((r) => r.part === id && r.on).map((r) => r.name).join(", ") || "Nothing yet" })), [])]);
+  if (here === "room") {
+    const r = rooms.find((x) => x.id === sub);
+    if (!r) throw trouble("This channel is gone.");
+    const there = drawn.rooms.find((x) => x.id === sub) || { ...r, title: styled(plan, r), now: null }, voice = VOICE.includes(r.see), note = !voice && r.on && posts(plan, there), has = Object.hasOwn(SAID, r.id) || (plan.texts[r.id] || {}).text;
+    const facts = [
+      !r.on && "It's off, so it isn't made.", there.now && !there.mine ? `It's your <#${there.now.id}>. What's in it stays.` : there.now ? `It's <#${there.now.id}>.` : r.on && "It's new.", `**${SEES[r.see][0]}.** ${SEES[r.see][1]}.`, r.topic && `**Topic:** ${clean(r.topic, 300)}`, !voice && r.slow > 0 && `**Slow mode:** ${sayTime(r.slow)}`, voice && r.limit > 0 && `**Fits:** ${r.limit} people`,
+      r.place && `The bot writes your ${{ log: "staff log", feed: "players' activity", stats: "stats" }[r.place]} here.`, !voice && (note ? "The bot writes a message in it." : has && r.on && "The bot doesn't write a message in it."),
+    ].filter(Boolean).join("\n"), kinds = Object.entries(SEES).filter(([id]) => VOICE.includes(id) === voice).map(([id, [name, about]]) => ({ id, name, about }));
+    return card("=" + r.icon, clean(r.name, 80), [facts, done], [
+      menu("see:" + r.id, "Who it's for", kinds, [r.see]), menu("in:" + r.id, "Category", Object.entries(SECTIONS).map(([id, [icon, name]]) => ({ id, icon, name: (plan.edit["#" + id] || {}).name || name })), [r.part]),
+      [{ type: 8, custom_id: "srv|nyx|use:" + r.id, placeholder: "Use a channel you already have", channel_types: voice ? [2] : [0, 5, 15], min_values: 0, max_values: 1, ...(there.now ? { default_values: [{ id: there.now.id, type: "channel" }] } : {}) }],
+      [go("Change it", "note", "form:room:" + r.id, 1), !voice && go(has ? "Change the message" : "Write a message", "bell", "form:note:" + r.id), note && go("Picture", "star", "go:pic:" + r.id), !voice && has && go(note ? "No message" : "With a message", note ? "off" : "on", "quiet:" + r.id)],
+      [go("Up", "list", "up:" + r.id), go("Down", "list", "down:" + r.id), r.own ? go("Delete it", "trash", "drop:" + r.id, 4) : go(r.on ? "Leave it out" : "Put it in", r.on ? "off" : "on", "flip:" + r.id, r.on ? 2 : 3), !r.own && (plan.edit[r.id] || plan.texts[r.id] || plan.art[r.id] || plan.use[r.id]) && go("Back to normal", "reset", "plain:" + r.id), go("The whole category", "list", "go:rooms:" + r.part)],
+      nav("rooms"),
+    ]);
+  }
+  if (here === "roles") {
+    const all = ranksOf(plan, rooms), on = all.filter((r) => r.on), says = (r) => drawn.roles.find((x) => x.id === r.id && x.now) ? `<@&${drawn.roles.find((x) => x.id === r.id).now.id}>` : `**${clean(r.name, 60)}**`;
+    const group = (kind, title) => on.some((r) => r.kind === kind) && `**${title}**\n${on.filter((r) => r.kind === kind).map((r) => `${says(r)}${r.about ? `: ${r.about}` : ""}`).join("\n")}`;
+    return show("roles", "Roles", [group("team", "Your team"), group("give", "You give them to people"), group("gate", "People get it below the rules"), group("pick", "People pick them with a button")].filter(Boolean).join("\n\n") || "No roles.", [
+      menu("ranks", "No roles", all.map((r) => ({ id: r.id, icon: r.icon, name: r.name, about: r.about || { team: "For your team", pick: "People pick it", give: "You give it to people" }[r.kind] })), on.map((r) => r.id), 0, Math.min(25, all.length)), menu("form:rank", "Open one to change it", all.map((r) => ({ id: r.id, icon: r.icon, name: r.name })), []),
+      [go("Add a role", "new", "form:rank:new", 1)],
+    ]);
+  }
+  if (here === "style") {
+    const theme = Object.keys(THEMES).find((t) => THEMES[t][1] === plan.color), color = colorOf(bot, plan);
+    return show("style", "Look", `${sketch({ groups: drawn.groups.slice(0, 2) })}\n\n**Color:** ${plan.color < 0 ? "like the bot's messages" : theme ? THEMES[theme][0] : hex(color)}`, [
+      menu("front", "Channels", Object.entries(FRONTS).map(([id, [name, about]]) => ({ id, name, about })), [plan.front]), menu("head", "Categories", Object.entries(HEADS).map(([id, [name, about]]) => ({ id, name, about })), [plan.head]),
+      menu("theme", "Your own color: " + hex(color), [{ id: "bot", name: "Like the bot's messages", about: "Change that under /settings, Look" }, ...Object.entries(THEMES).map(([id, [name]]) => ({ id, name }))], [plan.color < 0 ? "bot" : theme || ""]), [go("Own color", "note", "form:color")],
+    ]);
+  }
+  if (here === "texts" || here === "asked") {
+    const all = plan.asked.length > 0 ? plan.asked : ASKED;
+    if (here === "asked") return show("texts", "Quick answers", `${all.map(([q]) => `\u2022 ${clean(q, 100)}`).join("\n")}\n-# A question is left out when its answer needs a channel you don't have.`, [
+      menu("form:ask", "Open one to change it", all.map(([q], i) => ({ id: String(i), name: q })), []), [go("Add a question", "new", "form:ask:new", 1), plan.asked.length > 0 && go("Back to normal", "reset", "asked-plain"), go("Other texts", "list", "go:texts")],
+    ]);
+    const some = drawn.rooms.filter((r) => r.on && !r.voice && (Object.hasOwn(SAID, r.id) || (plan.texts[r.id] || {}).text));
+    return show("texts", "Texts", some.length > 0 ? `The bot writes these, and changes them when you press **Update my server**.\n${some.map((r) => `${roomName(r)} ${posts(plan, r) ? clean(saidIn({ ...work, early: true }, (plan.texts[r.id] || {}).title ?? (SAID[r.id] || [""])[0]), 80) : "no message"}`).join("\n")}` : "None of your channels has a message.", [
+      ...(some.length > 0 ? [menu("form:note", "Pick one", some.map((r) => ({ id: r.id, icon: r.icon, name: r.name, about: (plan.texts[r.id] || {}).text ? "Yours" : r.topic })), [])] : []), [go("Quick answers", "search", "go:asked", 1), go("Your script's line", "note", "form:script")],
+    ]);
+  }
+  if (here === "pics" || here === "pic") {
+    const spots = picturesOf(work), dress = dressed(plan, drawn, guild);
+    const nowIs = (id) => {
+      const how = DRESS.includes(id) ? dress[id] || (guild[id] ? "yours" : "none") : howOf(plan, id);
+      return { moving: "moving", still: "still", none: "nothing", yours: "yours stays", off: "your server needs more boosts first" }[how] || "your own";
+    };
+    if (here === "pics") return show("pics", "Pictures", `${spots.map((s) => `**${clean(s.name, 60)}:** ${nowIs(s.id)}`).join("\n")}\n-# The Nyx ones take your color.`, [menu("pics", "All banners", of(PICS), [plan.pics]), menu("go:pic", "Change one", spots.map((s) => ({ ...s, id: "pic:" + s.id })), [])]);
+    const spot = spots.find((s) => s.id === sub);
+    if (!spot) throw trouble("There's no picture here.");
+    const how = plan.art[sub] || "", own = how.startsWith("own:"), linked = /^https?:/.test(how), dressing = DRESS.includes(sub), lively = !dressing || (sub !== "splash" && guild.features.includes(sub === "icon" ? "ANIMATED_ICON" : "ANIMATED_BANNER"));
+    const sees = linked ? how : own || !["moving", "still"].includes(DRESS.includes(sub) ? dress[sub] : howOf(plan, sub)) ? "" : `${LOOKS}art/${drawnFor(plan, sub)}.${(DRESS.includes(sub) ? dress[sub] : howOf(plan, sub)) === "moving" ? "gif" : "png"}`;
+    return card("star", `Picture: ${clean(spot.name, 60)}`, [`${dressing ? DRESSED[sub][1] + "." : "Above the message in this channel."}\n**Now:** ${nowIs(sub)}${sees && !linked && colorOf(bot, plan) !== EMBER ? "\n-# It gets your color once it's in your server." : ""}`, done], [
+      ...(sees ? [{ type: 12, items: [{ media: { url: sees } }] }] : []),
+      menu("pic:" + sub, "Pick one", [{ id: "same", name: dressing && guild[sub] ? "Keep the one I have" : "Like the others", about: dressing ? "" : `Now that's ${PICS[plan.pics][0].toLowerCase()}` }, ...(lively ? [{ id: "moving", name: "Nyx, moving" }] : []), { id: "still", name: "Nyx, still" }, { id: "none", name: dressing ? "Change nothing" : "No picture" }, ...(own ? [{ id: "file", name: "Your own picture" }] : [])], [own ? "file" : linked ? "" : how || "same"]),
+      [go("Use a link", "note", "form:art:" + sub, 1), go("All pictures", "list", "go:pics")], "-# You have it as a file? Type **/server picture**, or drop it into the Nyx app.", nav("pics"),
+    ]);
+  }
+  if (here === "desk") {
+    const { desk } = bot, topics = topicsOf(bot, plan), on = topics.filter((t) => t.on), has = rooms.some((r) => r.id === "tickets" && r.on), roles = drawn.roles.filter((r) => r.kind === "team" && r.now);
+    return show("desk", "Tickets", [has ? "" : `**Tickets are off.** Turn on **open-a-ticket** under **Channels**, **Support**.`, desk.shut && `${face("off")} **Paused.** People see: ${clean(desk.shutSay || SHUT, 300)}`, `**People can ask about:**\n${on.map((t) => `${draw.quiet || !t.icon ? "\u2022" : t.icon} ${clean(t.name, 80)}`).join("\n")}`, desk.copy && !guild.reads && `-# To keep a copy of what was written, the bot has to be allowed to read messages. Turn on **Message Content Intent** on [Discord's page for your bot](https://discord.com/developers/applications/${bot.app.id}/bot).`].filter(Boolean).join("\n\n"), [
+      menu("topics", "Topics", topics.map((t) => ({ id: t.id, icon: t.icon, name: t.name, about: t.about })), on.map((t) => t.id), 1, Math.min(25, topics.length)), menu("form:topic", "Open one to change it", topics.map((t) => ({ id: t.id, icon: t.icon, name: t.name, about: many(t.asks.length, "question") })), []),
+      menu("quiets", "When nobody writes", of(TICKETS_QUIET), [String(desk.quiet)]), menu("keep", "After it's closed", of(TICKETS_KEEP), [String(desk.keep)]), menu("most", "How many one person can have open", of(TICKETS_MOST), [String(desk.most)]),
+      menu("extras", "Nothing extra", of(Object.fromEntries(extrasOf())), extrasOf().map(([k]) => k).filter((k) => desk[k]), 0, extrasOf().length),
+      ...(roles.length > 0 ? [menu("ping", "Who gets pinged", [{ id: "", name: "The Support role", about: "Or your whole team, if there's no Support role" }, { id: "none", name: "Nobody" }, ...roles.map((r) => ({ id: r.now.id, name: r.name }))].map((x) => ({ ...x, id: x.id || "auto" })), [desk.ping || "auto"])] : []),
+      [go("Add a topic", "new", "form:topic:new", 1), go("First message", "bell", "form:hello"), go(desk.way === "menu" ? "Buttons instead" : "Dropdown instead", "list", desk.way === "menu" ? "ways:buttons" : "ways:menu"), desk.shut ? go("Open again", "on", "shut:off", 3) : go("Pause", "off", "form:shut")],
+    ]);
+  }
+  if (here === "mine") {
+    const tags = (from) => from.map((r) => `<#${r.now.id}>`).join(", ").replace(/, ([^,]*)$/, " and $1"), stays = drawn.rooms.filter((r) => r.now && !r.mine && r.place && r.open), used = drawn.rooms.filter((r) => r.now && !r.mine), ranks = drawn.roles.filter((r) => r.now && !r.mine), open = drawn.rooms.filter((r) => r.now && !r.mine && r.place && (r.open || openTo(guild, r.now)));
+    return show("mine", "What's already there", [
+      used.length > 0 ? `**These become part of it**\n${used.map((r) => (roomName(r).includes("\u2192") ? roomName(r) : `${roomName(r)} ${{ log: "staff log", feed: "activity", stats: "stats" }[r.place] || r.name}`)).join("\n")}` : "None of your channels fits into the plan by its name. To use one, open the channel in the plan and pick yours.",
+      ranks.length > 0 && `**These roles of yours get used**\n${ranks.map((r) => `<@&${r.now.id}> ${{ team: "sees the team's channels", give: r.about.toLowerCase(), gate: "for everyone who read the rules", pick: "people can pick it" }[r.kind]}`).join("\n")}\nIf one is meant for something else, open it under **Roles** and give the new one another name.`,
+      drawn.rest.length > 0 && `**${plan.rest === "archive" ? "These go into the archive" : "These stay the way they are"}**\n${drawn.rest.slice(0, 40).map((c) => `<#${c.id}>`).join(" ")}${drawn.rest.length > 40 ? ` and ${drawn.rest.length - 40} more` : ""}`,
+      open.length > 0 && `${face("warn")} Everyone can see ${tags(open)} so far. ${stays.length > 0 ? `${tags(stays)} ${stays.length > 1 ? "stay that way, unless you hide them below" : "stays that way, unless you hide it below"}.` : "After building, only your team can."}`, "Nothing of yours is ever deleted.",
+    ].filter(Boolean).join("\n\n"), [
+      menu("rest", "The others", of(LEFT), [plan.rest]), ...(open.length > 0 ? [menu("hide", "Hide none of them", open.map((r) => ({ id: r.id, icon: r.icon, name: `Hide ${r.now.name}`.slice(0, 100), about: "Only your team sees it then" })), open.filter((r) => !r.open).map((r) => r.id), 0, open.length)] : []),
+      [plan.restyle ? go("Keep their old names", "note", "restyle:off") : go("Give them matching names", "star", "restyle:on")],
+    ]);
+  }
+  if (here === "more") return show("more", "More", [`**Your script's line:** ${plan.script ? "\n```lua\n" + plan.script.replaceAll("```", "").slice(0, 600) + "\n```" : "none yet"}`, `**Name in the texts:** ${clean(plan.name || guild.name, 80)}`, plan.works.length > 0 && `**Executors:** ${plan.works.map((id) => EXECUTORS[id] || id).join(", ")}`].filter(Boolean).join("\n"), [
+    menu("flags", "Nothing extra", of(FLAGS), Object.keys(FLAGS).filter((k) => plan[k]), 0, Object.keys(FLAGS).length), ...[0, 1].map((n) => menu("works:" + n, n ? "More executors it works with" : "Executors your script works with", worksHalf(n).map((id) => ({ id, name: EXECUTORS[id] })), plan.works, 0, worksHalf(n).length)),
+    [go("Your script's line", "note", "form:script", 1), go("Name in the texts", "note", "form:called"), go("Start over", "reset", "go:fresh")],
+  ]);
+  if (here === "fresh") return card("warn", "Start over?", ["The plan goes back to how it was at the start: channels, texts, pictures, everything. Your Discord server doesn't change."], [[go("Start over", "reset", "fresh", 4), go("Keep my plan", "ok", "go:home")]], RED);
+  if (here === "undo") {
+    const wrote = wroteIn(guild, built), made = built.made.channels.map((id) => guild.channels.find((c) => c.id === id)).filter((c) => c && c.type !== 4), theirs = Object.keys(built.was.channels).filter((id) => guild.channels.some((c) => c.id === id && c.type !== 4)).length;
+    if (!old && built.made.roles.length === 0) return show("home", "Nothing to undo", "The bot hasn't built anything here.", []);
+    const spare = built.spare.filter((id) => made.some((c) => c.id === id)), asks = guild.channels.filter((c) => c.type === 0 && built.ids["#desk"] && c.parent_id === built.ids["#desk"] && !built.made.channels.includes(c.id)).length;
+    return card("warn", "Undo it all?", [
+      `This deletes ${many(made.length - spare.length, "channel")} and ${many(built.made.roles.length, "role")} the bot made.${theirs > 0 ? ` Your own ${many(theirs, "channel")} it changed go back to how they were.` : ""}`,
+      wrote.length > 0 && `${face("warn")} **People already wrote in** ${wrote.slice(0, 20).map((c) => `<#${c.id}>`).join(" ")}. That's gone too, unless you keep the channel.`, asks > 0 && `${face("bell")} ${asks === 1 ? "The ticket that's there stays" : `The ${asks} tickets that are there stay`} until your team closes ${asks === 1 ? "it" : "them"}.`, "It can't be brought back.",
+    ], [
+      ...(made.length > 0 ? [menu("spare", "Keep some of them", [...wrote.filter((c) => c.type !== 4), ...made.filter((c) => !wrote.includes(c))].slice(0, 25).map((c) => ({ id: c.id, name: c.name })), spare, 0, Math.min(25, made.length))] : []),
+      [go("Delete and put back", "trash", "undo-run", 4), go("Keep everything", "ok", "go:home")],
+    ], RED);
+  }
+  const lacks = needs(plan, drawn, guild);
+  if (here === "ready") {
+    if (lacks.must.length > 0) return card("off", "The bot needs a few more rights", [
+      `So far it can only write messages. To build, it needs:\n${lacks.must.map((n) => `\u2022 ${MAY[n][1]}`).join("\n")}`, "Press **Allow it on Discord**, confirm there, and come back. It never asks for **Administrator**.", "-# Or turn them on yourself: **Server Settings**, **Roles**, the bot's role.",
+    ], [[{ type: 2, style: 5, label: "Allow it on Discord", url: inviteTo(bot, guild, lacks.all) }, go("Done, go on", "ok", "check", 3), go("Back to the plan", "list", "go:home")]]);
+    const both = (a, one, b, two) => [a > 0 && many(a, one), b > 0 && many(b, two)].filter(Boolean).join(" and "), facts = [
+      sum.fresh + sum.ranks > 0 && `makes ${both(sum.fresh, "new channel", sum.ranks, "new role")}`, sum.moved > 0 && `changes ${many(sum.moved, "name or place", "names and places")}`, sum.rest > 0 && `puts ${many(sum.rest, "channel")} into the archive`, sum.off + sum.lost > 0 && `deletes ${both(sum.off, "channel", sum.lost, "role")}`, steps.some((s) => /^(post|unpost):/.test(s.id)) || !old ? drawn.rooms.some((r) => posts(plan, r)) && "writes the messages" : "", steps.some((s) => s.id === "server") && old && "changes the server's look",
+    ].filter(Boolean), spare = spareIn(work), named_ = (from) => from.slice(0, 20).map((x) => (x.role ? `<@&${x.id}>` : `<#${x.id}>`)).join(" ") + (from.length > 20 ? ` and ${from.length - 20} more` : "");
+    return card("rocket", old ? "Update your server?" : "Build it?", [
+      `The bot ${facts.join(", ").replace(/, ([^,]*)$/, facts.length > 2 ? ", and $1" : " and $1") || "looks if something is missing"}. ${drawn.rooms.some((r) => r.now && !r.mine) || drawn.rest.some((c) => !built.made.channels.includes(c.id)) ? "Nothing of yours is deleted. " : ""}${spare.some((x) => x.off) ? "" : "You can undo it."}`,
+      spare.length > 0 && [`**You turned these off**`, spare.some((x) => x.off) && `${face("trash")} Deleted for good: ${named_(spare.filter((x) => x.off))}`, spare.some((x) => !x.off) && `${face("ok")} They stay: ${named_(spare.filter((x) => !x.off))}${spare.some((x) => x.wrote && !x.off) ? "\n-# People or the bot wrote in them. Pick them below if they should go too." : ""}`].filter(Boolean).join("\n"),
+      drawn.rooms.some((r) => r.now && !r.mine && r.place && !r.open && openTo(guild, r.now)) && `${face("off")} Everyone can see ${drawn.rooms.filter((r) => r.now && !r.mine && r.place && !r.open && openTo(guild, r.now)).map((r) => `<#${r.now.id}>`).join(" and ")} so far. After that only your team can.`,
+      lacks.nice.length > 0 && Object.keys(dressed(plan, drawn, guild)).length > 0 && `${face("warn")} To change the server's icon and settings too, it needs **Manage Server**. Without it, only that part is left out.`,
+    ], [...(spare.length > 0 ? [menu("drop", "Delete none of them", spare.slice(0, 25).map((x) => ({ id: x.id, name: `Delete ${x.role ? "the role " : ""}${x.name}`, about: x.role ? "People who have it lose it" : x.wrote ? "With everything that was written in it" : "Nobody wrote in it" })), spare.slice(0, 25).filter((x) => x.off).map((x) => x.id), 0, Math.min(25, spare.length))] : []), [go(old ? "Update it" : "Build it", "rocket", "run", 3), ...(lacks.nice.length > 0 ? [{ type: 2, style: 5, label: "Allow Manage Server", url: inviteTo(bot, guild, lacks.all) }] : []), go("Not yet", "list", "go:home")]]);
+  }
+  const [name, icon, about] = TEMPLATES[plan.kind], roomsOn = drawn.rooms.filter((r) => r.now ? true : r.on);
+  return card("=" + icon, "Server builder", [
+    `**${name}**, ${HOW_BIG[plan.size][0].toLowerCase()}. ${many(roomsOn.length, "channel")}, ${many(drawn.roles.length, "role")}.${going ? `\n${face("warn")} It isn't finished yet. Press **Go on**.` : old ? (sum.all > 0 ? `\n**${many(sum.all, "thing")}** you changed ${sum.all === 1 ? "isn't" : "aren't"} in Discord yet.` : "\nYour server is up to date.") : ""}`,
+    sketch(drawn) || "No channels yet. Turn some on under **Channels**.", drawn.rooms.some((r) => r.now && !r.mine) && !old && "-# The blue ones are yours already. They become part of it, and what's written in them stays.", done,
+  ], [
+    menu("kind", "Template", Object.entries(TEMPLATES).map(([id, [n, i, a]]) => ({ id, icon: i, name: n, about: a })), [plan.kind]), ...(plan.kind === "own" ? [] : [menu("size", "Size", of(HOW_BIG), [plan.size])]), nav(""),
+    [going ? go("Go on", "rocket", built.back ? "undoing" : "going", 3) : { ...go(old ? "Update my server" : "Build it", "rocket", "check", 3), disabled: old && sum.all === 0 }, (old || built.made.roles.length > 0) && go("Undo it all", "reset", "go:undo"), button("Panel", "list", "panel")],
+  ]);
+}
+
+// what the staff log says when it's done
+const serverEntry = (bot, state) => ({
+  spot: state.state === "undone" ? "reset" : "rocket", color: state.state === "undone" ? RED : GREEN, did: state.state === "undone" ? "undid the server that was built" : bot.built.first ? "built this server with the server builder" : "updated this server with the server builder",
+  lines: state.state === "undone" ? [] : [[many(bot.built.made.channels.length, "channel"), many(bot.built.made.roles.length, "role")].join(", ") + " made by the bot", state.problems.length > 0 && `${many(state.problems.length, "thing")} didn't work`].filter(Boolean),
+});
+
+// brings one posted message up to date, like the ticket buttons after a topic changed
+async function refresh(ctx, id) {
+  const work = await workFor(ctx, true), step = worklist(work).find((s) => s.id === "post:" + id);
+  if (!step || work.built.state === "going") return;
+  await step.run();
+  ctx.bot.built.posts = work.built.posts;
+  await saveBot(ctx.db, "built", { ...ctx.bot.built, posts: work.built.posts });
+}
+
+// saves one, in several parts when it's big. Gives back a number for it once the last part is there
+async function keepPicture(db, name, picture) {
+  const { type, data, part = 0, last = true } = picture || {}, most = gate ? 12e6 : 1.8e6, big_ = `Pictures can be up to ${gate ? "9" : "1.3"} MB here. For a bigger one, use a link.`;
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(type || "") || typeof data !== "string" || !/^[A-Za-z0-9+/]+=*$/.test(data)) throw trouble("That isn't a picture Discord takes. Use PNG, JPG, GIF or WebP.");
+  if (data.length > most) throw trouble(big_);
+  const spot = name + "+";
+  if (part === 0) await db.prepare("INSERT OR REPLACE INTO pictures (name, type, data) VALUES (?, ?, ?)").bind(spot, type, data).run();
+  else {
+    const { meta } = await db.prepare("UPDATE pictures SET data = data || ? WHERE name = ? AND length(data) < ?").bind(data, spot, most - data.length).run();
+    if (meta.changes === 0) throw trouble(big_);
+  }
+  if (!last) return 0;
+  await db.batch([db.prepare("INSERT OR REPLACE INTO pictures (name, type, data) SELECT ?, type, data FROM pictures WHERE name = ?").bind(name, spot), db.prepare("DELETE FROM pictures WHERE name = ?").bind(spot)]);
+  return Math.floor(Date.now() / 1000);
+}
+
+// a picture somebody added to /server picture
+async function loaded({ url, size }) {
+  if (size > (gate ? 9e6 : 1.3e6)) throw trouble(`Pictures can be up to ${gate ? "9" : "1.3"} MB here. For a bigger one, use a link.`);
+  const back = await fetch(url, { signal: AbortSignal.timeout(20000) }).catch(() => null);
+  if (!back || !back.ok) throw trouble("Your picture didn't load. Try again in a moment.");
+  return { type: (back.headers.get("Content-Type") || "").split(";")[0], data: base64(await back.arrayBuffer()) };
+}
+const extrasOf = () => Object.entries(TICKETS_EXTRA).filter(([id]) => id !== "alert" || gate);
+
+// everywhere a picture can go
+const picturesOf = ({ plan, layout: drawn }) => [...DRESS.map((id) => ({ id, name: DRESSED[id][0], about: DRESSED[id][1] })), ...drawn.rooms.filter((r) => posts(plan, r)).map((r) => ({ id: r.id, icon: r.icon, name: r.name, about: "Above the message there" }))];
+
+// everything the app needs to draw the server before it's there
+function viewOf(work) {
+  const { bot, plan, guild, built, layout: drawn } = work, early = { ...work, early: true }, of = (from) => Object.entries(from).map(([id, words]) => ({ id, name: words[0], about: words[1] }));
+  const rooms = roomsOf(plan), at = new Map(drawn.rooms.map((r) => [r.id, r])), dress = dressed(plan, drawn, guild), first = topicsOf(bot, plan).find((t) => t.on);
+  return {
+    id: guild.id, pages: [{ id: "home", name: "Template", about: "What kind of server it gets" }, ...of(BUILD_PAGES)], todo: work.todo || 0, old: built.made.channels.length > 0, undo: built.made.channels.length + built.made.roles.length > 0, going: built.did.length > 0 && ["going", "waiting", "stopped"].includes(built.state), back: built.back,
+    parts: Object.entries(SECTIONS).map(([id, [icon, name]]) => ({
+      id, icon: (plan.edit["#" + id] || {}).icon ?? icon, name: (plan.edit["#" + id] || {}).name || name,
+      rooms: rooms.filter((r) => r.part === id).map((r) => ({ id: r.id, icon: r.icon, name: r.name, about: r.topic || SEES[r.see][0], see: r.see, voice: VOICE.includes(r.see), on: r.on, own: r.own === true, theirs: !!at.get(r.id)?.now && !at.get(r.id).mine })),
+    })),
+    ranks: ranksOf(plan, rooms).map((r) => ({ id: r.id, name: r.name, icon: r.icon, color: r.color ? hex(r.color) : "", kind: r.kind, about: r.about || "", on: r.on })),
+    pics: picturesOf(work).map((s) => {
+      const locked = !guild.features.includes({ banner: "BANNER", splash: "INVITE_SPLASH" }[s.id]) && plan.pics !== "none" && plan.art[s.id] !== "none" && !["tickets", "team"].includes(plan.kind);
+      const how = DRESS.includes(s.id) ? dress[s.id] || (guild[s.id] ? "yours" : s.id !== "icon" && locked ? "off" : "none") : howOf(plan, s.id), file = `${drawnFor(plan, s.id)}.${how === "moving" ? "gif" : "png"}`;
+      const set = plan.art[s.id] || "";
+      return { ...s, yours: DRESS.includes(s.id) && !!guild[s.id], set: set.startsWith("own:") ? "file" : /^https?:/.test(set) ? "link" : set, how: how.startsWith("own:") ? "own" : /^https?:/.test(how) ? "link" : how, art: ["moving", "still", "off"].includes(how) ? file : /^https?:/.test(how) ? how : "" };
+    }),
+    all: plan.pics, lively: ["icon", "banner"].filter((id) => guild.features.includes(id === "icon" ? "ANIMATED_ICON" : "ANIMATED_BANNER")), most: gate ? 9e6 : 1.3e6, tones: { bot: hex(bot.look.color), ...Object.fromEntries(Object.entries(THEMES).map(([id, [, color]]) => [id, hex(color)])) },
+    channels: guild.channels.filter((c) => [0, 2, 5, 15].includes(c.type)).slice(0, 500).map((c) => ({ id: c.id, name: c.name, type: c.type })), ranked: guild.roles.filter((r) => r.id !== guild.id && !r.managed).map((r) => ({ id: r.id, name: r.name })),
+    ...(first ? { asks: nameFor(work, first, { id: 1, name: "theirname" }), ticket: signed(ticketCard(bot, { id: 1, kind: first.id, user: "0", staff: "", call: "", body: { asks: first.asks.map(([q]) => [q, "What they typed shows up here."]) } })).components } : {}),
+    name: guild.name, icon: guild.icon ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=128` : "", kind: plan.kind, size: plan.size, front: plan.front, head: plan.head, color: hex(colorOf(bot, plan)), state: built.state, made: built.made.channels.length, dress: dressed(plan, drawn, guild),
+    groups: drawn.groups.map((g) => ({ id: g.id, title: g.title, there: !!g.now, hidden: g.hidden === true, rooms: g.rooms.map((r) => ({ id: r.id, title: r.title, icon: r.icon, type: r.type, see: r.open ? "read" : r.see, topic: r.topic || "", there: !!r.now, theirs: !!r.now && !r.mine, ...(r.now && !r.mine ? { was: r.now.name } : {}), note: posts(plan, r), place: r.place || "" })) })),
+    roles: drawn.roles.map((r) => ({ id: r.id, name: r.name, color: r.color ? hex(r.color) : "", kind: r.kind, there: !!r.now })), rest: drawn.rest.map((c) => ({ name: c.name, type: c.type })).slice(0, 100), left: plan.rest,
+    notes: Object.fromEntries(drawn.rooms.filter((r) => posts(plan, r)).map((r) => [r.id, { title: clean(titleFor(early, r), 100), card: signed(noteFor(early, r, true)).components, art: artIn(plan, r.id) }])),
+    kinds: Object.entries(TEMPLATES).map(([id, [name, icon, about]]) => ({ id, name, icon, about })), sizes: of(HOW_BIG), fronts: of(FRONTS), heads: of(HEADS),
+  };
+}
+const artIn = (plan, id) => {
+  const how = howOf(plan, id);
+  return how === "none" ? "" : how.startsWith("own:") ? "own" : /^https?:/.test(how) ? how : `${drawnFor(plan, id)}.${how === "moving" ? "gif" : "png"}`;
+};
+
+// ---- tickets, and everything else that people who aren't staff can press ----
+const TOPICS = {
+  script: ["\u{1F64B}", "Help with the script", "It doesn't start, or something doesn't work", [["What happens?", 1, 1], ["Which executor do you use?", 0, 0]]],
+  key: ["\u{1F511}", "Problem with a key", "It doesn't work, or it's gone", [["What's wrong with it?", 1, 1], ["Your Roblox name", 0, 0]]],
+  buy: ["\u{1F6D2}", "Buy something", "Ask for prices, or how to pay", [["What would you like?", 1, 1]]],
+  appeal: ["\u{1F6AB}", "Blocked by mistake", "The script doesn't let you in anymore", [["Your Roblox name", 0, 1], ["What happened?", 1, 1]]],
+  report: ["\u{1F6A8}", "Report someone", "Only the team sees it", [["Who is it?", 0, 1], ["What did they do?", 1, 1]]],
+  other: ["\u{1F4AC}", "Something else", "Everything that doesn't fit above", [["What's it about?", 1, 1]]],
+};
+const HELLO = "Hi {user}, good that you write. Someone from the team answers here soon.\nYou have a picture or a video of it? Send it here too.";
+const SHUT = "The team takes a break right now. Please come back later.";
+const DESK = { on: [], own: {}, way: "buttons", most: 1, ping: "", quiet: 7, keep: 3, call: true, tell: true, copy: true, alert: true, hello: "", shut: false, shutSay: "" };
+const TICKETS_MOST = { 1: "One open ticket per person", 2: "Two open tickets per person", 3: "Three open tickets per person", 5: "Five open tickets per person" };
+const TICKETS_QUIET = { 0: ["Quiet tickets stay open", "Until somebody closes them"], 3: ["Closes after 3 quiet days", "The bot asks first, a day before"], 7: ["Closes after a quiet week", "The bot asks first, a day before"], 14: ["Closes after 2 quiet weeks", "The bot asks first, a day before"], 30: ["Closes after a quiet month", "The bot asks first, a day before"] };
+const TICKETS_KEEP = { 0: ["Closed tickets are deleted right away"], 1: ["Closed tickets stay a day", "So everyone can read them again"], 3: ["Closed tickets stay 3 days", "So everyone can read them again"], 7: ["Closed tickets stay a week", "So everyone can read them again"], 30: ["Closed tickets stay a month", "So everyone can read them again"], 9999: ["Closed tickets stay", "Until your team deletes them"] };
+const TICKETS_EXTRA = { call: ["Calls", "A button for a private voice channel"], tell: ["Message when it's closed", "The bot sends them a DM with the reason"], copy: ["Keep a copy", "What was written goes into the ticket log as a file"], alert: ["Waiting room", "Your team gets a message when somebody joins it"] };
+const GUESTS = ["tk", "role", "faq", "gate"];
+const fourOf = (id) => String(id).padStart(4, "0");
+const quoteAll = (text, most) => String(text).split("\n").map((line) => "> " + clean(line, 1000)).join("\n").slice(0, most);
+
+async function oneTicket(db, id) {
+  const row = await db.prepare("SELECT * FROM tickets WHERE id = ?").bind(Number(id) || 0).first();
+  if (!row) throw trouble("This ticket is gone.");
+  return { ...row, body: parse(row.body, {}) };
+}
+const keepTicket = (db, row) => db.prepare("UPDATE tickets SET state = ?, closed = ?, channel = ?, call = ?, staff = ?, body = ? WHERE id = ?").bind(row.state, row.closed, row.channel, row.call, row.staff, JSON.stringify(row.body), row.id).run();
+const topicOf = (bot, row) => topicsOf(bot).find((t) => t.id === row.kind) || { icon: "\u{1F3AB}", name: row.body.about || "Ticket" };
+const crewIn = (bot, member) => (BigInt(member.permissions || "0") & 8n) !== 0n || (member.roles || []).some((id) => teamOf(bot, bot.built).includes(id));
+const placeOf = (bot, row) => `https://discord.com/channels/${bot.place.guild}/${row.channel}`;
+const nameFor = (work, topic, row, icon = topic.icon) => styled(work.plan, { see: "ticket", icon: iconOf(icon).id ? "\u{1F3AB}" : icon, name: `${fourOf(row.id)} ${row.name.toLowerCase().replace(/[^a-z0-9]+/g, "")}`.trim() });
+
+function ticketCard(bot, row) {
+  const { card, button, face } = drawing(bot), topic = topicOf(bot, row), go = (label_, spot, id, style) => button(label_, spot, `tk|nyx|${id}:${row.id}`, style);
+  const hello = (bot.desk.hello || HELLO).replaceAll("{user}", `<@${row.user}>`), asks = (row.body.asks || []).filter(([, a]) => a).map(([q, a]) => `**${clean(q, 80)}**\n${quoteAll(a, 1200)}`).join("\n");
+  return card("=" + topic.icon, `Ticket ${row.id}: ${clean(topic.name, 80)}`, [
+    hello, asks.slice(0, 2300), [row.staff && `${face("star")} <@${row.staff}> takes care of it.`, row.call && `${face("bell")} Talk here: <#${row.call}>`].filter(Boolean).join("\n"),
+  ], [[go("Close", "off", "close", 4), bot.desk.call && go(row.call ? "End the call" : "Start a call", "bell", "call"), go("For the team", "gear", "team")]]);
+}
+
+const pinged = (bot, row) => {
+  const { ping } = bot.desk, { ids } = bot.built, some = ping === "none" ? [] : ping ? [ping] : ids["@aid"] ? [ids["@aid"]] : ids["@lead"] ? [ids["@lead"]] : bot.place.roles.slice(0, 2);
+  return { content: [`<@${row.user}>`, ...some.map((id) => `<@&${id}>`)].join(" "), allowed: { parse: [], users: [row.user], roles: some } };
+};
+
+async function showTicket({ bot, token }, row, first) {
+  const { flags, allowed_mentions, components } = ticketCard(bot, row), { content, allowed } = pinged(bot, row), path = `/channels/${row.channel}/messages`;
+  return discord(token, first ? "POST" : "PATCH", first ? path : `${path}/${row.body.card}`, { flags: 32768, allowed_mentions: first ? allowed : allowed_mentions, components: [{ type: 10, content }, ...components] });
+}
+
+// makes a channel next to the other tickets. A full or deleted category gets a new one
+async function besideTickets(work, body) {
+  const { db, bot, plan, guild, built } = work, path = `/guilds/${guild.id}/channels`, parent = built.ids["#desk"];
+  if (parent) {
+    try {
+      return await change(work, "POST", path, { ...body, parent_id: parent });
+    } catch (problem) {
+      if (problem.status !== 400) throw problem;
+      const now = await discord(work.token, "GET", path), all = now.ok ? now.data : [];
+      if (all.some((c) => c.id === parent) && all.filter((c) => c.parent_id === parent).length < 50) throw problem;
+    }
+  }
+  const made = await change(work, "POST", path, { name: headed(plan, "\u{1F4E8}", (plan.edit["#desk"] || {}).name || "Open tickets"), type: 4, permission_overwrites: rulesFor(work, "desk") });
+  built.ids["#desk"] = bot.built.ids["#desk"] = made.id;
+  bot.built.made.channels.push(made.id);
+  await saveBot(db, "built", bot.built);
+  return change(work, "POST", path, { ...body, parent_id: made.id });
+}
+
+const alarm = (bot, secret, title, text) => quietly(async () => bot.place && bot.place.log && discord(await unseal(bot.rows.token, secret), "POST", `/channels/${bot.place.log}/messages`, { ...drawing(bot).card("warn", title, [clean(text, 600)], [], RED), flags: 32768 }));
+
+async function openTicket(ctx, member, topic, asks) {
+  const { db, bot, secret } = ctx, { user } = member, now = Math.floor(Date.now() / 1000), name = String(user.username || user.global_name || "someone").slice(0, 40);
+  const made = await db.prepare("INSERT INTO tickets (id, user, name, kind, state, made, closed, channel, call, staff, body) SELECT (SELECT COALESCE(MAX(id), 0) + 1 FROM tickets), ?1, ?2, ?3, 1, ?4, 0, '', '', '', ?5 WHERE (SELECT COUNT(*) FROM tickets WHERE user = ?1 AND state = 1) < ?6 AND (SELECT COUNT(*) FROM tickets WHERE user = ?1 AND made > ?4 - 3600) < 5 RETURNING id").bind(user.id, name, topic.id, now, JSON.stringify({ asks, about: topic.name }), bot.desk.most).first();
+  if (!made) return hasOpen(db, bot, user.id);
+  const row = await oneTicket(db, made.id);
+  let work;
+  try {
+    work = await workFor(ctx, true);
+    const channel = await besideTickets(work, { name: nameFor(work, topic, row), type: 0, topic: `${topic.name}, opened by ${name}`.slice(0, 1000), permission_overwrites: rulesFor(work, "ticket", { people: [user.id] }) });
+    row.channel = channel.id;
+    const back = await showTicket(work, row, true);
+    if (!back.ok) throw trouble("The bot can't write in the new channel.");
+    row.body.card = String(back.data.id);
+    await keepTicket(db, row);
+  } catch (problem) {
+    if (row.channel) await quietly(() => change(work, "DELETE", `/channels/${row.channel}`));
+    await db.prepare("DELETE FROM tickets WHERE id = ?").bind(row.id).run();
+    if (!problem.say) console.error(problem);
+    await alarm(bot, secret, "A ticket couldn't be opened", `${name} tried it. ${problem.say || "Something went wrong."}`);
+    throw trouble(problem.until || problem.busy ? problem.say : "Your ticket couldn't be opened. The team knows about it now.");
+  }
+  return drawing(bot).card("ok", "Your ticket is open", [`Go on in <#${row.channel}>. Only you and the team can see it.`], [[{ type: 2, style: 5, label: "Open it", url: placeOf(bot, row) }]], GREEN);
+}
+
+async function hasOpen(db, bot, user) {
+  const { results } = await db.prepare("SELECT id, channel FROM tickets WHERE user = ? AND state = 1 AND channel <> '' ORDER BY id DESC LIMIT 5").bind(user).all();
+  if (results.length < bot.desk.most) return drawing(bot).card("time", "That's a lot of tickets", ["You opened many in the last hour. Try again a bit later."]);
+  return drawing(bot).card("bell", results.length === 1 ? "You have a ticket already" : "You have some tickets already", [`Go on in ${results.map((r) => `<#${r.channel}>`).join(", ")}. If it's about something else, just write it there too.`], [[{ type: 2, style: 5, label: "Open it", url: placeOf(bot, results[0]) }]]);
+}
+
+const ALLOWED_TEXT = (1 << 18) | (1 << 19);
+const flat = (parts) => (parts || []).flatMap((c) => (c.type === 10 ? [c.content] : flat(c.components)));
+async function copyOf({ bot, token, guild }, row, most = 10) {
+  if (!guild.reads) return { blind: true };
+  const all = [], stamp = (time) => new Date(time).toISOString().slice(0, 16).replace("T", " ");
+  for (let n = 0, before = ""; n < most; n++) {
+    const { ok, data } = await discord(token, "GET", `/channels/${row.channel}/messages?limit=100${before}`);
+    if (!ok || !Array.isArray(data) || data.length === 0) break;
+    all.push(...data);
+    before = "&before=" + data.at(-1).id;
+    if (data.length < 100) break;
+  }
+  const names = new Map(all.flatMap((m) => [m.author, ...(m.mentions || [])]).filter(Boolean).map((u) => [u.id, u.global_name || u.username])), roles = new Map(guild.roles.map((r) => [r.id, r.name]));
+  const called = (words) => words.replace(/<@!?(\d+)>/g, (it, id) => (names.has(id) ? "@" + names.get(id) : it)).replace(/<@&(\d+)>/g, (it, id) => (roles.has(id) ? "@" + roles.get(id) : it));
+  const said = all.reverse().map((m) => {
+    const who = m.author ? m.author.global_name || m.author.username : "?", text = [m.content, ...flat(m.components).filter((t) => !t.endsWith(CREDIT)).map((t) => t.replace(/^(#+|-#) /gm, "").replaceAll("**", ""))].filter(Boolean).join("\n"), files = (m.attachments || []).map((f) => `[${f.filename}] ${f.url}`);
+    return { bot: !!(m.author && m.author.bot), line: `${stamp(m.timestamp)}  ${who}\n${called([text, ...files].filter(Boolean).join("\n")).split("\n").map((l) => "    " + l).join("\n")}` };
+  });
+  const head = `Ticket ${row.id}: ${topicOf(bot, row).name}\nOpened by ${row.name} (${row.user}), ${stamp(row.made * 1000)} UTC\nAll times are UTC\n${"-".repeat(60)}\n\n`;
+  return { n: said.filter((m) => !m.bot).length, file: { type: "text/plain; charset=utf-8", name: `ticket-${fourOf(row.id)}.txt`, bytes: bytes.encode(head + said.map((m) => m.line).join("\n\n") + "\n") } };
+}
+
+async function closeTicket(ctx, row, { by = "", why = "" } = {}) {
+  const { db, bot } = ctx, { desk } = bot, now = Math.floor(Date.now() / 1000), work = await workFor(ctx, true), turned = await db.prepare("UPDATE tickets SET state = 2, closed = ? WHERE id = ? AND state = 1").bind(now, row.id).run();
+  if (turned.meta.changes === 0) throw trouble("It's closed already.");
+  const topic = topicOf(bot, row), draw = drawing(bot), { card, button, face } = draw, who = by ? `<@${by}>` : "the bot", gone = desk.keep === 0;
+  Object.assign(row, { state: 2, closed: now, body: { ...row.body, why, by } });
+  const copy = desk.copy ? await quietly(() => copyOf(work, row, gate ? 50 : 10), null) : null, early = copy && copy.blind && (await db.prepare("SELECT COUNT(*) AS n FROM tickets WHERE state > 1").first()).n < 3, spent = sayTime(Math.max(60, now - row.made)), logs = [bot.built.ids.tlog, bot.place.log].filter(Boolean);
+  if (logs.length > 0) await quietly(async () => {
+    const said = card("=" + topic.icon, `Ticket ${row.id} was closed`, [
+      [`**${clean(topic.name, 80)}** by <@${row.user}>, open for ${spent}`, row.staff && `<@${row.staff}> took care of it`, `Closed by ${who}${why ? `: ${clean(why, 500)}` : ""}`, copy && copy.file && `${many(copy.n, "message")} from people`].filter(Boolean).join("\n"),
+      early && `-# To keep a copy of what was written, turn on **Message Content Intent** on [Discord's page for your bot](https://discord.com/developers/applications/${bot.app.id}/bot).`,
+    ], [copy && copy.file && { type: 13, file: { url: "attachment://" + copy.file.name } }].filter(Boolean)), files = copy && copy.file ? [copy.file] : [];
+    const send = (log) => change(work, "POST", `/channels/${log}/messages`, { ...said, flags: 32768, attachments: files.map((f, i) => ({ id: i, filename: f.name })) }, files);
+    await send(logs[0]).catch((problem) => (logs[1] && logs[1] !== logs[0] ? send(logs[1]) : Promise.reject(problem)));
+  });
+  if (row.call) await quietly(async () => {
+    await change(work, "DELETE", `/channels/${row.call}`);
+    row.call = "";
+  });
+  if (desk.tell && by !== row.user) await quietly(async () => {
+    const box = await change(work, "POST", "/users/@me/channels", { recipient_id: row.user });
+    await change(work, "POST", `/channels/${box.id}/messages`, { ...card("=" + topic.icon, `Your ticket ${row.id} was closed`, [`**${clean(topic.name, 80)}**${why ? `\n${quoteAll(why, 600)}` : ""}`, gone ? "" : desk.keep > 900 ? "You can still read it." : `You can still read it for ${desk.keep === 1 ? "a day" : `${desk.keep} days`}.`], gone ? [] : [[{ type: 2, style: 5, label: "Read it", url: placeOf(bot, row) }]]), flags: 32768 });
+  });
+  if (gone) await dropTicket(work, row);
+  else {
+    await quietly(() => change(work, "PATCH", `/channels/${row.channel}`, { permission_overwrites: rulesFor(work, "ticket", { people: [row.user, ...(row.body.more || [])], shut: true }) }));
+    await quietly(() => change(work, "POST", `/channels/${row.channel}/messages`, { ...card("off", "This ticket is closed", [
+      `${face("ok")} Closed by ${who}${why ? `:\n${quoteAll(why, 800)}` : "."}`, desk.keep > 900 ? "" : `It's deleted <t:${now + desk.keep * DAY}:R>.`,
+    ], [[button("Open it again", "on", "tk|nyx|again:" + row.id), button("Delete it now", "trash", "tk|nyx|gone:" + row.id, 4)]]), flags: 32768 }));
+    await quietly(() => change(work, "PATCH", `/channels/${row.channel}`, { name: nameFor(work, topic, row, "\u{1F512}") }));
+    await keepTicket(db, row);
+  }
+}
+
+// what was written in it goes away with the ticket
+async function dropTicket(work, row) {
+  await change(work, "DELETE", `/channels/${row.channel}`).catch((problem) => {
+    if (problem.status !== 404) throw problem;
+  });
+  const { asks, more, ...body } = row.body;
+  await keepTicket(work.db, Object.assign(row, { state: 3, call: "", body }));
+}
+
+async function guestForm({ db, bot }, name, key, values, member) {
+  if (name !== "tk") return null;
+  const [what, id = ""] = key.split(":"), { card } = drawing(bot), say = (data) => ({ type: 4, data });
+  if (what === "close") return form(`tk|nyx|shut:${id}`, "Close this ticket", [{ id: "text", label: "Why", about: "The other side sees it. You can leave it empty", most: 500, long: true }]);
+  if (what !== "new") return null;
+  const topic = topicsOf(bot).find((t) => t.id === (id || (values.list || [])[0]) && t.on);
+  if (bot.desk.shut) return say(card("off", "Tickets are paused", [clean(bot.desk.shutSay || SHUT, 400)]));
+  if (!topic) return say(card("no", "This topic is gone", ["Pick another one."], [], RED));
+  const open = await db.prepare("SELECT COUNT(*) AS n FROM tickets WHERE user = ? AND state = 1").bind(member.user.id).first();
+  if (open.n >= bot.desk.most) return say(await hasOpen(db, bot, member.user.id));
+  if (topic.asks.length === 0) return null;
+  return form(`tk|nyx|made:${topic.id}`, topic.name.slice(0, 45), topic.asks.slice(0, 5).map(([label_, long, must], i) => ({ id: "a" + i, label: label_.slice(0, 45), long: !!long, must: !!must, most: long ? 1000 : 100 })));
+}
+
+async function guest(ctx, member, name, key, values) {
+  const { db, bot, secret, later } = ctx, draw = drawing(bot), { card, button, face } = draw, { user } = member, [what, id = ""] = key.split(":"), guild = bot.place.guild, { built } = bot;
+  if (name === "faq") {
+    const { asked, ids } = built, work = { bot, plan: planOf(bot), guild: { name: built.name }, built, layout: { rooms: Object.keys(ids).map((one) => ({ id: one })), groups: [] } }, one = askedIn({ ...work, plan: { ...work.plan, asked } }).find(([i]) => String(i) === (values.list || [])[0]);
+    return one ? card("search", clean(one[1], 100), [one[2]]) : draw.bad("This answer isn't there anymore. Pick another question.");
+  }
+  if (name === "role" || name === "gate") {
+    const role = name === "gate" ? built.ids["@member"] : key, called = name === "gate" ? "" : Object.hasOwn(built.pick, role) ? built.pick[role] : undefined, has = (member.roles || []).includes(role);
+    if (!role || (name === "role" && called === undefined)) throw trouble("This button is old. Tell the team about it.");
+    if (name === "gate" && has) return card("ok", "You're in already", ["You can see everything here."], [], GREEN);
+    const back = await discord(await unseal(bot.rows.token, secret), has ? "DELETE" : "PUT", `/guilds/${guild}/members/${user.id}/roles/${role}`);
+    if (!back.ok) {
+      later(() => alarm(bot, secret, "A button for a role doesn't work", back.status === 404 ? "The role was deleted. Type /server build and press Update my server to make it again." : "The bot isn't allowed to give it. In Discord, open Server Settings, Roles, and drag the bot's role above it."));
+      throw trouble("That didn't work. The team knows about it now.");
+    }
+    if (name === "gate") return card("ok", "Thanks, you're in", ["You can see everything now."], [], GREEN);
+    return has ? card("off", clean(called, 80), ["You don't get pinged for it anymore."]) : card("bell", clean(called, 80), ["You get pinged for it from now on. Press the button again to stop."], [], GREEN);
+  }
+
+  // from here on it's about tickets
+  const crew = crewIn(bot, member), needCrew = () => {
+    if (!crew) throw trouble("Only the team can do that.");
+  };
+  if (what === "new" || what === "made") {
+    const topic = topicsOf(bot).find((t) => t.id === (id || (values.list || [])[0]) && t.on);
+    if (!topic || bot.desk.shut) throw trouble("This topic is gone. Pick another one.");
+    return openTicket(ctx, member, topic, topic.asks.map(([q], i) => [q, String(values["a" + i] || "").trim().slice(0, 1000)]));
+  }
+  const row = await oneTicket(db, id), ctx2 = { db, bot, secret };
+  if (!crew && user.id !== row.user) throw trouble("Only the team and whoever opened it can do that.");
+  if (what === "shut") {
+    if (row.state !== 1) throw trouble("It's closed already.");
+    later(() => closeTicket(ctx2, row, { by: user.id, why: (values.text || "").trim().slice(0, 500) }));
+    return card("ok", "It's being closed", [bot.desk.keep === 0 ? "The channel goes away in a moment." : "One moment."], [], GREEN);
+  }
+  if (what === "again") {
+    const turned = await db.prepare("UPDATE tickets SET state = 1, closed = 0 WHERE id = ? AND state = 2").bind(row.id).run();
+    if (turned.meta.changes === 0) throw trouble(row.state === 1 ? "It's open already." : "This ticket is gone.");
+    Object.assign(row, { state: 1, closed: 0 });
+    Object.assign(row.body, { nudge: "", late: false, since: 0 });
+    const work = await workFor(ctx2, true);
+    await change(work, "PATCH", `/channels/${row.channel}`, { permission_overwrites: rulesFor(work, "ticket", { people: [row.user, ...(row.body.more || [])] }) });
+    await keepTicket(db, row);
+    later(() => quietly(() => change(work, "POST", `/channels/${row.channel}/messages`, { ...card("on", "Open again", [`<@${user.id}> opened it again.`], [], GREEN), flags: 32768 })));
+    later(() => quietly(() => change(work, "PATCH", `/channels/${row.channel}`, { name: nameFor(work, topicOf(bot, row), row) })));
+    return card("ok", "It's open again", ["Go on where you left off."], [], GREEN);
+  }
+  if (what === "call") {
+    if (row.state !== 1) throw trouble("This ticket is closed.");
+    const work = await workFor(ctx2, true);
+    if (row.call) {
+      await change(work, "DELETE", `/channels/${row.call}`).catch((problem) => {
+        if (problem.status !== 404) throw problem;
+      });
+      row.call = "";
+    } else row.call = (await besideTickets(work, { name: styled(work.plan, { see: "call", icon: "\u{1F4DE}", name: `Ticket ${fourOf(row.id)}` }), type: 2, permission_overwrites: rulesFor(work, "ticket", { people: [row.user, ...(row.body.more || [])], voice: true }) })).id;
+    await keepTicket(db, row);
+    later(() => quietly(() => showTicket(work, row)));
+    return row.call ? card("bell", "The call is ready", [`Join <#${row.call}>. Only you and the team can see it.`], [[{ type: 2, style: 5, label: "Join", url: `https://discord.com/channels/${guild}/${row.call}` }]], GREEN) : card("ok", "The call is over", ["Its channel is gone."], [], GREEN);
+  }
+  needCrew();
+  const go = (label_, spot, to, style) => button(label_, spot, `tk|nyx|${to}`, style);
+  if (what === "gone") {
+    if (row.state === 3) throw trouble("It's gone already.");
+    const work = await workFor(ctx2, true);
+    if (row.state === 1) return card("warn", "It's still open", ["Close it first, then you can delete it."], [], RED);
+    later(() => quietly(() => dropTicket(work, row)));
+    return card("ok", "It's being deleted", ["The channel goes away in a moment."], [], GREEN);
+  }
+  let said = "";
+  if (what === "claim") {
+    row.staff = row.staff === user.id ? "" : user.id;
+    await keepTicket(db, row);
+    later(async () => quietly(async () => showTicket({ bot, token: await unseal(bot.rows.token, secret) }, row)));
+    said = row.staff ? "It's yours now." : "Someone else can take it now.";
+  } else if (what === "add") {
+    if (row.state !== 1) throw trouble("This ticket is closed.");
+    const [who] = values.list || [], work = await workFor(ctx2, true);
+    if (!who || who === row.user) throw trouble("They're in this ticket already.");
+    row.body.more = [...new Set([...(row.body.more || []), who])].slice(0, 20);
+    await change(work, "PUT", `/channels/${row.channel}/permissions/${who}`, { type: 1, allow: String(may("view send history links files inside") & work.guild.can), deny: "0" });
+    await keepTicket(db, row);
+    later(() => quietly(() => discord(work.token, "POST", `/channels/${row.channel}/messages`, { ...card("player", "Someone new is here", [`<@${user.id}> added <@${who}>.`]), flags: 32768, allowed_mentions: { parse: [], users: [who] } })));
+    said = `<@${who}> can see it now.`;
+  } else if (what === "give") {
+    const role = ["customer", "tester"].includes(key.split(":")[2]) && built.ids["@" + key.split(":")[2]];
+    if (!role) throw trouble("This role is gone.");
+    const back = await discord(await unseal(bot.rows.token, secret), "PUT", `/guilds/${guild}/members/${row.user}/roles/${role}`);
+    if (!back.ok) throw trouble(back.status === 404 ? "They aren't in this server anymore, or the role is gone." : "The bot isn't allowed to give this role. Drag its own role above it in the server settings.");
+    said = `<@${row.user}> has <@&${role}> now.`;
+  }
+  const gives = [["customer", "Make them a customer"], ["tester", "Make them a tester"]].filter(([one]) => built.ids["@" + one]);
+  return card("gear", `Ticket ${row.id}`, [`Opened by <@${row.user}> <t:${row.made}:R>.${row.staff ? ` <@${row.staff}> takes care of it.` : " Nobody has taken it yet."}`, said && `${face("ok")} ${said}`], [
+    [go(row.staff === user.id ? "Give it back" : "Take it", "star", "claim:" + row.id, row.staff === user.id ? 2 : 1), button("Their keys", "key", "tk|nyx|keys:" + row.id), ...gives.map(([one, words], i) => go(words, i ? "trial" : "gift", `give:${row.id}:${one}`))],
+    [{ type: 5, custom_id: "tk|nyx|add:" + row.id, placeholder: "Add someone to this ticket", min_values: 1, max_values: 1 }],
+  ]);
+}
+
+// asks when it gets quiet, closes what nobody needs, and deletes what was closed long enough
+async function tend(db, secret) {
+  const { n, open } = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(state < 3), 0) AS open FROM tickets").first(), now = Math.floor(Date.now() / 1000);
+  if (n === 0 || !(await claim(db, 17, now, 600))) return;
+  await db.prepare("DELETE FROM tickets WHERE state = 3 AND closed < ? AND id < (SELECT MAX(id) FROM tickets)").bind(now - 180 * DAY).run();
+  if (open === 0) return;
+  const bot = await loadBot(db);
+  if (!bot.app || !bot.place) return;
+  const { results } = await db.prepare("SELECT * FROM tickets WHERE state IN (1, 2) ORDER BY id LIMIT 500").all(), ctx = { db, bot, secret }, work = await workFor(ctx), { desk } = bot, { guild } = work;
+  let left = gate ? 50 : 6;
+  for (const raw of results) {
+    if (left <= 0) return;
+    const row = { ...raw, body: parse(raw.body, {}) }, here = guild.channels.find((c) => c.id === row.channel);
+    if (!here) {
+      if (now - row.made < 300) continue;
+      const { asks, more, ...body } = row.body;
+      await keepTicket(db, { ...row, state: 3, closed: row.closed || now, body });
+      if (row.call && guild.channels.some((c) => c.id === row.call)) await quietly(() => change(work, "DELETE", `/channels/${row.call}`));
+      continue;
+    }
+    if (row.state === 2) {
+      if (desk.keep <= 900 && now - row.closed > desk.keep * DAY) {
+        left--;
+        await quietly(() => dropTicket(work, row));
+      }
+      continue;
+    }
+    if (desk.quiet === 0) continue;
+    const last = here.last_message_id && here.last_message_id !== row.body.nudge ? Number((BigInt(here.last_message_id) >> 22n) + 1420070400000n) / 1000 : row.body.nudge ? 0 : row.made, idle = last > 0 ? now - last : Infinity;
+    if (row.body.nudge && last > 0) {
+      Object.assign(row.body, { nudge: "", late: false, since: 0 });
+      await keepTicket(db, row);
+    }
+    if (row.body.nudge && !row.body.late && now - row.body.asked >= DAY) {
+      left -= 2;
+      await quietly(() => closeTicket(ctx, row, { why: "Nobody wrote anymore." }));
+    } else if (row.body.nudge ? row.body.late && now - row.body.asked >= Math.max(1, desk.quiet - 1) * DAY : idle > Math.max(0.5, desk.quiet - 1) * DAY) {
+      left -= 2;
+      await quietly(async () => {
+        // when the one who opened it wrote last, the team has to answer. That's never closed by itself
+        const seen = row.body.nudge ? null : await discord(work.token, "GET", `/channels/${row.channel}/messages?limit=1`), [newest] = (seen && seen.ok && seen.data) || [], late = !!row.body.nudge || (!!newest && ((newest.author || {}).id === row.user || String(newest.id) === row.body.card));
+        const { card, button } = drawing(bot), { roles } = pinged(bot, row).allowed, close = [[button("Close it", "off", "tk|nyx|close:" + row.id)]], words = late ? card("time", "This one still waits for an answer", [`<@${row.user}> wrote <t:${Math.floor(row.body.since || now - idle)}:R>, and nobody from the team has answered yet.`], close) : card("time", "Do you still need this?", [`<@${row.user}>, nobody has written here for a while. If nobody does, this ticket closes <t:${now + DAY}:R>.`], close);
+        const ping = late ? roles.map((id) => `<@&${id}>`).join(" ") : "", back = await discord(work.token, "POST", `/channels/${row.channel}/messages`, { flags: 32768, allowed_mentions: late ? { parse: [], roles } : { parse: [], users: [row.user] }, components: [...(ping ? [{ type: 10, content: ping }] : []), ...words.components] });
+        if (back.ok) await keepTicket(db, { ...row, body: { ...row.body, nudge: String(back.data.id), asked: now, late, since: Math.floor(row.body.since || now - idle) } });
+      });
+    }
+  }
+}
+
+// only on an own host: the live connection says who joins a call
+const waiters = new Map(), hears = (bot) => !!bot.app && !!bot.place && bot.built.guild === bot.place.guild && !!bot.built.ids.wait && bot.desk.alert;
+async function waits(db, secret, { user, name, channel }) {
+  const bot = await loadBot(db), { ids } = bot.built, now = Date.now(), to = ids.crew || (bot.place && bot.place.log);
+  if (!hears(bot) || !channel || channel !== ids.wait || !to || now - (waiters.get(user) || 0) < 300000) return;
+  if (waiters.size > 1000) waiters.clear();
+  waiters.set(user, now);
+  const role = pinged(bot, { user }).allowed.roles, { card } = drawing(bot);
+  await discord(await unseal(bot.rows.token, secret), "POST", `/channels/${to}/messages`, { flags: 32768, allowed_mentions: { parse: [], roles: role }, components: [...(role.length > 0 ? [{ type: 10, content: role.map((id) => `<@&${id}>`).join(" ") }] : []), ...card("bell", "Someone is waiting", [`<@${user}> (${clean(name, 40)}) is in <#${channel}>. Join a support call and drag them over.`]).components] });
+}
+
+// goes on with a build that had to wait for Discord, or that was cut off when the server stopped
+async function carryOn(db, secret) {
+  const row = await db.prepare("SELECT value FROM bot WHERE name = 'built'").first(), was = row ? parse(row.value, null) : null, now = Math.floor(Date.now() / 1000);
+  if (!was || !((was.state === "waiting" && was.until <= now) || (was.state === "going" && now - was.at > 90))) return;
+  const bot = await loadBot(db);
+  if (!bot.app || !bot.place || bot.built.guild !== bot.place.guild) return;
+  let state = await buildOn({ db, bot, secret }, { back: was.back, most: gate ? 30 : 12 });
+  for (let n = 0; gate && state.state === "going" && n < 100; n++) state = await buildOn({ db, bot, secret }, { back: was.back });
+  if (state.state === "done" || state.state === "undone") await logged(bot, secret, "settings", was.by || "The bot", serverEntry(bot, state));
+}
+
+async function act({ db, request, bot, secret, me, chief, pings, draw, later, show }, name, id, values, more = {}) {
+  const tell = (say, kind = "keys") => later(() => logged(bot, secret, kind, `<@${me}>`, say));
+  if (name === "server" || name === "srv") return builder({ db, request, bot, secret, me, chief, later, tell, show }, String(more.key || "go:home"), values);
   if (name === "settings" || name === "set") return settings({ db, request, bot, secret, me, chief, later, tell }, name === "set" ? String(more.key) : "go:home", values);
   const { face, button, card } = draw;
   const linked = plugged(bot), main = mainOf(bot), always = alwaysOn(bot);
@@ -4338,23 +6421,28 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
     const some = (list || []).slice(0, 3), same = await Promise.all(some.map((d) => nyxOf(db, d)));
     return some.length > 0 && `**${SERVICES[which].name} ${list.length === 1 ? "HWID" : "HWIDs"}:** ${some.map((d, i) => `\`${d.replaceAll("`", "").slice(0, 128)}\`${same[i] ? `, the same device as the Nyx ID \`${same[i]}\`` : ""}`).join("\n")}${list.length > 3 ? `\nand ${list.length - 3} more` : ""}`;
   };
+  const nobody = (k) => (k.used ? "Someone, but their name isn't known" : "Nobody yet");
   const keyCard = async (api, k, said, which = service) => {
     const go = (what) => `${what}|${which}|${k.id}`;
     const small = go("remove-sure").length <= 100, may = (what) => can(api, what, which);
-    const facts = [["Note", k.note], ["Used by", Array.isArray(k.who) || k.who === null ? "" : k.who || "Nobody yet"], ["Lasts", k.lasts], ["Time left", k.off ? "Turned off" : k.left], ...(k.extra || [])].filter(([, v]) => v !== undefined && v !== null && v !== "").map(([n, v, plain]) => `**${n}:** ${plain ? v : clean(v)}`);
-    if (Array.isArray(k.who)) facts.splice(1, 0, "**Used by:** " + (k.who.map((w) => (/^<@\d+>$/.test(w) ? w : clean(w))).join(", ") || "Nobody yet"));
+    const facts = [["Note", k.note], ["Used by", Array.isArray(k.who) || k.who === null ? "" : k.who || nobody(k)], ["Lasts", k.lasts], ["Time left", k.off ? "Turned off" : k.left], ...(k.extra || [])].filter(([, v]) => v !== undefined && v !== null && v !== "").map(([n, v, plain]) => `**${n}:** ${plain ? v : clean(v)}`);
+    if (Array.isArray(k.who)) facts.splice(1, 0, "**Used by:** " + (k.who.map((w) => (/^<@\d+>$/.test(w) ? w : clean(w))).join(", ") || nobody(k)));
     return card("key", "Key" + on(which), [said && `${face("ok")} ${said}`, `\`${k.title.replaceAll("`", "")}\``, [...facts, await devices(which, k.devices)].filter(Boolean).join("\n")], small ? [
       [k.off ? may("on") && button("Turn on", "on", go("on"), 3) : may("off") && button("Turn off", "off", go("off")), may("more") && button("Add time", "time", go("more")), k.tied && may("free") && button("Free it", "reset", go("free")), k.tied && may("ban") && button(api.banHwid ? "Ban device" : "Ban key", "ban", go("bankey"), 4), may("remove") && button("Delete", "trash", go("remove"), 4)],
       [may("edit") && button("Change", "note", go("edit")), may("premium") && button(k.premium ? "Make it standard" : "Make it premium", "star", go(k.premium ? "standard" : "premium")), ...home()],
     ] : [home()], k.off ? RED : EMBER);
   };
+  let now = null;
   const reload = async (api, key, said, which = service) => {
-    const k = await api.get(key);
+    const k = now = await api.get(key);
     if (!k) throw trouble("This key is gone.");
     return keyCard(api, k, said, which);
   };
+  // how a key was before something changes it, for the staff log
+  const before = async (api, key, kind = "keys") => (watched(bot, kind) ? quietly(() => api.get(key), null) : null);
+  const same = async (list) => Promise.all((list || []).map(async (hwid) => ({ hwid, nyx: await quietly(() => nyxOf(db, hwid), "") })));
   const keyList = (title, lists, { rows = [], note, empty } = {}) => {
-    const all = lists.length > 1, full = lists.filter((l) => l.keys.length > 0), most = Math.floor(25 / Math.max(1, full.length)), about = (k) => [k.note, k.off ? "Turned off" : k.left].filter(Boolean).join(", ");
+    const all = lists.length > 1, full = lists.filter((l) => l.keys.length > 0), most = Math.floor(25 / Math.max(1, full.length)), about = (k) => [k.note, [k.who].flat().find((w) => w && !/^<@/.test(w)), k.off ? "Turned off" : k.left].filter(Boolean).join(", ");
     const options = full.flatMap((l) => l.keys.filter((k) => `${l.id}:${k.id}`.length <= 100).slice(0, most).map((k) => ({ label: k.title.slice(0, 100), value: `${l.id}:${k.id}`, description: [all && SERVICES[l.id].name, about(k)].filter(Boolean).join(", ").slice(0, 100) || undefined })));
     const part = (l) => `${all ? `**${SERVICES[l.id].name}**${l.head ? `, ${l.head}` : ""}\n` : ""}` + l.keys.slice(0, 25).map((k) => `\`${k.title.slice(0, 40).replaceAll("`", "")}\` ${clean(about(k), 80)}`).join("\n");
     return card("list", title, [full.map(part).join("\n\n") || empty || "Nothing here yet.", note], [
@@ -4384,8 +6472,8 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
       blocked: `${face("ban")} **${big(shut)}** blocked`, trials: (alone || tests.n > 0) && `${face("trial")} **${tests.n}** ${tests.n === 1 ? "free trial" : "free trials"}`,
       runs: add("starts") > 0 && `${face("rocket")} **${big(add("starts"))}** starts in all`,
     };
-    const all = { new: ["new", alone ? "new|nyx" : "new|all", 3], find: ["search", alone ? "find|nyx" : "find|all"], keys: ["key", alone ? "keys|nyx|0" : "keys|all|0"], online: ["online", alone ? "online|nyx" : "online|all"], stats: ["stats", "stats|nyx|1"], players: ["player", "players||0"], ban: ["ban", "ban", 4], bans: ["off", alone ? "bans|nyx|0" : "bans|all|0"], say: ["bell", "post|nyx|list"], refresh: ["refresh", "panel|nyx"] };
-    const buttons = Object.keys(BUTTONS).filter((b) => bot.look.buttons.includes(b) && !(always && ((b === "new" && !does(bot, always, "make")) || (b === "keys" && !does(bot, always, "list"))))).map((b) => button(BUTTONS[b], ...all[b]));
+    const all = { new: ["new", alone ? "new|nyx" : "new|all", 3], find: ["search", alone ? "find|nyx" : "find|all"], keys: ["key", alone ? "keys|nyx|0" : "keys|all|0"], online: ["online", alone ? "online|nyx" : "online|all"], stats: ["stats", "stats|nyx|1"], players: ["player", "players||0"], ban: ["ban", "ban", 4], bans: ["off", alone ? "bans|nyx|0" : "bans|all|0"], say: ["bell", "post|nyx|list"], server: ["server", "srv|nyx|go:home"], refresh: ["refresh", "panel|nyx"] };
+    const buttons = Object.keys(BUTTONS).filter((b) => bot.look.buttons.includes(b) && (b !== "server" || chief) && !(always && ((b === "new" && !does(bot, always, "make")) || (b === "keys" && !does(bot, always, "list"))))).map((b) => button(BUTTONS[b], ...all[b]));
     if (chief) buttons.push(button("Settings", "gear", "set|nyx|go:home"));
     const names = others.map((s) => `**${SERVICES[s].name}**`), marks = others.map((s) => draw.logo(s === "custom" ? "api" : s)).filter(Boolean).join("");
     return card("nyx", wording(bot, "panel"), [
@@ -4433,7 +6521,7 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
       const dm = line.ok && await discord(token, "POST", `/channels/${line.data.id}/messages`, { ...card(front(bot, "gift"), wording(bot, "gift", gift), [block, lasts > 0 || bot.look.words.gifted ? wording(bot, "gifted", gift) && `${face(front(bot, "gifted"))} ${wording(bot, "gifted", gift)}` : `${face(front(bot, "gifted"))} Works forever.`], [], GREEN), flags: 32768 });
       sent = dm && dm.ok ? `${face("gift")} Sent to <@${values.for}>.` : `${face("no")} <@${values.for}> doesn't take DMs, so send it yourself.`;
     }
-    tell(`made ${many}${label}, ${long}${values.for ? `, for <@${values.for}>` : ""}`);
+    tell(madeEntry(bot, service, { made, lasts, note, place, person: values.for, on: label }));
     return card("ok", (made.length === 1 ? "Your new key" : "Your new keys") + label, [block, `${face("time")} **${long}**${note ? `\n${face("note")} ${api.noNotes ? `${SERVICES[service].name} doesn't keep notes.` : clean(note, 60)}` : ""}`, made.length < count && `${face("warn")} Only ${made.length} of ${count} worked. Try again for the rest.`, sent, service === "nyx" && "-# Copy it now. The server only keeps a scrambled version."], [[button("Another one", "new", `new|${linked.length > 1 ? "all" : service}`, 3), ...home()]], GREEN);
   }
 
@@ -4483,26 +6571,28 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
   if (name === "premium" || name === "standard") {
     const api = await open();
     needs(api, "premium");
+    const was = await before(api, more.key);
     await api.premium(more.key, name === "premium");
-    tell(`made a key ${name}${label}`);
+    tell(() => keyEntry(bot, service, { spot: "star", did: `made a key ${name}${label}`, was, now }));
     return reload(api, more.key, `It's a ${name} key now.`);
   }
 
   if (name === "edit") {
     const api = await open();
     needs(api, "edit");
-    const next = edited(values);
+    const next = edited(values), was = await before(api, more.key);
     await api.edit(more.key, next);
-    tell(`changed a key${label}`);
+    tell(() => keyEntry(bot, service, { spot: "note", did: `changed a key${label}`, was, now, changed: true }));
     return reload(api, more.key, "Saved.");
   }
 
   if (["on", "off", "free"].includes(name)) {
     const api = await open();
     needs(api, name);
+    const was = await before(api, more.key);
     await api[name](more.key);
     const said = { on: "Turned on.", off: "Turned off.", free: "Someone else can use it now." }[name];
-    tell({ on: "turned a key on", off: "turned a key off", free: "freed a key" }[name] + label);
+    tell(() => keyEntry(bot, service, { spot: { on: "on", off: "off", free: "reset" }[name], did: `${{ on: "turned on", off: "turned off", free: "freed" }[name]} a key${label}${name === "free" ? ", so someone else can use it" : ""}`, was, now, freed: name === "free", color: { on: GREEN, off: RED }[name] }));
     return reload(api, more.key, said);
   }
 
@@ -4510,8 +6600,9 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
     const api = await open(), add = seconds(values.time);
     needs(api, "more");
     if (add === 0) throw trouble("Type how much time to add, like 7d.");
+    const was = await before(api, more.key);
     await api.more(more.key, add);
-    tell(`added ${sayTime(add)} to a key${label}`);
+    tell(() => keyEntry(bot, service, { spot: "time", did: `added ${sayTime(add)} to a key${label}`, was, now, added: true }));
     return reload(api, more.key, `Added ${sayTime(add)}.`);
   }
 
@@ -4520,18 +6611,19 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
   if (name === "remove-sure") {
     const api = await open();
     needs(api, "remove");
+    const was = await before(api, more.key);
     await api.remove(more.key);
-    tell("deleted a key" + label);
+    tell(keyEntry(bot, service, { spot: "trash", did: "deleted a key" + label, was, gone: true, color: RED }));
     return card("ok", "Key deleted", ["It doesn't open anything anymore."], [home()], GREEN);
   }
 
   if (name === "bankey") {
     const api = await open();
     needs(api, "ban");
-    const lasts = seconds(values.time, 0);
-    await api.ban(more.key, { reason: (values.reason || "").trim(), lasts });
+    const lasts = seconds(values.time, 0), reason = (values.reason || "").trim(), was = await before(api, more.key, "bans");
+    await api.ban(more.key, { reason, lasts });
     const what = api.banHwid ? "HWID" : "key";
-    tell(api.banHwid ? `banned the HWID of a key${label}` : `banned a key${label}`, "bans");
+    tell(async () => keyEntry(bot, service, { spot: "ban", did: api.banHwid ? `banned the HWID of a key${label}` : `banned a key${label}`, was, now, ban: { lasts, reason, devices: api.banHwid ? await same((was || now || {}).devices) : [] }, color: RED }), "bans");
     return reload(api, more.key, `${SERVICES[service].name} ${what} banned, ${lasts > 0 ? sayTime(lasts) : "permanently"}.`);
   }
 
@@ -4547,7 +6639,7 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
       ...back.unknown.map((id) => `${face("warn")} **${SERVICES[id].name}** doesn't know a HWID of theirs yet. Once they used a key, open it and press **Ban device**.`),
       ...back.missing.map((m) => `${face("warn")} ${clean(m.say)}`),
     ].filter(Boolean).join("\n");
-    tell(`blocked **${kind}${clean(called)}**, ${long}${reason ? ": " + clean(reason) : ""}`, "bans");
+    tell(() => blockEntry(db, bot, back, { lasts, reason }), "bans");
     return card("ban", "Blocked", [`**${kind}${clean(called)}**\n**Time:** ${long}\n**Reason:** ${clean(reason || NO_REASON)}`, back.what && (logged ? "They see this the next time they start your script. With **Analytics** turned on, also while they're playing." : back.at.length === 0 && "This only counts once your script has the **player log**."), also], [[back.what && button("Undo", "unban", `unban|nyx|${back.what}`), ...home()]], RED);
   }
 
@@ -4557,15 +6649,13 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
     else if (service === "all") service = "nyx";
     const label = on(service);
     const done = await unshut(ctx, key, service);
+    tell(() => freeEntry(db, bot, done, service, label), "bans");
     if (done.there) {
-      tell(`unblocked the HWID **${clean(cut(key))}** on ${done.there.join(" and ")}`, "bans");
       return card("unban", "Unblocked", [`This HWID can be used on **${done.there.join("** and **")}** again.`], [home()], GREEN);
     }
     if (done.name) {
-      tell(`unblocked **${clean(done.name)}**`, "bans");
       return card("unban", "Unblocked", [`**${clean(done.name)}** can use your script again.`], [[button("Blocked", "off", `bans|${linked.length > 1 ? "all" : "nyx"}|0`), ...home()]], GREEN);
     }
-    tell("unbanned a device" + label, "bans");
     return card("unban", "Unbanned", [`This ${SERVICES[service].name} HWID can be used again. Keys that were turned off stay off.`], [home()], GREEN);
   }
 
@@ -4616,9 +6706,10 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
     ], p.userOff || p.deviceOff ? RED : EMBER);
   }
   if (name === "player") {
-    if (String(values.pick).includes(":")) return person(...split(values.pick));
-    const back = await own({ do: "players", find: values.pick });
-    const one = back.players.find((p) => p.user === values.pick);
+    const who = String(values.pick || more.key);
+    if (who.includes(":")) return person(...split(who));
+    const back = await own({ do: "players", find: who });
+    const one = back.players.find((p) => p.user === who);
     if (!one) throw trouble("This player isn't on the list anymore.");
     return player(one);
   }
@@ -4649,7 +6740,7 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later }, 
     const row = await db.prepare("SELECT devices.id FROM trials LEFT JOIN devices ON devices.hash = trials.device WHERE trials.device = ?").bind(device).first();
     if (!row) throw trouble("This device had no trial.");
     await own({ do: "again", id: device });
-    tell(`gave the Nyx ID \`${row.id || "?"}\` a new free trial`, "trials");
+    tell(() => whoEntry(db, bot, { spot: "trial", did: `gave the Nyx ID \`${row.id || "?"}\` a new free trial`, what: "d" + device }), "trials");
     return card("trial", "New free trial", [`The Nyx ID \`${row.id || "?"}\` can start again from zero.`], [home()], GREEN);
   }
   throw trouble("This button is from an older version. Open /panel again.");
@@ -4669,7 +6760,7 @@ async function desk({ db, request, secret, later }, ask) {
     if (need && !allows(bot, api, id, need)) throw cannot(need, id);
     return api;
   };
-  const tell = (text, kind = "keys") => later(() => logged(bot, secret, kind, `**Nyx app:** ${text}`));
+  const by = words(ask.by, 40), tell = (say, kind = "keys") => later(() => logged(bot, secret, kind, by ? `**${clean(by)}** in the Nyx app` : "**Nyx app**", say));
   const on = (id) => (linked.length > 1 ? ` on ${SERVICES[id].name}` : ""), says = (missing) => missing.map((m) => ({ at: m.id, say: m.say }));
   const full = async (k) => k && { ...k, same: k.devices && k.devices.length > 0 ? await Promise.all(k.devices.slice(0, 10).map((d) => nyxOf(db, d))) : [] };
 
@@ -4725,36 +6816,29 @@ async function desk({ db, request, secret, later }, ask) {
   if (what === "make") {
     const { service } = ask, api = await open(service, "make"), count = Number(ask.count || 1), lasts = seconds(words(ask.time)), note = words(ask.note, 60);
     if (!Number.isInteger(count) || count < 1 || count > MOST_KEYS) throw trouble(`Make 1 to ${MOST_KEYS} keys at a time.`);
-    const made = await api.make({ count, lasts, note, place: words(ask.place) || spotOf(bot, service) });
-    tell(`made ${made.length === 1 ? "a key" : made.length + " keys"}${on(service)}, ${lasts > 0 ? sayTime(lasts) : "Lifetime"}`);
+    const place = words(ask.place) || spotOf(bot, service), made = await api.make({ count, lasts, note, place });
+    tell(madeEntry(bot, service, { made, lasts, note, place, on: on(service) }));
     return ok({ made, lasts: lasts > 0 ? sayTime(lasts) : "Lifetime" });
   }
 
   if (what === "change") {
     const { service, act: way } = ask, id = words(ask.id, 300), values = ask.values && typeof ask.values === "object" ? Object.fromEntries(Object.entries(ask.values).map(([k, v]) => [k, words(v)])) : {};
     if (!["on", "off", "free", "more", "ban", "premium", "standard", "edit", "remove"].includes(way)) return answer({ ok: false, message: "Unknown request." }, 400);
-    const api = await open(service, way === "standard" ? "premium" : way);
-    if (way === "more") {
-      const add = seconds(values.time);
-      if (add === 0) throw trouble("Type how much time to add, like 7d.");
-      await api.more(id, add);
-      tell(`added ${sayTime(add)} to a key${on(service)}`);
-    } else if (way === "ban") {
-      const lasts = seconds(values.time, 0);
-      await api.ban(id, { reason: values.reason || "", lasts });
-      tell(`banned ${api.banHwid ? "the HWID of a key" : "a key"}${on(service)}`, "bans");
-    } else if (way === "edit") {
-      await api.edit(id, edited(values));
-      tell(`changed a key${on(service)}`);
-    } else if (way === "premium" || way === "standard") {
-      await api.premium(id, way === "premium");
-      tell(`made a key ${way}${on(service)}`);
-    } else {
-      await api[way](id);
-      tell({ on: "turned a key on", off: "turned a key off", free: "freed a key", remove: "deleted a key" }[way] + on(service));
-      if (way === "remove") return ok({ gone: true });
-    }
-    return ok({ key: await full(await quietly(() => api.get(id), null)) });
+    const api = await open(service, way === "standard" ? "premium" : way), add = way === "more" ? seconds(values.time) : 0, lasts = way === "ban" ? seconds(values.time, 0) : 0, next = way === "edit" ? edited(values) : null;
+    if (way === "more" && add === 0) throw trouble("Type how much time to add, like 7d.");
+    const kind = way === "ban" ? "bans" : "keys", was = watched(bot, kind) ? await quietly(() => api.get(id), null) : null, entry = (what, more = {}) => ({ did: what + on(service), was, now, ...more });
+    if (way === "more") await api.more(id, add);
+    else if (way === "ban") await api.ban(id, { reason: values.reason || "", lasts });
+    else if (way === "edit") await api.edit(id, next);
+    else if (way === "premium" || way === "standard") await api.premium(id, way === "premium");
+    else await api[way](id);
+    const now = way === "remove" ? null : await full(await quietly(() => api.get(id), null));
+    tell(async () => keyEntry(bot, service, {
+      more: () => entry(`added ${sayTime(add)} to a key`, { spot: "time", added: true }), edit: () => entry("changed a key", { spot: "note", changed: true }), premium: () => entry("made a key premium", { spot: "star" }), standard: () => entry("made a key standard", { spot: "star" }),
+      ban: () => entry(`banned ${api.banHwid ? "the HWID of a key" : "a key"}`, { spot: "ban", color: RED, ban: { lasts, reason: values.reason || "", devices: api.banHwid ? ((now || was || {}).devices || []).map((hwid, i) => ({ hwid, nyx: ((now || {}).same || [])[i] || "" })) : [] } }),
+      on: () => entry("turned on a key", { spot: "on", color: GREEN }), off: () => entry("turned off a key", { spot: "off", color: RED }), free: () => entry("freed a key", { spot: "reset", freed: true }), remove: () => entry("deleted a key", { spot: "trash", gone: true, color: RED }),
+    }[way]()), kind);
+    return ok(way === "remove" ? { gone: true } : { key: now });
   }
 
   const forApp = (job) => (bot.look.jobs.includes("app") && job) || "";
@@ -4780,7 +6864,7 @@ async function desk({ db, request, secret, later }, ask) {
   if (what === "version") {
     if (ask.set && typeof ask.set === "object") {
       const rule = await setRelease(db, ask.set);
-      tell(rule.oldest ? `${rule.tell ? "tells" : "stops"} copies of the script older than **${clean(rule.oldest)}**` : "lets every version of the script work", "settings");
+      tell(releaseEntry(rule), "settings");
     }
     return ok(await versions(db));
   }
@@ -4792,19 +6876,19 @@ async function desk({ db, request, secret, later }, ask) {
 
   if (what === "ban") {
     const lasts = seconds(words(ask.time), 0), reason = words(ask.reason), back = await shut(ctx, words(ask.who, 130), { reason, lasts }), kind = back.hwid ? (back.nyx ? "Nyx ID " : "HWID ") : back.what[0] === "d" ? "Nyx ID " : "", name = kind + (back.hwid && !back.nyx ? cut(back.hwid) : back.name);
-    tell(`blocked **${clean(name)}**, ${lasts > 0 ? sayTime(lasts) : "Permanent"}${reason ? ": " + clean(reason) : ""}`, "bans");
+    tell(() => blockEntry(db, bot, back, { lasts, reason }), "bans");
     return ok({ name, same: back.hwid ? back.nyx : "", also: back.at.map((g) => ({ name: SERVICES[g.id].name, n: g.n, keys: g.keys === true, sure: g.sure })), unknown: back.unknown.map((id) => SERVICES[id].name), missing: says(back.missing) });
   }
 
   if (what === "unban") {
     const [first, ...rest] = words(ask.id, 200).split(":"), known = Object.hasOwn(SERVICES, first) && rest.length > 0, service = known ? at(first) : "nyx", back = await unshut(ctx, known ? rest.join(":") : first, service);
-    tell(back.name ? `unblocked **${clean(back.name)}**` : back.there ? `unblocked a HWID on ${back.there.join(" and ")}` : `unbanned a device${on(service)}`, "bans");
+    tell(() => freeEntry(db, bot, back, service, on(service)), "bans");
     return ok({ name: back.name || "", there: back.there || [] });
   }
 
   if (what === "plug" || what === "unplug") {
     const back = await botAdmin(request, db, { ...(ask.values && typeof ask.values === "object" ? ask.values : {}), do: what, id: ask.id }, secret);
-    if (back.ok) tell(`${what === "plug" ? "connected" : "disconnected"} ${SERVICES[ask.id].name}`, "settings");
+    if (back.ok) tell({ spot: "gear", did: `${what === "plug" ? "connected" : "disconnected"} **${SERVICES[ask.id].name}**` }, "settings");
     return back;
   }
 
@@ -4815,6 +6899,31 @@ async function desk({ db, request, secret, later }, ask) {
     if (key.startsWith("form:")) return ok({ form: settingsForm(bot, key.slice(5)).data });
     const { components } = signed(await settings({ db, request, bot, secret, me: "", chief: true, later, tell }, key, values));
     return ok({ card: components, bot: bot.app.name, said: bot.said, page: bot.page, colors: Object.fromEntries(Object.entries(THEMES).map(([id, [, color]]) => [id, hex(color)])) });
+  }
+
+  if (what === "server") {
+    if (!bot.app || !bot.place) throw trouble("Building a server needs a Discord bot. This one has none yet.");
+    const key = words(ask.key, 120) || "go:home", from = ask.values && typeof ask.values === "object" ? ask.values : {}, values = {}, list = Array.isArray(from.list) ? from.list.filter((x) => typeof x === "string").slice(0, 150) : null;
+    for (const [k, v] of Object.entries(from)) if (typeof v === "string") values[k] = v.slice(0, k === "text" ? 3000 : 1000);
+    if (list) values.list = list;
+    if (from.picture && typeof from.picture === "object") values.picture = { type: from.picture.type, data: from.picture.data, part: from.picture.part === 0 ? 0 : 1, last: from.picture.last === true };
+    const now_ = (state) => ({ state: state.state, back: state.back, done: state.did.length, all: Math.max(state.all, state.did.length), why: state.why, until: state.until, problems: state.problems, ids: Object.keys(state.ids) });
+    if (key === "look") {
+      const row = await db.prepare("SELECT wait FROM pace WHERE id = 16").first();
+      return ok({ now: now_(bot.built), busy: !!row && row.wait > now, card: signed(builtCard(bot, now_(bot.built))).components, bot: bot.app.name });
+    }
+    if (key.startsWith("own:")) {
+      const row = await db.prepare("SELECT type, data FROM pictures WHERE name = ?").bind(key.slice(4)).first();
+      if (!row) throw trouble("This picture is gone.");
+      return ok({ picture: row });
+    }
+    if (key.startsWith("form:")) {
+      const one = builderForm(bot, key.slice(5), (list || [])[0]);
+      if (!one) throw trouble("That's as many as fit.");
+      return ok({ form: one.data });
+    }
+    const { components } = signed(await builder({ db, request, bot, secret, me: "", chief: true, later, tell, show: async () => {} }, key, values));
+    return ok({ card: components, bot: bot.app.name, said: bot.said || "", page: bot.page || "", view: bot.view ? viewOf(bot.view) : null, now: now_(bot.built) });
   }
 
   if (["posts", "post", "unpost"].includes(what)) {
@@ -4830,7 +6939,7 @@ async function desk({ db, request, secret, later }, ask) {
     if (what === "unpost") {
       if (!old) throw trouble("This announcement is gone.");
       await dropPost(db, bot, secret, old);
-      if (old.state === 2) tell(`deleted the announcement **${clean(old.body.title || old.body.text, 80)}**`, "posts");
+      if (old.state === 2) tell(postEntry(bot, { ...old, message: "", state: 0 }, `deleted the announcement **${clean(old.body.title || old.body.text, 80)}**`, `Was in <#${old.channel}>`), "posts");
       return ok();
     }
     const said = ask.post && typeof ask.post === "object" ? ask.post : {}, body = written(said, old ? old.body : {}), sent = !!old && old.state === 2, called = clean(body.title || body.text, 80);
@@ -4843,11 +6952,11 @@ async function desk({ db, request, secret, later }, ask) {
     if (!sent && ask.time && !wait) throw trouble("Type how long from now, like 30m, 3h or 2d.");
     if (!sent && wait) {
       const next = await keepPost(db, { ...row, state: 1, at: now + wait, channel, body });
-      tell(`set the announcement **${called}** for <t:${next.at}:f>`, "posts");
+      tell(postEntry(bot, next, `set the announcement **${called}** for <t:${next.at}:f>`, `Goes to <#${next.channel}>`), "posts");
       return ok({ post: shape(next) });
     }
     const next = await publish(db, bot, secret, { ...row, ...(sent ? {} : { state: 0 }), channel, body });
-    tell(sent ? `changed the announcement **${called}**` : `posted the announcement **${called}** in <#${channel}>`, "posts");
+    tell(postEntry(bot, next, sent ? `changed the announcement **${called}**` : `posted the announcement **${called}** in <#${channel}>`), "posts");
     return ok({ post: shape(next), quiet: !sent && !!body.ping && !(await quietly(async () => mayPing(await unseal(bot.rows.token, secret), bot.place.guild, channel, body.ping), true)) });
   }
   return answer({ ok: false, message: "Unknown request." }, 400);
@@ -4884,18 +6993,25 @@ async function respond(ask, { request, db, bot, secret, ctx }) {
   const draw = drawing(bot);
   const say = (data) => ({ type: 4, data });
   const member = ask.member;
-  const allowed = member && bot.place && ask.guild_id === bot.place.guild && ((BigInt(member.permissions || "0") & 8n) !== 0n || (member.roles || []).some((role) => bot.place.roles.includes(role)));
+  const here = !!member && !!bot.place && ask.guild_id === bot.place.guild, open = here && (ask.type === 3 || ask.type === 5) && GUESTS.includes(String(ask.data.custom_id).split("|")[0]);
+  const allowed = here && ((BigInt(member.permissions || "0") & 8n) !== 0n || (member.roles || []).some((role) => bot.place.roles.includes(role)));
   const chief = !!member && (BigInt(member.permissions || "0") & 8n) !== 0n, pings = !!member && (BigInt(member.permissions || "0") & 131080n) !== 0n;
-  if (!allowed) return ask.type === 4 ? ({ type: 8, data: { choices: [] } }) : say(draw.bad("Only this server's script staff can use this."));
+  if (!allowed && !open) return ask.type === 4 ? ({ type: 8, data: { choices: [] } }) : say(draw.bad("Only this server's script staff can use this."));
 
   const data = ask.data, values = {};
-  let name, service = "nyx", key2 = "";
+  let name, service = "nyx", key2 = "", apart = false, visitor_ = open;
   if (ask.type === 2 || ask.type === 4) {
     let options = data.options || [];
     name = data.name;
     if (name === "key") {
       name = { make: "make", find: "find", list: "keys" }[options[0].name];
       options = options[0].options || [];
+    }
+    if (name === "server") {
+      const { name: sub, options: typed = [] } = options[0] || {}, get = (what) => (typed.find((o) => o.name === what) || {}).value;
+      key2 = sub === "picture" ? "picture:" + get("where") : "go:home";
+      if (sub === "picture") values.picture = ((data.resolved || {}).attachments || {})[get("file")];
+      options = [];
     }
     if (name === "announce" && options[0] && options[0].name === "new") {
       const typed = Object.fromEntries((options[0].options || []).map((o) => [o.name, String(o.value)]));
@@ -4922,7 +7038,19 @@ async function respond(ask, { request, db, bot, secret, ctx }) {
       else if (name === "unban") values.who = data.values[0];
       else values.pick = data.values[0];
     }
-    if (ask.type === 3) {
+    if (open) {
+      if (name === "tk" && key2.startsWith("keys:")) {
+        if (!allowed) return say(draw.bad("Your role can't see keys. An admin can change that under /settings, Channels and staff."));
+        const row = await oneTicket(db, key2.slice(5));
+        [name, service, key2, apart, visitor_] = ["find", "all", "", true, false];
+        values.key = row.user;
+      } else if (ask.type === 3) {
+        const first = await guestForm({ db, bot }, name, key2, values, member);
+        if (first) return first;
+      }
+    }
+    if (ask.type === 3 && !open) {
+      if (name === "srv" && key2.startsWith("form:")) return chief ? builderForm(bot, key2.slice(5), (values.list || [])[0]) || say(draw.bad("That's as many as fit.")) : say(draw.bad(TO_BUILD));
       if (name === "post" && key2.startsWith("form:")) {
         const id = key2.slice(5), row = id === "new" ? null : await onePost(db, id).catch(() => undefined);
         return row === undefined ? say(draw.bad("This announcement is gone.")) : postForm(row);
@@ -4937,9 +7065,19 @@ async function respond(ask, { request, db, bot, secret, ctx }) {
     }
   }
 
-  const old = ask.type === 3 || (ask.type === 5 && !!ask.message);
+  // a button below a message that everyone sees, like in the staff log, gets its own answer instead of changing that message
+  const shared = !!ask.message && Number.isInteger(ask.message.flags) && (ask.message.flags & 64) === 0;
+  const old = (ask.type === 3 || (ask.type === 5 && !!ask.message)) && !shared && !apart;
   const waiting = [], later = (work) => waiting.push(work);
-  const work = act({ db, request, bot, secret, me: (member.user || {}).id, chief, pings, draw, later }, name, service, values, { key: key2 }).catch((problem) => {
+  const put = ({ flags, ...rest }) => discord(null, "PATCH", `/webhooks/${ask.application_id}/${ask.token}/messages/@original`, { ...rest, flags: flags & 32768 });
+  // the answer itself may still be on its way, so it's tried again
+  const show = async (card) => {
+    const first = await put(card).catch(() => null);
+    if (first && first.status !== 404) return first;
+    await new Promise((done) => setTimeout(done, 1500));
+    return put(card);
+  };
+  const work = (visitor_ ? guest({ db, bot, secret, later }, member, name, key2, values) : act({ db, request, bot, secret, me: (member.user || {}).id, chief, pings, draw, later, show }, name, service, values, { key: key2 })).catch((problem) => {
     if (!problem.say) console.error(problem);
     return draw.bad(problem.say || "Something went wrong. Try again in a moment.");
   });
@@ -4958,9 +7096,7 @@ async function respond(ask, { request, db, bot, secret, ctx }) {
     return { type: old ? 7 : 4, data: body };
   }
   after(work.then(async (late) => {
-    const { flags, ...rest } = late;
-    const put = () => discord(null, "PATCH", `/webhooks/${ask.application_id}/${ask.token}/messages/@original`, { ...rest, flags: flags & 32768 });
-    await quietly(() => put().catch(put));
+    await quietly(() => show(late));
     await finish();
     if (wanted.size > 0) await quietly(async () => stock(db, bot, await unseal(bot.rows.token, secret), 5));
   }).catch((problem) => console.error(problem)));
@@ -5120,7 +7256,7 @@ async function botAdmin(request, db, ask, secret) {
         if (!problem.say) throw problem;
       }
     }
-    await db.prepare("DELETE FROM bot WHERE name NOT IN ('plugs', 'look')").run();
+    await db.prepare("DELETE FROM bot WHERE name NOT IN ('plugs', 'look', 'build', 'built', 'tickets', 'faces')").run();
     rules = null;
     if (gate) gate.restart();
     return answer({ ok: true });
@@ -5165,9 +7301,10 @@ export default {
   version: VERSION,
   moves: MOVES,
   reads: (text, secret) => unseal(text, secret).then(() => true, () => false),
-  async stash(db, { rows, app, token, place }, secret) {
+  async stash(db, { rows, app, token, place, pictures = [] }, secret) {
     await prepare(db);
-    for (const [name, value] of rows) if (CARRY.includes(name) && typeof value === "string" && (app || ["look", "bans", "base"].includes(name))) await saveBot(db, name, value);
+    for (const row of pictures) await db.prepare("INSERT OR IGNORE INTO pictures (name, type, data) VALUES (?, ?, ?)").bind(...row).run();
+    for (const [name, value] of rows) if (CARRY.includes(name) && typeof value === "string" && (app || ["look", "bans", "base", "build", "built", "tickets", "faces"].includes(name))) await saveBot(db, name, value);
     if (!app || !token) return;
     await saveBot(db, "app", app);
     await saveBot(db, "token", await seal(token, secret));
@@ -5178,6 +7315,8 @@ export default {
     }
     if (place) await saveBot(db, "place", { ...place, feedOpen: typeof place.feedOpen === "boolean" ? place.feedOpen : !!place.feed && (await isOpen(token, place.guild, place.feed).catch(() => true)) });
   },
+  // the pictures in another color, for the app's preview
+  tint: tinted,
   plain: (back) => ({ ...back, data: bare(back.data) }),
   sorry: () => ({ type: 4, data: sorry() }),
   host(own) {
@@ -5210,14 +7349,22 @@ export default {
     const back = bot ? await reply(ask, { request: new Request("http://localhost/discord"), db: env.DB, bot, secret: env.ADMIN_PASSWORD, ctx }) : ask.type === 4 ? { type: 8, data: { choices: [] } } : { type: 4, data: sorry() };
     return stamped({ ...back, data: signed(back.data) });
   },
+  // if the live connection has to tell who joins a call
+  async hears(env) {
+    await prepare(env.DB);
+    return hears(await loadBot(env.DB));
+  },
+  async joined(env, who) {
+    await waits(env.DB, env.ADMIN_PASSWORD, who).catch((problem) => console.error(problem.say || problem));
+  },
   async minute(env) {
     await prepare(env.DB);
-    for (const work of [due, (db, secret) => deliver(db, secret, 30)]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
+    for (const work of [due, (db, secret) => deliver(db, secret, 30), tend, carryOn]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
   },
   async scheduled(event, env) {
     if (!env.DB || typeof env.ADMIN_PASSWORD !== "string" || env.ADMIN_PASSWORD.length < 12) return;
     await prepare(env.DB);
-    for (const work of [credits, due, deliver, pulse]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
+    for (const work of [credits, due, deliver, pulse, ...(gate ? [] : [tend, carryOn])]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -5253,7 +7400,7 @@ export default {
 
     const icons = path === "/";
     const no = (message, status) => answer(icons ? { error: message } : { ok: false, message }, status);
-    if (!icons && path !== "/check" && path !== "/player" && path !== "/trial" && path !== "/version" && path !== "/admin") return no("Nothing here.", 404);
+    if (!icons && path !== "/check" && path !== "/player" && path !== "/trial" && path !== "/version" && path !== "/time" && path !== "/admin") return no("Nothing here.", 404);
 
     try {
       const fast = icons || path === "/admin" ? await tooFast(request, env.ICON_LIMIT, ICONS_PER_MINUTE, path) : await tooFast(request, env.LIMIT, TRIES_PER_MINUTE, path);
@@ -5279,6 +7426,7 @@ export default {
         const old = await outdated(env.DB, ask.version);
         return answer({ ok: true, old: !!old, ...(old || {}) });
       }
+      if (path === "/time") return await clock(request, env.DB, ask, secret);
       const back = await (path === "/player" ? visit : path === "/trial" ? trial : check)(env.DB, ask);
       behind(env.DB, ctx, secret);
       return back;

@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.46.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.48.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -310,6 +310,7 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:GetTrial()` | number or nil | The seconds left of the [free trial](#free-trial), or `nil` without a running one. |
 | `Window:GetKeyTime()` | number or nil | The seconds left on the key, `math.huge` if it never ends, or `nil` without a key or an end date. |
 | `Window:SetKeyTime(options)` | boolean | Changes or turns off [the display of how long the key lasts](#showing-how-long-a-key-lasts). Returns `false` if the window has no key system or the options make no sense. |
+| `Window:SyncKeyTime()` | number or nil | Asks for the key's [real time](#keeping-the-time-up-to-date) right now, then returns the same as `GetKeyTime`. |
 | `Window:SetKeyButton(options)` | boolean | Changes [the key button](#the-key-button). Returns `false` if there is none, or the options aren't text or a table. |
 | `Window:ResetTrial()` | `ok, reason` | Lets this device start its [free trial](#giving-someone-a-new-trial) again. Not for trials kept on your server, and only if you choose to call it. |
 | `Window:SetPlan(name)` | boolean | Changes the user's [plan](#plans). The name isn't case sensitive. Returns `false` (and prints a warning) if there's no plan with that name, or no plans at all. |
@@ -3282,7 +3283,7 @@ KeySystem = {
 
 - With `ScriptId`, the script starts right after `OnSuccess`, once per run. Don't use it when Nyx itself is inside the **UI Source** of that same script, or it would load itself again.
 - Someone let in by [`Allow`](#letting-people-in-without-a-key) has no Junkie key, so the protected script isn't started for them.
-- Junkie's key check doesn't say when a key ends. Protected scripts can find out: see [`Expires`](#showing-how-long-a-key-lasts).
+- Junkie's key check doesn't say when a key ends. Your own server [can look it up](#keeping-the-time-up-to-date), also when you add time later. Without a server, protected scripts can use [`Expires`](#showing-how-long-a-key-lasts).
 - **Don't use Nyx's check with one-time keys.** Checking one uses it up.
 
 ### Panda
@@ -3840,6 +3841,7 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `Link` | string or function | - | Adds a **Get key** button that copies this link. A function can make the link: `function() return url end`. Used instead of the [service's own link](#key-services). |
 | `ShowTime` | boolean, string or table | `false` | [Shows how long the key lasts](#showing-how-long-a-key-lasts). |
 | `Expires` | number, string or function | what the service says | [When the key ends](#showing-how-long-a-key-lasts), for services that don't say. |
+| `TimeSync` | boolean, string or table | on with your own server | [Keeps the time up to date](#keeping-the-time-up-to-date), so time you add to a key shows up. |
 | `Button` | string, table or `false` | glows without a key, green dot with one | [The key button](#the-key-button) at the top right. |
 | `Appeal` | table or string | - | Where [banned players](#banned-players) can appeal: `{ Discord = link }` or `{ Web = link }`. |
 | `BanReason` | string | a line that says to ask you | The reason [banned players](#banned-players) see when your service doesn't send one. |
@@ -3989,7 +3991,8 @@ ShowTime = {
 | `"Web"` | if your server sends `expires` | if it sends `started` |
 | Your own `Check` | if you return `Expires` | if you return `Started` |
 | `Keys` in your script | they never end | no |
-| Junkie, Platoboost | they don't tell scripts: use `Expires` | with `Expires` |
+| Junkie | yes, [through your own server](#keeping-the-time-up-to-date). Without one, use `Expires` | yes |
+| Platoboost | it doesn't tell scripts: use `Expires` | with `Expires` |
 | Gumroad | a purchase has no end date | no |
 
 **When your service doesn't say,** or you know better, use `Expires` in `KeySystem`:
@@ -4007,6 +4010,7 @@ KeySystem = {
 - **Use a fixed date.** `os.time() + 86400` is a new day at every login, so the time would start over each time.
 - It only changes what people see, and `Lock`. Whether a key works is still up to your service.
 - If you find out later, set it yourself: `Window.KeyInfo.Expires = time`. Everything on screen follows.
+- When [your own server](#keeping-the-time-up-to-date) knows the key's real end, that counts instead of `Expires`.
 
 **In your code:**
 
@@ -4015,6 +4019,45 @@ KeySystem = {
 - The time comes from Roblox's own clock, so a wrong clock on someone's computer doesn't change it.
 - A key with more than 10 years left counts as Lifetime.
 - On windows under 600 pixels wide, like on phones, the time is on the line under the title.
+
+### Keeping the time up to date
+
+You gave someone 30 more days, and their menu should say so. Your [own server](#your-own-server) can look up a key's real end time, for its own keys and for the ones of your key service. The script asks when it starts, and then every 5 minutes. Time you add, time you take away and a change to lifetime all show up without a restart. It works the same on Cloudflare and on any other host.
+
+**What you need:**
+
+1. **The newest `server.js` on your server.** In the [Nyx app](#the-nyx-app) that's the **Update** button.
+2. **Your key service connected there,** if your keys aren't Nyx keys. For Junkie that's its API key: in the Nyx app, or on your server's page under **Discord bot**. You don't need a bot for it.
+3. **Your server's address in the script.** If you have the [player log](#player-log) or Nyx keys, it's there already and you don't have to add anything. If not:
+
+```lua
+KeySystem = {
+	Service = { Name = "Junkie", ServiceId = "my-hub", UserId = "1234" },
+	ShowTime = true,
+	TimeSync = { Server = "https://your-worker.your-name.workers.dev" },
+},
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Server` | string | the one from your player log or key service | Your server's address. |
+| `Every` | string or number | `"5m"` | How often it asks: a [time](#times) or seconds. A minute at least. `TimeSync = "10m"` is short for `TimeSync = { Every = "10m" }`. |
+| `Names` | boolean | `true` | Tells your server which player uses the key, so the Nyx app and the bot can show it. `false` only asks for the time. |
+| `Service` | string | the one that accepted the key | Where your server looks the key up, like `"Junkie"`. Only needed with your own [`Check`](#checking-keys-yourself). |
+| `OnChange` | function | - | `function(info, old)`, called when the time is different from before. Both look like [`Window.KeyInfo`](#what-a-key-tells-you). |
+
+`TimeSync = false` turns it off.
+
+- **Without anything showing the time,** it only asks once at the start.
+- **Services that work:** Junkie, KeyAuth, Luarmor, Keygen, Keyforge, Polar and [your own API](#your-own-api-for-the-bot), everything you can connect to the server. Luarmor and KeyAuth tell scripts the end by themselves, but only when the key is checked.
+- **Keys your server can't know** are never sent, like a [list](#key-system) in your script or a [server of your own](#any-other-server), unless you turn `TimeSync` on yourself.
+- **[Trial keys](#trial-keys-from-your-key-service) from a key service** get their real time this way too.
+- **It never locks anyone out.** If your server is away, isn't updated yet or doesn't know the key, the menu shows the same as before, without an error. Whether a key still works is up to [`Recheck`](#checking-again-while-they-play).
+- **When the time is up,** it asks once more before it says so. Someone you just gave more time isn't thrown out.
+- **With many players it asks less often,** so your server and your key service aren't flooded. The server looks up 30 keys a minute at most, half of what Junkie allows, and tells the other scripts to wait a little.
+- **What your server answers:** when the key ends and when it started, and only to someone who has the whole key. Your API key never leaves the server.
+
+**Who uses which key.** Junkie only knows the Roblox name behind some keys, so the list in the app said "Nobody yet" for keys that were in use. With `TimeSync` your server knows who it is and shows the name in the app, in `/key` and in the player's own card. You can search for the name too. It also uses the names of who's playing right now, and of devices it knows from the player log. The key itself is only saved scrambled, and the name is deleted after 30 days without a run or when you press **Forget**.
 
 ### Banned players
 
@@ -4291,9 +4334,10 @@ Connect as many as you like, and switch between them with the name at the top le
 | **Blocked** | Everyone who's blocked, on your server and at your key services. |
 | **Announce** | Write an [announcement](#announcements) with a preview next to it, post it now or later, and change or delete old ones. Needs your [Discord bot](#discord-bot). |
 | **Messages** | [What your bot posts and how it looks](#changing-how-the-bot-looks): what, how often, how long, which words, logos and colors, with the bot's real message next to it. Needs your Discord bot too. |
+| **Builder** | [Builds your Discord server](#the-server-builder) from a template, with a preview next to it. Drag channels around, drop your own pictures in, watch it being built, and undo it if you don't like it. Needs your Discord bot too. |
 
 - **The stats need [`Analytics`](#analytics),** and the players need the [player log](#player-log), both in your script.
-- **Your server has to be version 2.42 or newer,** and 2.43 for **Messages**. With an older one the app says so and gives you the [update file](#history).
+- **Your server has to be version 2.42 or newer,** 2.43 for **Messages** and 2.48 for **Builder**. With an older one the app says so and gives you the [update file](#history).
 - **Your server's numbers on Overview** are always the latest ones.
 
 **Something changed while you had it open?** The app keeps looking, also at the services you connected, and shows a number on the refresh button: how many things are different since you last looked. Hold the mouse over it to see what, like "2 new keys, 3 starts". A dot on **Keys**, **Players** or **Blocked** shows where it was. Press refresh, and what's new lights up. The number is in the name of the window too, so you see it in the taskbar.
@@ -4645,7 +4689,7 @@ Nyx then tells your server every 5 minutes that they're still there, and stops w
 
 #### What it saves
 
-The Roblox name and user ID, the Nyx ID, the first and last run, the number of runs, refused keys, the start of their key, and whether they have a key or a free trial, with its plan and how long it lasts. With [`Analytics`](#analytics) also the executor, phone or PC, and the game. Nothing else.
+The Roblox name and user ID, the Nyx ID, the first and last run, the number of runs, refused keys, the start of their key, and whether they have a key or a free trial, with its plan and how long it lasts. With a connected key service also [which of its keys they use](#keeping-the-time-up-to-date). With [`Analytics`](#analytics) also the executor, phone or PC, and the game. Nothing else.
 
 - **The real hardware ID never leaves the player's computer.** Nyx scrambles it first, and your server turns that into the short [Nyx ID](#nyx-id-or-hwid).
 - **Players are told,** unless you [turn that off](#telling-players).
@@ -4739,10 +4783,11 @@ You can also tick exactly what you want. **Opened it, but no key yet** is only t
 
 **Every start tells you what people have.** So with a long trial you still see each time someone runs your script, not only the day they got it:
 
-> 🚀 **StarryNoob** · Trial, 3h left · Wave · PC · Blox Fruits **x2**
-> 🚀 **PixelPia** · Junkie key, 30d left · Delta · Phone · Rivals
+> 🚀 **StarryNoob** · **x2** · 2 minutes ago<br>Trial, 3h left · Wave · PC<br>Blox Fruits
+>
+> 🚀 **PixelPia** · just now<br>Junkie key, 30d left · Delta · Phone<br>Rivals
 
-Lines are short like this from 2.44 on. If you like whole sentences better, pick them under [**Activity lines**](#changing-how-the-bot-looks).
+The name and the time come first, then what they have and use, then the game in small letters. If you want each person on one line, or whole sentences, pick that under [**Activity lines**](#changing-how-the-bot-looks).
 
 It works with every [key service](#key-services), your own keys and [free trials](#free-trial), and says so when someone got in without a key. Your script has to load Nyx 2.43 or newer for that. With an older one the bot only knows about free trials from your own server.
 
@@ -4786,12 +4831,13 @@ Change the list in `/settings` under **Most used**, or in [the Nyx app](#the-das
 | Setting | What you can pick |
 |---|---|
 | **What counts** | Both, only by hand, only already on, or both as two lists. |
-| **How it looks** | One below the other, all in one line, numbered, medals, or bars. |
+| **How it looks** | Numbers in front, numbers behind, all in one line, numbered, medals, or bars. |
 | **Numbers** | How many starts, percent of all starts, both, or none. |
-| **Names** | `Visuals: Fullbright`, only `Fullbright`, or sorted by section. |
+| **Names** | Name and section, only the name, or sorted by section. |
 | **How many** | 3, 5, 10, 15 or 25, or as many as the other lists. |
 | **Leave out** | Tick features you don't want to see. With **Type what to leave out** you can write a whole section, like `Visuals`. They're still counted, so you can bring them back. |
-| **Title and emoji** | Your own words and emoji, or no title. |
+| **An event with the same name** | If you count something with `Window:Track` that's also a button or toggle, it's in both lists. Here you can leave it out of **Your events**. |
+| **Title and emoji** | Your own words and emoji for **Most used** and **Your events**, or no title. |
 
 From your script, `Track = false` leaves an element out completely, and `Track = "ESP"` gives it another name in the list. Nyx's own settings are never counted.
 
@@ -4799,7 +4845,7 @@ Things that are already on are counted from version 2.45 on, and your server has
 
 #### Your own events
 
-Count anything else you want to know:
+**Most used** counts your buttons, toggles and sliders by itself. **Your events** only has what you count yourself, with a line in your script. Use it for things that aren't a button, like beating a boss:
 
 ```lua
 Window:Track("Opened the shop")
@@ -4865,13 +4911,41 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 | `/settings`, **Old versions** | Stops [old copies of your script](#stop-old-versions). |
 | `/trial` | Gives a device a [new free trial](#giving-someone-a-new-trial). |
 | `/settings` | Changes [how the bot looks and what it says](#changing-how-the-bot-looks). Only for admins. |
+| `/server build` | [Builds your Discord server](#the-server-builder) from a template: channels, roles, tickets and pictures. Only for admins. |
+| `/server picture` | Puts [your own picture](#pictures-for-your-server) into a channel, or uses it as the server's icon or banner. |
 
-- **Only you see the answers.** Keys never show up in the channel.
+- **Only you see the answers.** Nobody else in the channel sees a key you make or open.
 - **Who can use it:** admins of your Discord server, and the staff roles you pick. Those can do everything the bot can, like deleting keys, so never pick a role your customers have.
 - **When you pick a role,** everyone can see the commands, but the bot refuses people without it. To hide them, open **Server Settings**, **Integrations** and your bot in Discord.
-- **The staff log** gets a line for everything someone does with the bot, and one when your server [had a problem](#when-it-crashes).
+- **[The staff log](#the-staff-log)** says who did what: which key it was, who uses it and what changed.
 - **On Cloudflare the bot looks offline** in the member list. That's normal: it answers when Discord calls it, so nothing has to run all day. On [any other host](#on-another-host) it shows as online.
 - **It works in one Discord server,** the one you picked.
+- **You don't have one yet?** Make an empty server in Discord, add the bot, and let it [build the rest](#the-server-builder).
+
+#### The staff log
+
+Everything someone changes with the bot or [the Nyx app](#the-dashboard) is written down there, with what it was about:
+
+> ⏳ **@you** added 30 days to a key on Junkie<br>🔑 `JNK-7F2K...9Q` · Premium · My Hub, Paid · order 7<br>👤 **StarryNoob**, **@Starry**<br>⏳ 11 hours left → 30 days 11 hours left
+
+> 🔨 **Nyx app** banned the HWID of a key on Junkie<br>🔑 `JNK-0C4M...X1` · My Hub, Free<br>👤 **vortexq**<br>🖥️ `9f31c07a5be2...`, Nyx ID `K7QM-3XWD`<br>⏳ 3 days<br>📝 Sharing keys
+
+Two buttons below it open that key or that player. Only the one who pressed sees the answer, and only staff can.
+
+| Line | What it says |
+|---|---|
+| **The key** | Which key it was, with its service, provider or plan, and the note on it. |
+| **Who has it** | The Roblox name and Discord account of whoever uses the key, or that nobody used it yet. |
+| **The time** | How long the key still works. When you add time, before and after. |
+| **What changed** | Old and new, like `Note: order 7 → vip`, or which channel it was before. |
+| **The device** | The HWID and the [Nyx ID](#nyx-id-or-hwid) that got blocked. |
+| **The reason** | Why someone was blocked. When you unblock them, what it was for and since when. |
+
+Names are only there if somebody knows them. A key service often only knows a device. Once your script [keeps the key's time up to date](#keeping-the-time-up-to-date) or uses the [player log](#player-log), your server knows the name too.
+
+**Keys are shown by their first and last letters**, so you can tell which one it was, but nobody can copy it from the log. A deleted key is there whole, because it doesn't work anymore. In `/settings` under **Staff log** you can always show the whole key, pick which lines an entry has and which things are written down at all.
+
+Your server also writes there when it [had a problem](#when-it-crashes).
 
 #### Changing how the bot looks
 
@@ -4882,29 +4956,30 @@ Type `/settings`. Everything there is a menu or a button, it's saved right away,
 | Page | What you can change |
 |---|---|
 | **Activity** | [What gets posted](#what-the-activity-channel-posts), how often, and how many lines at most. |
-| **Activity lines** | Short lines, whole sentences, or only the names. Slim posts, or with a title and a divider. What they say about people: trial or key, executor, phone or PC, game, which start it is, and their [Nyx ID](#nyx-id-or-hwid). Where the [JobId](#which-server-people-are-in) shows. How the time is written, or no time. One line per person, or a line for everything. |
+| **Activity lines** | Neat rows, one line each, whole sentences, or only the names. Slim posts, or with a title and a divider. What they say about people: trial or key, executor, phone or PC, game, which start it is, and their [Nyx ID](#nyx-id-or-hwid). Where the [JobId](#which-server-people-are-in) shows. How the time is written, or no time. One line per person, or a line for everything. |
 | **Words** | Every message in your own words, with its own emoji. Titles and lines you don't want can go completely. |
 | **Logos and emojis** | [Logos](#logos-of-executors-and-key-services) with the name, only the logo, or none. |
 | **Look** | The color (eight themes or your own), cards with a color bar, without one, or no cards, the size of titles, animated, normal or no emojis, the line and the small gray hints at the bottom, and a line of your own. |
 | **Stats** | Which numbers, lists and charts are shown, how long the lists are, and the changes in %. |
-| **Most used** | [Which features count and how the list looks](#most-used): already on, by hand or both, numbers or percent, bars, medals, sorted by section, and what to leave out. |
+| **Most used** | [Which features count and how the list looks](#most-used): already on, by hand or both, numbers in front or behind, percent, bars, medals, sorted by section, and what to leave out. |
 | **Reports** | Daily, weekly, both or none, and at what time. The weekly one comes on Mondays. |
 | **Keys** | [Which service the bot uses for keys](#which-service-the-bot-uses-for-keys): ask every time, or always the same one. Also what's already filled in when you make a key. |
 | **Panel** | Which numbers and buttons `/panel` has. |
 | **Announcements** | Which channel, ping and kind an [announcement](#announcements) starts with, and who can post them. |
 | **Old versions** | The [oldest version of your script](#stop-old-versions) that still works, what happens to older ones, and who runs what. |
-| **Staff log** | What gets written down: keys, blocks, new free trials, announcements and settings. |
+| **Staff log** | What gets written down: keys, blocks, new free trials, announcements and settings. [What each entry says](#the-staff-log), and how much of a key it shows. |
 | **Channels and staff** | Where the bot posts, and who can use it. |
 
 The same start, in each length:
 
 | Length | What it says |
 |---|---|
-| **Short**, the normal one | 🚀 **StarryNoob** · Trial, 3h left · Wave · PC · Blox Fruits |
+| **Neat rows**, the normal one | 🚀 **StarryNoob** · 2 minutes ago<br>Trial, 3h left · Wave · PC<br>Blox Fruits |
+| **One line** | 🚀 **StarryNoob** · Trial, 3h left · Wave · PC · Blox Fruits |
 | **Whole sentences** | 🚀 **StarryNoob** started your script, on a free trial (3 hours left), with Wave, on a PC, in Blox Fruits |
 | **Only names** | 🚀 **Started:** StarryNoob, PixelPia, Mango x3 |
 
-Short lines leave the extras out of a game's name: `[UPD 3] Blox Fruits` is just `Blox Fruits`.
+Neat rows and one line leave the extras out of a game's name: `[UPD 3] Blox Fruits` is just `Blox Fruits`.
 
 **How big the posts are** is for the activity channel and the staff log: **Slim** is only the lines and who made the bot, **With a title** adds the heading and the divider. A title you wrote yourself always shows.
 
@@ -4950,6 +5025,104 @@ News, updates, giveaways or "it's down right now", posted by your bot in the sam
 - **Later means up to 15 minutes late** on Cloudflare, because its timer runs every 15 minutes. On [another host](#on-another-host) it's a minute at most.
 
 This posts in Discord. To tell people inside your script, use a [notification](#notifications) or the changelog.
+
+#### The server builder
+
+Makes your whole Discord server: channels, roles, who sees what, the messages in them, [tickets](#tickets) and [pictures](#pictures-for-your-server). You start with a template and change what you like. Your server has to be version 2.48 or newer.
+
+- **In Discord:** type `/server build`, or press **Server builder** in `/panel`. Only admins of your Discord server can use it.
+- **On your computer:** open **Builder** in [the Nyx app](#the-dashboard). It's the same, with your server next to it the way it's going to look. You can drag channels to another place and drop your own pictures in.
+
+1. Pick a template and how big it should be.
+2. Change what you want. Nothing happens in Discord yet.
+3. Press **Build it**. It says first what the bot is going to do.
+
+The first time, the bot needs a few more rights. Press **Allow it on Discord**, confirm there and come back. It never asks for **Administrator**.
+
+| Template | What it's for |
+|---|---|
+| **Script hub** | News, keys, help and a place to talk. Fits most scripts. |
+| **Active community** | Lots of places to talk, events and voice channels. |
+| **Support** | Tickets, quick answers, a waiting room and support calls. |
+| **Announcements only** | People read, and only your team writes. |
+| **Key shop** | Prices, tickets for buying, and a place for customers. |
+| **Beta testers** | Test versions, bug reports and feedback. |
+| **Giveaways and events** | Gifts, winners and places to meet. |
+| **Small and simple** | A few channels that are easy to look after. |
+| **Only tickets** | Adds tickets and support calls to the server you have, nothing else. |
+| **Only for your team** | Adds a hidden place for your team, the logs and the stats. |
+| **Start empty** | Pick every channel yourself. |
+
+Each one comes in **Small**, **Normal** and **Big**. After that you can change everything:
+
+| Page | What you can change |
+|---|---|
+| **Channels** | 51 channels to turn on or off, and up to 40 of your own. The name, emoji, topic and slow mode of each one, who sees it and who writes, how many fit into a voice channel, and the order. |
+| **Roles** | Team, Moderator, Support and Developer for your team. Customer and Tester, which you give to people. A role for everyone who read the rules, and roles people pick themselves to get pinged for news or giveaways. Names, colors, and your own. |
+| **Look** | How the names look, like `💬・general`, `💬┃general` or only `general`, how the categories look, and the color: like the bot, one of eight themes, or your own. |
+| **Texts** | What the bot writes: the welcome, the rules, how to get a key, which executors work, prices and more. The quick answers people can pick from a list are here too. |
+| **Pictures** | [Banners and the server's icon](#pictures-for-your-server), moving, still or none. |
+| **Tickets** | [What people can ask, and what happens after](#tickets). |
+| **What's already there** | Which of your channels get used, and where the others go. |
+| **More** | Your script's line, the executors it works with, and safety: people read the rules first, moderators can also kick and ban, and new people only get a notification when somebody pings them. |
+
+**The channels you already have**
+
+- **Nothing of yours is deleted.** A channel with a fitting name, like `#rules`, `#general-chat` or `#changelog`, becomes part of the new server. It gets a new name and place, and everything written in it stays. You can also keep the old names.
+- **The channels your bot already uses** for the staff log, the activity and the stats are always kept and used again, whatever they're called.
+- **Everything else** stays where it is. If you want it tidier, it can go into an archive category at the bottom.
+- **To use another one,** open a channel in the plan and pick yours under **Use a channel you already have**.
+- **If everyone could see your staff log,** only your team can afterwards. Open activity and stats channels stay open. You can change both under **What's already there**.
+
+**Afterwards**
+
+- **What's left for you** is on the last card, like giving your team its roles.
+- **Change it whenever you like,** then press **Update my server**. Only what's different changes. A channel you renamed or moved in Discord yourself stays the way you made it.
+- **Undo it all** deletes what the bot made, and gives your own channels, roles and icon back the way they were. It tells you first where people already wrote something, and you can keep those channels.
+- **Sometimes Discord wants a break,** like when many channels get a new name. The bot tells you when it can go on, and does that by itself. On Cloudflare that can take up to 15 minutes, or you press **Go on**.
+
+#### Tickets
+
+People press a button, say what it's about, and get their own channel that only they and your team can see. The builder's **Support**, **Script hub** and most other templates have them. To add only tickets to a server you're happy with, take **Only tickets**.
+
+> **🙋 Ticket 12: Help with the script**<br>Hi **@StarryNoob**, good that you write. Someone from the team answers here soon.<br>**What happens?**<br>The menu closes after a second<br>**Which executor do you use?**<br>Wave
+
+- **For everyone:** **Close**, and **Start a call**, which makes a private voice channel for that ticket.
+- **For your team:** **Take it**, so everyone sees who's on it. **Their keys** looks up the keys of that person, for staff who may use `/panel`. You can also add someone to the ticket, or give the person the Customer or Tester role.
+- **The support channels:** people wait in the **Waiting room**, where nobody can talk, and your team joins a support call and drags them over.
+
+Under **Tickets** in the builder you choose:
+
+| | |
+|---|---|
+| **Topics** | Help with the script, Problem with a key, Buy something, Blocked by mistake, Report someone, Something else, and your own. Each one asks up to four questions, which you can change. |
+| **Buttons or a dropdown** | How people pick their topic. |
+| **How many** | One, two, three or five open tickets per person. Nobody can open more than five in an hour. |
+| **When nobody writes** | The bot asks if the person still needs help, and closes the ticket a day later. After 3 days, a week, two weeks, a month, or never. If your team hasn't answered yet, it reminds the team instead and never closes it. |
+| **After it's closed** | It can still be read for a day, 3 days, a week, a month or forever, or it's deleted right away. |
+| **Who gets pinged** | The Support role, another one, or nobody. |
+| **Extras** | Calls, a private message when it's closed, a copy of everything in the ticket log, and a message to your team when somebody waits in the waiting room. |
+| **Pause** | Nobody can open a new one for now, and people see why. |
+
+- **To keep a copy of what was written,** the bot has to be allowed to read messages. Turn on **Message Content Intent** on Discord's page for your bot. Without it the ticket log only says who, when and how long.
+- **The message about the waiting room** needs [another host](#on-another-host), because on Cloudflare the bot isn't always connected.
+
+#### Pictures for your server
+
+By default everything has pictures of Nyx Island at night, in the color you picked. Each one can be moving or still, and you can swap every single one.
+
+| Where | Size |
+|---|---|
+| **Banners in channels:** welcome, rules, notifications, quick answers, get a key, how to use, executors, prices, how to buy, tickets and the team's channel | Any, best is 4:1, like 1200 by 300 |
+| **Server icon** | A square, 512 by 512 or bigger |
+| **Server banner**, on top of the channel list | 16:9, like 960 by 540 |
+| **Invite background** | 16:9, like 1920 by 1080 |
+
+- **Your own picture:** drop it on its spot in the Nyx app, use `/server picture` in Discord, or paste a link. PNG, JPG, GIF and WebP work, and a GIF moves.
+- **How big a file can be:** 9 MB on [another host](#on-another-host) and 1.3 MB on Cloudflare. The app makes big pictures smaller by itself, but not GIFs. For a bigger one, use a link.
+- **Moving icons, the server banner and the invite background** only work in servers with enough boosts. That's Discord's rule. Without them the icon is still and the other two are left out. Banners in channels move everywhere.
+- **Your server has an icon already?** It stays, until you pick another one.
+- **Any channel** can have a banner, also your own ones, as long as the bot writes a message in it.
 
 #### Other key services in the bot
 
@@ -5007,6 +5180,8 @@ Paste your Junkie API key once, in the Nyx app or on your server's page. The bot
 
 - **New key** has a list of your providers. If you make the key for someone, the bot sends it to them, and notes their Discord account on Junkie.
 - **A key's buttons** turn it off, add time, free it, ban its device, delete it and make it premium or standard. **Change** is for its note, how many devices it works on and how many people can use it at the same time.
+- **Your script hears about added time.** It asks the server for the key's [real end](#keeping-the-time-up-to-date) when it starts and every few minutes.
+- **"Used, name not known"** means the key was used, but neither Junkie nor your server knows by whom. The name comes with the next start of your script, if it has [`TimeSync`](#keeping-the-time-up-to-date).
 - **`/ban` works for people with a Junkie key,** also without the player log. It bans the devices Junkie knows of them, and `/unban` takes that back.
 - **It's up to a minute behind.** Junkie answers 60 questions a minute for each API key, so the bot remembers the answers for a moment. New services and providers can take 5 minutes.
 - **Keep the API key secret.** It can read and delete all your keys, and even the tokens of your ad links. The bot never asks for those, but someone else could. It must never be in your script.
@@ -5058,13 +5233,14 @@ Always answer with `"ok": true`, or with `"ok": false` and a `message` that the 
 { "id": "42", "title": "ABCD-1234", "note": "For Sam", "who": "Roblox ID 1", "lasts": "30 days", "left": "12 days", "off": false, "tied": true }
 ```
 
-`tied` means the key belongs to an account or device, so the bot shows **Free it**.
+`tied` means the key belongs to an account or device, so the bot shows **Free it**. Add `until`, the end as a Unix time, so [scripts can show it](#keeping-the-time-up-to-date). `since` is when the key started, for the bar. A lifetime key has no `until` and says `"left": "Lifetime"`.
 
 ### When your script gets busy
 
 Cloudflare's free plan allows 100,000 requests a day, for your whole account. [On another host](#on-another-host) that limit doesn't count, and icons only start to slow down with 20 times as many people.
 
 - **Keys** use one each time someone starts your script. The [player log](#player-log) goes along with it, or uses one by itself if you don't have keys here. Someone without a saved key uses one more.
+- **[A key's time](#keeping-the-time-up-to-date)** uses one at the start for keys of another service, and up to 12 an hour for each person while your script shows the time.
 - **[Free trials](#free-trial)** use one each time someone without a key starts your script, and one for pressing the button. With `Count = "Playing"` they also use one every few minutes: 30 an hour for each person on a 1 hour trial.
 - **[Who's online](#whos-online)** uses up to 12 an hour for each person, if you turn it on. [Analytics](#analytics) adds one or two each time someone runs your script.
 - **The [Discord bot](#discord-bot)** uses one for each command or button.
@@ -5475,6 +5651,7 @@ Nyx:Configure({
 | `TextScale` | number | `1` | Text size. `1.15` is 15% bigger. | on things made after |
 | `AnimationSpeed` | number | `1` | `2` is twice as fast, `0.5` half speed. Kept between `0.1` and `10`. | at once |
 | `ReduceMotion` | boolean | `false` | `true`: movement finishes almost at once and the background stops drifting. Fades still play. | at once |
+| `ServerErrors` | boolean | `false` | `true` also reports it when a server can't be reached, for testing. Otherwise players never see that. See [Errors and debugging](#errors-and-debugging). | at once |
 | `Quality` | string | `"Auto"` | `"Auto"`, `"High"` or `"Low"`. See [Phones and tablets](#phones-and-tablets). | on things made after |
 | `Effects` | table or `false` | all on | Turn decorations on and off. See [Effects](#effects). | at once |
 | `Notifications` | table | bottom right, 4.5 seconds, 5 at once | Corner, time and [limits](#notification-limits). | at once |
@@ -5994,6 +6171,8 @@ Performance = {
 
 - **Nothing in Nyx stops your script.** A bad call is reported and skipped, and the rest of the menu still builds. A failed call returns a stand-in object whose methods do nothing, so the next line doesn't error either.
 - **Where errors go:** the executor console (`rconsoleprint`, when the executor has it) and `warn`, which most executors show in their own console tab. Each error is printed once, with its line number in `Nyx_Library.lua`.
+- **When a server is away,** players see nothing: no console window, no message. That goes for your own server, for example while it restarts, and for GitHub, Discord and key services. Icons, player log and key checks go on by themselves when it's back. It's still in `Nyx.Errors`, with `Away = true`. To see it while you test, use `Nyx:Configure({ ServerErrors = true })`.
+- **A server that answers something wrong,** for example because the address isn't right, is only written with `warn`. It never opens a console window.
 - **Errors inside your callbacks** are caught the same way and name the element they came from.
 - If something fails while the menu is being built, a red **NYX** pill appears at the top of the screen with the reason. Tap it to close it.
 - `Nyx.Report(where, message)` prints your own message the same way.
@@ -6323,12 +6502,12 @@ Every public function and value. Links go to the full description.
 | `Nyx.Executor` | table | `{ Name, Version }` of the executor. |
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
-| `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time }`. |
-| `Nyx.Version` | string | `"2.46.0"`. |
+| `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
+| `Nyx.Version` | string | `"2.48.0"`. |
 
 ### Window
 
-`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetPerformance`, `GetPerformance`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `GetKeyTime`, `SetKeyTime`, `SetKeyButton`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
+`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetPerformance`, `GetPerformance`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `GetKeyTime`, `SetKeyTime`, `SyncKeyTime`, `SetKeyButton`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
 
 ### Tab
 

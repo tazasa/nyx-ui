@@ -3,6 +3,7 @@ import { PACES, PICKS } from "./pace.js";
 import { appMark, h, mark, pic, svg } from "./art.js";
 import { glyph } from "./badge.js";
 import { chart, date, number, table } from "./chart.js";
+import { builder } from "./builder.js";
 import { chooser } from "./chooser.js";
 import { NEWS, newsOf, older } from "./news.js";
 import { SERVICES as KNOWN, addressWrong, tidy } from "./services.js";
@@ -10,7 +11,7 @@ import { talk } from "./talk.js";
 import { themes } from "./themes.js";
 import { MODES, NORMAL, THINGS, TIMES, compare, listNews, numbers, pageNews, prints } from "./watch.js";
 
-const TABS = [["start", "Overview", "stats"], ["keys", "Keys", "key"], ["players", "Players", "players"], ["bans", "Blocked", "shield"], ["posts", "Announce", "bell"], ["talk", "Messages", "talk"]];
+const TABS = [["start", "Overview", "stats"], ["keys", "Keys", "key"], ["players", "Players", "players"], ["bans", "Blocked", "shield"], ["posts", "Announce", "bell"], ["talk", "Messages", "talk"], ["server", "Builder", "hammer"]];
 const KINDS = [["all", "All keys"], ["used", "Used"], ["fresh", "Never used"], ["over", "Expired"], ["off", "Turned off"]];
 const FIELDS = [["people", "Players"], ["runs", "Starts"], ["fresh", "New players"], ["keyed", "Keys used for the first time"], ["trials", "Free trials"], ["refused", "Wrong keys"]];
 const KEYS = [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"], ["lifetime", "Lifetime"]], BANS = [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"], ["", "Permanent"]];
@@ -28,6 +29,7 @@ const clock = (t) => new Date(t * 1000).toLocaleString("en", { day: "numeric", m
 // services answer with Discord's way to write times and people
 const spoken = (v) => String(v).replace(/<t:(\d+):([a-zA-Z])>/g, (all, t, how) => (how === "R" ? ago(Number(t)) : how === "t" ? new Date(t * 1000).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" }) : new Date(t * 1000).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" }))).replace(/<@(\d+)>/g, "Discord $1");
 const person = (k) => (k.who ? [k.who].flat().map(spoken).join(", ") : "");
+const nobody = (k) => (k.used || k.tied ? "Used, name not known" : "Nobody yet");
 
 // is one version older than another? The same as on the server
 function lower(a, b) {
@@ -39,7 +41,7 @@ function lines(text) {
   const out = [];
   let at = 0;
   for (const m of text.matchAll(/\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|\*([^*\n]+)\*|`([^`\n]+)`|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>]+)/g)) {
-    out.push(text.slice(at, m.index), m[1] ? h("b", {}, ...lines(m[1])) : m[2] ? h("u", {}, ...lines(m[2])) : m[3] ? h("s", {}, ...lines(m[3])) : m[4] ? h("em", {}, ...lines(m[4])) : m[5] ? h("code", {}, m[5]) : h("span.n-link", {}, m[6] || m[8]));
+    out.push(text.slice(at, m.index), m[1] ? h("b", {}, ...lines(m[1])) : m[2] ? h("u", {}, ...lines(m[2])) : m[3] ? h("s", {}, ...lines(m[3])) : m[4] ? h("em", {}, ...lines(m[4])) : m[5] ? h("code", {}, m[5]) : Object.assign(h("span.n-link", {}, m[6] || m[8]), { to: m[7] || m[8] }));
     at = m.index + m[0].length;
   }
   return [...out, text.slice(at)].filter(Boolean);
@@ -65,7 +67,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   const spin = () => { if (!calm) again.firstChild.animate([{ transform: "none" }, { transform: "rotate(1turn)" }], { duration: 700, easing: "cubic-bezier(.3,0,.2,1)" }); };
 
   const tabs = h("ol", { id: "tabs" }, h("i.n-glide", { "aria-hidden": "true" })), spots = TABS.map(([id, name, icon]) => {
-    const e = h("button", { type: "button", onclick: () => go(id) }, icon === "bell" ? glyph("megaphone", 17) : icon === "talk" ? glyph("message-square", 17) : pic(icon, 2.3), h("span", {}, name), h("i.n-spot", { "aria-hidden": "true" }));
+    const e = h("button", { type: "button", onclick: () => go(id) }, { bell: glyph("megaphone", 17), talk: glyph("message-square", 17), hammer: glyph("hammer", 17) }[icon] || pic(icon, 2.3), h("span", {}, name), h("i.n-spot", { "aria-hidden": "true" }));
     tabs.append(h("li", {}, e));
     return { id, e };
   });
@@ -270,6 +272,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     Object.assign(keys, { service: "all", kind: "all", find: "", from: 0, lists: null });
     Object.assign(folk, { show: "all", find: "" });
     stats.back = null;
+    loadServer.leave();
     [draft, room0] = [null, ""];
     [seen, base, peeked, listed, mine0, late0] = [null, null, null, 0, false, ""];
     [tour, reread] = [null, false];
@@ -297,7 +300,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     side.close();
     tour = { done: gone(), at: x };
     tour.done.add(x.id);
-    if (x.spot) loadTalk.open(x.spot, x.light);
+    if (x.spot) (x.page === "server" ? loadServer : loadTalk).open(x.spot, x.light);
     if (x.page && tab !== x.page) go(x.page); else if (x.page) draw(1); else if (tab !== "start") { tab = "start"; draw(-1); } else draw();
     led();
     if (x.page && !x.spot) lit(x.light);
@@ -318,13 +321,14 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     guide.hidden = !x || adding;
     if (!x) return;
     const next = list[i + 1];
-    guide.replaceChildren(h("em.pill.n-new3", {}, "New"), h("div", {}, h("b", {}, x.name), h("small", {}, x.words)), h("span.n-of", {}, `${i + 1} of ${list.length}`), h("button.go.small", { type: "button", onclick: () => (next ? lead(next) : over()) }, next ? "Next" : "Done"), h("button.n-icon", { type: "button", title: "Close", "aria-label": "Close what's new", onclick: () => { tour.at = null; loadTalk.leave(); led(); draw(); } }, pic("x")));
+    guide.replaceChildren(h("em.pill.n-new3", {}, "New"), h("div", {}, h("b", {}, x.name), h("small", {}, x.words)), h("span.n-of", {}, `${i + 1} of ${list.length}`), h("button.go.small", { type: "button", onclick: () => (next ? lead(next) : over()) }, next ? "Next" : "Done"), h("button.n-icon", { type: "button", title: "Close", "aria-label": "Close what's new", onclick: () => { tour.at = null; loadTalk.leave(); loadServer.plain(); led(); draw(); } }, pic("x")));
   }
   async function over() {
     const { id } = now, { version } = info;
     [tour, reread, info] = [null, false, { ...info, seen: version }];
     side.close();
     loadTalk.leave();
+    loadServer.plain();
     led();
     if (tab === "start") draw(); else go("start");
     const back = await post("/desk", { do: "seen", id, version });
@@ -434,6 +438,12 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       const box = h("div", {}, wait(320));
       loadTalk(box);
       return [title("Messages"), box];
+    },
+    server() {
+      if (!info.bot || !info.bot.ready) return [title("Server builder"), h("div.n-empty", {}, mark("bot", "big"), h("h2", {}, "This needs your Discord bot"), h("p", {}, "Set up a bot, pick a template, and it builds your whole Discord server: channels, roles, tickets, messages and banners. What you have already stays."), h("button.go", { type: "button", onclick: setup }, "Set up a bot"))];
+      const box = h("div", {}, wait(420)), more = h("div.row.n-flat.n-main");
+      loadServer(box, more);
+      return [title("Server builder", more), box];
     },
   };
 
@@ -583,7 +593,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   const left = (k) => (k.off ? ["Turned off", "bad"] : /^expired$/i.test(k.left) ? ["Expired", ""] : /first use/i.test(k.left) ? ["Not used yet", ""] : ["Works", "good"]);
   function keyRow(k, id) {
     const [words, tone] = left(k), time = /first use/i.test(k.left) ? k.lasts : /expired|turned off/i.test(k.left) ? "" : /^lifetime$/i.test(k.left) ? "Lifetime" : k.left && `${k.left} left`;
-    return h("button.n-row.n-key", { type: "button", onclick: () => openKey(id, k.id) }, mark(id, "tiny"), h("span", {}, h("code", {}, k.title), k.note && h("small", {}, k.note)), h("span", {}, person(k) || h("small", {}, "Nobody yet")), h("span", {}, time || "\u00a0"), h("em.pill" + (tone ? "." + tone : ""), {}, words));
+    return h("button.n-row.n-key", { type: "button", onclick: () => openKey(id, k.id) }, mark(id, "tiny"), h("span", {}, h("code", {}, k.title), k.note && h("small", {}, k.note)), h("span", {}, person(k) || h("small", {}, nobody(k))), h("span", {}, time || "\u00a0"), h("em.pill" + (tone ? "." + tone : ""), {}, words));
   }
   let turn = 0;
   async function loadKeys(box, more, ready) {
@@ -615,7 +625,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     const act = (name, icon, what, done, calm2 = true) => h("button.go.small" + (calm2 ? ".calm" : ""), { type: "button", onclick: (e) => change(e.currentTarget, what, {}, done) }, icon, name);
     const form = (name, fields, what, get2, done) => { const b = h("button.go.small", { type: "button", onclick: () => change(b, what, get2(), done) }, name); place.replaceChildren(h("div.fields", {}, fields), h("div.row", {}, b, h("button.go.small.calm", { type: "button", onclick: () => place.replaceChildren() }, "Cancel"))); place.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" }); place.querySelector("input")?.focus(); };
     sheet(h("span.n-with", {}, mark(id, "small"), svc.name ? `${svc.name} key` : "Key"), "", mono(k.title, "Copy the key"), h("p.n-pills", {}, h("em.pill" + (tone ? "." + tone : ""), {}, words), k.premium && h("em.pill", {}, "Premium")),
-      facts(fact("Used by", person(k) || "Nobody yet"), fact("Time left", k.off ? "" : k.left), fact("Lasts", k.lasts), fact("Note", k.note), (k.extra || []).map(([name, v]) => fact(name, v && spoken(v)))), devices(svc.name, k.devices, k.same),
+      facts(fact("Used by", person(k) || nobody(k)), fact("Time left", k.off ? "" : k.left), fact("Lasts", k.lasts), fact("Note", k.note), (k.extra || []).map(([name, v]) => fact(name, v && spoken(v)))), devices(svc.name, k.devices, k.same),
       id === "nyx" && h("small.n-tiny", {}, "Your server only keeps a scrambled version, so the whole key can't be shown again."),
       h("div.n-acts", {}, k.off ? may("on") && act("Turn on", glyph("power", 16), "on", "The key works again", false) : may("off") && act("Turn off", glyph("power", 16), "off", "The key is off"),
         may("more") && h("button.go.small.calm", { type: "button", onclick: () => { const f = span("How much more", [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"]], "7d"); form("Add it", f, "more", () => ({ time: f.get() }), "Time added"); } }, glyph("clock", 16), "Add time"),
@@ -743,12 +753,14 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     if (more && more.values && /^(counts|skip|leave|normal)$/.test(more.key)) [stats.back, stats.way] = [null, ""];
     return back;
   };
+  const behind = () => h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("refresh-cw", 26)), h("h2", {}, "Your server needs an update"), h("p", {}, "The bot works like always, but it's older than this app. The update keeps your keys, players and settings."), updates());
   const loadTalk = talk({
     ask: counted, room: () => post("/desk", { do: "ask", id: now.id, body: { do: "bot" } }), written, spoken, sheet, shut: () => side.close(), toast, sure, doing, line, news: () => go("posts"),
-    old: () => h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("refresh-cw", 26)), h("h2", {}, "Your server needs an update"), h("p", {}, "The bot works like always, but it's older than this app. The update keeps your keys, players and settings."), updates()),
+    old: behind,
   });
 
   // announcements
+  const loadServer = builder({ ask: get, post, sheet, side, shut: () => side.close(), toast, doing, line, spoken, written, calm, old: behind });
   async function loadPosts(box) {
     const [back, room] = await Promise.all([get("posts"), post("/desk", { do: "ask", id: now.id, body: { do: "bot" } })]);
     if (back.late || !box.isConnected) return;

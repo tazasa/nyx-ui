@@ -120,6 +120,7 @@ const CARD = { id: "card", name: "Key window", docs: "card", script: [
   { id: "Recheck", label: "Check again while they play", about: "So a key you cancel or a person you ban is out within minutes, not at the next start.", pick: [["", "Every 5 minutes"], ["1m", "Every minute"], ["15m", "Every 15 minutes"], ["1h", "Every hour"], ["off", "Only at the start"]] },
   { id: "Action", label: "When a key stops working", about: "Banned people always get the blocked screen.", more: true, pick: [["", "The key window comes back"], ["Close", "The script closes"], ["Notify", "They only get told"]] },
   { id: "ShowTime", label: "Show how long a key lasts", more: true, tick: true },
+  { id: "TimeSync", label: "Keep that time up to date", about: "So time you add to a key shows up while they play, and this app knows who uses it.", more: true, pick: [["", "Every 5 minutes"], ["1m", "Every minute"], ["15m", "Every 15 minutes"], ["1h", "Every hour"], ["off", "Not at all"]] },
   { id: "Skip", label: "People can skip it, only Premium things stay locked", more: true, tick: true },
 ] };
 export const find = (id) => (id === "card" ? CARD : SERVICES.find((s) => s.id === id));
@@ -170,7 +171,7 @@ function times(s, f) {
 
 export function fieldsOf(s, x) {
   const part = (name, list) => (list || []).filter((f) => !f.from).map((f) => ({ ...(f.id === "WhenDown" ? times(s, f) : f), part: name }));
-  const script = part("script", x.script).filter((f) => !(x.id === "card" && f.id === "Link" && linked(s).length > 0) && !(x.id === "card" && f.id === "Action" && value(s, "card", "Recheck") === "off") && !(x.id === "players" && (f.id === "Online" && s.use.stats || f.id === "Notice" && value(s, "players", "Quiet") !== "")) && (!f.when || f.when.split(" ").includes(value(s, x.id, "Who"))));
+  const script = part("script", x.script).filter((f) => !(x.id === "card" && f.id === "Link" && linked(s).length > 0) && !(x.id === "card" && f.id === "Action" && value(s, "card", "Recheck") === "off") && !(x.id === "card" && f.id === "TimeSync" && !(needsServer(s) && keysOf(s).some((k) => k.server || manages(s, k)))) && !(x.id === "players" && (f.id === "Online" && s.use.stats || f.id === "Notice" && value(s, "players", "Quiet") !== "")) && (!f.when || f.when.split(" ").includes(value(s, x.id, "Who"))));
   if (isKeys(x) && keysOf(s).length > 1) script.push({ ...BACKUP, part: "script" });
   if (x.id === "trial" && keepOf(s) === "Service") script.splice(0, script.length, ...script.filter((f) => f.id !== "Count" && f.id !== "Auto").flatMap((f) => (f.id === "Time" ? [f, ...part("script", trialFields(s))] : [f])));
   return [...part("own", x.own), ...script, ...(s.use.bot && canManage(s, x) ? part("bot", x.bot) : [])];
@@ -320,6 +321,10 @@ export function lines(s) {
     out.push(`\tNote = ${quote(noteOf(s))},`);
     if (card("Link")) out.push(`\tLink = ${quote(card("Link"))},`);
     if (card("ShowTime")) out.push("\tShowTime = true,");
+    const known = s.use.players || s.use.stats || keys.some((k) => k.server), every = card("TimeSync") || "";
+    if (every === "off") out.push("\tTimeSync = false,");
+    else if (!known && keys.some((k) => manages(s, k))) out.push(`\tTimeSync = { Server = ${quote(at)}${every ? `, Every = ${quote(every)}` : ""} },`);
+    else if (every) out.push(`\tTimeSync = ${quote(every)},`);
     if (card("Recheck") !== "off") out.push(card("Action") ? `\tRecheck = { Every = ${quote(card("Recheck") || "5m")}, Action = ${quote(card("Action"))} },` : `\tRecheck = ${card("Recheck") ? quote(card("Recheck")) : "true"},`);
     if (card("Button")) out.push(`\tButton = ${quote(card("Button"))},`);
     if (card("Tries")) out.push(card("Tries") === "off" ? "\tLimit = false," : `\tLimit = { Tries = ${Number(card("Tries"))} },`);

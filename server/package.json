@@ -1,6 +1,6 @@
 {
   "name": "nyx-server",
-  "version": "2.46.0",
+  "version": "2.48.0",
   "description": "Checks keys and shares icons for scripts made with Nyx UI",
   "private": true,
   "type": "module",

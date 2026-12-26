@@ -15,6 +15,8 @@ import { own, shell } from "./update.js";
 
 const AGENT = "DiscordBot (https://discord.com, 1)";
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const ART = "https://tazasa.github.io/nyx-ui/server/art/", arts = new Map();
+const tint = async (list, color) => (await import("../server.js?copy=art")).default.tint(new Uint8Array(list), color);
 const faces = (list, from) => (Array.isArray(list) ? list : []).filter((e) => /^\w{2,32}$/.test(e.name) && /^\d{15,22}$/.test(e.id)).map((e) => ({ id: e.id, name: e.name, from }));
 const trouble = (say) => Object.assign(new Error(say), { say });
 
@@ -424,7 +426,7 @@ const KINDS = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8"
 
 export async function setup({ database, folder, out = folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex"), update, past }) {
   const check = await checking({ database });
-  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "home.js", "chart.js", "talk.js", "watch.js", "news.js", "pace.js", "apps.js", "home.css", "startup.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
+  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "home.js", "chart.js", "cards.js", "talk.js", "builder.js", "watch.js", "news.js", "pace.js", "apps.js", "home.css", "startup.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
   const faces = existsSync(join(folder, "emojis.zip")) ? new Map(unzip(readFileSync(join(folder, "emojis.zip"))).map(([name, body]) => ["/emoji/" + name, body])) : new Map();
   let made = null, busy = false, windows = 0, leaving = null, moved = false;
   const leave = () => {
@@ -453,6 +455,15 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
       response.writeHead(200, { "Content-Type": "image/gif", "Cache-Control": "max-age=3600" });
       return response.end(faces.get(pathname));
     }
+    // the pictures for a Discord server, in the color somebody picked. They come from Nyx's website, like the bot gets them
+    const art = request.method === "GET" && /^\/art\/([a-z]{2,10}\.(?:png|gif))$/.exec(pathname), color = Number.parseInt(searchParams.get("color"), 16);
+    if (art && color >= 0 && color <= 0xffffff) {
+      if (!arts.has(art[1])) arts.set(art[1], fetch(ART + art[1], { signal: AbortSignal.timeout(20000) }).then(async (back) => (back.ok ? new Uint8Array(await back.arrayBuffer()) : Promise.reject(new Error("not there")))));
+      const body = await arts.get(art[1]).then((list) => tint(list, color)).catch(() => null);
+      if (!body) arts.delete(art[1]);
+      response.writeHead(body ? 200 : 404, body ? { "Content-Type": art[1].endsWith("gif") ? "image/gif" : "image/png", "Cache-Control": "max-age=3600" } : {});
+      return response.end(body || undefined);
+    }
     if (pathname === "/alive" && searchParams.get("pass") === pass) {
       windows++;
       clearTimeout(leaving);
@@ -470,14 +481,14 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
       let size = 0;
       for await (const part of request) {
         size += part.length;
-        if (size > 200000) return say(413, { ok: false });
+        if (size > (pathname === "/desk" ? 500000 : 200000)) return say(413, { ok: false });
         parts.push(part);
       }
       const ask = JSON.parse(Buffer.concat(parts).toString() || "{}");
       const given = ask.state || {}, s = { ...blank(), ...given, place: { ...blank().place, ...given.place } };
       if (pathname === "/hello") return say(200, { ok: true, version, cores: availableParallelism(), memory: totalmem() / 2 ** 30, password: randomBytes(15).toString("base64url"), past: kept ? { on: kept.on(), list: kept.list() } : null, desk: board ? board.list() : null });
       if (pathname === "/open") {
-        const link = Object.hasOwn(LINKS, ask.what) ? LINKS[ask.what] : /^\d{5,25}$/.test(ask.invite) ? `https://discord.com/oauth2/authorize?client_id=${ask.invite}&scope=bot+applications.commands&permissions=150528` : /^\d{1,16}$/.test(ask.player) ? `https://www.roblox.com/users/${ask.player}/profile` : /^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(ask.message) ? ask.message : null;
+        const link = Object.hasOwn(LINKS, ask.what) ? LINKS[ask.what] : /^\d{5,25}$/.test(ask.invite) ? `https://discord.com/oauth2/authorize?client_id=${ask.invite}&scope=bot+applications.commands&permissions=150528` : /^\d{1,16}$/.test(ask.player) ? `https://www.roblox.com/users/${ask.player}/profile` : /^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(ask.message) ? ask.message : /^https:\/\/discord\.com\/(oauth2\/authorize\?[\w=&+%.-]{10,400}|developers\/applications\/\d{5,25}\/bot|channels\/\d{5,25})$/.test(ask.discord) ? ask.discord : null;
         if (link && !quiet) open(link);
         return say(200, { ok: !!link, link });
       }

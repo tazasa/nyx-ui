@@ -1,6 +1,12 @@
 // What came with which version, and where it is in this app. The newest is first. Every update adds its lines here.
-// page: a page of the dashboard. spot: a page of Messages, light: the choices on it. code: a line for the script. for: what has to be there
+// page: a page of the dashboard. spot: a page of Messages or Builder, light: the choices on it. code: a line for the script. for: what has to be there
 export const NEWS = [
+  { since: "2.48.0", id: "builder", icon: "hammer", name: "Build your Discord server", words: "Pick a template, change what you like, and your bot makes the channels, roles and messages.", page: "server", spot: "home", light: [".n-temps"], for: "bot" },
+  { since: "2.48.0", id: "tickets", icon: "ticket", name: "Tickets and support calls", words: "People get a private channel with your team. With topics, calls and a waiting room.", page: "server", spot: "desk", light: ["topics"], for: "bot" },
+  { since: "2.48.0", id: "banners", icon: "image", name: "Banners and a server icon", words: "Nyx Island in your color, moving or still. Drop your own picture on any of them.", page: "server", spot: "pics", light: [".n-opts"], for: "bot" },
+  { since: "2.48.0", id: "entry", icon: "clipboard-list", name: "The staff log says which key it was", words: "Also who has it and what changed, with a button that opens the key or the player.", page: "talk", spot: "log", light: ["entry", "masked"], for: "bot" },
+  { since: "2.48.0", id: "rows", icon: "align-left", name: "Tidier activity messages", words: "Neat rows: the name and the time first, the rest below. You can go back to one line.", page: "talk", spot: "lines", light: ["length"], for: "bot" },
+  { since: "2.47.0", id: "time", icon: "clock", name: "Added time reaches your script", words: "Give a key more time and people see it within minutes. This list also shows who uses each key.", page: "keys", light: [".n-list"] },
   { since: "2.46.0", id: "gate", icon: "history", name: "Stop old copies of your script", words: "Old versions don't open anymore, or load the newest one. Set it here.", page: "bans", light: [".n-gate"] },
   { since: "2.45.0", id: "job", icon: "server", name: "See which server people are in", words: "The JobId is in the messages, in /online and on each player's page. Pick where.", page: "talk", spot: "lines", light: ["jobs"], for: "bot" },
   { since: "2.45.0", id: "used", icon: "star", name: "Most used counts what's already on", words: "Also things on by default or from a saved config. Pick what counts and how the list looks.", page: "talk", spot: "used", light: ["counts", "shape"], for: "bot" },

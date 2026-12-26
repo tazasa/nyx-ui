@@ -285,7 +285,7 @@ async function moveIn(next) {
         }
       }
       const bot = (where) => `(SELECT json_extract(value, '$.id') FROM ${where}.bot WHERE name = 'app')`;
-      if (columns("old", "bot").length > 0) db.exec(`INSERT INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('look', 'bans', 'base', 'tick', 'emojis', 'logo') AND ${bot("old")} = ${bot("main")} ON CONFLICT (name) DO UPDATE SET value = CASE name WHEN 'look' THEN json_patch(excluded.value, value) ELSE value END`);
+      if (columns("old", "bot").length > 0) db.exec(`INSERT INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('look', 'bans', 'base', 'tick', 'emojis', 'logo', 'shelf', 'about', 'release', 'build', 'built', 'tickets', 'faces') AND ${bot("old")} = ${bot("main")} ON CONFLICT (name) DO UPDATE SET value = CASE name WHEN 'look' THEN json_patch(excluded.value, value) ELSE value END`);
       if (sum > 0) console.log("Your new file is in place. The keys and players that were here before are still there.");
     } catch (problem) {
       console.error(problem);
@@ -505,6 +505,8 @@ async function connect(turn) {
     }
     link = url;
   }
+  // only a waiting room needs to know who joins a call
+  if (!gate.session) gate.hears = await server.hears(env).catch(() => false);
   if (turn !== gate.turn) return;
 
   const socket = new WebSocket(link + "/?v=10&encoding=json");
@@ -545,7 +547,7 @@ async function connect(turn) {
       beat = setTimeout(pulse, every * Math.random(), every);
       if (gate.session) return send(6, { token, session_id: gate.session.id, seq: gate.session.seq });
       return send(2, {
-        token, intents: 0, properties: { os: process.platform, browser: "nyx", device: "nyx" },
+        token, intents: gate.hears ? 129 : 0, properties: { os: process.platform, browser: "nyx", device: "nyx" },
         presence: { since: null, afk: false, status: "online", activities: [{ name: "Custom Status", type: 4, state: server.status }] },
       });
     }
@@ -567,6 +569,7 @@ async function connect(turn) {
     }
     if (t === "READY" || t === "RESUMED") setTimeout(() => !over && (gate.tries = 0), 60000);
     if (t === "INTERACTION_CREATE") press(d);
+    if (t === "VOICE_STATE_UPDATE" && d.channel_id && d.member && d.member.user && !d.member.user.bot) server.joined(env, { user: d.member.user.id, name: d.member.nick || d.member.user.global_name || d.member.user.username, channel: d.channel_id });
   };
   socket.addEventListener("message", (e) => {
     if (over || turn !== gate.turn) return;

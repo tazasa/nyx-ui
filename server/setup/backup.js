@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { POSTS, canManage, chosen, plugOf, value } from "./services.js";
 
-const TABLES = ["keys", "blocks", "trials", "posts", "days", "devices", "players", "uses", "passes"], LONGEST = 80000;
+const TABLES = ["keys", "blocks", "trials", "posts", "days", "devices", "players", "uses", "passes", "holders", "tickets"], LONGEST = 80000;
 const wrong = (back) => !!back && back.message === "Wrong password.";
 
 async function answers(far, address, passwords) {
@@ -43,6 +43,7 @@ export async function backup({ database, copy, far, discord }, { address, passwo
     DB = database(join(temp, "nyx.db"));
     const own = await copy(DB, password), ask = (body) => far(address, { password, ...body }, 6);
     await own({ do: "list" });
+    const pictures = [];
     let saved = {}, theirs = null, rows = look ? [["look", JSON.stringify(look)]] : [];
     if (has.live) {
       for (const table of TABLES) {
@@ -61,6 +62,13 @@ export async function backup({ database, copy, far, discord }, { address, passwo
           from += back.rows.length;
           if (back.rows.length === 0 || back.rows.length % 500 !== 0) break;
         }
+      }
+      // the server builder's own pictures are big, so they come one by one. A server from before it has none
+      for (let from = 0; from < 40; from++) {
+        const back = Date.now() < until ? await ask({ do: "save", table: "pictures", from }).catch(() => null) : null;
+        if (!back) lacks.push("pictures");
+        if (!back || !back.ok || back.rows.length === 0) break;
+        pictures.push(...back.rows);
       }
       const more = await ask({ do: "save", table: "bot" }).catch(() => null);
       if (more && more.ok) ({ rows, settings: saved = {} } = more);
@@ -102,7 +110,7 @@ export async function backup({ database, copy, far, discord }, { address, passwo
     if (wanted && !app) lacks.push("bot");
     if (app) has.bot = app.name;
     const spot = (theirs && theirs.place) || (state && placeOf(state)) || (bot && bot.place) || null;
-    await own.server.stash(DB, { rows, app, token, place: spot }, password);
+    await own.server.stash(DB, { rows, app, token, place: spot, pictures }, password);
     DB.close();
     DB = null;
     const settings = { password, port: saved.port || 0, address: saved.address || address || "", proxy: saved.proxy === true, made: Math.floor(Date.now() / 1000) };

@@ -7,7 +7,7 @@ One small server for your script that does six things:
 - **Keys:** it can check the keys for your [key system](../DOCS.md#key-system). You make them on a web page, and each key works for one Roblox account.
 - **Ad links:** people finish your [Linkvertise or LootLabs link](../DOCS.md#linkvertise-and-lootlabs) and get a key by themselves.
 - **Trials:** it remembers who had a [free trial](../DOCS.md#free-trial), so nobody gets a second one by deleting a file or logging out of a key.
-- **Discord bot:** your own [Discord bot](../DOCS.md#discord-bot) makes keys, blocks people and posts [analytics](../DOCS.md#analytics) in your channels, so you don't need webhooks.
+- **Discord bot:** your own [Discord bot](../DOCS.md#discord-bot) makes keys, blocks people and posts [analytics](../DOCS.md#analytics) in your channels, so you don't need webhooks. It can [build your whole Discord server](../DOCS.md#the-server-builder) too, with channels, roles, tickets and banners.
 
 **Already use Luarmor, Junkie, KeyAuth or another [key service](../DOCS.md#key-services)?** Keep it for your keys and bans. It's always asked first, and this server is only the fallback.
 
@@ -65,7 +65,7 @@ Paste a bot token on the page, and your server runs your own Discord bot. There'
 1. Make an application on the [Discord Developer Portal](https://discord.com/developers/applications), open **Bot** and copy its token.
 2. Paste it under **Discord bot** and press **Connect**. Use a new bot: one that already runs somewhere else would stop answering there.
 3. Add it to your Discord server, press **Refresh**, pick who may use it and press **Save**.
-4. Type `/panel` in Discord. With `/settings` you change [how the bot looks and what it says](../DOCS.md#changing-how-the-bot-looks).
+4. Type `/panel` in Discord. With `/settings` you change [how the bot looks and what it says](../DOCS.md#changing-how-the-bot-looks), and `/server build` makes [channels, roles and tickets](../DOCS.md#the-server-builder) for you.
 
 | On the page | What it does |
 |---|---|

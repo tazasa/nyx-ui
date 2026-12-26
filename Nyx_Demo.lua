@@ -1,4 +1,4 @@
--- Nyx UI v2.46.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.48.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.46.0
+--[[ Nyx UI v2.48.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.46.0",
+	Version = "2.48.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -184,16 +184,20 @@ do
 	local opened, seen = false, {}
 
 	Library.Errors = {}
+	Library._aways = {}
 	Library.HasConsole = cprint ~= nil
 
-	function Report(where, err)
+	function Report(where, err, soft)
 		local msg = tostring(err)
+		local settings = rawget(Library, "Settings")
+		local away = Library._aways[msg] == true and not (settings and settings.ServerErrors)
 		local key = tostring(where) .. "|" .. msg
 		if seen[key] then return end
 		seen[key] = true
-		table.insert(Library.Errors, { Where = where, Error = msg, Time = os.clock() })
+		table.insert(Library.Errors, { Where = where, Error = msg, Time = os.clock(), Away = Library._aways[msg] == true })
+		if away then return end
 		local text = "[Nyx " .. Library.Version .. "] error in " .. tostring(where) .. "\n" .. msg .. "\n\n"
-		if cprint then
+		if cprint and not soft and not Library._aways[msg] then
 			if not opened then
 				opened = true
 				if ccreate then pcall(ccreate) end
@@ -456,6 +460,7 @@ local Settings = {
 	Roundness = 1,
 	TextScale = 1,
 	TextColors = {},
+	ServerErrors = false,
 	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
 	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20 },
 }
@@ -4672,6 +4677,7 @@ function SectionAPI:AddKeyTime(o)
 	if type(o) ~= "table" then o = { Name = o } end
 	local win = self.Window
 	if not win.KeySystem then Report("AddKeyTime", "this window has no KeySystem, so there's no key to show") end
+	win._timeRow = true
 	local row, rim = Row(self, 58, true)
 	row.ClipsDescendants = true
 	local holder = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = row })
@@ -5641,7 +5647,7 @@ function Extra.EmojiImage(id, ready)
 		task.spawn(function()
 			local ok, image = pcall(Extra.EmojiFile, id)
 			e.Good = ok and type(image) == "string" and image ~= ""
-			if not e.Good then Report("Emoji " .. id, ok and "this executor gave no picture" or image) end
+			if not e.Good then Report("Emoji " .. id, ok and "this executor gave no picture" or image, true) end
 			e.Image, e.Done = e.Good and image or "rbxassetid://" .. IconData["smile"], true
 			for _, f in ipairs(e.Wait) do
 				local fine, err = pcall(f, e.Image, e.Good)
@@ -6344,6 +6350,17 @@ end
 
 function Extra.KeySay(text) error({ Say = text }, 0) end
 
+function Extra.Away(why)
+	local text = tostring(type(why) == "table" and why.Say or why)
+	Library._aways[text] = true
+	return text
+end
+function Extra.Fetch(url)
+	local ok, body = pcall(Extra.Within, 20, function() return game:HttpGet(url) end)
+	if ok then return tostring(body) end
+	if tostring(body):find("404", 1, true) then error(body, 0) end
+	error(Extra.Away(body), 0)
+end
 function Extra.Within(seconds, fn, ...)
 	local done, ok, back = false, false, nil
 	local args = table.pack(...)
@@ -6382,17 +6399,18 @@ function Extra.Seek(url, send, headers, method)
 	end
 	local code, body
 	if web then
-		local res = Extra.Within(20, web, req)
-		if type(res) ~= "table" then error("the executor's request function gave no answer", 0) end
+		local sent, res = pcall(Extra.Within, 20, web, req)
+		if not sent then error(Extra.Away(res), 0) end
+		if type(res) ~= "table" then error(Extra.Away("the executor's request function gave no answer"), 0) end
 		code, body = tonumber(res.StatusCode) or 0, tostring(res.Body or "")
 	elseif req.Method == "GET" and next(req.Headers) == nil then
-		code, body = 200, tostring(Extra.Within(20, function() return game:HttpGet(url) end))
+		code, body = 200, Extra.Fetch(url)
 	else
 		Extra.KeySay("Your executor can't check keys.")
 	end
-	if code >= 400 and body:lower():find("error[^%d]+1027") then error("the server has used up its requests for today", 0) end
+	if code >= 400 and body:lower():find("error[^%d]+1027") then error(Extra.Away("the server has used up its requests for today"), 0) end
 	if code == 429 then Extra.KeySay("Too many tries. Wait a minute and try again.") end
-	if code >= 500 or code == 0 then error("the server answered " .. code, 0) end
+	if code >= 500 or code == 0 then error(Extra.Away("the server answered " .. code), 0) end
 	local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
 	return ok and data or nil, code, body
 end
@@ -6407,7 +6425,7 @@ function Extra.Remote(url)
 	Extra._remote = Extra._remote or {}
 	if Extra._remote[url] == nil then
 		Extra._remote[url] = Extra.Within(20, function()
-			local f, err = loadstring(game:HttpGet(url))
+			local f, err = loadstring(Extra.Fetch(url))
 			if not f then error(err, 0) end
 			return f()
 		end)
@@ -6531,6 +6549,7 @@ function Extra.LogPass(win)
 	if win.KeyFree or info.Keyless then return { kind = "free" } end
 	local state, left = Extra.KeyClock(win)
 	if info.Expires and not win._trial then left = math.max(info.Expires - Extra.Now(), 0) end
+	if win._trial and not win._trial.From then left = math.min(left, win._trial.Time) end
 	return {
 		kind = info.Trial and "trial" or "key", left = left > 0 and left < 315360000 and math.ceil(left) or nil, life = state == "Lifetime" or nil,
 		plan = info.Tier and Extra.Cut(info.Tier, 40) or info.Premium and "premium" or nil, service = info.Service and Extra.Cut(tostring(info.Service), 30) or nil,
@@ -6627,7 +6646,7 @@ end
 function Extra.GateAsk(gate)
 	local oldest, say, get, stop
 	if gate.File then
-		local body = tostring(Extra.Within(20, function() return game:HttpGet(gate.File) end))
+		local body = Extra.Fetch(gate.File)
 		local first, rest = body:gsub("^\239\187\191", ""):match("^%s*([^\r\n]*)%s*(.*)$")
 		oldest = first and first:match("^[vV]?%d[%w%._%-]*") == first:gsub("%s+$", "") and Extra.VersionText(first) or nil
 		if not oldest then error("the first line of File isn't a version", 0) end
@@ -6646,7 +6665,7 @@ function Extra.GateFirst(gate, title)
 	Spawn(function()
 		local ok, back = pcall(Extra.GateAsk, gate)
 		if not ok then
-			Report("VersionGate", type(back) == "table" and back.Say or back)
+			Report("VersionGate", type(back) == "table" and back.Say or back, true)
 			back = gate.Down and { Say = "The version couldn't be checked. Look at your internet connection and run the script again.", Mine = gate.Version, Oldest = nil, Get = gate.Get, Down = true } or nil
 		end
 		stop, over = back, true
@@ -6667,13 +6686,14 @@ function Extra.GateSwap(gate)
 	local env = (getgenv and getgenv()) or _G
 	local last = env.__NYX_NEWEST
 	if type(last) == "table" and last.Url == gate.Newest and os.clock() - last.At < 120 then return false end
-	local ok, run = pcall(Extra.Within, 20, function()
-		local f, err = loadstring(game:HttpGet(gate.Newest))
+	local ok, run = pcall(function()
+		local f, err = loadstring(Extra.Fetch(gate.Newest))
 		if not f then error(err, 0) end
 		return f
 	end)
 	if not ok or type(run) ~= "function" then
-		Report("VersionGate", "couldn't load Newest. " .. tostring(type(run) == "table" and run.Say or run))
+		local why = "couldn't load Newest. " .. tostring(run)
+		Report("VersionGate", Library._aways[tostring(run)] and Extra.Away(why) or why, true)
 		return false
 	end
 	env.__NYX_NEWEST = { Url = gate.Newest, At = os.clock() }
@@ -6693,7 +6713,7 @@ function Extra.LogAsk(log, look, win)
 	})
 	if not ok or type(back.ok) ~= "boolean" then
 		local why = ok and "Server isn't the address of a Nyx server" or type(back) == "table" and back.Say or back
-		Report("PlayerLog", why)
+		Report("PlayerLog", why, true)
 		return
 	end
 	Extra.LogAnswer(log, back)
@@ -6747,7 +6767,7 @@ function Extra.LogStill(win, log)
 			return
 		end
 		if back and back.ok == true and type(back.wait) ~= "number" then
-			Report("PlayerLog", (log.Stats and "Analytics" or "Online") .. " needs a newer Nyx server, version 2.35 or newer. Update your server.js")
+			Report("PlayerLog", (log.Stats and "Analytics" or "Online") .. " needs a newer Nyx server, version 2.35 or newer. Update your server.js", true)
 			log.Stats = false
 			return
 		end
@@ -6899,6 +6919,11 @@ function Extra.KeyFact(service, info, keyless, trial)
 	}
 end
 function Extra.KeyEnds(ks, key, info)
+	if ks.Expires ~= nil then Extra.KeyEndsBy(ks, key, info) end
+	local real = Extra.KeyTimes[ks]
+	if real and real.Key == key then info.Expires, info.Started, info.Lifetime = real.Ends, real.Began, real.Life end
+end
+function Extra.KeyEndsBy(ks, key, info)
 	local ends, began = ks.Expires, nil
 	if type(ends) == "function" then
 		local ok, a, b = pcall(Extra.Within, 10, function()
@@ -7647,7 +7672,7 @@ function Extra.KeyKeyless(ks)
 				Extra.KeyBanned(ks, nil, good.Ban)
 				return false
 			end
-			Report("KeySystem (" .. s.Name .. ")", ok and "Keyless isn't turned on for this service, so people need a key" or type(good) == "table" and good.Say or good)
+			Report("KeySystem (" .. s.Name .. ")", ok and "Keyless isn't turned on for this service, so people need a key" or type(good) == "table" and good.Say or good, true)
 		end
 	end
 	return false
@@ -8114,7 +8139,11 @@ function Extra.TrialKey(ks, key)
 		return false, t.State == "over" and t.Ended .. " You only get one." or "You already have a trial key. Use that one.", false
 	end
 	note = note or Extra.TrialNote(t, key)
-	local info = Extra.KeyFacts[t.From].Info
+	local info, sync = Extra.KeyFacts[t.From].Info, Extra.KeySyncs[ks]
+	if sync and not info.Expires then
+		local got = Extra.KeySyncGet(sync, key, info.Service)
+		if got and got.Ends then info.Expires, info.Started = got.Ends, got.Began end
+	end
 	if not info.Expires and not note.Kept then
 		return false, "Your executor can't save files, so the free trial doesn't work on it.", false
 	end
@@ -8190,7 +8219,7 @@ function Extra.TrialAsk(ks, start, look)
 		elseif type(back) == "table" and back.Say then
 			t.Say = back.Say
 		else
-			Report("KeySystem.Trial", back)
+			Report("KeySystem.Trial", back, far)
 		end
 		return false
 	end
@@ -8211,7 +8240,8 @@ function Extra.TrialRun(win, ks, t)
 	while win._trial == t and not win.Destroyed do
 		local now = os.clock()
 		local left = t.Ends - now
-		if left <= 0 then break end
+		if left <= 0 and Extra.KeySyncLast(win, ks) then left = t.Ends - os.clock() end
+		if left <= 0 or win._trial ~= t or win.Destroyed then break end
 		if win._timePill and t.Timer then
 			win._timePill:Set(t, Extra.ClockText(left), left <= math.min(60, t.Time * 0.1) and "Danger" or left <= math.min(300, t.Time * 0.25) and "Warning" or "Accent", "timer", "Free trial: " .. Extra.ClockText(left))
 		end
@@ -8259,6 +8289,8 @@ function Extra.KeyTimeRun(win, ks)
 		Library:Notify({ Title = "Your key", Content = "`" .. Extra.TimeText(at):lower() .. "` left.", Type = "warning", Icon = "timer", Duration = 7 })
 	end
 	local told, ended, again, last = false, false, 0, nil
+	local till = os.clock() + 4
+	while alive() and win._syncing and os.clock() < till do task.wait(0.1) end
 	while alive() do
 		local state, left, total = Extra.KeyClock(win)
 		local pill = win._timePill
@@ -8286,7 +8318,8 @@ function Extra.KeyTimeRun(win, ks)
 				if due then remind(told and due or left) end
 				told, last = true, left
 			end
-		elseif state == "Over" and os.clock() >= again then
+		elseif state == "Over" and os.clock() >= again and not Extra.KeySyncLast(win, ks) then
+			if not alive() then break end
 			local good, wait = false, false
 			if o.Lock then
 				local key = win.Key
@@ -8370,9 +8403,10 @@ function Extra.KeyPollHeard(win, log, back, wait)
 	end
 end
 function Extra.KeyPollNews(win, ks, info)
-	local old = win.KeyInfo
+	local old, real = win.KeyInfo, Extra.KeyTimes[ks]
 	if not old or info.Down or info.Service ~= old.Service then return end
-	if ks.Expires ~= nil then
+	if real and win._keyFrom and win._keyFrom.Mine then real.Ends, real.Began, real.Life = info.Expires, info.Started, info.Lifetime end
+	if ks.Expires ~= nil or real then
 		local key = win.Key
 		Extra.KeyEnds(ks, key, info)
 		if win.Key ~= key or not win.KeyValid or win.Destroyed then return end
@@ -8545,6 +8579,131 @@ function Extra.KeyPollRun(win, ks)
 			lost, wait = nil, o.Every
 			if win._keyFrom then wait = math.max(wait, tonumber(win._keyFrom.Opt._wait) or 0) end
 		end
+	end
+end
+Extra.KeyTimes = setmetatable({}, { __mode = "k" })
+Extra.KeySyncs = setmetatable({}, { __mode = "k" })
+function Extra.KeySyncSetup(ks, log)
+	local v = ks.TimeSync
+	if v == false then return end
+	if v ~= nil and v ~= true and type(v) ~= "string" and type(v) ~= "number" and type(v) ~= "table" then
+		Report("KeySystem.TimeSync", "needs true, false, a time like \"5m\" or a table, got " .. type(v))
+		return
+	end
+	local o = type(v) == "table" and v or { Every = v ~= true and v or nil }
+	local every = o.Every == nil and 300 or type(o.Every) == "number" and o.Every or Extra.ReadTime(o.Every)
+	if every <= 0 then
+		Report("KeySystem.TimeSync", "Every needs a time like \"5m\", got " .. tostring(o.Every) .. ". Using 5m")
+		every = 300
+	elseif every < 60 then
+		Report("KeySystem.TimeSync", "Every can't be shorter than a minute. Using 1m")
+		every = 60
+	end
+	local server = o.Server
+	for _, one in ipairs(Extra.KeyEntries(ks)) do
+		if server == nil and one.Mine then server = one.Opt.Server end
+	end
+	if server == nil and log then server = log.Server end
+	if server == nil and type(ks.Trial) == "table" then server = ks.Trial.Server end
+	if server == nil and (v == nil or type(ks.Expires) ~= "function") then
+		if v ~= nil then Report("KeySystem.TimeSync", "needs the address of your Nyx server, like Server = \"https://your-worker.your-name.workers.dev\"") end
+		return
+	end
+	Extra.KeySyncs[ks] = {
+		Server = server and Extra.ServerAt(server) or nil, Every = every, Asked = v ~= nil, Service = o.Service and tostring(o.Service) or nil, Names = o.Names ~= false,
+		OnChange = type(o.OnChange) == "function" and o.OnChange or nil, Wait = 0, Dead = false, Told = false,
+	}
+end
+Extra.KeySyncFor = {
+	nyx = true, linkvertise = true, lootlabs = true, junkie = true, keyauth = true, luarmor = true, keygen = true, keyforge = true,
+	polar = true, lemonsqueezy = true, licensegate = true, gumroad = true,
+}
+function Extra.KeySyncGet(o, key, service)
+	if not o.Server or o.Dead then return nil end
+	if not o.Asked and not Extra.KeySyncFor[string.lower(service or "")] then return nil end
+	local function tell(why)
+		if o.Told or not o.Asked then return end
+		o.Told = true
+		Report("KeySystem.TimeSync", why, true)
+	end
+	local ok, back, code = pcall(Extra.Within, 8, function()
+		local data, status = Extra.SeekTable(o.Server .. "/time", {
+			key = key, user = string.format("%.0f", LocalPlayer.UserId), name = o.Names and LocalPlayer.Name or nil,
+			device = o.Names and Extra.DeviceHash() or nil, who = o.Names, service = o.Service or service, every = math.floor(math.max(o.Every, o.Wait)),
+		})
+		return { data, status }
+	end)
+	if not ok then
+		if type(back) ~= "table" then tell(back) end
+		return nil
+	end
+	back, code = back[1], back[2]
+	if code == 404 then
+		o.Dead = true
+		tell("this server can't look up key times yet. Put the newest server.js on it")
+		return nil
+	end
+	o.Wait = tonumber(back.wait) or 0
+	if back.off == true then
+		tell("your server isn't connected to " .. (o.Service or service or "your key service") .. ", so it can't look up its keys. Connect it on the server's page or in the Nyx app")
+	end
+	if back.found ~= true then return nil end
+	local ends, began = tonumber(back["until"]), tonumber(back.since)
+	if ends and ends > 0 then return { Key = key, Ends = ends, Began = began and began > 0 and began < ends and began or nil, Life = false } end
+	return back.forever == true and { Key = key, Ends = nil, Began = nil, Life = true } or nil
+end
+function Extra.KeySyncTurn(win, ks)
+	local o, t, key, from = win._sync, win._trial, win.Key, win._keyFrom
+	if not o or win.Destroyed then return false end
+	if t then
+		local note = t.From and Extra.TrialNote(t) or nil
+		if not note or note.Key == "" then return false end
+		local got = Extra.KeySyncGet(o, note.Key, t.Name)
+		if not got or not got.Ends or win._trial ~= t or win.Destroyed then return false end
+		local left = math.max(got.Ends - Extra.Now(), 0)
+		t.Time = got.Began and got.Ends - got.Began or math.max(t.Time, left)
+		t.Ends = os.clock() + left
+		if win.KeyInfo then win.KeyInfo.Expires, win.KeyInfo.Started = got.Ends, got.Began end
+		return true
+	end
+	if not key or not win.KeyValid then return false end
+	local got = Extra.KeySyncGet(o, key, from and from.Name or nil)
+	local old = win.KeyInfo
+	if win.Key ~= key or not win.KeyValid or win.Destroyed or not old then return false end
+	if got then Extra.KeyTimes[ks] = got elseif not o.Asked or type(ks.Expires) ~= "function" then return false end
+	local info = {}
+	for k, x in pairs(old) do info[k] = x end
+	Extra.KeyEnds(ks, key, info)
+	if win.Key ~= key or not win.KeyValid or win.Destroyed or win.KeyInfo ~= old then return false end
+	win:_keyNews(info)
+	if o.OnChange and (info.Lifetime ~= old.Lifetime or math.abs((info.Expires or 0) - (old.Expires or 0)) > 1) then Spawn(o.OnChange, info, old) end
+	return true
+end
+function Extra.KeySyncLast(win, ks)
+	local o, t = win._sync, win._trial
+	if not o or o.Dead or t and not t.From then return false end
+	Extra.KeySyncTurn(win, ks)
+	if win._trial then return win._trial.Ends > os.clock() end
+	return win.KeyValid and Extra.KeyClock(win) ~= "Over"
+end
+function Extra.KeySyncRun(win, ks)
+	local o, mine = win._sync, {}
+	win._syncLoop, win._syncing = mine, false
+	if not o or o.Dead then return end
+	local t, from, check = win._trial, win._keyFrom, win._recheck
+	if t and not t.From or not t and win.Key == nil then return end
+	local fresh = not t and from ~= nil and from.Mine and ks.Expires == nil and not (win.KeyInfo and win.KeyInfo.Down)
+	if fresh and check and not check.Check and check.Every <= o.Every then return end
+	local function alive() return win._syncLoop == mine and not win.Destroyed and not Extra.Stopped and (win.KeyValid or win._trial ~= nil) end
+	if not fresh and not t then
+		win._syncing = true
+		Extra.KeySyncTurn(win, ks)
+		if win._syncLoop == mine then win._syncing = false end
+	end
+	while alive() and not o.Dead do
+		local due = os.clock() + math.max(o.Every, o.Wait) * (0.9 + math.random() * 0.2)
+		while alive() and (os.clock() < due or not (o.Asked or win._keyTime or win._timeRow or t)) do task.wait(1) end
+		if alive() then Extra.KeySyncTurn(win, ks) end
 	end
 end
 
@@ -11657,6 +11816,7 @@ function Library:Configure(c)
 		if n then Settings[k] = k == "AnimationSpeed" and math.clamp(n, 0.1, 10) or math.max(n, 0) end
 	end
 	local into = Extra.Wish or Settings
+	if c.ServerErrors ~= nil then Settings.ServerErrors = c.ServerErrors == true end
 	if c.ReduceMotion ~= nil then into.ReduceMotion = c.ReduceMotion == true end
 	if c.Quality ~= nil then
 		local q = ({ auto = "Auto", high = "High", low = "Low" })[string.lower(tostring(c.Quality))]
@@ -15419,6 +15579,7 @@ function Library:CreateWindow(o)
 	local perf = Extra.PerfSetup(o.Performance)
 	local log = Extra.LogSetup(o.PlayerLog, ks)
 	if ks then Extra.TrialSetup(ks, log) end
+	if ks then Extra.KeySyncSetup(ks, log) end
 	local gate = Extra.GateSetup(o.Version, o.VersionGate, log, ks)
 	if gate and (gate.File or gate.Down or not log or log.Server ~= gate.Server) then Extra.GateFirst(gate, title) end
 	local gated = ks ~= nil and (ks.Required ~= false or ks.Prompt ~= false)
@@ -15490,6 +15651,7 @@ function Library:CreateWindow(o)
 	win.Banned, win._asking, win._previewing, win._cover = false, false, false, nil
 	win._trial, win._timePill = nil, nil
 	win._keyTime, win._keyTimeLoop, win._keyOver = ks and Extra.KeyTimeSetup(ks.ShowTime) or nil, nil, nil
+	win._sync, win._syncLoop, win._syncing, win._timeRow = ks and Extra.KeySyncs[ks] or nil, nil, false, false
 	win._recheck, win._pollLoop, win._pollNow, win._pollTold, win._polling, win._keyFrom = ks and Extra.KeyPollSetup(ks.Recheck) or nil, nil, false, nil, false, nil
 	win._skippable = ks ~= nil and ks.Required == false
 	win._gated = gated
@@ -17015,7 +17177,7 @@ function Library:CreateWindow(o)
 		if not trial then
 			info = Extra.KeyFacts[ks] and Extra.KeyFacts[ks].Info or Extra.KeyFact()
 			from = Extra.KeyFacts[ks] and Extra.KeyFacts[ks].From or nil
-			if ks.Expires ~= nil then
+			if ks.Expires ~= nil or Extra.KeyTimes[ks] then
 				Extra.KeyEnds(ks, key, info)
 				if self.Destroyed or self.KeyValid and not self._trial then return end
 			end
@@ -17044,8 +17206,10 @@ function Library:CreateWindow(o)
 		if type(ks.OnSuccess) == "function" then Spawn(ks.OnSuccess, key, self.KeyInfo) end
 		if trial then
 			Spawn(Extra.TrialRun, self, ks, trial)
+			Spawn(Extra.KeySyncRun, self, ks)
 		else
 			if key then Extra.TrialKeyed(self, ks) end
+			Spawn(Extra.KeySyncRun, self, ks)
 			Spawn(Extra.KeyTimeRun, self, ks)
 			Extra.KeyRun(ks, key)
 		end
@@ -17202,6 +17366,14 @@ function Library:CreateWindow(o)
 		self._keyTime = o
 		if self.KeyValid and not self._trial then Spawn(Extra.KeyTimeRun, self, ks) end
 		return true
+	end
+	function win:SyncKeyTime()
+		if not self._sync then
+			Report("SyncKeyTime", "there's nothing to ask. Put TimeSync in KeySystem")
+		else
+			Extra.KeySyncTurn(self, ks)
+		end
+		return self:GetKeyTime()
 	end
 	function win:GetKeyTime()
 		local state, left = Extra.KeyClock(self)
@@ -19880,12 +20052,15 @@ function Extra.Overlays()
 			if not address:find("^https?://") then error("Server has to be a web address that starts with https://", 0) end
 			local web = Extra.Web()
 			if not web then error("this executor has no request function, so icons can't be shared", 0) end
-			local res = web({ Url = address, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = HttpService:JSONEncode(p) })
+			local sent, res = pcall(web, { Url = address, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = HttpService:JSONEncode(p) })
+			if not sent then error(Extra.Away(res), 0) end
 			local code = type(res) == "table" and tonumber(res.StatusCode) or nil
 			local read, back = pcall(function() return HttpService:JSONDecode(res.Body) end)
 			if code ~= 200 then
 				local why = read and type(back) == "table" and type(back.error) == "string" and ": " .. back.error:sub(1, 200) or ""
-				error("the icon server answered " .. tostring(code or "nothing") .. why, 0)
+				local text = "the icon server answered " .. tostring(code or "nothing") .. why
+				if code == nil or code == 0 or code == 408 or code == 429 or code >= 500 then Extra.Away(text) end
+				error(text, 0)
 			end
 			if not read then error("the icon server's answer wasn't JSON. Is Server the right address?", 0) end
 			return back
@@ -19904,9 +20079,14 @@ function Extra.Overlays()
 			end
 			if not ok then
 				fails = fails + 1
-				due = clock + math.min(every() * 2 ^ math.min(fails, 4), 300)
+				if fails < 3 and not tostring(back):find("answered 429", 1, true) then
+					due = clock + 10 * fails * (0.8 + math.random() * 0.6)
+				else
+					due = clock + math.min(every() * 2 ^ math.min(fails, 4), 300)
+				end
 				state("Offline", tostring(back))
-				Report("UserIcons", back)
+				if met then Extra.Away(back) end
+				Report("UserIcons", back, true)
 				return
 			end
 			fails, met = 0, true
@@ -22598,13 +22778,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.46",
+		Version = "2.48",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Stop old copies of your script, or load the newest one instead",
-			"Works with a small file on GitHub or your own server",
-			"See which versions people use, in Discord and in the app",
+			"Time you add to a key shows up in the menu within minutes",
+			"Your bot can build a whole Discord server, with tickets and banners",
+			"The staff log says which key it was, who has it and what changed",
 		},
 	},
 })

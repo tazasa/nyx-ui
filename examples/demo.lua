@@ -58,13 +58,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.46",
+		Version = "2.48",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Stop old copies of your script, or load the newest one instead",
-			"Works with a small file on GitHub or your own server",
-			"See which versions people use, in Discord and in the app",
+			"Time you add to a key shows up in the menu within minutes",
+			"Your bot can build a whole Discord server, with tickets and banners",
+			"The staff log says which key it was, who has it and what changed",
 		},
 	},
 })
