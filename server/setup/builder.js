@@ -33,7 +33,7 @@ export function builder({ ask, post, sheet, side, shut, toast, doing, line, spok
     if (p.how === "link") return none("link", "From your link");
     if (p.how === "yours") return p.id === "icon" && v.icon ? h("img", { src: v.icon, alt: "" }) : none("check", "");
     if (p.how === "own") {
-      const e = h("img", { alt: "" }), key = p.id;
+      const e = h("img", { alt: "" }), key = p.from || p.id;
       if (own.has(key)) e.src = own.get(key);
       else if (!sent.has(key)) {
         sent.set(key, true);
@@ -218,25 +218,36 @@ export function builder({ ask, post, sheet, side, shut, toast, doing, line, spok
       ];
     },
     pics: () => [
-      block("All banners", "They show Nyx Island at night, in your color. You can swap each one for your own.", h("div.n-opts", { role: "radiogroup", "aria-label": "All banners" }, PICS.map(([id, name, words]) => h("button", { type: "button", role: "radio", "aria-checked": String(v.all === id), onclick: (e) => act(e.currentTarget, "pics", { list: [id] }) }, h("b", {}, name), h("small", {}, words))))),
-      pictures(v.pics.filter((p) => SHAPES[p.id]), "Your server itself"), pictures(v.pics.filter((p) => !SHAPES[p.id]), "In your channels"),
+      everywhere(),
+      v.wide && v.wide.length > 1 && pictures(v.wide.slice(1), "A whole category", "One picture for every banner in it. It comes before the one for all."),
+      pictures(v.pics.filter((p) => !SHAPES[p.id]), "One channel", "A channel's own picture always comes first."), pictures(v.pics.filter((p) => SHAPES[p.id]), "Your server itself", "Drop a picture on one of them to use your own."),
     ],
   };
-  function pictures(list, name) {
+  // one choice for every banner: the Nyx ones, none, or a picture of their own
+  function everywhere() {
+    const all = (v.wide || [])[0], hint = all && (all.set ? (v.all === "own" ? "In use" : "Not in use") : "PNG, JPG, WebP or a GIF that moves"), small = h("small", {}, hint), frame = all && h("button.n-frame", { type: "button", "aria-label": "Your own picture for all banners" }, all.set ? photo({ id: "all", how: all.set === "file" ? "own" : "link" }) : h("span.n-none", {}, glyph("upload", 20), h("small", {}, "Click, or drop a picture here"))), spot = all && h("div.n-shot.n-all", { "data-pic": "all", "data-how": all.how }, frame, h("div", {}, h("b", {}, "Your own for all"), small));
+    const pick = spot && dropped(spot, "all", (words) => { small.textContent = words || hint; }), list = all ? [...PICS, ["own", "Your own", "One picture for all of them"]] : PICS;
+    if (spot) frame.onclick = () => choice(all, pick);
+    return block("All banners", "The Nyx ones show an island at night, in your color. Or use one picture of your own for all of them.",
+      h("div.n-opts" + (all ? ".n-two" : ""), { role: "radiogroup", "aria-label": "All banners" }, list.map(([id, name, words]) => h("button", { type: "button", role: "radio", "aria-checked": String(v.all === id), onclick: (e) => (id === "own" && !all.set ? pick() : act(e.currentTarget, "pics", { list: [id] })) }, h("b", {}, name), h("small", {}, words)))),
+      spot, v.kept > 0 && h("div.n-kept", {}, h("p", {}, `${some(v.kept, "category or channel has", "categories and channels have")} a choice of ${v.kept === 1 ? "its" : "their"} own, so this doesn't change ${v.kept === 1 ? "it" : "them"}.`), h("button.link", { type: "button", onclick: (e) => act(e.currentTarget, "wide", {}) }, "Use this for all of them")));
+  }
+  const wordOf = (p) => (!p.from ? HOW[p.how] : p.from === "all" ? "The one for all" : "Its category's");
+  function pictures(list, name, about = "Drop a picture on it to use your own.") {
     if (list.length === 0) return null;
-    return block(name, "Drop a picture on one of them to use your own.", h("div.n-shots" + (list.some((p) => SHAPES[p.id]) ? ".n-dress" : ""), {}, list.map((p) => {
-      const small = h("small", {}, HOW[p.how]), frame = h("button.n-frame", { type: "button", "aria-label": `Change the picture: ${p.name}`, "data-shape": SHAPES[p.id] ? p.id : null, onmouseenter: () => swap(true), onmouseleave: () => swap(false) }, photo(p)), e = h("div.n-shot", { "data-pic": p.id, "data-how": p.how }, frame, h("div", {}, h("b", {}, p.icon && h("i.n-emo", {}, p.icon), p.name), small));
-      const pick = dropped(e, p.id, (words) => { small.textContent = words || HOW[p.how]; }), swap = (on) => { if (p.how === "moving" && !calm) frame.replaceChildren(photo(p, on)); };
+    return block(name, about, h("div.n-shots" + (list.some((p) => SHAPES[p.id]) ? ".n-dress" : ""), {}, list.map((p) => {
+      const small = h("small", {}, wordOf(p)), frame = h("button.n-frame", { type: "button", "aria-label": `Change the picture: ${p.name}`, "data-shape": SHAPES[p.id] ? p.id : null, onmouseenter: () => swap(true), onmouseleave: () => swap(false) }, photo(p)), e = h("div.n-shot", { "data-pic": p.id, "data-how": p.how }, frame, h("div", {}, h("b", {}, p.icon && h("i.n-emo", {}, p.icon), p.name), small));
+      const pick = dropped(e, p.id, (words) => { small.textContent = words || wordOf(p); }), swap = (on) => { if (p.how === "moving" && !calm) frame.replaceChildren(photo(p, on)); };
       frame.onclick = () => choice(p, pick);
       return e;
     })));
   }
   function choice(p, pick) {
-    const lively = !SHAPES[p.id] || v.lively.includes(p.id), set = (how) => async (e) => { if (await act(e.currentTarget, "pic:" + p.id, { list: [how] })) shut(); }, dressing = !!SHAPES[p.id];
-    const one = (how, name, words) => h("button", { type: "button", role: "radio", "aria-checked": String(p.set === how), onclick: set(how) }, h("b", {}, name), h("small", {}, words));
+    const lively = !SHAPES[p.id] || v.lively.includes(p.id), all = p.id === "all", set = (how) => async (e) => { if (await act(e.currentTarget, all ? "pics" : "pic:" + p.id, { list: [how] })) shut(); }, dressing = !!SHAPES[p.id], mine = (v.wide || [])[0];
+    const one = (how, name, words) => h("button", { type: "button", role: "radio", "aria-checked": String((all ? v.all : p.set) === how), onclick: set(how) }, h("b", {}, name), h("small", {}, words));
     sheet(p.name, p.about ? p.about + "." : "", h("div.n-big", { "data-shape": dressing ? p.id : null }, photo(p, true)), p.how === "off" && h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("small", {}, "Discord only gives this to servers with enough boosts. The bot puts it in with the next update once yours has them."))),
       h("div.row", {}, h("button.go", { type: "button", onclick: () => { shut(); pick(); } }, glyph("upload", 17), "Use your own"), h("button.go.calm", { type: "button", onclick: () => form("form:art:" + p.id) }, "Use a link")), h("p.say", {}, dressing ? "PNG, JPG or GIF. It gets cut to the right shape by itself." : "PNG, JPG, WebP or a GIF that moves. 1200 x 300 fits best."),
-      h("div.n-ask", {}, h("h3", {}, "Or"), h("div.n-opts", { role: "radiogroup", "aria-label": "Picture" }, one("", dressing && p.yours ? "Keep the one I have" : "Like the others", dressing ? "" : `Now that's ${v.all === "none" ? "no picture" : v.all}`), lively && one("moving", "Nyx, moving", ""), one("still", "Nyx, still", ""), one("none", dressing ? "Change nothing" : "No picture", ""), own.has(p.id) && !["own"].includes(p.how) && one("file", "Your own", "The one you added before"))));
+      h("div.n-ask", {}, h("h3", {}, "Or"), h("div.n-opts", { role: "radiogroup", "aria-label": "Picture" }, !all && one("", dressing && p.yours ? "Keep the one I have" : "Like the others", dressing ? "" : `Now that's ${{ moving: "Nyx, moving", still: "Nyx, still", none: "no picture" }[p.like || v.all] || "your own"}`), ["banner", "splash"].includes(p.id) && mine && mine.set && one("all", "The one for all banners", "Your own picture"), lively && one("moving", "Nyx, moving", ""), one("still", "Nyx, still", ""), one("none", dressing ? "Change nothing" : "No picture", ""), all ? p.set && one("own", "Your own", "The one you added") : own.has(p.id) && p.set !== "file" && one("file", "Your own", "The one you added before"))));
   }
   // pages that are drawn from the bot's own card, so new settings there show up here too
   function other(all, spot) {

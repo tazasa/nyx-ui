@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.48.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.49.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -4912,7 +4912,7 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 | `/trial` | Gives a device a [new free trial](#giving-someone-a-new-trial). |
 | `/settings` | Changes [how the bot looks and what it says](#changing-how-the-bot-looks). Only for admins. |
 | `/server build` | [Builds your Discord server](#the-server-builder) from a template: channels, roles, tickets and pictures. Only for admins. |
-| `/server picture` | Puts [your own picture](#pictures-for-your-server) into a channel, or uses it as the server's icon or banner. |
+| `/server picture` | Uses [your own picture](#pictures-for-your-server) for all banners, a whole category or one channel, or as the server's icon or banner. |
 
 - **Only you see the answers.** Nobody else in the channel sees a key you make or open.
 - **Who can use it:** admins of your Discord server, and the staff roles you pick. Those can do everything the bot can, like deleting keys, so never pick a role your customers have.
@@ -5061,7 +5061,7 @@ Each one comes in **Small**, **Normal** and **Big**. After that you can change e
 | **Roles** | Team, Moderator, Support and Developer for your team. Customer and Tester, which you give to people. A role for everyone who read the rules, and roles people pick themselves to get pinged for news or giveaways. Names, colors, and your own. |
 | **Look** | How the names look, like `💬・general`, `💬┃general` or only `general`, how the categories look, and the color: like the bot, one of eight themes, or your own. |
 | **Texts** | What the bot writes: the welcome, the rules, how to get a key, which executors work, prices and more. The quick answers people can pick from a list are here too. |
-| **Pictures** | [Banners and the server's icon](#pictures-for-your-server), moving, still or none. |
+| **Pictures** | [Banners and the server's icon](#pictures-for-your-server): moving, still, none, or your own for everything, a category or one channel. |
 | **Tickets** | [What people can ask, and what happens after](#tickets). |
 | **What's already there** | Which of your channels get used, and where the others go. |
 | **More** | Your script's line, the executors it works with, and safety: people read the rules first, moderators can also kick and ban, and new people only get a notification when somebody pings them. |
@@ -5109,7 +5109,17 @@ Under **Tickets** in the builder you choose:
 
 #### Pictures for your server
 
-By default everything has pictures of Nyx Island at night, in the color you picked. Each one can be moving or still, and you can swap every single one.
+By default everything has pictures of Nyx Island at night, in the color you picked. They can be moving or still, and you can use your own:
+
+| Your own picture for | Where it shows |
+|---|---|
+| **All banners** | In every channel the bot writes in. |
+| **A whole category** | In every channel of that category the bot writes in, like everything under **Keys**. |
+| **One channel** | Only there. |
+
+A channel's own picture comes first, then its category's, then the one for all. So you can set one for everything, and change only the few you want to look different. **Use this for all of them** takes away every choice made for a category or a channel. One for all and one for a category need a server with version 2.49 or newer.
+
+When the bot shows your own picture, it writes the title as text below it. The Nyx ones have the title in the picture.
 
 | Where | Size |
 |---|---|
@@ -5118,10 +5128,11 @@ By default everything has pictures of Nyx Island at night, in the color you pick
 | **Server banner**, on top of the channel list | 16:9, like 960 by 540 |
 | **Invite background** | 16:9, like 1920 by 1080 |
 
-- **Your own picture:** drop it on its spot in the Nyx app, use `/server picture` in Discord, or paste a link. PNG, JPG, GIF and WebP work, and a GIF moves.
+- **How to add it:** drop it on its spot in the Nyx app, use `/server picture` in Discord, or paste a link. PNG, JPG, GIF and WebP work, and a GIF moves.
 - **How big a file can be:** 9 MB on [another host](#on-another-host) and 1.3 MB on Cloudflare. The app makes big pictures smaller by itself, but not GIFs. For a bigger one, use a link.
 - **Moving icons, the server banner and the invite background** only work in servers with enough boosts. That's Discord's rule. Without them the icon is still and the other two are left out. Banners in channels move everywhere.
-- **Your server has an icon already?** It stays, until you pick another one.
+- **Your server has an icon already?** It stays, until you pick another one. The picture for all banners never changes the icon. The server banner and the invite background can use it too: click them and pick **The one for all banners**.
+- **You want the Nyx ones back?** Pick **Moving** or **Still** again. Your picture isn't deleted, so **Your own** brings it back.
 - **Any channel** can have a banner, also your own ones, as long as the bot writes a message in it.
 
 #### Other key services in the bot
@@ -6503,7 +6514,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.48.0"`. |
+| `Nyx.Version` | string | `"2.49.0"`. |
 
 ### Window
 

@@ -32,7 +32,7 @@ const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
 const SHAPE = 41;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.48.0";
+const VERSION = "2.49.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -3266,7 +3266,7 @@ function commands(bot) {
       name: "server", description: "Build this Discord server, or change it", ...staff, default_member_permissions: "8",
       options: [
         { type: 1, name: "build", description: "Channels, roles, tickets and pictures from a template" },
-        { type: 1, name: "picture", description: "Use a picture of your own", options: [{ type: 3, name: "where", description: "Where it shows up", required: true, choices: [...DRESS.map((id) => ({ name: DRESSED[id][0], value: id })), ...DRAWN.map((id) => ({ name: "Banner in " + ROOMS[id][2], value: id }))] }, { type: 11, name: "file", description: "PNG, JPG, GIF or WebP. A GIF moves", required: true }] },
+        { type: 1, name: "picture", description: "Use a picture of your own", options: [{ type: 3, name: "where", description: "Where it shows up", required: true, choices: [{ name: "All banners at once", value: "all" }, ...DRESS.map((id) => ({ name: DRESSED[id][0], value: id })), ...Object.entries(SECTIONS).filter(([id]) => !["calls", "voice"].includes(id)).map(([id, [, name]]) => ({ name: "The whole category " + name, value: "#" + id })), ...DRAWN.map((id) => ({ name: "Banner in " + ROOMS[id][2], value: id }))] }, { type: 11, name: "file", description: "PNG, JPG, GIF or WebP. A GIF moves", required: true }] },
       ],
     },
     { name: "trial", description: "Give a device a new free trial", ...staff, options: [text("who", "Name or Nyx ID", { required: true, autocomplete: true })] },
@@ -4937,8 +4937,8 @@ const inviteTo = (bot, guild, names) => `https://discord.com/oauth2/authorize?cl
 
 // the server's own pictures and settings. One that's there already stays, unless somebody picked another
 function dressed(plan, drawn, guild, built = BUILT, color = 0) {
-  const out = {}, has = (name) => guild.features.includes(name), moving = plan.pics === "moving", pick = (id, there, ok, lively) => {
-    const own = plan.art[id];
+  const out = {}, has = (name) => guild.features.includes(name), moving = ["moving", "own"].includes(plan.pics), pick = (id, there, ok, lively) => {
+    const own = plan.art[id] === "all" ? plan.art.all : plan.art[id];
     if (own === "none" || (!own && ((there && !built.dress[id]) || plan.pics === "none"))) return;
     if (ok || own) out[id] = !ok ? "off" : /^(https?|own):/.test(own || "") ? own : lively && (own === "moving" || (!own && moving)) ? "moving" : "still";
   };
@@ -4984,12 +4984,12 @@ function tinted(list, color) {
   return list;
 }
 
-const DRAWN = ["welcome", "rules", "roles", "faq", "getkey", "howto", "works", "prices", "buy", "tickets", "crew"], DRESS = ["icon", "banner", "splash"];
+const DRAWN = ["welcome", "rules", "roles", "faq", "getkey", "howto", "works", "prices", "buy", "tickets", "crew"], DRESS = ["icon", "banner", "splash"], WEARS = ["banner", "splash"];
 const colorOf = (bot, plan) => (plan.color >= 0 ? plan.color : bot.look.color);
 // a title in somebody's own words gets the picture without words in it
 const drawnFor = (plan, id) => (!DRESS.includes(id) && (!DRAWN.includes(id) || (plan.texts[id] || {}).title) ? "plain" : id);
 const noArt = (say) => Object.assign(trouble(say), { code: "art" });
-async function artOf(work, id, how) {
+async function artOf(work, id, how, from = id) {
   const { db, bot, plan } = work;
   work.asked = (work.asked || 0) + 1;
   if (/^https?:/.test(how)) {
@@ -4999,7 +4999,7 @@ async function artOf(work, id, how) {
     return { type, name: `${id}.${type.slice(6).replace("jpeg", "jpg")}`, bytes: bytes_ };
   }
   if (how.startsWith("own:")) {
-    const row = await db.prepare("SELECT type, data FROM pictures WHERE name = ?").bind(id).first();
+    const row = await db.prepare("SELECT type, data FROM pictures WHERE name = ?").bind(from).first();
     if (!row) throw noArt("Your own picture is gone. Add it again.");
     return { type: row.type, name: `${id}.${row.type.slice(6).replace("jpeg", "jpg")}`, bytes: unbase64(row.data) };
   }
@@ -5010,7 +5010,11 @@ async function artOf(work, id, how) {
 // these pictures say the title already, so the message under them doesn't say it again
 const TITLED = ["rules", "faq", "getkey", "howto", "works", "prices", "buy", "tickets", "crew"];
 const titled = (plan, id) => TITLED.includes(id) && ["moving", "still"].includes(howOf(plan, id)) && drawnFor(plan, id) === id;
-const howOf = (plan, id) => (plan.art[id] || (DRAWN.includes(id) || (plan.texts[id] || {}).text ? plan.pics : "none"));
+const partOf = (plan, id) => (plan.edit[id] || {}).part || (ROOMS[id] || [])[0] || (plan.more.find((r) => r.id === id) || {}).part || "";
+// whose picture a channel shows: its own, the one of its category as #name, or the one for all of them. above: what it would be without its own
+const fromOf = (plan, id, above = false) => [...(above ? [] : [id]), "#" + partOf(plan, id)].find((key) => plan.art[key]) || (plan.pics === "own" && plan.art.all ? "all" : "");
+const nyxOf_ = (plan) => (plan.pics === "own" ? "moving" : plan.pics);
+const howOf = (plan, id, above) => plan.art[fromOf(plan, id, above)] || (DRAWN.includes(id) || (plan.texts[id] || {}).text ? nyxOf_(plan) : "none");
 // the bot writes in its own new channels. In one that was there before only when it has to, or when somebody wants it
 const posts = (plan, r) => {
   const own = plan.texts[r.id] || {};
@@ -5172,16 +5176,16 @@ function worklist(work) {
     built.flow = sumOf(JSON.stringify(flow_()));
   });
   // a picture that doesn't load is no reason to stop. It's said once, and the next update tries it again
-  const artFor = (id, how) => artOf(work, id, how).catch((problem) => {
+  const artFor = (id, how, from) => artOf(work, id, how, from).catch((problem) => {
     const why = problem.say || "A picture didn't load.";
     if (!built.problems.includes(why)) built.problems.push(why);
     return null;
   });
   for (const r of drawn.rooms) {
     if (!ids[r.id] || !posts(plan, r)) continue;
-    const note = noteFor(work, r), how = howOf(plan, r.id), sum = sumOf(JSON.stringify(note) + how + colorOf(bot, plan)), old = built.posts[r.id];
+    const note = noteFor(work, r), how = howOf(plan, r.id), from = fromOf(plan, r.id) || r.id, sum = sumOf(JSON.stringify(note) + how + (from === r.id ? "" : from) + colorOf(bot, plan)), old = built.posts[r.id];
     if (!old || old.sum !== sum || old.channel !== ids[r.id]) add("post:" + r.id, `the message in ${r.title}`, async () => {
-      const art = how === "none" ? null : await artFor(r.id, how), { flags, ...body } = noteFor(work, r, !!art), says = titleFor(work, r).slice(0, 1000);
+      const art = how === "none" ? null : await artFor(r.id, how, from), { flags, ...body } = noteFor(work, r, !!art), says = titleFor(work, r).slice(0, 1000);
       if (art) (body.components[0].type === 17 ? body.components[0].components : body.components).unshift({ type: 12, items: [{ media: { url: "attachment://" + art.name }, ...(says ? { description: says } : {}) }] });
       const same = old && old.channel === ids[r.id], path = `/channels/${ids[r.id]}/messages`, files = art ? [art] : [], send = (id) => change(work, id ? "PATCH" : "POST", id ? `${path}/${id}` : path, { ...body, flags: 32768, attachments: files.map((f, i) => ({ id: i, filename: f.name })) }, files);
       if (r.id === "faq") built.asked = plan.asked;
@@ -5212,7 +5216,7 @@ function worklist(work) {
   if (wants && !built.bare) add("server", "the server's own look", async () => {
     const body = {}, was = built.was.guild, old = {}, dresses = {};
     for (const id of DRESS) if (dress[id] && dress[id] !== "off") {
-      const art = await artFor(id, dress[id]);
+      const art = await artFor(id, dress[id], plan.art[id] === "all" ? "all" : id);
       if (!art) continue;
       if (guild[id] && was[id] === undefined) {
         const end = gate && guild[id].startsWith("a_") ? "gif" : "png", back = await fetch(`https://cdn.discordapp.com/${{ icon: "icons", banner: "banners", splash: "splashes" }[id]}/${guild.id}/${guild[id]}.${end}?size=${gate ? 512 : 256}`, { signal: AbortSignal.timeout(10000) }).catch(() => null);
@@ -5703,25 +5707,31 @@ async function builder(ctx, key, values) {
   } else if (what === "asked-plain") {
     page = "asked";
     await keep({ asked: [] });
-  } else if (what === "pics" && Object.hasOwn(PICS, list[0])) {
+  } else if (what === "pics" && list[0] === "own" && !plan.art.all) {
+    page = "pic:all";
+    said = "Add your picture first.";
+  } else if (what === "pics" && (list[0] === "own" || Object.hasOwn(PICS, list[0]))) {
     page = "pics";
     await keep({ pics: list[0] });
+  } else if (what === "wide") {
+    page = "pics";
+    await keep({ art: Object.fromEntries(Object.entries(plan.art).filter(([id]) => id === "all" || DRESS.includes(id))) });
   } else if (what === "pic") {
     page = "pic:" + arg;
     const { [arg]: _, ...others } = plan.art;
-    if (["moving", "still", "none"].includes(list[0])) await keep({ art: { ...others, [arg]: list[0] } });
+    if (["moving", "still", "none"].includes(list[0]) || (list[0] === "all" && WEARS.includes(arg) && plan.art.all)) await keep({ art: { ...others, [arg]: list[0] } });
     else if (list[0] === "same") await keep({ art: others });
     else if (list[0] === "file") await keep({ art: { ...others, [arg]: "own:" + ((await db.prepare("SELECT length(data) AS n FROM pictures WHERE name = ?").bind(arg).first()) || { n: 0 }).n } });
   } else if (what === "art") {
     page = "pic:" + arg;
-    await keep({ art: { ...plan.art, [arg]: oneLink((values.link || "").trim()) } });
-  } else if (what === "picture" && (DRESS.includes(arg) || Object.hasOwn(ROOMS, arg) || plan.more.some((r) => r.id === arg))) {
+    await keep({ art: { ...plan.art, [arg]: oneLink((values.link || "").trim()) }, ...(arg === "all" ? { pics: "own" } : {}) });
+  } else if (what === "picture" && (arg === "all" || Object.hasOwn(SECTIONS, arg.replace(/^#/, "")) || DRESS.includes(arg) || Object.hasOwn(ROOMS, arg) || plan.more.some((r) => r.id === arg))) {
     page = "pic:" + arg;
     const n = await keepPicture(db, arg, values.picture && values.picture.url ? await loaded(values.picture) : values.picture);
-    if (n > 0) await keep({ art: { ...plan.art, [arg]: "own:" + n } });
-    if (n > 0 && !DRESS.includes(arg) && !work.layout.rooms.some((r) => r.id === arg && posts(plan, r))) {
+    if (n > 0) await keep({ art: { ...plan.art, [arg]: "own:" + n }, ...(arg === "all" ? { pics: "own" } : {}) });
+    if (n > 0 && arg !== "all" && !DRESS.includes(arg) && !work.layout.rooms.some((r) => [r.id, "#" + r.part].includes(arg) && posts(plan, r))) {
       page = "pics";
-      said = `Saved, but the bot writes no message in ${arg} right now, so nobody sees it. Turn that channel on under **Channels**.`;
+      said = arg[0] === "#" ? `Saved, but the bot writes no message in **${SECTIONS[arg.slice(1)][1]}** right now, so nobody sees it. Let it write one in a channel there, under **Texts**.` : `Saved, but the bot writes no message in ${arg} right now, so nobody sees it. Turn that channel on under **Channels**.`;
     }
   } else if (what === "rest" && Object.hasOwn(LEFT, list[0])) {
     page = "mine";
@@ -5880,19 +5890,21 @@ function builderPage({ bot }, work, page, said) {
     ]);
   }
   if (here === "pics" || here === "pic") {
-    const spots = picturesOf(work), dress = dressed(plan, drawn, guild);
-    const nowIs = (id) => {
-      const how = DRESS.includes(id) ? dress[id] || (guild[id] ? "yours" : "none") : howOf(plan, id);
-      return { moving: "moving", still: "still", none: "nothing", yours: "yours stays", off: "your server needs more boosts first" }[how] || "your own";
-    };
-    if (here === "pics") return show("pics", "Pictures", `${spots.map((s) => `**${clean(s.name, 60)}:** ${nowIs(s.id)}`).join("\n")}\n-# The Nyx ones take your color.`, [menu("pics", "All banners", of(PICS), [plan.pics]), menu("go:pic", "Change one", spots.map((s) => ({ ...s, id: "pic:" + s.id })), [])]);
-    const spot = spots.find((s) => s.id === sub);
+    const spots = picturesOf(work), wide = widePictures(work), dress = dressed(plan, drawn, guild), kept = keptPictures(work);
+    const wideHow = (id) => (id === "all" ? (plan.pics === "own" && plan.art.all) || nyxOf_(plan) : plan.art[id] || wideHow("all")), how_ = (id) => (DRESS.includes(id) ? dress[id] || (guild[id] ? "yours" : "none") : id === "all" || id[0] === "#" ? wideHow(id) : howOf(plan, id));
+    const saysHow = (how) => ({ moving: "moving", still: "still", none: "nothing", yours: "yours stays", off: "your server needs more boosts first" }[how] || "your own"), sameAs = (from) => (from === "all" ? ", the one for all" : from[0] === "#" ? `, the one for ${clean((wide.find((w) => w.id === from) || { name: "its category" }).name, 60)}` : "");
+    const nowIs = (id) => saysHow(how_(id)) + (id === "all" || DRESS.includes(id) ? "" : id[0] === "#" ? (plan.art[id] ? "" : ", like all banners") : sameAs(fromOf(plan, id)));
+    if (here === "pics") return show("pics", "Pictures", `**All banners:** ${nowIs("all")}\n${[...wide.filter((w) => w.id !== "all" && plan.art[w.id]).map((w) => ({ ...w, name: `Category ${w.name}` })), ...spots].map((s) => `**${clean(s.name, 60)}:** ${nowIs(s.id)}`).join("\n")}\n-# A channel's own picture comes first, then its category's, then the one for all. The Nyx ones take your color.`, [
+      menu("pics", "All banners", [...of(PICS), { id: "own", name: "Your own", about: "One picture of yours for all of them" }], [plan.pics]), ...(wide.length > 1 ? [menu("go:part", "Change a whole category", wide.slice(1).map((w) => ({ ...w, id: "pic:" + w.id })), [])] : []), menu("go:pic", "Change one", spots.map((s) => ({ ...s, id: "pic:" + s.id })), []),
+      [go("Your own for all", "star", "go:pic:all", 1), ...(kept > 0 ? [go("Use one for all of them", "reset", "wide")] : [])],
+    ]);
+    const spot = [...wide, ...spots].find((s) => s.id === sub);
     if (!spot) throw trouble("There's no picture here.");
     const how = plan.art[sub] || "", own = how.startsWith("own:"), linked = /^https?:/.test(how), dressing = DRESS.includes(sub), lively = !dressing || (sub !== "splash" && guild.features.includes(sub === "icon" ? "ANIMATED_ICON" : "ANIMATED_BANNER"));
-    const sees = linked ? how : own || !["moving", "still"].includes(DRESS.includes(sub) ? dress[sub] : howOf(plan, sub)) ? "" : `${LOOKS}art/${drawnFor(plan, sub)}.${(DRESS.includes(sub) ? dress[sub] : howOf(plan, sub)) === "moving" ? "gif" : "png"}`;
-    return card("star", `Picture: ${clean(spot.name, 60)}`, [`${dressing ? DRESSED[sub][1] + "." : "Above the message in this channel."}\n**Now:** ${nowIs(sub)}${sees && !linked && colorOf(bot, plan) !== EMBER ? "\n-# It gets your color once it's in your server." : ""}`, done], [
+    const shows = how_(sub), sees = /^https?:/.test(shows) ? shows : ["moving", "still"].includes(shows) ? `${LOOKS}art/${sub === "all" ? "welcome" : drawnFor(plan, sub)}.${shows === "moving" ? "gif" : "png"}` : "";
+    return card("star", `Picture: ${clean(spot.name, 60)}`, [`${dressing ? DRESSED[sub][1] : spot.about}.\n**Now:** ${nowIs(sub)}${sees && !/^https?:/.test(shows) && colorOf(bot, plan) !== EMBER ? "\n-# It gets your color once it's in your server." : ""}`, done], [
       ...(sees ? [{ type: 12, items: [{ media: { url: sees } }] }] : []),
-      menu("pic:" + sub, "Pick one", [{ id: "same", name: dressing && guild[sub] ? "Keep the one I have" : "Like the others", about: dressing ? "" : `Now that's ${PICS[plan.pics][0].toLowerCase()}` }, ...(lively ? [{ id: "moving", name: "Nyx, moving" }] : []), { id: "still", name: "Nyx, still" }, { id: "none", name: dressing ? "Change nothing" : "No picture" }, ...(own ? [{ id: "file", name: "Your own picture" }] : [])], [own ? "file" : linked ? "" : how || "same"]),
+      sub === "all" ? menu("pics", "All banners", [...of(PICS), ...(plan.art.all ? [{ id: "own", name: "Your own" }] : [])], [plan.pics]) : menu("pic:" + sub, "Pick one", [{ id: "same", name: dressing && guild[sub] ? "Keep the one I have" : "Like the others", about: dressing ? "" : `Now that's ${saysHow(sub[0] === "#" ? wideHow("all") : howOf(plan, sub, true))}` }, ...(WEARS.includes(sub) && plan.art.all ? [{ id: "all", name: "The one for all banners" }] : []), ...(lively ? [{ id: "moving", name: "Nyx, moving" }] : []), { id: "still", name: "Nyx, still" }, { id: "none", name: dressing ? "Change nothing" : "No picture" }, ...(own ? [{ id: "file", name: "Your own picture" }] : [])], [own ? "file" : linked ? "" : how || "same"]),
       [go("Use a link", "note", "form:art:" + sub, 1), go("All pictures", "list", "go:pics")], "-# You have it as a file? Type **/server picture**, or drop it into the Nyx app.", nav("pics"),
     ]);
   }
@@ -6002,6 +6014,13 @@ const extrasOf = () => Object.entries(TICKETS_EXTRA).filter(([id]) => id !== "al
 
 // everywhere a picture can go
 const picturesOf = ({ plan, layout: drawn }) => [...DRESS.map((id) => ({ id, name: DRESSED[id][0], about: DRESSED[id][1] })), ...drawn.rooms.filter((r) => posts(plan, r)).map((r) => ({ id: r.id, icon: r.icon, name: r.name, about: "Above the message there" }))];
+// the same for many at once: all of them, and every category with a channel the bot writes in
+const widePictures = ({ plan, layout: drawn }) => [{ id: "all", name: "All banners", about: "Every channel the bot writes in gets this one" }, ...drawn.groups.filter((g) => Object.hasOwn(SECTIONS, g.id) && g.rooms.some((r) => posts(plan, r))).map((g) => {
+  const own = plan.edit["#" + g.id] || {};
+  return { id: "#" + g.id, icon: own.icon ?? SECTIONS[g.id][0], name: own.name || SECTIONS[g.id][1], about: "Every channel in this category gets this one", rooms: g.rooms.filter((r) => posts(plan, r)).length };
+})];
+// how many channels and categories don't take the one for all
+const keptPictures = (work) => [...widePictures(work).slice(1), ...picturesOf(work)].filter((s) => !DRESS.includes(s.id) && work.plan.art[s.id]).length;
 
 // everything the app needs to draw the server before it's there
 function viewOf(work) {
@@ -6017,9 +6036,13 @@ function viewOf(work) {
     pics: picturesOf(work).map((s) => {
       const locked = !guild.features.includes({ banner: "BANNER", splash: "INVITE_SPLASH" }[s.id]) && plan.pics !== "none" && plan.art[s.id] !== "none" && !["tickets", "team"].includes(plan.kind);
       const how = DRESS.includes(s.id) ? dress[s.id] || (guild[s.id] ? "yours" : s.id !== "icon" && locked ? "off" : "none") : howOf(plan, s.id), file = `${drawnFor(plan, s.id)}.${how === "moving" ? "gif" : "png"}`;
-      const set = plan.art[s.id] || "";
-      return { ...s, yours: DRESS.includes(s.id) && !!guild[s.id], set: set.startsWith("own:") ? "file" : /^https?:/.test(set) ? "link" : set, how: how.startsWith("own:") ? "own" : /^https?:/.test(how) ? "link" : how, art: ["moving", "still", "off"].includes(how) ? file : /^https?:/.test(how) ? how : "" };
+      const set = plan.art[s.id] || "", from = DRESS.includes(s.id) ? (set === "all" ? "all" : "") : fromOf(plan, s.id);
+      return { ...s, from: from === s.id ? "" : from, like: DRESS.includes(s.id) ? "" : lookOf(howOf(plan, s.id, true)), yours: DRESS.includes(s.id) && !!guild[s.id], set: set.startsWith("own:") ? "file" : lookOf(set), how: lookOf(how), art: ["moving", "still", "off"].includes(how) ? file : /^https?:/.test(how) ? how : "" };
     }),
+    wide: widePictures(work).map((s) => {
+      const set = s.id === "all" ? plan.art.all || "" : plan.art[s.id] || "", every = (plan.pics === "own" && plan.art.all) || nyxOf_(plan), how = s.id === "all" ? every : set || every;
+      return { ...s, set: set.startsWith("own:") ? "file" : lookOf(set), from: s.id === "all" || set || plan.pics !== "own" || !plan.art.all ? "" : "all", how: lookOf(how), like: lookOf(every), art: /^https?:/.test(how) ? how : ["moving", "still"].includes(how) ? `${s.id === "all" ? "welcome" : "plain"}.${how === "moving" ? "gif" : "png"}` : "" };
+    }), kept: keptPictures(work),
     all: plan.pics, lively: ["icon", "banner"].filter((id) => guild.features.includes(id === "icon" ? "ANIMATED_ICON" : "ANIMATED_BANNER")), most: gate ? 9e6 : 1.3e6, tones: { bot: hex(bot.look.color), ...Object.fromEntries(Object.entries(THEMES).map(([id, [, color]]) => [id, hex(color)])) },
     channels: guild.channels.filter((c) => [0, 2, 5, 15].includes(c.type)).slice(0, 500).map((c) => ({ id: c.id, name: c.name, type: c.type })), ranked: guild.roles.filter((r) => r.id !== guild.id && !r.managed).map((r) => ({ id: r.id, name: r.name })),
     ...(first ? { asks: nameFor(work, first, { id: 1, name: "theirname" }), ticket: signed(ticketCard(bot, { id: 1, kind: first.id, user: "0", staff: "", call: "", body: { asks: first.asks.map(([q]) => [q, "What they typed shows up here."]) } })).components } : {}),
@@ -6030,6 +6053,7 @@ function viewOf(work) {
     kinds: Object.entries(TEMPLATES).map(([id, [name, icon, about]]) => ({ id, name, icon, about })), sizes: of(HOW_BIG), fronts: of(FRONTS), heads: of(HEADS),
   };
 }
+const lookOf = (how) => (how.startsWith("own:") ? "own" : /^https?:/.test(how) ? "link" : how);
 const artIn = (plan, id) => {
   const how = howOf(plan, id);
   return how === "none" ? "" : how.startsWith("own:") ? "own" : /^https?:/.test(how) ? how : `${drawnFor(plan, id)}.${how === "moving" ? "gif" : "png"}`;
