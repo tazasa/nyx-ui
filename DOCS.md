@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.51.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.51.1. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -5346,7 +5346,7 @@ Write `-` to leave a title or a line out, and a name like `:potassium:` or `:fir
 
 News, updates, giveaways or "it's down right now", posted by your bot in the same style as everything else. Type `/announce new`, press **Announce** in `/panel`, or use **Announce** in [the Nyx app](#the-dashboard).
 
-1. Write a title or some text, or both. A picture and a button with a link are optional. Discord's formatting works, like `**bold**` and lists.
+1. Write a title or some text, or both. A picture and a button with a link are optional. Discord's formatting works, like `**bold**` and lists, and so do [emoji names](#logos-of-executors-and-key-services) like `:rocket:` or `:delta:`.
 2. You see it first, and only you. There you pick the channel, who gets pinged and what kind it is.
 3. Press **Post it**, or **Post it later** with a [time](#times) like `3h` or `2d`.
 
@@ -5426,6 +5426,7 @@ These words turn into something else in every text:
 | `{places}` | The list of channels in the welcome. |
 | `{executors}` | The executors you picked under **More**, each with its logo. |
 | `{script}` | Your script's line. |
+| `:rocket:`, `:delta:` and so on | That emoji. All names are in [the list](#logos-of-executors-and-key-services). |
 
 **The channels you already have**
 
@@ -5568,13 +5569,16 @@ The bot shows the real logo next to a name, in the activity channel, the stats, 
 | **Key services** | Every one in [the list](#key-services) that has a logo |
 | **Anything else** | A normal sign for other executors, phone, PC, your own API and website |
 
-**The emoji names.** An executor's emoji is its name in lowercase, without spaces:
+**The emoji names.** Write one between two colons, like `:potassium: **Potassium**`, and the bot puts in the emoji. It works in the texts of the [server builder](#the-server-builder), in [announcements](#announcements), in the first message of a ticket and under **Words** in `/settings`. A logo the bot doesn't have yet is added when it posts the message. A name it doesn't know stays the way you typed it, and so does everything in `code`. Your server needs version 2.51.1 or newer for it, before that it only worked under **Words**.
+
+An executor's emoji is its name in lowercase, without spaces:
 
 | | Emoji names |
 |---|---|
 | **Executors** | `arceusx`, `athena`, `axis`, `delta`, `dx9ware`, `isaeva`, `jjsploit`, `lucid`, `lumen`, `lynx`, `macsploit`, `madium`, `matcha`, `matrixhub`, `opiumware`, `photon`, `potassium`, `real`, `serotonin`, `severe`, `sirhurt`, `solara`, `synapsez`, `velocity`, `volcano`, `volt`, `wave`, `xeno` |
 | **Services** | `junkie`, `keyauth`, `luarmor`, `keygen`, `keyforge`, `polar`, `gumroad`, `panda`, `platoboost`, `workink`, `linkvertise`, `lootlabs`, `discord`, `cloudflare` |
 | **Other signs** | `executor` (any executor that isn't in the list), `pc`, `phone`, `web`, `api` |
+| **The bot's own** | `nyx`, `ok`, `no`, `key`, `new`, `search`, `list`, `player`, `online`, `offline`, `ban`, `unban`, `trial`, `time`, `off`, `on`, `reset`, `trash`, `refresh`, `note`, `gift`, `warn`, `stats`, `star`, `bell`, `server`, `rocket`, `gear` |
 
 - **Only executors that still get updates are in.** On December 25, 2026 every one of these had an update in the last two months. Others show their name with a normal sign.
 - **Your own logo, or one that's missing:** open your bot on the [Discord Developer Portal](https://discord.com/developers/applications), go to **Emojis** and upload a picture with one of the names above, or with the name of an executor that's missing, like `codex`. Then press **Look for new emojis** in `/settings`. Yours is always used before ours.
@@ -6885,7 +6889,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.51.0"`. |
+| `Nyx.Version` | string | `"2.51.1"`. |
 
 ### Window
 

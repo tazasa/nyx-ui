@@ -4,6 +4,7 @@ import { appMark, h, mark, pic, svg } from "./art.js";
 import { glyph } from "./badge.js";
 import { chart, date, number, table } from "./chart.js";
 import { builder } from "./builder.js";
+import { named, smiles } from "./cards.js";
 import { chooser } from "./chooser.js";
 import { NEWS, newsOf, older } from "./news.js";
 import { SERVICES as KNOWN, addressWrong, tidy } from "./services.js";
@@ -773,7 +774,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     const card = h("div.n-discord"), look = () => {
       const k = back.kinds.find((x) => x.id === d.kind) || back.kinds[0], role = roles.find((r) => r.id === d.ping), ping = role ? "@" + role.name : d.ping === "here" || d.ping === "everyone" ? "@" + d.ping : "", icon = k.art ? h("img", { src: `https://cdn.discordapp.com/emojis/${k.art}.${k.moves ? "gif" : "webp"}?size=48`, alt: "", width: "22", height: "22" }) : k.face;
       card.replaceChildren(h("div.who", {}, h("span.face", {}, info.bot.name.slice(0, 1).toUpperCase()), h("div", {}, h("b", {}, info.bot.name), h("i", {}, "APP"), h("small", {}, d.time ? "goes out later" : "right now"))), ...[ping && h("p.n-ping", {}, h("span", {}, ping))].filter(Boolean),
-        h("div.n-embed", { style: `border-left-color:${k.color}` }, (d.title || !d.text) && h("h4", {}, icon && h("span", {}, icon), h("span", {}, d.title || "Your title")), d.text ? h("div.n-text", {}, written(d.text)) : !d.title && h("div.n-text", {}, "Your text"), /^https?:\/\/\S+\.\S+/.test(d.picture) && h("div.n-photo", {}, pic("eye"), "Your picture shows here"), /^https?:\/\/\S+\.\S+/.test(d.link) && h("span.n-button", {}, d.words || "Open", pic("out")), h("div.n-foot", {}, "Created by Nyx")));
+        h("div.n-embed", { style: `border-left-color:${k.color}` }, (d.title || !d.text) && h("h4", {}, icon && h("span", {}, icon), smiles(h("span", {}, d.title ? named(d.title, back.faces) : "Your title"))), d.text ? smiles(h("div.n-text", {}, written(named(d.text, back.faces)))) : !d.title && h("div.n-text", {}, "Your text"), /^https?:\/\/\S+\.\S+/.test(d.picture) && h("div.n-photo", {}, pic("eye"), "Your picture shows here"), /^https?:\/\/\S+\.\S+/.test(d.link) && h("span.n-button", {}, d.words || "Open", pic("out")), h("div.n-foot", {}, "Created by Nyx")));
     };
     const text = (label, field, more) => { const e = line(label, { value: d[field], ...more }); e.input.addEventListener("input", () => { d[field] = e.input.value; look(); }); return e; };
     const where = chooser({ label: "Channel", options: () => channels.map((c) => ({ id: c.id, name: "# " + c.name })), get: () => d.channel, set: (v) => { d.channel = v; follow(); } });
@@ -803,7 +804,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     box.replaceChildren(...[room.warn && h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("small", {}, room.warn))),
       h("div.n-write", {}, h("div", {}, d.id && h("div.item.n-editing", {}, glyph("pencil", 18), h("div", {}, h("b", {}, sent ? "Changing one that's posted" : "Changing one that isn't posted yet")), h("button.go.small.calm", { type: "button", onclick: () => { draft = null; loadPosts(box); } }, "Write a new one")),
         !sent && chips(back.kinds.map((k) => [k.id, k.name, k.face && h("i", {}, k.face)]), () => d.kind, (v) => { d.kind = v; look(); }, "What it's about"),
-        h("div.fields", {}, text("Title", "title", { most: 150, hint: "Version 2 is out" }), text("Text", "text", { long: true, most: 3000, hint: "What's new? **Bold**, lists with - and links work like in Discord." }),
+        h("div.fields", {}, text("Title", "title", { most: 150, hint: "Version 2 is out" }), text("Text", "text", { long: true, most: 3000, hint: "What's new? **Bold**, lists with - links and :rocket: work like in Discord." }),
           h("details.n-extra", { open: !!(d.picture || d.link) }, h("summary", {}, "Picture and button"), h("div.fields", {}, text("Picture", "picture", { hint: "https://", about: "Its link.", most: 500, need: false }), text("Button", "link", { hint: "https://", about: "Where it leads.", most: 500, need: false }), text("Words on the button", "words", { hint: "Open", most: 60, need: false }))),
           !sent && [h("div.field.wide", {}, h("span", {}, "Channel"), where, share), h("div.field", {}, h("span", {}, "Ping"), pings), Object.assign(time, { className: "field" })]),
         h("div.row", {}, b)), h("div.n-peek", {}, h("h2", {}, "How it looks"), card)),

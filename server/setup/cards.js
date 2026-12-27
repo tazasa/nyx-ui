@@ -7,27 +7,39 @@ const FLOAT = 0xe000, DISCORD = /^https:\/\/discord\.com\/[\w/?=&+%.-]{8,400}$/;
 // emojis that fit a channel or a role, for people who don't know how to type one
 const FACES = "1f44b 1f4dc 1f4e3 1f4e2 1f389 1f4ac 1f4a1 1f9e0 1f41b 1f511 1f6d2 1f3ab 1f381 1f4cc 1f4ca 1f4c8 1f514 1f512 1f6e1-fe0f 2699-fe0f 1f527 1f528 1f9ea 1f9f0 1f4c1 1f4f7 1f3ac 1f3ae 1f579-fe0f 1f3b2 1f3b5 1f3a7 1f3a4 1f50a 1f4de 1f48e 1f451 2b50 2728 1f525 26a1 1f680 1f319 2600-fe0f 1f308 2744-fe0f 1f340 1f30a 1f3c6 1f947 1f3af 1f6a8 26a0-fe0f 2705 274c 2753 1f4b0 1f4b3 1f3f7-fe0f 1f4e6 1f4dd 1f4da 1f517 1f310 1f916 1f47e 1f440 1f64c 1f91d 2764-fe0f 1f49c 1f499 1f49a 1f9e1 1f5a4 1f90d 1f634 2615 1f354 1f431".split(" ").map((x) => String.fromCodePoint(...x.split("-").map((n) => parseInt(n, 16))));
 
+// 0: a logo the bot gets when the message is posted, so it comes from the app until then
+export const smile = (e) => (e.id === "0" ? h("span.n-smile", {}, appMark(e.name)) : e.id ? h("img.n-smile", { src: `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? "gif" : "webp"}?size=48`, alt: e.name === "nyx_logo" ? "" : e.name, title: e.name }) : h("i.n-emo", {}, e.name));
+// puts pictures where Discord's own marks for emojis are
+export function smiles(out, plain = (text) => text) {
+  const walk = document.createTreeWalker(out, NodeFilter.SHOW_TEXT), all = [];
+  while (walk.nextNode()) all.push(walk.currentNode);
+  for (const node of all) node.replaceWith(...node.data.split(/(<a?:\w+:\d+>)/).filter(Boolean).map((part) => {
+    const m = /^<(a?):(\w+):(\d+)>$/.exec(part);
+    return m ? smile({ id: m[3], name: m[2], animated: !!m[1] }) : plain(part);
+  }));
+  return out;
+}
+// names like :potassium: in a text somebody is typing, the same way the server does it. faces: what it sent, none when it's too old for that
+export function named(text, faces) {
+  if (!faces) return text;
+  return text.split(/(```[\s\S]*?```|`[^`\n]+`|https?:\/\/\S+)/).map((part, i) => (i % 2 ? part : part.replace(/<a?:\w{2,32}:\d+>|:([a-z]\w{1,31}):( ?)/gi, (all, name, space) => {
+    if (!name) return all;
+    if ("*" in faces) return "";
+    const id = [name.toLowerCase(), name.toLowerCase().replace(/[^a-z0-9]/g, "")].find((x) => Object.hasOwn(faces, x));
+    return id ? faces[id] + space : all;
+  }))).join("");
+}
+
 export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({}), opens = () => false, faces = false, spoken, written, sheet, shut, toast, doing, line, show }) {
   const strip = (id) => (String(id).startsWith(prefix) ? String(id).slice(prefix.length) : String(id));
   const inside = (card) => (card[0] && card[0].type === 17 ? card[0].components : card);
-  // 0: a logo the bot gets when the message is posted, so it comes from the app until then
-  const smile = (e) => (e.id === "0" ? h("span.n-smile", {}, appMark(e.name)) : e.id ? h("img.n-smile", { src: `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? "gif" : "webp"}?size=48`, alt: e.name === "nyx_logo" ? "" : e.name, title: e.name }) : h("i.n-emo", {}, e.name));
-
   // Discord's own way to write text: escapes, times, channels, roles and emojis
   function said(text) {
     const blocks = text.split(/```(?:lua)?\n?([^`]*)```/);
     if (blocks.length > 1) return h("div.n-text", {}, blocks.map((part, i) => (i % 2 ? h("pre.n-pre", {}, part.trimEnd()) : part.trim() && said(part.trim()))));
     const { channels, roles } = lists(), called = (list, id, none) => (list.find((x) => x.id === id) || {}).name || none;
     const plain = spoken(text.replace(/\[\*\*([^\]]+)\*\*\]\(/g, "[$1](").replace(/\\([^\w\s])/g, (all, c) => String.fromCharCode(FLOAT + c.charCodeAt(0))).replace(/<@&(\d+)>/g, (all, id) => "@" + called(roles, id, "role"))).replace(/<#(\d+)>/g, (all, id) => "#" + called(channels, id, "channel"));
-    const out = h("div.n-text", {}, written(plain)), walk = document.createTreeWalker(out, NodeFilter.SHOW_TEXT), all = [];
-    while (walk.nextNode()) all.push(walk.currentNode);
-    for (const node of all) {
-      const parts = node.data.split(/(<a?:\w+:\d+>)/).filter(Boolean).map((part) => {
-        const m = /^<(a?):(\w+):(\d+)>$/.exec(part);
-        return m ? smile({ id: m[3], name: m[2], animated: !!m[1] }) : part.replace(/[\ue000-\ue0ff]/g, (c) => String.fromCharCode(c.charCodeAt(0) - FLOAT));
-      });
-      node.replaceWith(...parts);
-    }
+    const out = smiles(h("div.n-text", {}, written(plain)), (part) => part.replace(/[\ue000-\ue0ff]/g, (c) => String.fromCharCode(c.charCodeAt(0) - FLOAT)));
     // links that lead to Discord can be clicked, all others are only shown
     for (const a of out.querySelectorAll(".n-link")) if (post && DISCORD.test(a.to || "")) a.replaceWith(h("button.link", { type: "button", onclick: () => post("/open", { discord: a.to }) }, ...a.childNodes));
     return out;

@@ -32,7 +32,7 @@ const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
 const SHAPE = 41;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.51.0";
+const VERSION = "2.51.1";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -3108,6 +3108,39 @@ function drawing(bot, whole) {
   return { face, put, logo, named, tidy, button, card, log, headed, quiet, bad: (message) => card("no", "That didn't work", [clean(message, 600)], [], RED) };
 }
 
+// names like :potassium: or :rocket: in the texts people write themselves. Code and links stay the way they are
+const CODED = /(```[\s\S]*?```|`[^`\n]+`|https?:\/\/\S+)/, FACED = /<a?:\w{2,32}:\d+>|:([a-z]\w{1,31}):( ?)/gi;
+const uncoded = (text, how) => String(text || "").split(CODED).map((part, i) => (i % 2 ? part : how(part))).join("");
+const faceless = (text) => text.replace(/<a?:\w+:\d+> ?/g, "").trim();
+
+// logos in it that the bot doesn't have yet
+function unseen(bot, text) {
+  const out = new Set();
+  if (bot.look.emojis !== "none") uncoded(text, (part) => part.replace(FACED, (all, name) => {
+    const id = name ? plain(name) : "";
+    if (isLogo(id) && !Object.hasOwn(EMOJIS, name.toLowerCase()) && !Object.hasOwn(bot.shelf, id) && Date.now() - (refusedAt.get(id) || 0) > 36e5) out.add(id);
+    return all;
+  }));
+  return [...out];
+}
+
+// app: those are marked with a 0, because the Nyx app has its own
+function smiled(bot, text, app) {
+  const { put } = drawing(bot), soon = app ? unseen(bot, text) : [];
+  return uncoded(text, (part) => part.replace(FACED, (all, name, space) => {
+    if (!name) return all;
+    const id = plain(name), said = soon.includes(id) && !Object.hasOwn(EMOJIS, name.toLowerCase()) ? `<:${id}:0>` : put(`:${name}:`);
+    return said && said + space;
+  }));
+}
+
+// every name there is and what it becomes, for the app's preview
+function allFaces(bot) {
+  const { face, quiet } = drawing(bot), tag = (e) => `<${e.animated ? "a" : ""}:${e.name}:${e.id}>`, spots = Object.keys(EMOJIS);
+  if (quiet) return { "*": "" };
+  return { ...Object.fromEntries(allLogos().map((id) => [id, `<:${id}:0>`])), ...Object.fromEntries(Object.entries(bot.shelf).map(([id, e]) => [id, tag(e)])), ...Object.fromEntries(spots.map((spot) => [spot, face(spot)])) };
+}
+
 function form(id, title, fields) {
   return {
     type: 9,
@@ -4219,7 +4252,7 @@ function written(values, old = {}) {
 
 function poster(bot, body) {
   const [, spot, color] = SAYS[body.kind] || SAYS.news, role = /^\d+$/.test(body.ping || "");
-  const { components } = drawing(bot).card(spot, body.title, [body.text], [
+  const { components } = drawing(bot).card(spot, smiled(bot, body.title), [smiled(bot, body.text)], [
     ...(body.picture ? [{ type: 12, items: [{ media: { url: body.picture } }] }] : []), ...(body.link ? [[{ type: 2, style: 5, label: body.words || "Open", url: body.link }]] : []),
   ], color);
   const ping = role ? `<@&${body.ping}>` : body.ping === "here" || body.ping === "everyone" ? "@" + body.ping : "";
@@ -4266,7 +4299,12 @@ const pathOf = (bot, kind) => (bot.place && bot.built.guild === bot.place.guild 
 const NO_CHANNEL = "The bot can't write in that channel. In Discord, open the channel's settings, then Permissions, and add the bot.";
 async function publish(db, bot, secret, row) {
   if (!row.channel) throw trouble("Pick a channel first.");
-  const token = await unseal(bot.rows.token, secret), old = row.state === 2 && row.message, path = `/channels/${row.channel}/messages`;
+  const token = await unseal(bot.rows.token, secret), old = row.state === 2 && row.message, path = `/channels/${row.channel}/messages`, logos = unseen(bot, `${row.body.title}\n${row.body.text}`);
+  if (logos.length > 0) {
+    wanted.clear();
+    for (const id of logos) wanted.add(id);
+    await quietly(() => stock(db, bot, token, gate ? 100 : 12));
+  }
   const back = await discord(token, old ? "PATCH" : "POST", old ? `${path}/${row.message}` : path, poster(bot, row.body));
   if (old && back.status === 404) throw trouble("Someone deleted this message in Discord.");
   if (back.status === 403 || back.status === 404) throw trouble(NO_CHANNEL);
@@ -4308,7 +4346,7 @@ async function due(db, secret) {
 function postForm(row, how = "new") {
   const b = row ? row.body : {};
   return form("post|nyx|write:" + (row ? row.id : how), "Announcement", [
-    { id: "title", label: "Title", most: 150, start: b.title }, { id: "text", label: "Text", about: "**bold**, lists and links work like in a normal message", most: 3000, long: true, start: b.text },
+    { id: "title", label: "Title", most: 150, start: b.title }, { id: "text", label: "Text", about: "**bold**, lists and links work like in a normal message, and :rocket: or :delta: too", most: 3000, long: true, start: b.text },
     { id: "picture", label: "Picture", about: "Its link, if you want one", most: 500, start: b.picture, hint: "https://" }, { id: "link", label: "Button", about: "Where it leads, if you want one", most: 500, start: b.link, hint: "https://" }, { id: "words", label: "Words on the button", most: 60, start: b.words, hint: "Open" },
   ]);
 }
@@ -4386,6 +4424,7 @@ async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, 
   if (sent) about.push(`${face("bell")} Posted in <#${row.channel}> <t:${row.at}:R>.`);
   else if (row.state === 1) about.push(`${face("time")} Goes out in <#${row.channel}> <t:${row.at}:R>, at <t:${row.at}:f>.`);
   else about.push(row.state === 4 ? `${face("warn")} It wasn't posted: ${clean(row.body.why || "")}` : "-# This is how it looks. Only you see it so far.");
+  if (!sent && unseen(bot, `${row.body.title}\n${row.body.text}`).length > 0) about.push("-# The bot gets the missing logos when it posts this.");
   if (!sent && row.channel && row.body.ping && !(await quietly(async () => mayPing(await unseal(bot.rows.token, secret), bot.place.guild, row.channel, row.body.ping), true))) about.push(`${face("warn")} The bot isn't allowed to ping there, so nobody would get a notification. In Discord, open **Server Settings**, **Roles**, the bot's role, and turn on **Mention @everyone, @here and All Roles**.`);
   const role = /^\d+$/.test(row.body.ping || ""), rows = [{ type: 10, content: about.filter(Boolean).join("\n") }];
   if (!sent && row.state !== 1) rows.push(
@@ -5052,7 +5091,7 @@ function saidIn(work, text) {
     server: () => clean(plan.name || guild.name, 80), places, executors,
     script: () => (plan.script ? "Paste this and run it:\n```lua\n" + plan.script.replaceAll("```", "") + "\n```" : "Paste the script and run it."),
   };
-  return text.split("\n").flatMap((line) => {
+  return smiled(bot, text, app).split("\n").flatMap((line) => {
     const names = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
     if (names.some((n) => (isRoom(n) && !id(n)) || (Object.hasOwn(own, n) && !own[n]()))) return [];
     return [line.replace(/\{(\w+)\}/g, (all, n) => (isRoom(n) ? link(n) : Object.hasOwn(own, n) ? own[n]() : all))];
@@ -5125,6 +5164,12 @@ function swapped(work, id, spot, words, was) {
   if (text !== first[1] && text) own.text = text;
   if (!text && (first[1] || title)) own.bare = true;
   return own;
+}
+
+// logos the message in a channel needs
+function logosFor({ bot, plan }, r) {
+  const { title, text } = rawOf(plan, r.id), said = listed(r.id, text), more = r.id === "faq" ? (plan.asked.length > 0 ? plan.asked : ASKED).map(([, a]) => a) : [];
+  return [...new Set([...(r.id === "works" && said.includes("{executors}") ? lacking(bot, plan) : []), ...unseen(bot, [title, said, ...more].join("\n"))])];
 }
 
 // logos the list of executors needs that the bot doesn't have yet
@@ -5257,18 +5302,18 @@ function worklist(work) {
     if (!ids[r.id] || !posts(plan, r)) continue;
     const note = noteFor(work, r), how = howOf(plan, r.id), from = fromOf(plan, r.id) || r.id, sum = sumOf(JSON.stringify(note) + how + (from === r.id ? "" : from) + colorOf(bot, plan)), old = built.posts[r.id];
     if (old && old.sum === sum && old.channel === ids[r.id]) continue;
-    if (r.id === "works") for (const id of lacking(bot, plan)) add("logo:" + id, `the logo of ${EXECUTORS[id]}`, async () => {
+    for (const id of logosFor(work, r)) if (!list.some((s) => s.id === "logo:" + id)) add("logo:" + id, `the logo of ${EXECUTORS[id] || (SERVICES[id] || {}).name || id}`, async () => {
       wanted.clear();
       wanted.add(id);
       work.asked += 2;
       await stock(db, bot, work.token, 1, true).catch((problem) => {
         // Discord wants a break, so the others don't try either and the list goes out with the names
-        for (const one of lacking(bot, plan)) refusedAt.set(one, Date.now());
+        for (const one of logosFor(work, r)) refusedAt.set(one, Date.now());
         throw problem;
       });
     });
     add("post:" + r.id, `the message in ${r.title}`, async () => {
-      const art = how === "none" ? null : await artFor(r.id, how, from), { flags, ...body } = noteFor(work, r, !!art), says = titleFor(work, r).slice(0, 1000);
+      const art = how === "none" ? null : await artFor(r.id, how, from), { flags, ...body } = noteFor(work, r, !!art), says = faceless(titleFor(work, r)).slice(0, 1000);
       if (art) (body.components[0].type === 17 ? body.components[0].components : body.components).unshift({ type: 12, items: [{ media: { url: "attachment://" + art.name }, ...(says ? { description: says } : {}) }] });
       const same = old && old.channel === ids[r.id], path = `/channels/${ids[r.id]}/messages`, files = art ? [art] : [], send = (id) => change(work, id ? "PATCH" : "POST", id ? `${path}/${id}` : path, { ...body, flags: 32768, attachments: files.map((f, i) => ({ id: i, filename: f.name })) }, files);
       if (r.id === "faq") built.asked = plan.asked;
@@ -5568,11 +5613,11 @@ function builderForm(bot, what, picked = "") {
   if (name === "bit") {
     const { title, text } = rawOf(plan, id), one = partsOf(text).find((p) => p.id === picked), heading = picked === "title";
     if (!one && !heading && picked !== "new") return null;
-    return form(`${to}bit:${id}:${picked}`, picked === "new" ? "Add a line" : heading ? "Change the title" : "Change this part", [{ id: "text", label: heading ? "Title" : "Text", about: picked === "new" ? "It goes to the end. {rules} or {tickets} link to a channel" : "Empty it to take it out. {rules} or {tickets} link to a channel", most: heading ? 150 : 3000, long: !heading, start: heading ? title : one ? listed(id, one.raw) : "" }]);
+    return form(`${to}bit:${id}:${picked}`, picked === "new" ? "Add a line" : heading ? "Change the title" : "Change this part", [{ id: "text", label: heading ? "Title" : "Text", about: picked === "new" ? "It goes to the end. {rules} links to a channel, :rocket: is an emoji" : "Empty it to take it out. {rules} links to a channel, :rocket: is an emoji", most: heading ? 150 : 3000, long: !heading, start: heading ? title : one ? listed(id, one.raw) : "" }]);
   }
   if (name === "note") {
     const one = picked || id, { title, text: said } = rawOf(plan, one);
-    return form(`${to}note:${one}${picked ? ":texts" : ""}`, "Change the message", [{ id: "title", label: "Title", most: 150, start: title }, { id: "text", label: "Text", about: one === "works" ? "{executors} is the list you picked, {bugs} or {tickets} link to a channel" : "{server} is your server's name, {rules} or {tickets} link to a channel", most: 3000, long: true, start: said }]);
+    return form(`${to}note:${one}${picked ? ":texts" : ""}`, "Change the message", [{ id: "title", label: "Title", most: 150, start: title }, { id: "text", label: "Text", about: one === "works" ? "{executors} is the list you picked, {bugs} links to a channel, :delta: is a logo" : "{server} is your server's name, {rules} links to a channel, :rocket: is an emoji", most: 3000, long: true, start: said }]);
   }
   if (name === "rank") {
     const r = ranksOf(plan, rooms).find((x) => x.id === (picked || id)) || null, on = r || { name: "", color: 0, icon: "", kind: "pick" };
@@ -5583,7 +5628,7 @@ function builderForm(bot, what, picked = "") {
   }
   if (name === "ask") {
     const i = picked || id, [q, a] = (plan.asked.length > 0 ? plan.asked : ASKED)[Number(i)] || ["", ""];
-    return form(`${to}ask:${q ? i : "new"}`, q ? "Change this question" : "Add a question", [{ id: "title", label: "Question", about: q ? "Empty it to take the question out" : "The way people would ask it", most: 100, start: q, must: !q }, { id: "text", label: "Answer", about: "{tickets} or {getkey} link to a channel", most: 1500, long: true, start: a, must: !q }]);
+    return form(`${to}ask:${q ? i : "new"}`, q ? "Change this question" : "Add a question", [{ id: "title", label: "Question", about: q ? "Empty it to take the question out" : "The way people would ask it", most: 100, start: q, must: !q }, { id: "text", label: "Answer", about: "{tickets} links to a channel, :rocket: is an emoji", most: 1500, long: true, start: a, must: !q }]);
   }
   if (name === "art") return form(`${to}art:${id}`, "Your own picture", [{ id: "link", label: "Link to the picture", about: "PNG, JPG, GIF or WebP. A GIF moves", must: true, most: 500, hint: "https://", start: /^https?:/.test(plan.art[id] || "") ? plan.art[id] : "" }]);
   if (name === "script") return form(`${to}script`, "Your script's line", [{ id: "text", label: "What people paste", about: "It's shown in how-to-use", most: 1000, long: true, start: plan.script, hint: "loadstring(game:HttpGet(\"https://...\"))()" }]);
@@ -6000,7 +6045,7 @@ function builderPage({ bot }, work, page, said) {
       menu("form:ask", "Open one to change it", all.map(([q], i) => ({ id: String(i), name: q })), []), [go("Add a question", "new", "form:ask:new", 1), plan.asked.length > 0 && go("Back to normal", "reset", "asked-plain"), go("Other texts", "list", "go:texts")],
     ]);
     const some = drawn.rooms.filter((r) => r.on && !r.voice && (Object.hasOwn(SAID, r.id) || wrote(plan, r.id)));
-    return show("texts", "Texts", some.length > 0 ? `The bot writes these, and changes them when you press **Update my server**.\n${some.map((r) => `${roomName(r)} ${posts(plan, r) ? clean(saidIn({ ...work, early: true }, rawOf(plan, r.id).title), 80) : "no message"}`).join("\n")}` : "None of your channels has a message.", [
+    return show("texts", "Texts", some.length > 0 ? `The bot writes these, and changes them when you press **Update my server**.\n${some.map((r) => `${roomName(r)} ${posts(plan, r) ? clean(faceless(saidIn({ ...work, early: true }, rawOf(plan, r.id).title)), 80) : "no message"}`).join("\n")}` : "None of your channels has a message.", [
       ...(some.length > 0 ? [menu("form:note", "Pick one", some.map((r) => ({ id: r.id, icon: r.icon, name: r.name, about: wrote(plan, r.id) ? "Yours" : r.topic })), [])] : []), [go("Quick answers", "search", "go:asked", 1), go("Your script's line", "note", "form:script")],
     ]);
   }
@@ -6175,7 +6220,7 @@ function viewOf(work) {
     name: guild.name, icon: guild.icon ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=128` : "", kind: plan.kind, size: plan.size, front: plan.front, head: plan.head, color: hex(colorOf(bot, plan)), state: built.state, made: built.made.channels.length, dress: dressed(plan, drawn, guild),
     groups: drawn.groups.map((g) => ({ id: g.id, title: g.title, there: !!g.now, hidden: g.hidden === true, rooms: g.rooms.map((r) => ({ id: r.id, title: r.title, icon: r.icon, type: r.type, see: r.open ? "read" : r.see, topic: r.topic || "", there: !!r.now, theirs: !!r.now && !r.mine, ...(r.now && !r.mine ? { was: r.now.name } : {}), note: posts(plan, r), place: r.place || "" })) })),
     roles: drawn.roles.map((r) => ({ id: r.id, name: r.name, color: r.color ? hex(r.color) : "", kind: r.kind, there: !!r.now })), rest: drawn.rest.map((c) => ({ name: c.name, type: c.type })).slice(0, 100), left: plan.rest,
-    notes: Object.fromEntries(drawn.rooms.filter((r) => posts(plan, r)).map((r) => [r.id, { title: clean(titleFor({ ...early, app: false }, r), 100), card: signed(noteFor(early, r, true)).components, art: artIn(plan, r.id), ...bitsOf(early, r), was: { own: plan.texts[r.id] || {}, art: plan.art[r.id] || "" } }])),
+    notes: Object.fromEntries(drawn.rooms.filter((r) => posts(plan, r)).map((r) => [r.id, { title: clean(faceless(titleFor({ ...early, app: false }, r)), 100), card: signed(noteFor(early, r, true)).components, art: artIn(plan, r.id), ...bitsOf(early, r), was: { own: plan.texts[r.id] || {}, art: plan.art[r.id] || "" } }])),
     kinds: Object.entries(TEMPLATES).map(([id, [name, icon, about]]) => ({ id, name, icon, about })), sizes: of(HOW_BIG), fronts: of(FRONTS), heads: of(HEADS),
   };
 }
@@ -6218,7 +6263,7 @@ const nameFor = (work, topic, row, icon = topic.icon) => styled(work.plan, { see
 
 function ticketCard(bot, row) {
   const { card, button, face } = drawing(bot), topic = topicOf(bot, row), go = (label_, spot, id, style) => button(label_, spot, `tk|nyx|${id}:${row.id}`, style);
-  const hello = (bot.desk.hello || HELLO).replaceAll("{user}", `<@${row.user}>`), asks = (row.body.asks || []).filter(([, a]) => a).map(([q, a]) => `**${clean(q, 80)}**\n${quoteAll(a, 1200)}`).join("\n");
+  const hello = smiled(bot, bot.desk.hello || HELLO).replaceAll("{user}", `<@${row.user}>`), asks = (row.body.asks || []).filter(([, a]) => a).map(([q, a]) => `**${clean(q, 80)}**\n${quoteAll(a, 1200)}`).join("\n");
   return card("=" + topic.icon, `Ticket ${row.id}: ${clean(topic.name, 80)}`, [
     hello, asks.slice(0, 2300), [row.staff && `${face("star")} <@${row.staff}> takes care of it.`, row.call && `${face("bell")} Talk here: <#${row.call}>`].filter(Boolean).join("\n"),
   ], [[go("Close", "off", "close", 4), bot.desk.call && go(row.call ? "End the call" : "Start a call", "bell", "call"), go("For the team", "gear", "team")]]);
@@ -7081,7 +7126,7 @@ async function desk({ db, request, secret, later }, ask) {
     const shape = (row) => ({ id: row.id, state: ["draft", "waiting", "sent", "sending", "failed"][row.state], at: row.at, channel: row.channel, ...row.body, link: row.body.link || "", url: row.message ? `https://discord.com/channels/${bot.place.guild}/${row.channel}/${row.message}` : "" });
     if (what === "posts") {
       const { results } = await db.prepare("SELECT * FROM posts WHERE state > 0 ORDER BY state = 1 DESC, at DESC LIMIT 50").all();
-      return ok({ posts: results.map((row) => shape({ ...row, body: parse(row.body, {}) })), say: bot.look.say, kinds: Object.entries(SAYS).map(([id, [name, spot, color, about]]) => ({
+      return ok({ posts: results.map((row) => shape({ ...row, body: parse(row.body, {}) })), faces: allFaces(bot), say: bot.look.say, kinds: Object.entries(SAYS).map(([id, [name, spot, color, about]]) => ({
         id, name, about, face: spot && bot.look.emojis !== "none" ? EMOJIS[spot] : "", color: hex({ [EMBER]: bot.look.color, [GREEN]: bot.look.good, [RED]: bot.look.bad }[color]), ...(spot && bot.look.emojis === "own" && bot.emojis[spot] ? { art: bot.emojis[spot].id, moves: bot.emojis[spot].animated === true } : {}),
       })), pings: Object.entries(PINGS).map(([id, [name, about]]) => ({ id, name, about })) });
     }
