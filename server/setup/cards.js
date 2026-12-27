@@ -1,5 +1,5 @@
 // Turns the bot's own cards into something to click: its texts, menus, buttons and forms. The pages Messages and Builder both use it.
-import { h, pic, svg } from "./art.js";
+import { appMark, h, pic, svg } from "./art.js";
 import { glyph } from "./badge.js";
 import { chooser } from "./chooser.js";
 
@@ -10,7 +10,8 @@ const FACES = "1f44b 1f4dc 1f4e3 1f4e2 1f389 1f4ac 1f4a1 1f9e0 1f41b 1f511 1f6d2
 export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({}), opens = () => false, faces = false, spoken, written, sheet, shut, toast, doing, line, show }) {
   const strip = (id) => (String(id).startsWith(prefix) ? String(id).slice(prefix.length) : String(id));
   const inside = (card) => (card[0] && card[0].type === 17 ? card[0].components : card);
-  const smile = (e) => (e.id ? h("img.n-smile", { src: `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? "gif" : "webp"}?size=48`, alt: e.name === "nyx_logo" ? "" : e.name, title: e.name }) : h("i.n-emo", {}, e.name));
+  // 0: a logo the bot gets when the message is posted, so it comes from the app until then
+  const smile = (e) => (e.id === "0" ? h("span.n-smile", {}, appMark(e.name)) : e.id ? h("img.n-smile", { src: `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? "gif" : "webp"}?size=48`, alt: e.name === "nyx_logo" ? "" : e.name, title: e.name }) : h("i.n-emo", {}, e.name));
 
   // Discord's own way to write text: escapes, times, channels, roles and emojis
   function said(text) {
@@ -34,10 +35,12 @@ export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({
 
   // what a message looks like in Discord. rows: with its buttons and menus, only to look at
   const item = (x) => (x.type === 2 ? h("span.n-gbtn", { "data-style": String(x.style) }, x.emoji && smile(x.emoji), x.label, x.style === 5 && pic("out")) : h("span.n-gmenu", {}, h("span", {}, x.placeholder || "Pick one"), h("i.down")));
-  function drawn(card, name, { rows = false, picture = null } = {}) {
+  // texts, buttons: put something else in their place, like parts that can be clicked
+  function drawn(card, name, { rows = false, picture = null, texts = null, buttons = null } = {}) {
+    let n = 0;
     const color = card[0] && card[0].accent_color, framed = card[0] && card[0].type === 17;
     return h("div.n-discord", {}, h("div.who", {}, h("span.face", {}, name.slice(0, 1).toUpperCase()), h("div", {}, h("b", {}, name), h("i", {}, "APP"))),
-      h("div" + (framed ? ".n-embed" : ".n-bare"), framed ? { style: color === undefined ? "border-left-color:transparent" : `border-left-color:#${color.toString(16).padStart(6, "0")}` } : {}, picture, inside(card).filter((c) => rows || c.type !== 1).map((c) => (c.type === 14 ? h("hr") : c.type === 1 ? h("div.n-gbtns", {}, c.components.map(item)) : (c.type === 9 ? c.components : [c]).filter((x) => x.type === 10).map((x) => said(x.content))))));
+      h("div" + (framed ? ".n-embed" : ".n-bare"), framed ? { style: color === undefined ? "border-left-color:transparent" : `border-left-color:#${color.toString(16).padStart(6, "0")}` } : {}, picture, inside(card).filter((c) => rows || c.type !== 1).map((c) => (c.type === 14 ? h("hr") : c.type === 1 ? (buttons || ((e) => e))(h("div.n-gbtns", {}, c.components.map(item))) : (c.type === 9 ? c.components : [c]).filter((x) => x.type === 10).map((x) => (texts && texts(x.content, n++)) || said(x.content))))));
   }
 
   function picker(input) {

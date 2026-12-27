@@ -17,7 +17,7 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const some = (n, one, more = one + "s") => `${n} ${n === 1 ? one : more}`;
 
 export function builder({ ask, post, sheet, side, shut, toast, doing, line, spoken, written, calm, old }) {
-  let box = null, foot = null, v = null, now = null, bot = "", place = "home", open = "", turn = 0, looked = 0, card = null, back0 = { said: "" }, left = null, right = null, drag = "", fresh = null;
+  let box = null, foot = null, v = null, now = null, bot = "", place = "home", open = "", turn = 0, writing = null, steps = [], looked = 0, card = null, back0 = { said: "" }, left = null, right = null, drag = "", fresh = null;
   const own = new Map(), sent = new Map();
   const { strip, inside, said, drawn, form, act, control, smile } = cards({ what: "server", prefix: "srv|nyx|", ask, post, heads: (id) => HEADS[id] || HEADS[id.split(":")[0]], lists: () => (v ? { channels: v.channels, roles: v.ranked } : { channels: [], roles: [] }), colors: () => (v ? v.tones : {}), opens: (id) => /^(form:|open$|go:pic$|rooms$)/.test(id), faces: true, spoken: (t) => spoken(t.replaceAll("<@0>", "@them")), written, sheet, shut, toast, doing, line, show });
   // a file that misses its spot would open in the window instead of the app
@@ -133,11 +133,80 @@ export function builder({ ask, post, sheet, side, shut, toast, doing, line, spok
     return [top(), h("div.n-glist", {}, v.groups.filter((g) => g.rooms.length > 0).map(part), rest.length > 0 && h("div.n-gpart.n-grest", {}, h("h4", {}, v.left === "archive" ? "Goes into the archive" : "Yours, they stay the way they are"), rest.map((c) => h("span.n-gch", {}, glyph(KINDS[c.type] || "hash", 17), h("span", {}, c.name))), v.rest.length > rest.length && h("small", {}, `And ${v.rest.length - rest.length} more`)), v.groups.length === 0 && h("p.nothing", {}, "No channels yet. Turn some on under Channels."))];
   }
   function chat(r, note, p) {
-    const voice = r.type === 2, who = r.see, live = { stats: "see:stats", feed: "see:feed" }[r.place], body = h("div.n-gchat", {}, voice ? h("div.n-gvoice", {}, h("span.n-round.n-large", {}, glyph("volume-2", 27)), h("p", {}, { talk: "Everyone can talk here.", wait: "People wait here until somebody from your team moves them over. Nobody can talk.", call: "Your team brings people in here.", afk: "People who are away end up here.", crew: "Only your team sees this one." }[who] || "A voice channel."))
-      : note ? drawn(note, bot, { rows: true, picture: p && !["none", "link"].includes(p.how) ? h("div.n-gpic", {}, photo(p, true)) : null }) : live ? h("div.n-hold", { style: "height:170px" }) : h("div.n-gvoice", {}, h("span.n-round.n-large", {}, glyph(KINDS[r.type] || "hash", 27)), h("p", {}, r.place === "log" ? "The bot writes down here what your team changes." : "The bot writes no message in here. It's all yours.")));
+    const voice = r.type === 2, who = r.see, parts = note && v.notes[r.id] && v.notes[r.id].bits ? bits(r, v.notes[r.id], p) : null, live = { stats: "see:stats", feed: "see:feed" }[r.place], body = h("div.n-gchat", {}, voice ? h("div.n-gvoice", {}, h("span.n-round.n-large", {}, glyph("volume-2", 27)), h("p", {}, { talk: "Everyone can talk here.", wait: "People wait here until somebody from your team moves them over. Nobody can talk.", call: "Your team brings people in here.", afk: "People who are away end up here.", crew: "Only your team sees this one." }[who] || "A voice channel."))
+      : note ? drawn(note, bot, { rows: true, ...(parts || { picture: p && !["none", "link"].includes(p.how) ? h("div.n-gpic", {}, photo(p, true)) : null }) }) : live ? h("div.n-hold", { style: "height:170px" }) : h("div.n-gvoice", {}, h("span.n-round.n-large", {}, glyph(KINDS[r.type] || "hash", 27)), h("p", {}, r.place === "log" ? "The bot writes down here what your team changes." : "The bot writes no message in here. It's all yours."), undo(r.id)));
+    if (parts) body.firstChild.append(parts.tools);
     if (live) ask("settings", { key: live }).then((back) => { if (back.ok && body.isConnected) body.replaceChildren(drawn(back.card, bot)); });
     return [h("header.n-ghead", {}, h("button.n-icon", { type: "button", title: "All channels", "aria-label": "All channels", onclick: () => { open = ""; aside(); if (place.startsWith("room:")) visit("rooms"); } }, pic("back")), glyph(KINDS[r.type] || "hash", 18), h("div", {}, h("b", {}, r.title), r.topic && h("small", {}, r.topic))), body,
       !voice && h("footer.n-gwrite" + (["read"].includes(who) ? ".n-gno" : ""), {}, who === "read" ? [pic("lock", 2.4), "Only your team can write here"] : `Message #${r.title}`)];
+  }
+
+  // ---- a message in parts: click one to change it or to take it out ----
+  const LEADS = { faq: ["asked", "the questions"], tickets: ["desk", "what people can ask"], roles: ["roles", "the roles people can pick"], rules: ["more", "this button"] };
+  // one of them, with a pencil and a bin that show up when it's pointed at
+  function bit(e, name, change, remove) {
+    const own = h("div.n-bit", {}, e, h("span.n-bdo", {}, h("button", { type: "button", title: "Change it", "aria-label": `Change ${name}`, onclick: () => change(own) }, glyph("pencil", 15)), remove && h("button", { type: "button", title: "Take it out", "aria-label": `Take out ${name}`, onclick: () => remove(own) }, glyph("trash-2", 15))));
+    own.addEventListener("click", (x) => { if (!x.target.closest("button, a, textarea, select") && getSelection().isCollapsed) change(own); });
+    return own;
+  }
+  // what it was before is kept, for Undo. It only goes once the server has taken the change
+  async function swap(e, r, key, values) {
+    const { was } = v.notes[r.id] || { was: { own: {}, art: "" } }, fold = values.text === "" || key.startsWith("pic:"), flat = fold && !calm && e.animate ? e.animate([{ height: e.offsetHeight + "px", opacity: 1 }, { height: "0px", opacity: 0 }], { duration: 210, easing: "cubic-bezier(.3,0,.2,1)", fill: "forwards" }) : null;
+    if (flat) e.style.overflow = "hidden";
+    steps.push({ room: r.id, was });
+    const done = await act(e, key, values);
+    if (done) return true;
+    steps.pop();
+    if (flat) { flat.cancel(); e.style.overflow = ""; }
+    return false;
+  }
+  function undo(id) {
+    const last = steps.filter((s) => s.room === id).at(-1);
+    return last && h("button.n-gtool", { type: "button", onclick: async (x) => { if (await act(x.currentTarget, "bits:" + id, last.was)) { steps.splice(steps.indexOf(last), 1); aside(); } } }, glyph("undo-2", 15), "Undo");
+  }
+  // the words of one part, right where they are
+  function editor(at, r, spot, raw, { title = false, list = "" } = {}) {
+    if (writing && writing.e.isConnected) {
+      if (writing.input.value !== writing.raw) { writing.input.focus(); return toast("Save or cancel the part you're changing first."); }
+      writing.stop();
+    }
+    const input = title ? h("input", { type: "text", value: raw, maxlength: "150", "aria-label": "Title" }) : h("textarea", { rows: "1", maxlength: "3000", "aria-label": "Text" }, raw), save = h("button.go.small", { type: "button" }, "Save"), names = h("small"), grow = () => { if (!title) { input.style.height = "auto"; input.style.height = input.scrollHeight + 2 + "px"; } };
+    const known = { server: "your server's name", places: "the list of your channels", executors: "the executors you picked", script: "your script's line" }, targets = rooms().filter((x) => x.type !== 2 && !HIDDEN.includes(x.see) && x.id !== r.id);
+    const tell = () => { names.textContent = [...new Set([...input.value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].map((n) => { const to = rooms().find((x) => x.id === n); return to || known[n] ? `{${n}} is ${to ? "#" + to.title : known[n]}.` : `{${n}} isn't known.`; }).concat(list === "places" && !raw.includes("{places}") ? ["This list doesn't add new channels by itself anymore once you change it."] : []).join(" "); };
+    const link = !title && targets.length > 0 && h("select", { "aria-label": "Link a channel", onchange: () => { const word = `{${link.value}}`, a = input.selectionStart; input.setRangeText(word, a, input.selectionEnd, "end"); link.value = ""; tell(); grow(); input.focus(); } }, h("option", { value: "" }, "Link a channel"), targets.map((x) => h("option", { value: x.id }, "#" + x.title)));
+    const stop = () => { if (writing && writing.e === e) writing = null; e.replaceWith(at); }, go = async () => {
+      const text = input.value.trim();
+      if (text === raw.trim()) return stop();
+      if (!text && spot === "new") return stop();
+      if (await swap(e, r, `bit:${r.id}:${spot}`, { text, ...(spot === "new" || title ? {} : { was: raw }) })) writing = null;
+    };
+    save.onclick = go;
+    const e = h("div.n-gedit", {}, input, names, h("div.n-gmore", {}, link, list === "works" && h("button.link", { type: "button", onclick: () => { stop(); visit("more"); } }, "Pick executors"), list === "script" && h("button.link", { type: "button", onclick: () => { stop(); form("form:script"); } }, "Change your script's line")), h("div.row", {}, save, h("button.go.small.calm", { type: "button", onclick: stop }, "Cancel"), spot !== "new" && h("button.link.n-gout", { type: "button", onclick: () => { input.value = ""; go(); } }, "Take it out")));
+    e.addEventListener("keydown", (x) => {
+      if (x.key === "Escape") { x.preventDefault(); x.stopPropagation(); stop(); }
+      if (x.key === "Enter" && (title || x.ctrlKey || x.metaKey)) { x.preventDefault(); go(); }
+    });
+    input.addEventListener("input", () => { tell(); grow(); });
+    writing = { e, input, raw, stop };
+    at.replaceWith(e);
+    tell();
+    grow();
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(input.value.length, input.value.length);
+    e.scrollIntoView({ block: "nearest" });
+  }
+  // everything in the message but the line about who made the bot, which stays
+  function bits(r, note, p) {
+    const has = note.bits.length > 0, titled = note.head.on, picture = p && p.how !== "none" ? bit(h("div.n-gpic", {}, photo(p, true)), "the picture", () => choice(p, pick), (e) => swap(e, r, "pic:" + r.id, { list: ["none"] })) : null, pick = p ? dropped(picture || h("i"), p.id, () => {}) : null;
+    const lines = () => h("div.n-bits", {}, note.bits.map((b) => {
+      const e = bit(said(b.says), "this part", (at) => editor(at, r, b.id, b.raw, { list: b.list }), (at) => swap(at, r, `bit:${r.id}:${b.id}`, { text: "", was: b.raw }));
+      if (b.gap) e.classList.add("n-apart");
+      return e;
+    })), tool = (icon, name, run) => h("button.n-gtool", { type: "button", onclick: run }, glyph(icon, 15), name), tools = h("div.n-gtools", {}, tool("plus", "Add a line", () => editor(tools, r, "new", "")), !titled && tool("type", note.head.drawn ? "Change the title" : "Add a title", () => editor(tools, r, "title", note.head.drawn ? note.head.raw : "", { title: true })), p && p.how === "none" && tool("image", "Add a picture", () => choice(p, pick)), undo(r.id));
+    return {
+      picture, texts: (text, i) => (i === 0 && titled ? bit(said(text), "the title", (at) => editor(at, r, "title", note.head.raw, { title: true }), (at) => swap(at, r, `bit:${r.id}:title`, { text: "" })) : i === (titled ? 1 : 0) && has ? lines() : /Created by \[/.test(text) ? h("div.n-gsign", { title: "This line always stays" }, said(text)) : null), tools,
+      buttons: (e) => (LEADS[r.id] ? bit(e, LEADS[r.id][1], () => visit(LEADS[r.id][0])) : e),
+    };
   }
 
   // ---- the left side ----
@@ -183,7 +252,7 @@ export function builder({ ask, post, sheet, side, shut, toast, doing, line, spok
     }),
     room(all) {
       const id = place.slice(5), r = v.parts.flatMap((p) => p.rooms).find((x) => x.id === id) || { name: "", icon: "", on: false }, at = Object.fromEntries(all.filter((c) => c.type === 1).flatMap((c) => c.components).filter((c) => c.custom_id).map((c) => [strip(c.custom_id), c])), p = v.pics.find((x) => x.id === id);
-      const about = h("div", {}), quiet = at["quiet:" + id], writes = !!quiet && quiet.label === "No message", words = writes && h("div", {}), text = all.filter((c) => c.type === 10).slice(1).map((c) => c.content).filter((t) => !(back0.said && t.endsWith(back0.said)) && !/Created by/.test(t)).join("\n").split("\n").filter((t) => t && !t.startsWith("**") && !t.startsWith("The bot ")).concat(r.on ? [] : ["Your server doesn't get this channel."]).join("\n"), menus = all.filter((c) => c.type === 1 && c.components[0].type !== 2 && strip(c.components[0].custom_id) !== "go").map((c) => c.components[0]);
+      const about = h("div", {}), quiet = at["quiet:" + id], writes = !!quiet && quiet.label === "No message", words = writes && h("div", {}), text = all.filter((c) => c.type === 10).slice(1).map((c) => c.content).filter((t) => !(back0.said && t.endsWith(back0.said)) && !/Created by/.test(t)).join("\n").split("\n").filter((t) => t && !t.startsWith("**") && !t.startsWith("The bot ")).concat(r.on ? [] : ["Your server doesn't get this channel."]).join("\n"), menus = all.filter((c) => c.type === 1 && c.components[0].type !== 2 && !/^(go$|form:bit:)/.test(strip(c.components[0].custom_id))).map((c) => c.components[0]);
       Object.assign(about, { small: true });
       if (words) Object.assign(words, { small: true, words: "Save the message", more: h("button.link", { type: "button", onclick: (e) => act(e.currentTarget, "quiet:" + id, {}) }, "Take the message out") });
       if (r.on) form("form:room:" + id, about);
@@ -193,7 +262,7 @@ export function builder({ ask, post, sheet, side, shut, toast, doing, line, spok
         h("button.link.n-back", { type: "button", onclick: () => { open = ""; visit("rooms"); } }, pic("back"), "All channels"),
         h("section.n-card", {}, h("header", {}, h("h2", {}, r.icon && h("i.n-emo", {}, r.icon), r.name), h("em.pill" + (r.on ? ".good" : ""), {}, r.on ? "It's in" : "Left out")), text && h("div.n-lead", {}, said(text)), r.on && [about, menus.map((c) => control(c))], buttons(r.on ? moves : moves.filter((x) => !/^(up|down):/.test(strip(x.custom_id))))),
         r.on && !writes && at["form:note:" + id] && h("section.n-card", {}, h("header", {}, h("div", {}, h("h2", {}, "The bot writes nothing in it"), h("p", {}, r.theirs ? "It's your own channel, so the bot leaves it alone. It can still write a message in it if you want." : "People and your team fill it. The bot can write a first message if you want."))), h("div.row.n-does", {}, h("button.go.small.calm", { type: "button", onclick: (e) => (quiet ? act(e.currentTarget, "quiet:" + id, {}) : form("form:note:" + id)) }, quiet ? "Let the bot write one" : "Write a message"))),
-        words && h("section.n-card", {}, h("header", {}, h("div", {}, h("h2", {}, "What the bot writes in it"), h("p", {}, "It changes the message when you update your server, so nothing is posted twice."))), words),
+        words && h("section.n-card", {}, h("header", {}, h("div", {}, h("h2", {}, "What the bot writes in it"), h("p", {}, "Click a part of it on the right to change only that, or to take it out. Discord gets it when you update your server, and nothing is posted twice."))), words),
         r.on && writes && p && pictures([p], "Picture above the message"),
       ];
     },
@@ -356,7 +425,7 @@ export function builder({ ask, post, sheet, side, shut, toast, doing, line, spok
   function aside() {
     const was = right, ticket = v.ticket && place === "desk";
     rolled = was?.querySelector(".n-glist")?.scrollTop ?? rolled;
-    right = h("div.n-peek", {}, h("h2", {}, open ? "How it looks" : "Your server"), preview(), ticket && h("div.n-chips.n-under", {}, h("button", { type: "button", "aria-pressed": String(open !== "#ticket"), onclick: () => { open = find("tickets") ? "tickets" : ""; aside(); } }, "Where people ask"), h("button", { type: "button", "aria-pressed": String(open === "#ticket"), onclick: () => step("#ticket") }, "An open ticket")));
+    right = h("div.n-peek", {}, h("h2", {}, open ? "How it looks" : "Your server"), open && (v.notes[open] || {}).bits && h("p.n-ghint", {}, "Click a part to change it or to take it out."), preview(), ticket && h("div.n-chips.n-under", {}, h("button", { type: "button", "aria-pressed": String(open !== "#ticket"), onclick: () => { open = find("tickets") ? "tickets" : ""; aside(); } }, "Where people ask"), h("button", { type: "button", "aria-pressed": String(open === "#ticket"), onclick: () => step("#ticket") }, "An open ticket")));
     if (was && was.isConnected) was.replaceWith(right);
     down();
   }
@@ -384,6 +453,6 @@ export function builder({ ask, post, sheet, side, shut, toast, doing, line, spok
   // light: what's new there, after an update
   load.open = (spot, light) => { [place, open, fresh] = [spot, "", { spot, light }]; };
   load.plain = () => { fresh = null; };
-  load.leave = () => { looked++; own.clear(); [v, now, place, open, fresh] = [null, null, "home", "", null]; };
+  load.leave = () => { looked++; own.clear(); [v, now, place, open, fresh] = [null, null, "home", "", null]; [writing, steps] = [null, []]; };
   return load;
 }

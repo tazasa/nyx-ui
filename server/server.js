@@ -32,7 +32,7 @@ const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
 const SHAPE = 41;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.50.0";
+const VERSION = "2.51.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -2115,7 +2115,7 @@ async function picture(id) {
   return a === 137 && b === 80 && c === 78 && d === 71 && body.byteLength <= 262144 ? "data:image/png;base64," + base64(body) : null;
 }
 
-async function stock(db, bot, token, most) {
+async function stock(db, bot, token, most, tell = false) {
   const now = Date.now(), want = [...wanted].filter((id) => !Object.hasOwn(bot.shelf, id) && now - (refusedAt.get(id) || 0) > 36e5).slice(0, most);
   wanted.clear();
   if (want.length === 0 || !bot.app) return false;
@@ -2135,6 +2135,7 @@ async function stock(db, bot, token, most) {
       if (made) got++;
     } catch (problem) {
       if (!problem.say) refusedAt.set(id, now);
+      if (tell && problem.say) throw problem;
       console.error(problem.say || problem);
       break;
     }
@@ -3104,7 +3105,7 @@ function drawing(bot, whole) {
     const words = wording(bot, id);
     return words && `${face(front(bot, id))} **${words}**`.trim();
   };
-  return { face, put, logo, named, button, card, log, headed, quiet, bad: (message) => card("no", "That didn't work", [clean(message, 600)], [], RED) };
+  return { face, put, logo, named, tidy, button, card, log, headed, quiet, bad: (message) => card("no", "That didn't work", [clean(message, 600)], [], RED) };
 }
 
 function form(id, title, fields) {
@@ -4723,7 +4724,7 @@ const SAID = {
   faq: ["Quick answers", "Pick your question. Only you see the answer.\nNot in the list? Ask in {help}\nStill stuck? The team helps you in {tickets}"],
   getkey: ["Get a key", "**1.** Start the script and press **Get key**.\n**2.** Do what the page says.\n**3.** Copy the key, put it in the script and press **Unlock**.\n\nIt doesn't work? {tickets}\n-# A key is for one person. The team never sells keys in DMs."],
   howto: ["How to use it", "**1.** Open your executor and join a game.\n**2.** {script}\n**3.** If it asks for a key, get one here: {getkey}\n\nIt doesn't start? {faq} has quick answers.\n{tickets} is for everything else."],
-  works: ["Which executors work", "{works}\n\nYours is missing, or doesn't work? Tell us in {bugs}"],
+  works: ["Which executors work", "{executors}\n\nYours is missing, or doesn't work? Tell us in {bugs}"],
   prices: ["Prices", "Ask for the prices in {tickets}\nHow it works is in {buy}"],
   buy: ["How to buy", "**1.** Open a ticket in {tickets}\n**2.** Say what you'd like. The team tells you the price and how to pay.\n**3.** You get your key in the ticket.\n\n-# Only buy here. Nobody from the team sells anything in DMs."],
   crew: ["For the team", "Only you can see this part of the server.\n\n{log} says who changed what with the bot\n{feed} shows who starts the script\n{stats} has the numbers\n{tlog} keeps the closed tickets\n\nType **/panel** for keys and players, and **/announce** to post news."],
@@ -4987,6 +4988,12 @@ function tinted(list, color) {
 const DRAWN = ["welcome", "rules", "roles", "faq", "getkey", "howto", "works", "prices", "buy", "tickets", "crew"], DRESS = ["icon", "banner", "splash"], WEARS = ["banner", "splash"];
 const colorOf = (bot, plan) => (plan.color >= 0 ? plan.color : bot.look.color);
 // a title in somebody's own words gets the picture without words in it
+// what the message in a channel says before channels and lists are filled in. bare: somebody took all of the text out
+const wrote = (plan, id) => !!(plan.texts[id] || {}).text || !!(plan.texts[id] || {}).bare;
+const rawOf = (plan, id) => {
+  const own = plan.texts[id] || {}, [title, text] = SAID[id] || ["", ""];
+  return { title: own.title ?? title, text: own.bare ? "" : own.text || text };
+};
 const drawnFor = (plan, id) => (!DRESS.includes(id) && (!DRAWN.includes(id) || (plan.texts[id] || {}).title) ? "plain" : id);
 const noArt = (say) => Object.assign(trouble(say), { code: "art" });
 async function artOf(work, id, how, from = id) {
@@ -5014,36 +5021,50 @@ const partOf = (plan, id) => (plan.edit[id] || {}).part || (ROOMS[id] || [])[0] 
 // whose picture a channel shows: its own, the one of its category as #name, or the one for all of them. above: what it would be without its own
 const fromOf = (plan, id, above = false) => [...(above ? [] : [id]), "#" + partOf(plan, id)].find((key) => plan.art[key]) || (plan.pics === "own" && plan.art.all ? "all" : "");
 const nyxOf_ = (plan) => (plan.pics === "own" ? "moving" : plan.pics);
-const howOf = (plan, id, above) => plan.art[fromOf(plan, id, above)] || (DRAWN.includes(id) || (plan.texts[id] || {}).text ? nyxOf_(plan) : "none");
+const howOf = (plan, id, above) => plan.art[fromOf(plan, id, above)] || (DRAWN.includes(id) || wrote(plan, id) ? nyxOf_(plan) : "none");
 // the bot writes in its own new channels. In one that was there before only when it has to, or when somebody wants it
 const posts = (plan, r) => {
   const own = plan.texts[r.id] || {};
-  return r.on && !r.voice && r.type !== 15 && !own.off && !r.mute && (r.id !== "works" || plan.works.length > 0 || !!own.text) && (!!own.text || Object.hasOwn(SAID, r.id)) && (!r.now || r.mine || own.there === true || r.id === "tickets" || r.id === "roles");
+  return r.on && !r.voice && r.type !== 15 && !own.off && !r.mute && (r.id !== "works" || plan.works.length > 0 || wrote(plan, r.id)) && (wrote(plan, r.id) || Object.hasOwn(SAID, r.id)) && (!r.now || r.mine || own.there === true || r.id === "tickets" || r.id === "roles");
 };
 
 // what a full welcome message keeps
 const MATTERS = ["rules", "tickets", "news", "getkey", "prices", "buy", "howto", "updates", "status", "faq", "general", "help", "roles", "gifts", "events"];
 
+// the lines {places} stands for
+function placesIn({ bot, built, layout: drawn, early }) {
+  const spots = drawn.groups.flatMap((g) => g.rooms || []).filter((r) => r.say && !HIDDEN.includes(r.see) && (built.ids[r.id] || early)), weight = (r) => (MATTERS.indexOf(r.id) + 100) % 100, some = [...spots].sort((a, b) => weight(a) - weight(b)).slice(0, 12);
+  return spots.filter((r) => some.includes(r)).map((r) => `${bot.look.emojis === "none" || r.title.includes(r.icon) ? "" : r.icon + " "}{${r.id}} ${r.say}`);
+}
+
 // fills in channels, the name of the server and lists. A line that needs a channel which isn't there goes away
-function saidIn({ bot, plan, guild, built, layout: drawn, early }, text) {
+function saidIn(work, text) {
+  const { bot, plan, guild, built, layout: drawn, early, app } = work, isRoom = (n) => Object.hasOwn(ROOMS, n) || plan.more.some((r) => r.id === n);
   const there = (name) => drawn.rooms.find((r) => r.id === name), id = (name) => there(name) && (built.ids[name] || early), draw = drawing(bot), link = (name) => (built.ids[name] ? `<#${built.ids[name]}>` : `**#${there(name).title}**`);
-  const spots = drawn.groups.flatMap((g) => g.rooms || []).filter((r) => r.say && !HIDDEN.includes(r.see) && id(r.id)), weight = (r) => (MATTERS.indexOf(r.id) + 100) % 100, some = [...spots].sort((a, b) => weight(a) - weight(b)).slice(0, 12);
-  const places = () => spots.filter((r) => some.includes(r)).map((r) => `${draw.quiet || r.title.includes(r.icon) ? "" : r.icon + " "}${link(r.id)} ${r.say}`).join("\n");
+  const places = () => placesIn(work).map((line) => line.replace(/\{(\w+)\}/, (all, n) => link(n))).join("\n");
+  // one below the other, and a long list in rows of three
+  const executors = () => {
+    // some logos aren't there before it's posted. The Nyx app has its own for those, marked with a 0
+    const soon_ = app ? lacking(bot, plan) : [], all = plan.works.map((x) => (soon_.includes(x) ? `<:${x}:0>${bot.look.logos === "only" ? "" : " " + EXECUTORS[x]}` : Object.hasOwn(EXECUTORS, x) ? draw.named(EXECUTORS[x], x) : clean(x, 40))), wide = all.length > 10 ? 3 : 1;
+    return all.flatMap((_, i) => (i % wide === 0 ? [all.slice(i, i + wide).join(" \u00B7 ")] : [])).join("\n");
+  };
   const own = {
-    server: () => clean(plan.name || guild.name, 80), places, works: () => plan.works.map((x) => (Object.hasOwn(EXECUTORS, x) ? draw.named(EXECUTORS[x], x) : clean(x, 40))).join("\n"),
+    server: () => clean(plan.name || guild.name, 80), places, executors,
     script: () => (plan.script ? "Paste this and run it:\n```lua\n" + plan.script.replaceAll("```", "") + "\n```" : "Paste the script and run it."),
   };
   return text.split("\n").flatMap((line) => {
     const names = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
-    if (names.some((n) => (Object.hasOwn(ROOMS, n) && !id(n)) || (Object.hasOwn(own, n) && !own[n]()))) return [];
-    return [line.replace(/\{(\w+)\}/g, (all, n) => (Object.hasOwn(ROOMS, n) ? link(n) : Object.hasOwn(own, n) ? own[n]() : all))];
+    if (names.some((n) => (isRoom(n) && !id(n)) || (Object.hasOwn(own, n) && !own[n]()))) return [];
+    return [line.replace(/\{(\w+)\}/g, (all, n) => (isRoom(n) ? link(n) : Object.hasOwn(own, n) ? own[n]() : all))];
   }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 const askedIn = (work) => (work.plan.asked.length > 0 ? work.plan.asked : ASKED).map(([q, a], i) => [i, String(q).slice(0, 100), saidIn(work, String(a))]).filter(([, q, a]) => q && a).slice(0, 25);
 
-const titleFor = (work, r) => saidIn(work, (work.plan.texts[r.id] || {}).title ?? (SAID[r.id] || [""])[0]);
+const titleFor = (work, r) => saidIn(work, rawOf(work.plan, r.id).title);
+// before 2.51.0 the list was called {works}, so texts people wrote may still say that
+const listed = (id, text) => (id === "works" ? text.replaceAll("{works}", "{executors}") : text);
 function noteFor(work, r, pictured = false) {
-  const { bot, plan, built, layout: drawn, early } = work, own = plan.texts[r.id] || {}, [, text] = SAID[r.id] || ["", ""], draw = drawing(bot), rows = [], roleId = (x) => built.ids["@" + x.id] || (early && x.id);
+  const { bot, plan, built, layout: drawn, early } = work, draw = drawing(bot), rows = [], roleId = (x) => built.ids["@" + x.id] || (early && x.id);
   const face = (icon) => (icon && !draw.quiet ? { emoji: iconOf(icon) } : {});
   if (r.id === "roles") {
     const picks = drawn.roles.filter((x) => x.kind === "pick" && roleId(x)).slice(0, 25);
@@ -5055,8 +5076,59 @@ function noteFor(work, r, pictured = false) {
   }
   if (r.id === "rules" && plan.gate && (early || built.ids["@member"])) rows.push([{ type: 2, style: 3, label: "I read the rules", custom_id: "gate|nyx|ok", ...face("\u2705") }]);
   if (r.id === "tickets") rows.push(...ticketRows(bot, draw, early && plan));
-  return draw.card("=" + r.icon, pictured && titled(plan, r.id) ? "" : titleFor(work, r), [saidIn(work, own.text || text)], rows);
+  return draw.card("=" + r.icon, pictured && titled(plan, r.id) ? "" : titleFor(work, r), [saidIn(work, listed(r.id, rawOf(plan, r.id).text))], rows);
 }
+
+// a text in parts: every line is one, and a block of code stays whole. at: its first line, n: how many it has
+function partsOf(text) {
+  const lines = text.split("\n"), out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const at = i;
+    if (lines[i].split("```").length % 2 === 0) do i++; while (i < lines.length - 1 && !lines[i].includes("```"));
+    const raw = lines.slice(at, i + 1).join("\n");
+    if (raw.trim()) out.push({ id: String(at), at, n: i + 1 - at, raw, gap: at > 0 && !lines[at - 1].trim() });
+  }
+  return out;
+}
+// the same with how it looks, for the app. A list of channels comes in lines too, so one of them can go
+function bitsOf(work, r) {
+  const { bot, plan } = work, { title, text } = rawOf(plan, r.id), { tidy } = drawing(bot), out = [];
+  for (const one of partsOf(text)) {
+    const list = one.raw.includes("{places}") ? "places" : /\{(executors|works)\}/.test(listed(r.id, one.raw)) && listed(r.id, one.raw).includes("{executors}") ? "works" : one.raw.includes("{script}") ? "script" : "";
+    const some = one.raw.trim() === "{places}" ? placesIn(work).map((raw, i) => ({ ...one, id: `${one.id}.${i}`, raw, gap: one.gap && i === 0 })) : [one];
+    for (const { id, raw, gap } of some) {
+      const says = tidy(saidIn(work, listed(r.id, raw)));
+      if (says) out.push({ id, raw: listed(r.id, raw), says, gap, list });
+    }
+  }
+  return { bits: out, head: { raw: title, on: !!titleFor(work, r) && !titled(plan, r.id), drawn: titled(plan, r.id) } };
+}
+// one part gets other words, or goes away without any. Gives back what's kept for this channel
+function swapped(work, id, spot, words, was) {
+  const { plan } = work, first = SAID[id] || ["", ""], raw = rawOf(plan, id), own = { ...plan.texts[id] };
+  let { title, text } = raw;
+  if (spot === "title") title = label(words, 150);
+  else if (spot === "new") text = text && words ? `${text}\n${words}` : text || words;
+  else {
+    const [at, inside] = spot.split("."), one = partsOf(text).find((p) => p.id === at), lines = text.split("\n"), some = one && inside !== undefined ? placesIn({ ...work, early: true }) : null, now = some ? some[Number(inside)] : one && listed(id, one.raw);
+    if (!now || (was !== undefined && was !== now)) throw trouble("This message changed in the meantime. Try it again.");
+    lines.splice(one.at, one.n, ...(some ? some.flatMap((line, i) => (i === Number(inside) ? (words ? [words] : []) : [line])) : words ? [words] : []));
+    // the steps and rules below move up one number
+    let next = words || some ? 0 : Number((/^(?:\*\*)?(\d{1,3})\./.exec(one.raw) || [])[1]);
+    for (let i = one.at; next && i < lines.length; i++) lines[i] = lines[i].replace(/^(\*\*)?(\d{1,3})\./, (all, bold = "", n) => (Number(n) === next + 1 ? `${bold}${next++}.` : all));
+    text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  if (text.length > 3000) throw trouble("That's too long. A message can have 3,000 letters.");
+  delete own.off;
+  if (title === first[0]) delete own.title; else own.title = title;
+  for (const k of ["text", "bare"]) delete own[k];
+  if (text !== first[1] && text) own.text = text;
+  if (!text && (first[1] || title)) own.bare = true;
+  return own;
+}
+
+// logos the list of executors needs that the bot doesn't have yet
+const lacking = (bot, plan) => (bot.look.emojis === "none" || bot.look.logos === "none" ? [] : plan.works.filter((id) => Object.hasOwn(EXECUTORS, id) && !Object.hasOwn(bot.shelf, id) && Date.now() - (refusedAt.get(id) || 0) > 36e5));
 
 const iconOf = (icon) => {
   const own = /^<(a?):(\w+):(\d+)>$/.exec(icon);
@@ -5184,7 +5256,18 @@ function worklist(work) {
   for (const r of drawn.rooms) {
     if (!ids[r.id] || !posts(plan, r)) continue;
     const note = noteFor(work, r), how = howOf(plan, r.id), from = fromOf(plan, r.id) || r.id, sum = sumOf(JSON.stringify(note) + how + (from === r.id ? "" : from) + colorOf(bot, plan)), old = built.posts[r.id];
-    if (!old || old.sum !== sum || old.channel !== ids[r.id]) add("post:" + r.id, `the message in ${r.title}`, async () => {
+    if (old && old.sum === sum && old.channel === ids[r.id]) continue;
+    if (r.id === "works") for (const id of lacking(bot, plan)) add("logo:" + id, `the logo of ${EXECUTORS[id]}`, async () => {
+      wanted.clear();
+      wanted.add(id);
+      work.asked += 2;
+      await stock(db, bot, work.token, 1, true).catch((problem) => {
+        // Discord wants a break, so the others don't try either and the list goes out with the names
+        for (const one of lacking(bot, plan)) refusedAt.set(one, Date.now());
+        throw problem;
+      });
+    });
+    add("post:" + r.id, `the message in ${r.title}`, async () => {
       const art = how === "none" ? null : await artFor(r.id, how, from), { flags, ...body } = noteFor(work, r, !!art), says = titleFor(work, r).slice(0, 1000);
       if (art) (body.components[0].type === 17 ? body.components[0].components : body.components).unshift({ type: 12, items: [{ media: { url: "attachment://" + art.name }, ...(says ? { description: says } : {}) }] });
       const same = old && old.channel === ids[r.id], path = `/channels/${ids[r.id]}/messages`, files = art ? [art] : [], send = (id) => change(work, id ? "PATCH" : "POST", id ? `${path}/${id}` : path, { ...body, flags: 32768, attachments: files.map((f, i) => ({ id: i, filename: f.name })) }, files);
@@ -5482,9 +5565,14 @@ function builderForm(bot, what, picked = "") {
     return form(`${to}part:${id}`, "Change this category", [{ id: "name", label: "Name", must: true, most: 80, start: own.name || called }, icon(own.icon ?? face)]);
   }
   if (name === "add") return plan.more.length >= 40 ? null : form(`${to}add:${id}`, "Add a channel", [{ id: "name", label: "Name", must: true, most: 80 }, icon(""), { id: "topic", label: "Topic", about: "Shows up next to the channel's name", most: 1000 }, { id: "see", label: "Who is it for", pick: Object.entries(SEES).map(([value, [label, description]]) => ({ value, label: VOICE.includes(value) ? "Voice: " + label : label, description })) }]);
+  if (name === "bit") {
+    const { title, text } = rawOf(plan, id), one = partsOf(text).find((p) => p.id === picked), heading = picked === "title";
+    if (!one && !heading && picked !== "new") return null;
+    return form(`${to}bit:${id}:${picked}`, picked === "new" ? "Add a line" : heading ? "Change the title" : "Change this part", [{ id: "text", label: heading ? "Title" : "Text", about: picked === "new" ? "It goes to the end. {rules} or {tickets} link to a channel" : "Empty it to take it out. {rules} or {tickets} link to a channel", most: heading ? 150 : 3000, long: !heading, start: heading ? title : one ? listed(id, one.raw) : "" }]);
+  }
   if (name === "note") {
-    const one = picked || id, own = plan.texts[one] || {}, [title, said] = SAID[one] || ["", ""];
-    return form(`${to}note:${one}${picked ? ":texts" : ""}`, "Change the message", [{ id: "title", label: "Title", most: 150, start: own.title ?? title }, { id: "text", label: "Text", about: "{server} is your server's name, {rules} or {tickets} link to a channel", most: 3000, long: true, start: own.text || said }]);
+    const one = picked || id, { title, text: said } = rawOf(plan, one);
+    return form(`${to}note:${one}${picked ? ":texts" : ""}`, "Change the message", [{ id: "title", label: "Title", most: 150, start: title }, { id: "text", label: "Text", about: one === "works" ? "{executors} is the list you picked, {bugs} or {tickets} link to a channel" : "{server} is your server's name, {rules} or {tickets} link to a channel", most: 3000, long: true, start: said }]);
   }
   if (name === "rank") {
     const r = ranksOf(plan, rooms).find((x) => x.id === (picked || id)) || null, on = r || { name: "", color: 0, icon: "", kind: "pick" };
@@ -5681,12 +5769,31 @@ async function builder(ctx, key, values) {
   } else if (what === "note" && find(arg)) {
     page = more === "texts" ? "texts" : "room:" + arg;
     const [title, normal_] = SAID[arg] || ["", ""], own = { ...plan.texts[arg] }, typed = { title: label(values.title, 150), text: (values.text || "").trim().slice(0, 3000) };
+    // somebody took the text out before, and left it that way
+    if (typed.text) delete own.bare;
     for (const [k, first] of [["title", title], ["text", normal_]]) {
       if (typed[k] === first || (k === "text" && typed[k] === "")) delete own[k];
       else own[k] = typed[k];
     }
     delete own.off;
     await keep({ texts: { ...plan.texts, [arg]: own } });
+  } else if (what === "bit" && find(arg)) {
+    page = "room:" + arg;
+    const own = swapped(work, arg, more, (values.text || "").trim(), values.was), { [arg]: old_, ...rest } = plan.texts, next = { ...plan, texts: Object.keys(own).length > 0 ? { ...rest, [arg]: own } : rest }, { title, text: words } = rawOf(next, arg);
+    // nothing left to post, so the message goes away as a whole. With one again it starts with the normal words
+    if (!title && !words && howOf(next, arg) === "none" && !["roles", "faq", "tickets"].includes(arg)) {
+      await keep({ texts: { ...plan.texts, [arg]: { off: true } } });
+      said = "That was the last part, so the bot writes no message in there now.";
+    } else await keep({ texts: next.texts });
+  } else if (what === "bits" && find(arg)) {
+    // the app's Undo: the words and the picture this message had before
+    page = "room:" + arg;
+    const { own = {}, art = "" } = values, texts = { ...plan.texts }, arts = { ...plan.art };
+    const back = { ...(typeof own.title === "string" ? { title: label(own.title, 150) } : {}), ...(typeof own.text === "string" && own.text ? { text: own.text.slice(0, 3000) } : {}), ...Object.fromEntries(["bare", "off", "there"].filter((k) => typeof own[k] === "boolean").map((k) => [k, own[k]])) };
+    if (Object.keys(back).length > 0) texts[arg] = back; else delete texts[arg];
+    if (typeof art === "string" && (/^(moving|still|none|own:\d+)$/.test(art) || /^https?:\/\/[^\s"'<>]{3,500}$/.test(art))) arts[arg] = art; else delete arts[arg];
+    await keep({ texts, art: arts });
+    said = "It's back.";
   } else if (what === "quiet" && find(arg)) {
     page = "room:" + arg;
     const own = { ...plan.texts[arg] }, r = work.layout.rooms.find((x) => x.id === arg), on = !!r && posts(plan, r);
@@ -5820,6 +5927,12 @@ async function builder(ctx, key, values) {
   return builderPage(ctx, work, page, said);
 }
 
+// the parts of a message as choices for a dropdown
+const chunks = (plan, id) => {
+  const { title, text } = rawOf(plan, id), plainly = (raw) => ({ "{places}": "The list of channels", "{executors}": "The list of executors", "{script}": "Your script's line" }[raw.trim()] || raw.replace(/```\w*|\*\*|^-# |^#+ /gm, "").replace(/\s+/g, " ").trim()) || "A line";
+  return [...(title ? [{ id: "title", name: title.slice(0, 100), about: "The title" }] : []), ...partsOf(text).slice(0, 23).map((p) => ({ id: p.id, name: plainly(listed(id, p.raw)).slice(0, 100) })), { id: "new", name: "Add a line" }];
+};
+
 const worksHalf = (n) => {
   const all = Object.keys(EXECUTORS), half = Math.ceil(all.length / 2);
   return n ? all.slice(half) : all.slice(0, half);
@@ -5851,15 +5964,17 @@ function builderPage({ bot }, work, page, said) {
   if (here === "room") {
     const r = rooms.find((x) => x.id === sub);
     if (!r) throw trouble("This channel is gone.");
-    const there = drawn.rooms.find((x) => x.id === sub) || { ...r, title: styled(plan, r), now: null }, voice = VOICE.includes(r.see), note = !voice && r.on && posts(plan, there), has = Object.hasOwn(SAID, r.id) || (plan.texts[r.id] || {}).text;
+    const there = drawn.rooms.find((x) => x.id === sub) || { ...r, title: styled(plan, r), now: null }, voice = VOICE.includes(r.see), note = !voice && r.on && posts(plan, there), has = Object.hasOwn(SAID, r.id) || wrote(plan, r.id);
     const facts = [
       !r.on && "It's off, so it isn't made.", there.now && !there.mine ? `It's your <#${there.now.id}>. What's in it stays.` : there.now ? `It's <#${there.now.id}>.` : r.on && "It's new.", `**${SEES[r.see][0]}.** ${SEES[r.see][1]}.`, r.topic && `**Topic:** ${clean(r.topic, 300)}`, !voice && r.slow > 0 && `**Slow mode:** ${sayTime(r.slow)}`, voice && r.limit > 0 && `**Fits:** ${r.limit} people`,
       r.place && `The bot writes your ${{ log: "staff log", feed: "players' activity", stats: "stats" }[r.place]} here.`, !voice && (note ? "The bot writes a message in it." : has && r.on && "The bot doesn't write a message in it."),
+      r.id === "works" && r.on && (plan.works.length > 0 ? `**In the list:** ${plan.works.map((id) => EXECUTORS[id] || id).join(", ")}` : "**The list is empty.** Press **Pick executors**, then the bot writes them in here."),
     ].filter(Boolean).join("\n"), kinds = Object.entries(SEES).filter(([id]) => VOICE.includes(id) === voice).map(([id, [name, about]]) => ({ id, name, about }));
     return card("=" + r.icon, clean(r.name, 80), [facts, done], [
       menu("see:" + r.id, "Who it's for", kinds, [r.see]), menu("in:" + r.id, "Category", Object.entries(SECTIONS).map(([id, [icon, name]]) => ({ id, icon, name: (plan.edit["#" + id] || {}).name || name })), [r.part]),
       [{ type: 8, custom_id: "srv|nyx|use:" + r.id, placeholder: "Use a channel you already have", channel_types: voice ? [2] : [0, 5, 15], min_values: 0, max_values: 1, ...(there.now ? { default_values: [{ id: there.now.id, type: "channel" }] } : {}) }],
-      [go("Change it", "note", "form:room:" + r.id, 1), !voice && go(has ? "Change the message" : "Write a message", "bell", "form:note:" + r.id), note && go("Picture", "star", "go:pic:" + r.id), !voice && has && go(note ? "No message" : "With a message", note ? "off" : "on", "quiet:" + r.id)],
+      ...(note ? [menu("form:bit:" + r.id, "Change one part of the message, or take it out", chunks(plan, r.id), [])] : []),
+      [go("Change it", "note", "form:room:" + r.id, 1), !voice && go(has ? "Change the message" : "Write a message", "bell", "form:note:" + r.id), r.id === "works" && go("Pick executors", "server", "go:more", plan.works.length > 0 ? 2 : 1), note && go("Picture", "star", "go:pic:" + r.id), !voice && has && go(note ? "No message" : "With a message", note ? "off" : "on", "quiet:" + r.id)],
       [go("Up", "list", "up:" + r.id), go("Down", "list", "down:" + r.id), r.own ? go("Delete it", "trash", "drop:" + r.id, 4) : go(r.on ? "Leave it out" : "Put it in", r.on ? "off" : "on", "flip:" + r.id, r.on ? 2 : 3), !r.own && (plan.edit[r.id] || plan.texts[r.id] || plan.art[r.id] || plan.use[r.id]) && go("Back to normal", "reset", "plain:" + r.id), go("The whole category", "list", "go:rooms:" + r.part)],
       nav("rooms"),
     ]);
@@ -5884,9 +5999,9 @@ function builderPage({ bot }, work, page, said) {
     if (here === "asked") return show("texts", "Quick answers", `${all.map(([q]) => `\u2022 ${clean(q, 100)}`).join("\n")}\n-# A question is left out when its answer needs a channel you don't have.`, [
       menu("form:ask", "Open one to change it", all.map(([q], i) => ({ id: String(i), name: q })), []), [go("Add a question", "new", "form:ask:new", 1), plan.asked.length > 0 && go("Back to normal", "reset", "asked-plain"), go("Other texts", "list", "go:texts")],
     ]);
-    const some = drawn.rooms.filter((r) => r.on && !r.voice && (Object.hasOwn(SAID, r.id) || (plan.texts[r.id] || {}).text));
-    return show("texts", "Texts", some.length > 0 ? `The bot writes these, and changes them when you press **Update my server**.\n${some.map((r) => `${roomName(r)} ${posts(plan, r) ? clean(saidIn({ ...work, early: true }, (plan.texts[r.id] || {}).title ?? (SAID[r.id] || [""])[0]), 80) : "no message"}`).join("\n")}` : "None of your channels has a message.", [
-      ...(some.length > 0 ? [menu("form:note", "Pick one", some.map((r) => ({ id: r.id, icon: r.icon, name: r.name, about: (plan.texts[r.id] || {}).text ? "Yours" : r.topic })), [])] : []), [go("Quick answers", "search", "go:asked", 1), go("Your script's line", "note", "form:script")],
+    const some = drawn.rooms.filter((r) => r.on && !r.voice && (Object.hasOwn(SAID, r.id) || wrote(plan, r.id)));
+    return show("texts", "Texts", some.length > 0 ? `The bot writes these, and changes them when you press **Update my server**.\n${some.map((r) => `${roomName(r)} ${posts(plan, r) ? clean(saidIn({ ...work, early: true }, rawOf(plan, r.id).title), 80) : "no message"}`).join("\n")}` : "None of your channels has a message.", [
+      ...(some.length > 0 ? [menu("form:note", "Pick one", some.map((r) => ({ id: r.id, icon: r.icon, name: r.name, about: wrote(plan, r.id) ? "Yours" : r.topic })), [])] : []), [go("Quick answers", "search", "go:asked", 1), go("Your script's line", "note", "form:script")],
     ]);
   }
   if (here === "pics" || here === "pic") {
@@ -5987,6 +6102,17 @@ async function refresh(ctx, id) {
   await saveBot(ctx.db, "built", { ...ctx.bot.built, posts: work.built.posts });
 }
 
+// until 2.51.0 the message about executors had a link to its own channel where the list should be. Bots that posted it get it right once, by themselves
+async function mend(db, secret) {
+  const bot = await loadBot(db), ctx = { db, bot, secret };
+  if (bot.rows.mended || !bot.app || !bot.place || !bot.built.posts.works || bot.built.state !== "done" || bot.built.guild !== bot.place.guild) return;
+  const work = await workFor(ctx, true);
+  work.asked = 0;
+  for (const step of worklist(work).filter((s) => s.id.startsWith("logo:")).slice(0, gate ? 100 : 15)) await quietly(step.run);
+  await refresh(ctx, "works");
+  await saveBot(db, "mended", "1");
+}
+
 // saves one, in several parts when it's big. Gives back a number for it once the last part is there
 async function keepPicture(db, name, picture) {
   const { type, data, part = 0, last = true } = picture || {}, most = gate ? 12e6 : 1.8e6, big_ = `Pictures can be up to ${gate ? "9" : "1.3"} MB here. For a bigger one, use a link.`;
@@ -6024,7 +6150,7 @@ const keptPictures = (work) => [...widePictures(work).slice(1), ...picturesOf(wo
 
 // everything the app needs to draw the server before it's there
 function viewOf(work) {
-  const { bot, plan, guild, built, layout: drawn } = work, early = { ...work, early: true }, of = (from) => Object.entries(from).map(([id, words]) => ({ id, name: words[0], about: words[1] }));
+  const { bot, plan, guild, built, layout: drawn } = work, early = { ...work, early: true, app: true }, of = (from) => Object.entries(from).map(([id, words]) => ({ id, name: words[0], about: words[1] }));
   const rooms = roomsOf(plan), at = new Map(drawn.rooms.map((r) => [r.id, r])), dress = dressed(plan, drawn, guild), first = topicsOf(bot, plan).find((t) => t.on);
   return {
     id: guild.id, pages: [{ id: "home", name: "Template", about: "What kind of server it gets" }, ...of(BUILD_PAGES)], todo: work.todo || 0, old: built.made.channels.length > 0, undo: built.made.channels.length + built.made.roles.length > 0, going: built.did.length > 0 && ["going", "waiting", "stopped"].includes(built.state), back: built.back,
@@ -6049,7 +6175,7 @@ function viewOf(work) {
     name: guild.name, icon: guild.icon ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=128` : "", kind: plan.kind, size: plan.size, front: plan.front, head: plan.head, color: hex(colorOf(bot, plan)), state: built.state, made: built.made.channels.length, dress: dressed(plan, drawn, guild),
     groups: drawn.groups.map((g) => ({ id: g.id, title: g.title, there: !!g.now, hidden: g.hidden === true, rooms: g.rooms.map((r) => ({ id: r.id, title: r.title, icon: r.icon, type: r.type, see: r.open ? "read" : r.see, topic: r.topic || "", there: !!r.now, theirs: !!r.now && !r.mine, ...(r.now && !r.mine ? { was: r.now.name } : {}), note: posts(plan, r), place: r.place || "" })) })),
     roles: drawn.roles.map((r) => ({ id: r.id, name: r.name, color: r.color ? hex(r.color) : "", kind: r.kind, there: !!r.now })), rest: drawn.rest.map((c) => ({ name: c.name, type: c.type })).slice(0, 100), left: plan.rest,
-    notes: Object.fromEntries(drawn.rooms.filter((r) => posts(plan, r)).map((r) => [r.id, { title: clean(titleFor(early, r), 100), card: signed(noteFor(early, r, true)).components, art: artIn(plan, r.id) }])),
+    notes: Object.fromEntries(drawn.rooms.filter((r) => posts(plan, r)).map((r) => [r.id, { title: clean(titleFor({ ...early, app: false }, r), 100), card: signed(noteFor(early, r, true)).components, art: artIn(plan, r.id), ...bitsOf(early, r), was: { own: plan.texts[r.id] || {}, art: plan.art[r.id] || "" } }])),
     kinds: Object.entries(TEMPLATES).map(([id, [name, icon, about]]) => ({ id, name, icon, about })), sizes: of(HOW_BIG), fronts: of(FRONTS), heads: of(HEADS),
   };
 }
@@ -7388,7 +7514,7 @@ export default {
   async scheduled(event, env) {
     if (!env.DB || typeof env.ADMIN_PASSWORD !== "string" || env.ADMIN_PASSWORD.length < 12) return;
     await prepare(env.DB);
-    for (const work of [credits, due, deliver, pulse, ...(gate ? [] : [tend, carryOn])]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
+    for (const work of [credits, mend, due, deliver, pulse, ...(gate ? [] : [tend, carryOn])]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);

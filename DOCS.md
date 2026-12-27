@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.50.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.51.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -273,6 +273,7 @@ local Window = Nyx:CreateWindow({
 |---|---|---|---|
 | `Search` | boolean | `true` | `false` hides the [search](#search) button at the start. |
 | `TopBar` | string or table | `"Full"` | What's in the bar at the top: the search box, the bell and the version tag. `"Classic"` leaves out the first two. See [Top bar](#top-bar). |
+| `SharedKeys` | boolean | `true` | `false` makes keybinds ignore a key while the game uses it itself. See [Keybind](#keybind). |
 | `SliderTyping` | boolean | `false` | `true` lets people click the number on any slider and type a new one. See [Typing a number](#typing-a-number). |
 | `DropdownSearch` | boolean or number | `8` | Which dropdowns get a search box: `true` for all, `false` for none, a number for lists with at least that many choices. See [Searching a dropdown](#searching-a-dropdown). |
 | `DropdownKeepOpen` | boolean | `false` | `true` leaves every dropdown open after someone picks something. See [Keeping a dropdown open](#keeping-a-dropdown-open). |
@@ -305,6 +306,8 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:SetTitle(title, subtitle)` | - | Changes the title and/or subtitle. Pass `nil` for one to leave it as it is. |
 | `Window:SetIcon(icon)` | - | Changes the logo live. `nil` goes back to the Nyx logo. See [Your own icon](#your-own-icon). |
 | `Window:SetTag(text)` | - | Changes the small tag next to the title. `nil` hides it. |
+| `Window:SetTopBar(options)` | - | Turns parts of the [top bar](#top-bar) on or off. |
+| `Window:GetTopBar()` | table | What's on in the top bar right now. |
 | `Window:OpenNotifications()` | boolean | Opens the list behind the [bell](#top-bar). Returns `false` if there's no bell. |
 | `Window:CloseNotifications()` | - | Closes it. |
 | `Window:SetPerformance(choice)` | boolean | Switches between `"High"` and `"Low"` and remembers it. See [High and Low performance](#high-and-low-performance). Returns `false` for any other word. |
@@ -456,6 +459,7 @@ Short form: `Tab:AddSection(name)`.
 | [Stat tiles](#stat-tiles) | `Section:AddStats` | numbers or words |
 | [Chart](#chart) | `Section:AddChart` | a list of names and numbers |
 | [Image](#image) | `Section:AddImage` | none |
+| [Fold](#fold) | `Section:AddFold` | rows that open and close |
 | [Divider](#divider) | `Section:AddDivider` | none |
 
 ### Rules every element follows
@@ -993,6 +997,7 @@ Short form: `AddKeybind(name, default, callback)`.
 | `Default` | `Enum.KeyCode`, `Enum.UserInputType` or string | none | The starting key. A string must be a key name, like `"F"`, `"LeftShift"` or `"Insert"`, or a [mouse button](#mouse-buttons) like `"RightClick"`. A name that isn't a key means no key. |
 | `Mode` | string | `"Press"` | How the key behaves. See below. |
 | `Changed` | function | - | Runs with the new key (or `nil`) when the key is changed, by the user or by `:Set()`. |
+| `Shared` | boolean | `true` | `false` ignores the key while the game uses it for something itself. |
 | `Mouse` | boolean or `"All"` | `true` | Which mouse buttons people can pick: `true` for the right and middle one, `"All"` for the left one too, `false` for none. |
 
 | `Mode` | The callback gets | When |
@@ -1005,7 +1010,9 @@ Short form: `AddKeybind(name, default, callback)`.
 
 **Fields:** `.Value` is the key (`Enum.KeyCode`, `Enum.UserInputType` for a mouse button, or `nil`). `.Mode` is the mode. `.Active` is `true` while a Hold key is held or a Toggle key is on.
 
-Keys do nothing while someone is typing in a text box or the chat. A locked keybind ignores its key. Every keybind with a key shows in the [keybind list](#keybind-list).
+Keys work while other keys are held, like W or Shift, and also when the game uses the same key for something. If you'd rather leave such a key to the game, set `Shared = false` on the keybind, or `SharedKeys = false` in `CreateWindow` for all of them.
+
+Keys do nothing while someone is typing in a text box or the chat, or has Roblox's own menu open. Enter, Escape, Tab and / only count when Roblox didn't use them itself. A locked keybind ignores its key. Every keybind with a key shows in the [keybind list](#keybind-list).
 
 #### Mouse buttons
 
@@ -1021,7 +1028,7 @@ Section:AddKeybind({ Name = "Rapid fire", Default = "LeftClick", Mode = "Hold", 
 ```
 
 - They work in every mode, save with [configs](#configs), and also work for `ToggleKey`, the watermark's `Key` and [action bar](#action-bar) keys.
-- Clicks on the open menu or on one of the game's own buttons don't count.
+- Clicks on the open menu or on one of the game's own buttons don't count. When the game aims or shoots with the same button, yours works next to it.
 - Nyx only listens. The game still gets the click, so the right button keeps turning the camera.
 - Extra buttons on the side of a mouse can't be used: Roblox doesn't tell scripts about them. The mouse's own software can often turn them into a keyboard key, and that works.
 
@@ -1315,6 +1322,29 @@ Section:AddImage("Banner")                                       -- the game's o
 
 Methods: `:Set(image)`, `:SetText(text)`, `:SetDescription(text)` and `:Destroy()`. The two text ones need a picture that started with that text.
 
+### Fold
+
+Several rows behind one, so a long section stays short. People click it to open it.
+
+```lua
+local More = Section:AddFold({ Name = "More options", Icon = "wrench" })
+More:AddToggle({ Name = "Wall check", Flag = "WallCheck" })
+More:AddSlider({ Name = "Distance", Min = 0, Max = 500, Default = 200 })
+```
+
+Short form: `AddFold(name)`.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Icon` | string | - | The picture in front of the name. |
+| `Text` | string | - | A short text on the right, like what's chosen inside. |
+| `Open` | boolean | `false` | `true` starts it open. |
+| `OnToggle` | function | - | `function(open)`, runs when it opens or closes. |
+
+It has every `Add...` method a section has. The rows inside work as usual: flags, configs and `ShowIf`, open or closed. The [search](#search) finds them too and opens the fold. Locking the fold locks everything inside.
+
+Methods: `:Toggle(open)` (without a value it flips), `:SetText(text)`, `:Lock(reason)`, `:Unlock()`. `.Open` says if it's open.
+
 ### Divider
 
 ```lua
@@ -1552,23 +1582,26 @@ SettingsTab:AddConfigManager()
 SettingsTab:AddSettings()
 ```
 
-`Tab:AddSettings(options)` (or `Tab:AddSettings("Interface")` to set only the heading) adds a section with these rows, top to bottom:
+`Tab:AddSettings(options)` (or `Tab:AddSettings("Interface")` to set only the heading) adds a section with these rows, top to bottom. The ones with **>** are inside a row that [folds open](#fold), so the section stays short:
 
 | Row | What it does | Part option | Flag |
 |---|---|---|---|
 | **Theme** | Every theme in `Nyx.Themes` (Ember first, then A to Z) with a small preview of its colours, plus **Custom**. | `Theme` | `NyxTheme` |
-| **Accent colour** | A colour picker for the main colour. The second gradient colour is made from it to match, and Theme switches to **Custom**. Picking a theme moves the picker to that theme's colour. | `Accent` | `NyxAccent` |
+| **Accent** | A colour picker for the main colour. The second gradient colour is made from it to match, and Theme switches to **Custom**. Picking a theme moves the picker to that theme's colour. | `Accent` | `NyxAccent` |
 | **Menu key** | The key that shows and hides the menu. Escape or Backspace puts the current key back instead of leaving it empty. Not shown on touch-only screens, and not listed in the keybind list. | `MenuKey` | `NyxMenuKey` |
 | *a divider* | | | |
-| **Search bar** | Shows or hides the search button. | `Interface` | `NyxSearch` |
+| **Top bar > Search bar** | Shows or hides search. | `Interface` | `NyxSearch` |
+| **Top bar > Buttons** | Which of the bell, minimize, close, key button, plan and version tag show. | `TopBar` | `NyxTopBar` |
+| **Top bar > Executor** | Name if it fits, Always the name, Only the dot, Hidden. | `TopBar` | `NyxExecutor` |
+| **Top bar > Key time** | [The frame](#the-frame-around-the-time) around the time left, or Hidden. Only if the menu shows a time. | `TopBar` | `NyxKeyTime` |
 | **Keybind list** | Only if the window has a [keybind list](#keybind-list). | `Interface` | `NyxKeybindList` |
 | **Watermark** | Only if the window has a [watermark](#watermark). Follows its "who can hide it" rules. | `Interface` | `NyxWatermark` |
-| **Notifications** | Which corner notifications appear in. Shows a sample notification when changed. | `Notifications` | `NyxNotifications` |
-| **Notification look** | [How they look](#notification-looks). Shows a sample when changed. | `NotificationLook` | `NyxNotificationLook` |
-| **Notification countdown** | How the time left shows. | `NotificationLook` | `NyxNotificationTimer` |
-| **Performance** | High or Low. See [High and Low performance](#high-and-low-performance). It's kept in its own file, so loading a config never changes it. | `Performance` | - |
-| **Reduce motion** | Same as `ReduceMotion` in [Configure](#nyxconfigure). | `Motion` | `NyxReduceMotion` |
-| **Visual effects** | Off turns every [effect](#effects) off. On puts back the effects you had set (or all of them, if all were off at the start). | `Effects` | `NyxEffects` |
+| **Notifications > Where** | Which corner notifications appear in. Shows a sample notification when changed. | `Notifications` | `NyxNotifications` |
+| **Notifications > Look** | [How they look](#notification-looks). Shows a sample when changed. | `NotificationLook` | `NyxNotificationLook` |
+| **Notifications > Time left** | How the time left shows. | `NotificationLook` | `NyxNotificationTimer` |
+| **Performance > Quality** | High or Low. See [High and Low performance](#high-and-low-performance). It's kept in its own file, so loading a config never changes it. | `Performance` | - |
+| **Performance > Reduce motion** | Same as `ReduceMotion` in [Configure](#nyxconfigure). | `Motion` | `NyxReduceMotion` |
+| **Performance > Visual effects** | Off turns every [effect](#effects) off. On puts back the effects you had set (or all of them, if all were off at the start). | `Effects` | `NyxEffects` |
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
@@ -1577,7 +1610,8 @@ SettingsTab:AddSettings()
 | `Side` | string | the next column | `"Left"` or `"Right"`. |
 | `Flags` | boolean | `true` | Gives each row the flag in the table above, so the [config manager](#config-manager) saves them. `false` gives no flags. |
 | `KeepOpen` | boolean | `true` | The **Theme** list stays open after a pick, so people can click through the themes. `false` closes it. |
-| `Theme`, `Accent`, `MenuKey`, `Interface`, `Notifications`, `NotificationLook`, `Performance`, `Motion`, `Effects` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
+| `Fold` | boolean | `true` | `false` shows every row right away, without folding. |
+| `Theme`, `Accent`, `MenuKey`, `Interface`, `TopBar`, `Notifications`, `NotificationLook`, `Performance`, `Motion`, `Effects` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
 
 ```lua
 SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false })
@@ -1585,7 +1619,7 @@ SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false
 
 - One more flag, `NyxBase`, remembers which theme's background goes with an own accent colour. It has no row.
 - Each row starts at the current value, so call `AddSettings` after your `Configure` and theme settings.
-- It returns `{ Section, Theme, Accent, MenuKey, Search, KeybindList, Watermark, Notifications, NotificationLook, NotificationTimer, Performance, Motion, Effects }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`.
+- It returns `{ Section, Folds, Theme, Accent, MenuKey, Search, TopBar, Executor, KeyTime, KeybindList, Watermark, Notifications, NotificationLook, NotificationTimer, Performance, Motion, Effects }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`. `.Folds` is a list of the folding rows.
 
 ## Dashboard page
 
@@ -1612,7 +1646,7 @@ It returns a table with what it made: `Welcome`, `Overview`, `Performance` and `
 
 ## Top bar
 
-The bar at the top of the window has a search box and a bell. When it gets tight, the executor's name shrinks to its dot first, then the version tag goes, then a key's time left moves to the line under the title. If that isn't enough, search goes back to being a round button on the page. A very small window has no bell.
+The bar at the top of the window has a search box and a bell. When it gets tight, the version tag goes first, then a key's time left moves to the line under the title, then the executor's name shrinks to its dot. If that isn't enough, search goes back to being a round button on the page. On windows under 600 pixels wide, the executor only shows if you ask for it with `"Name"` or `"Dot"`, and there has to be room.
 
 ```lua
 Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", TopBar = { Bell = false, Tag = "Beta" } })
@@ -1623,9 +1657,44 @@ Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", TopBar = "Classic" })     
 |---|---|---|---|
 | `Search` | boolean | `true` | `false` keeps search as a round button on the page. To turn search off completely, see [Search](#search). |
 | `Bell` | boolean | `true` | `false` removes the bell. |
+| `Minimize`, `Close` | boolean | `true` | `false` removes that button. The menu key still hides the menu, and `Nyx:Unload()` still closes it. |
+| `Key` | boolean | `true` | `false` removes the key button. `Window:OpenKey()` still opens the key card. |
+| `Plan` | boolean | `true` | `false` removes the plan next to the title. |
 | `Tag` | string or `false` | your script's `Version`, or Nyx's | The small tag next to the title. `false` hides it. `Window:SetTag(text)` changes it later. |
-| `Executor` | boolean or string | `true` | `false` hides the executor's name, `"Dot"` shows only its colored dot. Clicking the dot still opens the details. |
+| `Executor` | boolean or string | `"Auto"` | `"Auto"`: the name when it fits, otherwise its colored dot. `"Name"`: always the name, the search box gets smaller for it. `"Dot"`: only the dot. `false`: nothing. Clicking it opens the details. |
 | `SearchWidth` | number | `200` | How wide the search box may get, from 110 to 400. |
+| `Time` | boolean, string or table | `"Soft"` | How a key's or trial's time left looks. See [below](#the-frame-around-the-time). |
+
+**Change it while the script runs** with `Window:SetTopBar(options)`. It takes the same things, and what you leave out stays as it is:
+
+```lua
+Window:SetTopBar({ Minimize = false, Executor = "Name" })
+Window:SetTopBar("Full")                -- everything back on
+print(Window:GetTopBar().Executor)      -- what's on right now
+```
+
+People can choose for themselves too: [`AddSettings`](#settings-section) has a **Top bar** row with all of this. What you turned off in `CreateWindow` isn't offered there. `AddSettings({ TopBar = false })` leaves the choice out.
+
+#### The frame around the time
+
+When a menu [shows how long a key lasts](#showing-how-long-a-key-lasts), the time has a frame so people see it at once:
+
+```lua
+TopBar = {
+	Time = { Frame = "Glow", Size = 13, Place = "Below", Text = "{time} to go" },
+},
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Frame` | string | `"Soft"` | `"Soft"`: a light fill and a line. `"Outline"`: only a line. `"Solid"`: filled with the color. `"Glow"`: with a shine around it. `"Plain"`: only the text. `Time = "Glow"` is short for `Time = { Frame = "Glow" }`. |
+| `Size` | number | `11` | How big the text is, from 9 to 14. |
+| `Place` | string | `"Auto"` | `"Title"`: next to the title. `"Below"`: under it, instead of the subtitle. `"Auto"`: next to it when it fits, otherwise below. |
+| `Color` | color or a theme color's name | from `ShowTime` | The color. It still turns yellow and red when the key is almost over. |
+| `Icon` | string | from `ShowTime` | The picture in front, any [icon name](#icons). |
+| `Text` | string or function | - | Your own words, with `{time}` for the time. Or `function(seconds) return text end`. |
+
+`Time = false` hides it. It only says something with `ShowTime` in `KeySystem` or a trial.
 
 **The bell** keeps the last 50 [notifications](#notifications), so nobody misses one. A number shows how many are new. The list only lasts until the script is closed.
 
@@ -3261,7 +3330,7 @@ Functions here get `(player, character)`, which are you, and run on every update
 
 **Hold buttons always let go.** That's also when the finger slides off, the bar hides or is removed, the button is disabled, or the game loses focus. Several can be held at once, with a finger each.
 
-**Keys** work while the bar is on screen. They're ignored while someone is typing, and when Roblox already used the key for something else.
+**Keys** work while the bar is on screen. They work while other keys are held and when the game uses the same key too. `Shared = false` on the bar leaves those to the game. They're ignored while someone is typing.
 
 ### Action bar options
 
@@ -4286,7 +4355,8 @@ KeySystem = {
 - `Window:SetKeyTime(options)` changes the display while the script runs. It takes the same things as `ShowTime`, and `false` turns it off.
 - The time comes from Roblox's own clock, so a wrong clock on someone's computer doesn't change it.
 - A key with more than 10 years left counts as Lifetime.
-- On windows under 600 pixels wide, like on phones, the time is on the line under the title.
+- When there's no room next to the title, like on phones, the time is under it.
+- The frame, size, place and words are in [`TopBar`](#the-frame-around-the-time).
 
 ### Keeping the time up to date
 
@@ -5333,6 +5403,29 @@ Each one comes in **Small**, **Normal** and **Big**. After that you can change e
 | **Tickets** | [What people can ask, and what happens after](#tickets). |
 | **What's already there** | Which of your channels get used, and where the others go. |
 | **More** | Your script's line, the executors it works with, and safety: people read the rules first, moderators can also kick and ban, and new people only get a notification when somebody pings them. |
+
+**Changing one part of a message**
+
+You don't have to rewrite a whole message to change one line of it.
+
+- **In the Nyx app:** open **Builder** and click a channel. In the picture of the message on the right, click the title, a line, the picture or a button to change just that. The bin next to it takes it out with one click, and **Undo** brings it back. **Add a line**, **Add a title** and **Add a picture** are below the message.
+- **In Discord:** open the channel under **Channels** in `/server build` and pick a part under **Change one part of the message, or take it out**. Empty it to take it out.
+- **Lists:** in the welcome you can take out single channels. The list doesn't add new channels by itself anymore after that.
+- **Steps and rules** count on by themselves when you take one out.
+- **When nothing is left,** the bot writes no message in that channel.
+- The line **Created by Nyx** always stays.
+
+Nothing changes in Discord until you press **Update my server**. Your server needs version 2.51 or newer for it.
+
+These words turn into something else in every text:
+
+| Word | What people see |
+|---|---|
+| `{rules}`, `{tickets}`, `{bugs}`, `{help}` and so on | A link to that channel. If it isn't there, the whole line is left out. In the app, **Link a channel** puts in the right word. |
+| `{server}` | The name of your server. |
+| `{places}` | The list of channels in the welcome. |
+| `{executors}` | The executors you picked under **More**, each with its logo. |
+| `{script}` | Your script's line. |
 
 **The channels you already have**
 
@@ -6784,11 +6877,11 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.50.0"`. |
+| `Nyx.Version` | string | `"2.51.0"`. |
 
 ### Window
 
-`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetTag`, `OpenNotifications`, `CloseNotifications`, `SetPerformance`, `GetPerformance`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `GetKeyTime`, `SetKeyTime`, `SyncKeyTime`, `SetKeyButton`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
+`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetTag`, `SetTopBar`, `GetTopBar`, `OpenNotifications`, `CloseNotifications`, `SetPerformance`, `GetPerformance`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `GetKeyTime`, `SetKeyTime`, `SyncKeyTime`, `SetKeyButton`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
 
 ### Tab
 
@@ -6814,6 +6907,7 @@ Every public function and value. Links go to the full description.
 | `AddGraph`, `AddRing`, `AddChart` | `(name)` |
 | `AddStats` | `({ tile, tile, ... })` |
 | `AddImage` | `(image)` |
+| `AddFold` | `(name)` |
 | `AddDivider` | `()` |
 | `AddSearchToggle`, `AddWatermarkToggle`, `AddKeybindListToggle`, `AddPerformance` | `(name)` |
 | `Lock`, `Unlock`, `IsLocked`, `SetVisible`, `SetShowIf`, `SetTextColor` | |
@@ -6825,7 +6919,7 @@ Field: `Visible`.
 | Element | Methods | Fields |
 |---|---|---|
 | every element | `SetVisible(on)`, `SetShowIf(rule)`, `SetTooltip(text)`, `SetTextColor(color, part)`, `Destroy()` | `Type`, `Visible` |
-| all but Button, Label, Paragraph, Progress bar, Graph, Ring, Stat tiles, Chart, Image, Divider | also `Set(value, silent)`, `Get()`, `Lock(reason)`, `Unlock()`, `IsLocked()` | also `Value` |
+| all but Button, Label, Paragraph, Progress bar, Graph, Ring, Stat tiles, Chart, Image, Fold, Divider | also `Set(value, silent)`, `Get()`, `Lock(reason)`, `Unlock()`, `IsLocked()` | also `Value` |
 | Button | also `Lock`, `Unlock`, `IsLocked` | |
 | Slider | also `SetDescription(text)` | also `Step` with [named steps](#named-steps) |
 | Range slider | `Set(low, high, silent)` or `Set({ low, high }, silent)`; `Get()` returns `low, high`; `SetDescription(text)` | `Value` is `{ low, high }` |
@@ -6834,6 +6928,7 @@ Field: `Visible`.
 | Stat tiles | `Set(name, value)`, `Get(name)` | |
 | Chart | `Set(data)`, `Get()`, `SetText(text)` | also `Total` |
 | Image | `Set(image)`, `SetText(text)`, `SetDescription(text)` | |
+| Fold | every `Add...` method of a section, `Toggle(open)`, `SetText(text)`, `Lock`, `Unlock`, `IsLocked` | also `Open` |
 | Progress bar | `Set(value, max)`, `Get()`, `Increment(n)`, `SetMax(max)`, `SetText(text)` | also `Value`, `Max` |
 | Dropdown | also `Refresh(options, keep)`, `Toggle(open)` | |
 | Player dropdown | also `GetPlayer()`, `Update()` | |

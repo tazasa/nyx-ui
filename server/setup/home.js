@@ -197,13 +197,15 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     if (tab !== "start" && info && !adding) draw();
     refresh(true);
   }
+  // one after the other, or an older choice could arrive last and win
+  let keeping = Promise.resolve();
   async function keepUp(more) {
     watch = { ...watch, ...more };
     news();
     status(!!wrong);
     fillHow();
     if (more.mode && more.mode !== "off") refresh(true); else next();
-    const back = await post("/desk", { do: "watch", watch });
+    const back = await (keeping = keeping.then(() => post("/desk", { do: "watch", watch })).catch(() => ({ ok: false })));
     if (!back.ok) toast(back.message || "That couldn't be saved.");
   }
   function fillHow() {

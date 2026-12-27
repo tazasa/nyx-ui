@@ -58,14 +58,14 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.50",
+		Version = "2.51",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Graphs, rings, stat tiles, charts and pictures",
-			"A ready-made dashboard page",
-			"A search box and a bell at the top",
-			"New looks and countdowns for notifications",
+			"Keybinds work while you hold other keys",
+			"Turn anything in the top bar on or off",
+			"A frame around your key's time left",
+			"Shorter settings: rows that fold open",
 		},
 	},
 })
