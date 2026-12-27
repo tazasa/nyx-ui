@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.49.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.50.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -16,6 +16,10 @@ Version 2.49.0. This file lists every option, method and field the library has, 
 | Show words like "Perfect" on a slider instead of a number | [Named steps](#named-steps) |
 | Put a line of explanation under a slider | [Descriptions](#descriptions-on-sliders) |
 | Show a setting only when a toggle is on | [Show and hide elements](#show-and-hide-elements) |
+| Show a graph, a gauge or live stats | [Graph](#graph), [Ring](#ring), [Stat tiles](#stat-tiles), [Chart](#chart) |
+| Get a finished start page in one line | [Dashboard page](#dashboard-page) |
+| Put a picture in the menu | [Image](#image) |
+| Change the search box and the bell at the top | [Top bar](#top-bar) |
 | Save people's settings | [Flags](#flags), then [Config manager](#config-manager) |
 | Change the colors, font or animations | [Themes](#themes), [Nyx:Configure](#nyxconfigure) |
 | Color any text, or put a gradient over it | [Text colors](#text-colors) |
@@ -63,7 +67,9 @@ Version 2.49.0. This file lists every option, method and field the library has, 
 
 **Menu extras**
 - [Settings section](#settings-section)
-- [Notifications](#notifications)
+- [Dashboard page](#dashboard-page)
+- [Top bar](#top-bar): the search box and the bell
+- [Notifications](#notifications): [looks](#notification-looks), [limits](#notification-limits)
 - [Dialogs](#dialogs)
 - [Update notice](#update-notice)
 - [Stop old versions](#stop-old-versions): [with a file on GitHub](#with-a-file-on-github), [with your own server](#with-your-own-server), [load the newest one instead](#load-the-newest-one-instead), [options](#version-gate-options), [what it can't do](#what-it-cant-do)
@@ -266,6 +272,7 @@ local Window = Nyx:CreateWindow({
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `Search` | boolean | `true` | `false` hides the [search](#search) button at the start. |
+| `TopBar` | string or table | `"Full"` | What's in the bar at the top: the search box, the bell and the version tag. `"Classic"` leaves out the first two. See [Top bar](#top-bar). |
 | `SliderTyping` | boolean | `false` | `true` lets people click the number on any slider and type a new one. See [Typing a number](#typing-a-number). |
 | `DropdownSearch` | boolean or number | `8` | Which dropdowns get a search box: `true` for all, `false` for none, a number for lists with at least that many choices. See [Searching a dropdown](#searching-a-dropdown). |
 | `DropdownKeepOpen` | boolean | `false` | `true` leaves every dropdown open after someone picks something. See [Keeping a dropdown open](#keeping-a-dropdown-open). |
@@ -278,7 +285,7 @@ local Window = Nyx:CreateWindow({
 | `BlockUnsupported` | boolean or table | `false` | `true` stops your script on executors that can't run it. See [Blocking unsupported executors](#blocking-unsupported-executors). |
 | `PlayerLog` | boolean, string or table | off | Logs who runs your script on your own server, where you can block people. See [Player log](#player-log). |
 | `ExecutorSupport` | table or function | worked out by itself | Decide the executor colour yourself. See [Executor support](#deciding-the-colour-yourself). |
-| `Version` | string | - | Your script's version, like `"1.5"`. Goes to your server with each start, so you can [stop old versions](#stop-old-versions). |
+| `Version` | string | - | Your script's version, like `"1.5"`. Goes to your server with each start, so you can [stop old versions](#stop-old-versions). It also shows next to the title. |
 | `VersionGate` | table | off | Stops old copies of your script, or loads the newest one instead. See [Stop old versions](#stop-old-versions). |
 | `Changelog` | table | off | Shows a "What's new" dialog once after you update your script. See [Update notice](#update-notice). |
 
@@ -297,6 +304,9 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:SetToggleKey(key)` | boolean | Changes the key that shows and hides the window: an `Enum.KeyCode`, a key name like `"F4"`, or a [mouse button](#mouse-buttons) except the left one. The keybind list and the close pop-up's hint follow it. Returns `false` (and prints a warning) if it isn't a key. |
 | `Window:SetTitle(title, subtitle)` | - | Changes the title and/or subtitle. Pass `nil` for one to leave it as it is. |
 | `Window:SetIcon(icon)` | - | Changes the logo live. `nil` goes back to the Nyx logo. See [Your own icon](#your-own-icon). |
+| `Window:SetTag(text)` | - | Changes the small tag next to the title. `nil` hides it. |
+| `Window:OpenNotifications()` | boolean | Opens the list behind the [bell](#top-bar). Returns `false` if there's no bell. |
+| `Window:CloseNotifications()` | - | Closes it. |
 | `Window:SetPerformance(choice)` | boolean | Switches between `"High"` and `"Low"` and remembers it. See [High and Low performance](#high-and-low-performance). Returns `false` for any other word. |
 | `Window:GetPerformance()` | string | `"High"` or `"Low"`. |
 | `Window:SetSearch(on)` | - | Shows or hides the [search](#search) button. |
@@ -376,6 +386,7 @@ Short form: `Window:AddTab(name)`. The first tab you add opens first.
 | `Tab:AddSection(options)` | section | Adds a section. See [Sections](#sections). |
 | `Tab:AddConfigManager(options)` | table | Adds a ready-made configs section. See [Config manager](#config-manager). |
 | `Tab:AddSettings(options)` | table | Adds a ready-made settings section: theme, accent colour, menu key and more. See [Settings section](#settings-section). |
+| `Tab:AddDashboard(options)` | table | Adds a ready-made page with a greeting, stats and graphs. See [Dashboard page](#dashboard-page). |
 | `Tab:SetTextColor(color, part)` | the tab | Changes its [text color](#text-colors). `part` is `"Text"` (the default) or `"Description"`. |
 | `Tab:Lock(reason)` | the tab | Locks the tab and everything in it. |
 | `Tab:Unlock()` | the tab | Removes the tab's lock. |
@@ -440,6 +451,11 @@ Short form: `Tab:AddSection(name)`.
 | [Paragraph](#paragraph) | `Section:AddParagraph` | none |
 | [Progress bar](#progress-bar) | `Section:AddProgress` | a number, set from your code |
 | [Key time](#key-time) | `Section:AddKeyTime` | how long the key still works |
+| [Graph](#graph) | `Section:AddGraph` | numbers over time |
+| [Ring](#ring) | `Section:AddRing` | a number, set from your code |
+| [Stat tiles](#stat-tiles) | `Section:AddStats` | numbers or words |
+| [Chart](#chart) | `Section:AddChart` | a list of names and numbers |
+| [Image](#image) | `Section:AddImage` | none |
 | [Divider](#divider) | `Section:AddDivider` | none |
 
 ### Rules every element follows
@@ -1125,6 +1141,180 @@ You don't need [`ShowTime`](#showing-how-long-a-key-lasts) for it. That section 
 
 Fields: `.Type` (`"KeyTime"`), `.State`: `"None"`, `"Trial"`, `"Left"`, `"Over"`, `"Lifetime"` or `"Active"`.
 
+### Graph
+
+```lua
+Section:AddGraph({ Source = "FPS" })                             -- fills itself, one point a second
+Section:AddGraph({ Source = "Ping", Type = "Bars" })
+
+local Speed = Section:AddGraph({ Name = "Speed", Unit = "studs/s", Type = "Line" })
+Speed:Add(24)                                                    -- your own numbers
+```
+
+A graph that moves to the left as new numbers come in. Hold the mouse over it to read an older point. It only draws while someone can see it, so a graph on another tab costs almost nothing.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Name` | string | the source's name, or `"Graph"` | The text at the top left. |
+| `Description` | string | - | A smaller line under the name. |
+| `Type` | string | `"Area"` | `"Area"`: a line with a soft fill under it. `"Line"`: only the line. `"Bars"`: one bar for each point. |
+| `Source` | string or function | - | Where the numbers come from. A word from [Sources](#sources), or a function that returns a number. Leave it out and use `:Add`. |
+| `Every` | number | `1` | Seconds between two readings of the `Source`. At least `0.1`. |
+| `Values` | list | - | Numbers to start with. |
+| `Points` | number | `30`, `24` for bars | How many points fit, from 4 to 60. |
+| `Min`, `Max` | number | by itself | The bottom and top of the graph. Without them the top follows the numbers and the bottom is 0. |
+| `Unit` | string | the source's | Shown after the number, like `"ms"`. |
+| `Format` | function | - | Gets the number and returns the text to show. |
+| `Goal` | number | - | Draws a thin line at this height. |
+| `Color` | [a text color](#text-colors) | the theme's gradient | One color, a theme's name, or a list that runs from left to right. |
+| `Height` | number | `92` | The height of the graph itself, from 44 to 300. |
+| `Thickness` | number | `2.5` | How thick the line is, from 1 to 8. |
+| `Grid`, `Scale`, `Tip` | boolean | `true` | `false` hides the grid lines, the small number at the top, or the glowing dot at the end. |
+| `TextColor`, `ValueColor`, `DescriptionColor` | [a text color](#text-colors) | the theme's | The colors of the texts. |
+
+| Method | Returns | What it does |
+|---|---|---|
+| `:Add(value)` | the graph | Adds one number on the right. |
+| `:Set(list)` | the graph | Replaces all numbers. |
+| `:Get()` | number or nil | The newest number. |
+| `:GetAll()` | list | Every number that's showing, oldest first. |
+| `:Clear()` | the graph | Empties it. |
+| `:SetRange(min, max)` | the graph | Changes `Min` and `Max`. `nil` lets it find that end by itself again. |
+| `:SetSource(source)` | the graph | Changes the `Source`. |
+| `:SetText(text)` | - | Changes the name. |
+| `:Destroy()` | - | Removes it. |
+
+With `ReduceMotion` or [Low performance](#high-and-low-performance) the graph jumps to each new point instead of sliding.
+
+#### Sources
+
+These words work as `Source` in graphs, rings and stat tiles:
+
+| Word | What it shows |
+|---|---|
+| `"FPS"` | Frames a second. |
+| `"Ping"` | The connection's delay in milliseconds. |
+| `"Memory"` | How much memory Roblox uses, in MB. |
+| `"Players"` | How many people are in the server. |
+| `"Session"` | How long your script has been running. |
+| `"Clock"`, `"Executor"`, `"Game"` | The time, the executor's name and the game's name. These are words, so they only work in [stat tiles](#stat-tiles). |
+
+If Roblox or the executor doesn't give a number, `-` shows instead.
+
+### Ring
+
+```lua
+Section:AddRing({ Source = "FPS", Max = 60 })
+
+local Green = Section:AddRing({ Name = "Accuracy", Value = 72, Format = "Percent" })
+Green:Set(80)
+```
+
+A round gauge with the number in the middle.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Name`, `Description` | string | the source's name | The texts next to the ring. |
+| `Value` | number | `0` | The starting value. |
+| `Max` | number | `100` | The value that fills the ring. Must be above 0. |
+| `Source`, `Every` | - | -, `0.5` | Fills itself, like in a [graph](#graph). |
+| `Format` | string or function | the number | `"Percent"`, `"None"`, or a function that gets `(value, max)` and returns the text. |
+| `Zones` | list | - | Other colors from certain values on, like `{ { 0, "Danger" }, { 30, "Warning" }, { 50, "Success" } }`. |
+| `Color` | [a text color](#text-colors) | the theme's gradient | The ring's color. With several colors it changes as the ring fills. |
+| `Size` | number | `58` | How big the ring is, from 36 to 160. |
+| `Thickness` | number | a tenth of the size | How thick the ring is. |
+| `Side` | string | `"Right"` | `"Left"` puts the ring before the text. |
+| `TextColor`, `ValueColor`, `DescriptionColor` | [a text color](#text-colors) | the theme's | The colors of the texts. |
+
+Methods: `:Set(value, max)`, `:Get()`, `:SetText(text)`, `:SetDescription(text)` (if it had a `Description`) and `:Destroy()`. Fields: `.Value`, `.Max`.
+
+### Stat tiles
+
+```lua
+local Stats = Section:AddStats({
+	{ Name = "Greens", Value = 0, Icon = "target" },
+	{ Name = "Rank", Value = "Gold", Icon = "gem" },
+	{ Source = "Players" },
+	"Session",
+})
+Stats:Set("Greens", 12)
+```
+
+Small tiles with a big number or word. Each one is a table, or just a word from [Sources](#sources).
+
+| For each tile | Type | Default | What it does |
+|---|---|---|---|
+| `Name` | string | the source's name | The text at the top. |
+| `Value` | number or string | - | What it shows. Numbers count up to the new value. |
+| `Source` | string or function | - | Fills itself. |
+| `Icon` | string | the source's | An [icon name](#icons). |
+| `Unit` | string | the source's | A small word after the number. |
+| `Format` | function | - | Gets the value and returns the text to show. |
+| `Trend` | boolean | on for FPS, ping and memory | Tiny bars with the last few values. They need a tile that's wide enough, and don't show in Low performance. |
+| `Color` | [a text color](#text-colors) | the theme's gradient | The color of the icon and the tiny bars. |
+| `TextColor`, `ValueColor` | [a text color](#text-colors) | the theme's | The colors of the texts. |
+
+These go next to the tiles in the same table:
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Columns` | number | `2` | How many are side by side, from 1 to 4. Fewer when there isn't enough room. |
+| `Height` | number | `62` | The height of a tile, from 48 to 120. |
+| `Every` | number | `1` | Seconds between two readings of the sources. |
+| `Trend`, `TextColor`, `ValueColor` | - | - | The same for every tile. |
+
+Methods: `:Set(name, value)`, `:Get(name)` and `:Destroy()`. `name` is the tile's name or its number in the list.
+
+### Chart
+
+```lua
+local Shots = Section:AddChart({
+	Name = "Shots",
+	Data = { { "Perfect", 64 }, { "Great", 22 }, { "Late", 9 } },
+})
+Shots:Set({ { "Perfect", 70 }, { "Great", 25 }, { "Late", 9 } })
+```
+
+Shows how something is divided up: a donut with a list next to it, or one bar for each entry.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Name`, `Description` | string | `"Chart"` | The texts at the top. In a narrow section, a donut's list goes under it. |
+| `Type` | string | `"Donut"` | `"Donut"` or `"Bars"`. |
+| `Data` | list | - | `{ { "Name", value }, ... }`, `{ { Name = "...", Value = 5, Color = ... }, ... }` or `{ Name = value }`. After 8 entries the rest becomes **Other**. |
+| `Percent` | boolean | `true` for a donut | Shows each entry's share instead of its number. |
+| `Unit` | string | - | A word after each number. |
+| `Format` | function | - | Gets `(value, share, name)` and returns the text for an entry. `share` goes from 0 to 1. |
+| `Center` | string | everything added up | The text in the middle of a donut. |
+| `Max` | number | the biggest entry | For bars: the value that fills a bar. |
+| `Color` | [a text color](#text-colors) | the theme's gradient | The entries get their colors from this. |
+| `Size`, `Thickness` | number | `92`, a seventh of the size | How big and how thick a donut is. |
+| `TextColor`, `ValueColor`, `DescriptionColor` | [a text color](#text-colors) | the theme's | The colors of the texts. |
+
+Methods: `:Set(data)`, `:Get()`, `:SetText(text)` and `:Destroy()`. Field: `.Total`, everything added up.
+
+### Image
+
+```lua
+Section:AddImage({ Image = 1234567890, Name = "Season 4", Description = "New courts are out" })
+Section:AddImage("Banner")                                       -- the game's own picture
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Image` | number or string | - | An image ID, an `"rbxassetid://..."` or `"rbxthumb://..."` address, a [Discord emoji](#discord-emojis), `"Avatar"` (the player's face), `"Game"` (the game's icon) or `"Banner"` (the game's picture). |
+| `Name`, `Description` | string | - | Text at the bottom of the picture, on a dark fade. |
+| `Height` | number | `130` | From 24 to 500. |
+| `Fit` | string | `"Crop"` | `"Crop"` fills the whole space, `"Fit"` shows the whole picture. |
+| `Corner` | number | `9` | How round the corners are. |
+| `Color` | color | - | Tints the picture. |
+| `Transparency` | number | `0` | From 0 to 1. |
+| `Background` | boolean | `true` | `false` removes the card behind it, for pictures with see-through parts. |
+| `Callback` | function | - | Runs when someone presses the picture. |
+| `TextColor`, `DescriptionColor` | [a text color](#text-colors) | the theme's | The colors of the texts. |
+
+Methods: `:Set(image)`, `:SetText(text)`, `:SetDescription(text)` and `:Destroy()`. The two text ones need a picture that started with that text.
+
 ### Divider
 
 ```lua
@@ -1374,6 +1564,8 @@ SettingsTab:AddSettings()
 | **Keybind list** | Only if the window has a [keybind list](#keybind-list). | `Interface` | `NyxKeybindList` |
 | **Watermark** | Only if the window has a [watermark](#watermark). Follows its "who can hide it" rules. | `Interface` | `NyxWatermark` |
 | **Notifications** | Which corner notifications appear in. Shows a sample notification when changed. | `Notifications` | `NyxNotifications` |
+| **Notification look** | [How they look](#notification-looks). Shows a sample when changed. | `NotificationLook` | `NyxNotificationLook` |
+| **Notification countdown** | How the time left shows. | `NotificationLook` | `NyxNotificationTimer` |
 | **Performance** | High or Low. See [High and Low performance](#high-and-low-performance). It's kept in its own file, so loading a config never changes it. | `Performance` | - |
 | **Reduce motion** | Same as `ReduceMotion` in [Configure](#nyxconfigure). | `Motion` | `NyxReduceMotion` |
 | **Visual effects** | Off turns every [effect](#effects) off. On puts back the effects you had set (or all of them, if all were off at the start). | `Effects` | `NyxEffects` |
@@ -1385,7 +1577,7 @@ SettingsTab:AddSettings()
 | `Side` | string | the next column | `"Left"` or `"Right"`. |
 | `Flags` | boolean | `true` | Gives each row the flag in the table above, so the [config manager](#config-manager) saves them. `false` gives no flags. |
 | `KeepOpen` | boolean | `true` | The **Theme** list stays open after a pick, so people can click through the themes. `false` closes it. |
-| `Theme`, `Accent`, `MenuKey`, `Interface`, `Notifications`, `Performance`, `Motion`, `Effects` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
+| `Theme`, `Accent`, `MenuKey`, `Interface`, `Notifications`, `NotificationLook`, `Performance`, `Motion`, `Effects` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
 
 ```lua
 SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false })
@@ -1393,7 +1585,57 @@ SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false
 
 - One more flag, `NyxBase`, remembers which theme's background goes with an own accent colour. It has no row.
 - Each row starts at the current value, so call `AddSettings` after your `Configure` and theme settings.
-- It returns `{ Section, Theme, Accent, MenuKey, Search, KeybindList, Watermark, Notifications, Performance, Motion, Effects }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`.
+- It returns `{ Section, Theme, Accent, MenuKey, Search, KeybindList, Watermark, Notifications, NotificationLook, NotificationTimer, Performance, Motion, Effects }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`.
+
+## Dashboard page
+
+```lua
+local Home = Window:AddTab({ Name = "Dashboard", Icon = "layout-dashboard" })
+Home:AddDashboard()
+```
+
+A ready-made page with a greeting, how long people have been playing, the frame rate and the ping.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Show` | list | `{ "Welcome", "Session", "FPS", "Ping" }` | Which parts there are, in this order. |
+| `Name` | string | `"Welcome"` | The heading of the greeting. |
+| `Greeting` | string | good morning, afternoon, evening or night, and their name | The big line. |
+| `Message` | string | the game's name | The line under it. |
+| `Image` | same as for an [image](#image) | `"Avatar"` | The picture next to the greeting. |
+| `Stats` | list | - | Your own [stat tiles](#stat-tiles) under the greeting. |
+| `TargetFPS` | number | `60` | The frame rate that fills the ring. |
+| `Color` | [a text color](#text-colors) | the theme's gradient | The color of the graphs. |
+| `TitleColor`, `TextColor` | [a text color](#text-colors) | the theme's | The colors of the greeting. |
+
+It returns a table with what it made: `Welcome`, `Overview`, `Performance` and `Connection` are the sections, `FPS`, `FPSRing`, `Ping`, `Session` and `Stats` the elements. Add your own to them: `Home:AddDashboard().Welcome:AddButton(...)`.
+
+## Top bar
+
+The bar at the top of the window has a search box and a bell. When it gets tight, the executor's name shrinks to its dot first, then the version tag goes, then a key's time left moves to the line under the title. If that isn't enough, search goes back to being a round button on the page. A very small window has no bell.
+
+```lua
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", TopBar = { Bell = false, Tag = "Beta" } })
+Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", TopBar = "Classic" })     -- like before 2.50
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Search` | boolean | `true` | `false` keeps search as a round button on the page. To turn search off completely, see [Search](#search). |
+| `Bell` | boolean | `true` | `false` removes the bell. |
+| `Tag` | string or `false` | your script's `Version`, or Nyx's | The small tag next to the title. `false` hides it. `Window:SetTag(text)` changes it later. |
+| `Executor` | boolean or string | `true` | `false` hides the executor's name, `"Dot"` shows only its colored dot. Clicking the dot still opens the details. |
+| `SearchWidth` | number | `200` | How wide the search box may get, from 110 to 400. |
+
+**The bell** keeps the last 50 [notifications](#notifications), so nobody misses one. A number shows how many are new. The list only lasts until the script is closed.
+
+| To... | Do this |
+|---|---|
+| Open or close the list | `Window:OpenNotifications()`, `Window:CloseNotifications()` |
+| Empty it | `Nyx:ClearNotifications()` |
+| Read it from code | `Nyx:GetNotifications()` gives `{ { Title, Content, Type, Icon, Time, Count, Unread }, ... }`, newest first |
+| Keep one notification out of it | `Keep = false` in `Nyx:Notify` |
+| Keep more, fewer or none | `Nyx:Configure({ Notifications = { History = 20 } })`, or `History = false` |
 
 ## Notifications
 
@@ -1418,6 +1660,8 @@ note:Dismiss()                        -- close it early
 | `Icon` | string | the type's icon | Any [icon name](#icons). |
 | `Duration` | number | `4.5` | Seconds before it closes. At least `0.5`. |
 | `RichText` | boolean | `false` | Lets `Content` use Roblox rich text, like `<b>bold</b>` or `<font color="#ff8855">colour</font>`. |
+| `Look`, `Timer` | string | the ones from `Configure` | How it looks and how its time runs out. See [Notification looks](#notification-looks). |
+| `Keep` | boolean | `true` | `false` keeps it out of the list behind the [bell](#top-bar). |
 | `TitleColor`, `TextColor` | [a text color](#text-colors) | the theme's | The colors of `Title` and `Content`. |
 
 Returns an object with `:Dismiss()`.
@@ -1431,6 +1675,30 @@ Nyx:Configure({ Notifications = { Position = "TopRight", Duration = 3 } })
 ```
 
 `Position` is `"BottomRight"` (the default), `"BottomLeft"`, `"TopRight"` or `"TopLeft"`.
+
+### Notification looks
+
+```lua
+Nyx:Configure({ Notifications = { Look = "Card", Timer = "Outline" } })      -- for all of them
+Nyx:Notify({ Title = "Saved", Look = "Compact", Timer = "Seconds" })         -- for one
+```
+
+| `Look` | How it looks |
+|---|---|
+| `"Classic"` | The default: a round icon with a glow and a small word for the type. |
+| `"Card"` | A calm card with the icon in a soft square. |
+| `"Compact"` | A slim pill with everything on one line. Long text is cut off. |
+
+| `Timer` | How the time runs out |
+|---|---|
+| `"Auto"` | The default: `"Bar"` for Classic, `"Outline"` for the other two. |
+| `"Bar"` | A line at the bottom gets shorter. |
+| `"Outline"` | A line runs back around the edge. |
+| `"Ring"` | A ring around the icon. |
+| `"Seconds"` | A small number that counts down, like `3s`. |
+| `"None"` | Nothing shows. It still closes by itself. |
+
+People can choose both in the [settings section](#settings-section).
 
 ### Notification limits
 
@@ -1673,7 +1941,7 @@ Fly:SetTooltip(nil)                         -- remove it
 
 ## Search
 
-Every window has a search button at the top right of the page. Clicking it opens a search bar. Typing lists every matching element and tab in the whole menu, with where it is ("Main > Aim Assist") and what it is. Clicking a result opens its tab, scrolls to the element and makes it flash.
+Every window has a search box in its [top bar](#top-bar), or a round button at the top right of the page when there isn't enough room. Typing lists every matching element and tab in the whole menu, with where it is ("Main > Aim Assist") and what it is. Clicking a result opens its tab, scrolls to the element and makes it flash.
 
 - Names that **start with** what you typed come first, then names that **contain** it, then elements whose section or tab name matches.
 - **Enter** opens the top result. **Escape**, the x button, or opening another tab closes the search.
@@ -5646,7 +5914,7 @@ Nyx:Configure({
 	ReduceMotion = false,
 	Quality = "Auto",
 	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
-	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20 },
+	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20, Look = "Classic", Timer = "Auto", History = 50 },
 	Presets = { Smooth = { 11, 1 } },
 })
 ```
@@ -6489,6 +6757,8 @@ Every public function and value. Links go to the full description.
 | `Nyx:GetDeviceId()` | string | The player's [Nyx ID](#nyx-id-or-hwid), like `K7QM-3XWD`. See [Player log](#player-log). |
 | `Nyx:HashKey(key)` | string | [A scrambled key](#a-list-of-keys-online) |
 | `Nyx:GetAutoload()` | string or nil | [Configs](#configs) |
+| `Nyx:GetNotifications()` | list | [Top bar](#top-bar) |
+| `Nyx:ClearNotifications()` | - | [Top bar](#top-bar) |
 | `Nyx:CheckFeatures(list)` | `ok, missing, rows` | [Script requirements](#script-requirements) |
 | `Nyx:Unload()` | - | Removes every window, billboard, panel, list, action bar, notification and connection. |
 | `Nyx.Spring(object, props, preset, done)` | - | [Animation](#animation) |
@@ -6514,15 +6784,15 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.49.0"`. |
+| `Nyx.Version` | string | `"2.50.0"`. |
 
 ### Window
 
-`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetPerformance`, `GetPerformance`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `GetKeyTime`, `SetKeyTime`, `SyncKeyTime`, `SetKeyButton`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
+`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetTag`, `OpenNotifications`, `CloseNotifications`, `SetPerformance`, `GetPerformance`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `GetKeyTime`, `SetKeyTime`, `SyncKeyTime`, `SetKeyButton`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
 
 ### Tab
 
-`AddSection`, `AddConfigManager`, `AddSettings`, `SetTextColor`, `Lock`, `Unlock`, `IsLocked`. See [Tabs](#tabs).
+`AddSection`, `AddConfigManager`, `AddSettings`, `AddDashboard`, `SetTextColor`, `Lock`, `Unlock`, `IsLocked`. See [Tabs](#tabs).
 
 ### Section
 
@@ -6541,6 +6811,9 @@ Every public function and value. Links go to the full description.
 | `AddLabel` | `(text)` |
 | `AddParagraph` | `(title, content)` |
 | `AddProgress` | `(name)` |
+| `AddGraph`, `AddRing`, `AddChart` | `(name)` |
+| `AddStats` | `({ tile, tile, ... })` |
+| `AddImage` | `(image)` |
 | `AddDivider` | `()` |
 | `AddSearchToggle`, `AddWatermarkToggle`, `AddKeybindListToggle`, `AddPerformance` | `(name)` |
 | `Lock`, `Unlock`, `IsLocked`, `SetVisible`, `SetShowIf`, `SetTextColor` | |
@@ -6552,10 +6825,15 @@ Field: `Visible`.
 | Element | Methods | Fields |
 |---|---|---|
 | every element | `SetVisible(on)`, `SetShowIf(rule)`, `SetTooltip(text)`, `SetTextColor(color, part)`, `Destroy()` | `Type`, `Visible` |
-| all but Button, Label, Paragraph, Progress bar, Divider | also `Set(value, silent)`, `Get()`, `Lock(reason)`, `Unlock()`, `IsLocked()` | also `Value` |
+| all but Button, Label, Paragraph, Progress bar, Graph, Ring, Stat tiles, Chart, Image, Divider | also `Set(value, silent)`, `Get()`, `Lock(reason)`, `Unlock()`, `IsLocked()` | also `Value` |
 | Button | also `Lock`, `Unlock`, `IsLocked` | |
 | Slider | also `SetDescription(text)` | also `Step` with [named steps](#named-steps) |
 | Range slider | `Set(low, high, silent)` or `Set({ low, high }, silent)`; `Get()` returns `low, high`; `SetDescription(text)` | `Value` is `{ low, high }` |
+| Graph | `Add(value)`, `Set(list)`, `Get()`, `GetAll()`, `Clear()`, `SetRange(min, max)`, `SetSource(source)`, `SetText(text)` | also `Value` |
+| Ring | `Set(value, max)`, `Get()`, `SetText(text)`, `SetDescription(text)` | also `Value`, `Max` |
+| Stat tiles | `Set(name, value)`, `Get(name)` | |
+| Chart | `Set(data)`, `Get()`, `SetText(text)` | also `Total` |
+| Image | `Set(image)`, `SetText(text)`, `SetDescription(text)` | |
 | Progress bar | `Set(value, max)`, `Get()`, `Increment(n)`, `SetMax(max)`, `SetText(text)` | also `Value`, `Max` |
 | Dropdown | also `Refresh(options, keep)`, `Toggle(open)` | |
 | Player dropdown | also `GetPlayer()`, `Update()` | |

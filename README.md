@@ -63,7 +63,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 |---|---|
 | Spring animation | Every motion is a damped spring that can be interrupted mid-way and keeps its speed. Pages and pop-ups glide in and fade without any snap at the end. |
 | Startup animation | A spark opens into a card, embers spiral into the logo, it ignites, the title decodes, a fuse burns across, and the card grows into the window. |
-| Elements | Button, toggle, slider, range slider, dropdown (single and multi), player dropdown, textbox, keybind, colour picker, label, paragraph, progress bar, key time, divider. Short one-line forms for all of them, and a tooltip on any of them. Slider numbers can be typed as well as dragged, or [show words](DOCS.md#named-steps) like "Perfect" with a line of text under them. |
+| Elements | Button, toggle, slider, range slider, dropdown (single and multi), player dropdown, textbox, keybind, colour picker, label, paragraph, progress bar, graph, ring, stat tiles, chart, image, key time, divider. Short one-line forms for all of them, and a tooltip on any of them. Slider numbers can be typed as well as dragged, or [show words](DOCS.md#named-steps) like "Perfect" with a line of text under them. |
 | Show and hide | Give any element or section `ShowIf = "Flag"` and it folds away while that toggle is off, or hide it yourself with `:SetVisible(false)`. |
 | Themes | 20 built in, 14 of them with their own background, glows and gradients. Make your own from one colour, or set every shade exactly, live, with a smooth fade. |
 | Text colors | Give any text its own color or a gradient: your theme's, any other theme's, a rainbow or your own, moving if you like. [One line](DOCS.md#text-colors) for one name or for the whole menu. |
@@ -77,7 +77,9 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Supported games | List your games and anywhere else shows an Unsupported game card, with Load anyway and Close, or locked to your games only. Long lists get a scrolling, searchable list. |
 | Settings section | One line adds theme, accent colour, menu key, search, watermark, keybind list, notification corner, reduced motion and effects, all saved with configs. |
 | Dialogs | Confirm pop-ups with your own buttons, plus a "What's new" notice that shows once after each update. |
-| Notifications | Toasts with a type tag, a glowing progress bar, and a pause when hovered. At most 5 at once, and repeats show as one with a counter. |
+| Dashboard | One line makes a start page with a greeting, live frame rate and ping graphs, and stats. |
+| Top bar | A search box for the whole menu, and a bell that keeps the last 50 notifications. |
+| Notifications | Toasts in three looks with five kinds of countdown, and a pause when hovered. At most 5 at once, and repeats show as one with a counter. |
 | Billboards | Cards or plain text lists that float above, below or beside players and objects, with your own text, bars, icons and colors. They stay readable from far away and move apart when players stand close together. |
 | User icons | Everyone on your script can wear an icon over their head that the others see, picked from your list or by image ID. [17 looks and 10 shapes](DOCS.md#how-icons-look), or your own colors, gradients, glow and animation. Uses the same free server as the keys. |
 | Panels | Draggable boxes for session stats, cash per hour or a farm timer, with bars and buttons. |

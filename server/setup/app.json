@@ -1,12 +1,12 @@
 {
-  "version": "2.49.0",
-  "build": 60,
+  "version": "2.50.0",
+  "build": 61,
   "node": "22.13.0",
   "files": {
     "emojis.zip": [2374747, "f6f5f045c97aec5251894d8a37651cee8969380cc529b24442b5cd6c2caa0cd3"],
     "index.js": [33685, "bf9e8e0563ec0158cb19f2a0f216cb55af8d18f4725bb1b9f5dcd9bf66e1eb66"],
-    "package.json": [659, "b391926b329f0910dd6c9d04a2260ae477a2acc5f67b573b2616627e000c17f6"],
-    "server.js": [573276, "3d05cdf867c12b0cee19e7783a15a4751e649b9825e7debc205004911af3d21c"],
+    "package.json": [659, "f07e02a0b8579585a03a5e0ed9207d8d7ef1433b96c76badedd5a1858f7d32fd"],
+    "server.js": [573276, "5852c7ae20ca64a5fda8817c7728dd81e8ec76cb1d4ee312a5257712c824b998"],
     "setup/apps.js": [434, "8966579cf09d008fc92c5e624f1fc8b11f2b8abcf66664834c38abca7148bfde"],
     "setup/art.js": [7410, "8b1369dea0ee3740f33dc33306a5306a53bbab8774ceda2c39aef1a6d3505f7d"],
     "setup/backup.js": [7612, "39b47917ade33607205a82c9b818b92663b01d7d9e66e4788e7ef94b9650bd01"],

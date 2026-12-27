@@ -5,7 +5,7 @@ local KeyEnds = os.time() + 29 * 86400 + 18000
 local Window = Nyx:CreateWindow({
 	Title = "NYX",
 	Credit = "Both",
-	Size = Vector2.new(700, 480),
+	Size = Vector2.new(760, 500),
 	Tagline = "crafted in motion",
 	ToggleKey = Enum.KeyCode.RightShift,
 	ToggleButton = "Auto",
@@ -58,12 +58,14 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.49",
+		Version = "2.50",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"The server builder takes one picture of yours for every banner",
-			"Or one for a whole category, or for a single channel",
+			"Graphs, rings, stat tiles, charts and pictures",
+			"A ready-made dashboard page",
+			"A search box and a bell at the top",
+			"New looks and countdowns for notifications",
 		},
 	},
 })
@@ -568,6 +570,12 @@ Menu:AddDropdown({
 	Name = "Logo", Options = { "Nyx", "Flame", "Zap", "Crown", "Ghost", "Rocket", "Moon" }, Default = "Nyx",
 	Callback = function(icon) Window:SetIcon(icon ~= "Nyx" and string.lower(icon) or nil) end,
 })
+Menu:AddDropdown({
+	Name = "Try a notification", Options = { "Classic", "Card", "Compact" }, Default = "Card", KeepOpen = true,
+	Callback = function(look)
+		Nyx:Notify({ Title = look, Content = "The line shows how long it stays.", Type = "success", Look = look })
+	end,
+})
 Menu:AddButton({
 	Name = "Show a dialog",
 	Tooltip = "Dialogs can have any buttons. Enter presses the main one.",
@@ -583,6 +591,44 @@ Menu:AddButton({
 		})
 	end,
 })
+
+--// Dashboard
+local Board = Window:AddTab({ Name = "Dashboard", Icon = "layout-dashboard", Description = "Live graphs and numbers" })
+Board:AddDashboard()
+
+local Shots = Board:AddSection({ Name = "Shots", Icon = "target", Side = "Left" })
+local Results = Board:AddSection({ Name = "Results", Icon = "trophy", Side = "Right" })
+local Made = { Perfect = 12, Great = 6, Late = 3, Missed = 2 }
+local function Split()
+	return { { "Perfect", Made.Perfect }, { "Great", Made.Great }, { "Late", Made.Late }, { "Missed", Made.Missed } }
+end
+local Timing = Shots:AddGraph({ Name = "Timing", Description = "Every shot adds a point", Unit = "%", Max = 100, Goal = 80, Values = { 62, 71, 68, 80, 76, 88, 84, 91, 79, 86 } })
+local Accuracy = Shots:AddRing({
+	Name = "Accuracy", Description = "Of all shots", Value = 78, Format = "Percent",
+	Zones = { { 0, "Danger" }, { 40, "Warning" }, { 70, "Success" } },
+})
+local Numbers = Results:AddStats({
+	{ Name = "Shots", Value = 23, Icon = "target" },
+	{ Name = "Streak", Value = 4, Icon = "flame" },
+})
+local Donut = Results:AddChart({ Name = "How they went", Data = Split() })
+local Streak = 4
+Shots:AddButton({
+	Name = "Take a shot",
+	Callback = function()
+		local score = math.random(35, 100)
+		local kind = score >= 85 and "Perfect" or score >= 70 and "Great" or score >= 50 and "Late" or "Missed"
+		Made[kind] = Made[kind] + 1
+		Streak = kind == "Missed" and 0 or Streak + 1
+		local all = Made.Perfect + Made.Great + Made.Late + Made.Missed
+		Timing:Add(score)
+		Accuracy:Set((Made.Perfect + Made.Great) / all * 100)
+		Numbers:Set("Shots", all)
+		Numbers:Set("Streak", Streak)
+		Donut:Set(Split())
+	end,
+})
+Results:AddImage({ Image = "Banner", Name = "Pictures work too", Description = "This is the game's own" })
 
 --// Settings
 local Settings = Window:AddTab({ Name = "Settings", Icon = "settings", Description = "Configs and housekeeping" })

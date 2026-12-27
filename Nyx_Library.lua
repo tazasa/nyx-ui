@@ -1,4 +1,4 @@
---[[ Nyx UI v2.49.0
+--[[ Nyx UI v2.50.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -31,7 +31,7 @@ do
 end
 
 local Library = {
-	Version = "2.49.0",
+	Version = "2.50.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -331,7 +331,7 @@ local Settings = {
 	TextColors = {},
 	ServerErrors = false,
 	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
-	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20 },
+	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20, Look = "Classic", Timer = "Auto" },
 }
 Library.Settings = Settings
 
@@ -4516,6 +4516,1037 @@ function SectionAPI:AddProgress(o)
 	return obj
 end
 
+Extra.Meter = { On = false, FPS = 60, Ping = 0, Memory = 0, Born = os.clock() }
+
+function Extra.MeterOn()
+	local m = Extra.Meter
+	if m.On then return end
+	m.On = true
+	local frames, acc = 0, 0
+	local function read()
+		local ok, v = pcall(function() return LocalPlayer:GetNetworkPing() * 1000 end)
+		if not ok or type(v) ~= "number" or v <= 0 then
+			ok, v = pcall(function() return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() end)
+		end
+		m.Ping = ok and type(v) == "number" and v or 0
+		ok, v = pcall(function() return game:GetService("Stats"):GetTotalMemoryUsageMb() end)
+		m.Memory = ok and type(v) == "number" and v or 0
+	end
+	read()
+	Tickers[function(dt)
+		frames, acc = frames + 1, acc + dt
+		if acc < 0.5 then return end
+		m.FPS = frames / acc
+		frames, acc = 0, 0
+		read()
+	end] = true
+end
+
+function Extra.Figure(v)
+	if type(v) ~= "number" then return tostring(v) end
+	if v ~= v or v == math.huge or v == -math.huge then return "-" end
+	local big = math.abs(v)
+	if big >= 99.95 or math.abs(v - math.floor(v + 0.5)) < 0.05 then
+		local s = string.format("%.0f", v)
+		if big < 999.5 then return s end
+		local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^(%-?),", "%1")
+		return out
+	end
+	return string.format("%.1f", v)
+end
+
+function Extra.Span(s)
+	s = math.max(math.floor(s), 0)
+	if s < 3600 then return string.format("%d:%02d", math.floor(s / 60), s % 60) end
+	return string.format("%d:%02d:%02d", math.floor(s / 3600), math.floor(s / 60) % 60, s % 60)
+end
+
+Extra.Sources = {
+	fps = { Name = "Frame rate", Unit = "fps", Icon = "activity", Read = function() return math.floor(Extra.Meter.FPS + 0.5) end },
+	ping = { Name = "Ping", Unit = "ms", Icon = "wifi", Read = function() return Extra.Meter.Ping > 0 and math.floor(Extra.Meter.Ping + 0.5) or nil end },
+	memory = { Name = "Memory", Unit = "MB", Icon = "cpu", Read = function() return Extra.Meter.Memory > 0 and math.floor(Extra.Meter.Memory + 0.5) or nil end },
+	players = { Name = "Players", Unit = "", Icon = "users", Read = function() return #Players:GetPlayers() end },
+	session = { Name = "Session", Unit = "", Icon = "clock", Format = Extra.Span, Read = function() return os.clock() - Extra.Meter.Born end },
+	executor = { Name = "Executor", Unit = "", Icon = "terminal", Words = true, Read = function() return Library.Executor.Name end },
+	game = { Name = "Game", Unit = "", Icon = "gamepad-2", Words = true, Read = function() return Extra.Meter.Game or "Roblox" end },
+	clock = {
+		Name = "Time", Unit = "", Icon = "clock", Words = true,
+		Read = function()
+			local t = os.date("*t")
+			return string.format("%d:%02d %s", (t.hour + 11) % 12 + 1, t.min, t.hour < 12 and "am" or "pm")
+		end,
+	},
+}
+
+function Extra.SourceOf(v, where)
+	if v == nil then return nil end
+	if type(v) == "function" then
+		local warned = false
+		return {
+			Name = nil, Unit = nil, Icon = nil, Format = nil, Words = false,
+			Read = function()
+				local ok, got = pcall(v)
+				if ok then return got end
+				if not warned then Report(where .. " Source", got) end
+				warned = true
+				return nil
+			end,
+		}
+	end
+	local known = Extra.Sources[string.lower(tostring(v))]
+	if not known then
+		Report(where, "Source doesn't know \"" .. tostring(v) .. "\". Use FPS, Ping, Memory, Players, Session, Executor, Game, Clock or a function")
+		return nil
+	end
+	Extra.MeterOn()
+	if known == Extra.Sources.game and not Extra.Meter.Game then
+		Spawn(function() Extra.Meter.Game = Extra.PlaceName() end)
+	end
+	return known
+end
+
+function Extra.Hue(v, where)
+	local look = v ~= nil and Extra.TextLook(v) or nil
+	if v ~= nil and not look then Report(where, "Color should be a color, a theme's name or a list of colors") end
+	return function(t)
+		if look then return Extra.StopAt(look.Read(), t) end
+		local show = Palette.Show
+		if t <= 0.5 then return show.A:Lerp(show.M, t * 2) end
+		return show.M:Lerp(show.B, math.min(t * 2 - 1, 1))
+	end
+end
+
+function Extra.Recolored(owner, paint)
+	react(owner, paint)
+	Palette.Watch(owner, paint)
+end
+
+function Extra.InView(section, row)
+	local win, tab = section.Window, section.Tab
+	if not win.Visible or win.Destroyed or win.Current ~= tab or not tab.Plain.Visible or not row.Visible then return false end
+	local sc = tab.Scroller
+	local top, height = sc.AbsolutePosition.Y, sc.AbsoluteSize.Y
+	local y = row.AbsolutePosition.Y
+	return y < top + height and y + row.AbsoluteSize.Y > top
+end
+
+function Extra.Room(section)
+	local column = section.Card.Parent
+	return math.max((column and column.Size.X.Offset or 0) - 20, 140)
+end
+
+function Extra.NiceTop(v)
+	if v <= 0 then return 1 end
+	local unit = 10 ^ math.floor(math.log(v) / math.log(10) + 0.000001)
+	for _, m in ipairs({ 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10 }) do
+		if v <= m * unit * 1.0001 then return m * unit end
+	end
+	return 10 * unit
+end
+
+function Extra.Reader(o, source)
+	local unit = o.Unit ~= nil and tostring(o.Unit) or source and source.Unit or ""
+	local form = o.Format or source and source.Format
+	return function(v)
+		if v == nil then return "-" end
+		if type(form) == "function" then
+			local ok, s = pcall(form, v)
+			return ok and tostring(s) or "-"
+		end
+		return Extra.Figure(v) .. (unit ~= "" and unit ~= "%" and " " or "") .. unit
+	end
+end
+
+function Extra.ChartHead(row, o, name, y)
+	local title = New("TextLabel", {
+		Text = name, Size = UDim2.new(1, -124, 0, 18), Position = UDim2.fromOffset(14, y), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
+	})
+	Extra.Words(title, "Names", "Text", o.TextColor)
+	local note
+	if o.Description then
+		note = New("TextLabel", {
+			Text = tostring(o.Description), TextSize = 12, Size = UDim2.new(1, -28, 0, 15), Position = UDim2.fromOffset(14, y + 18), TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd, Bind = { TextColor3 = "SubText" }, Parent = row,
+		})
+		Extra.Words(note, "Descriptions", "Description", o.DescriptionColor)
+	end
+	return title, note
+end
+
+function SectionAPI:AddGraph(o)
+	if type(o) ~= "table" then o = { Name = o } end
+	local section = self
+	local source = Extra.SourceOf(o.Source, "AddGraph")
+	local kind = string.lower(tostring(o.Type or "Area"))
+	if kind ~= "area" and kind ~= "line" and kind ~= "bars" then
+		Report("AddGraph", "Type should be \"Area\", \"Line\" or \"Bars\", not " .. tostring(o.Type))
+		kind = "area"
+	end
+	local bars = kind == "bars"
+	local lite = Lite()
+	local count = math.clamp(math.floor(tonumber(o.Points) or (bars and 24 or 30)), 4, 60)
+	local every = math.max(tonumber(o.Every) or 1, 0.1)
+	local tall = math.clamp(tonumber(o.Height) or 92, 44, 300)
+	local head = o.Description and 53 or 36
+	local PAD, TOP = 10, o.Scale ~= false and 19 or 10
+	local wide = Extra.Room(self) - 24 - 2 * PAD
+	local step = bars and wide / count or wide / (count - 1)
+	local cuts = (bars or lite) and 1 or 2
+	local fixedLow, fixedHigh = tonumber(o.Min), tonumber(o.Max)
+	local say = Extra.Reader(o, source)
+	local hue = Extra.Hue(o.Color, "AddGraph")
+	local name = tostring(o.Name or source and source.Name or "Graph")
+	local data = {}
+
+	local row, rim = Row(self, head + tall + 12)
+	local title = Extra.ChartHead(row, o, name, 9)
+	local reading = New("TextLabel", {
+		Text = "", FontFace = Fonts.Bold, Size = UDim2.fromOffset(104, 18), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 9), TextXAlignment = Enum.TextXAlignment.Right,
+		TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
+	})
+	Extra.Words(reading, "Values", "Value", o.ValueColor)
+	local plot = New("Frame", {
+		Name = "Plot", Position = UDim2.fromOffset(12, head), Size = UDim2.new(1, -24, 0, tall), BackgroundTransparency = 0.4, Bind = { BackgroundColor3 = "Background" }, Parent = row,
+	})
+	Corner(plot, 8)
+	New("UIStroke", { Thickness = 1, Transparency = 0.6, Bind = { Color = "Stroke" }, Parent = plot })
+	if o.Grid ~= false then
+		for i = 0, 2 do
+			New("Frame", {
+				Position = UDim2.new(0, PAD, 0, math.floor(TOP + (tall - TOP - PAD) * i / 2 + 0.5)), Size = UDim2.new(1, -2 * PAD, 0, 1), BackgroundTransparency = 0.5, Bind = { BackgroundColor3 = "Stroke" }, Parent = plot,
+			})
+		end
+	end
+	local peak = New("TextLabel", {
+		Text = "", FontFace = Fonts.Mono, TextSize = 9, Position = UDim2.fromOffset(PAD, 6), Size = UDim2.fromOffset(80, 10), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4,
+		Visible = o.Scale ~= false, Bind = { TextColor3 = "Muted" }, Parent = plot,
+	})
+
+	local function layer(class, z)
+		local group = New(class, {
+			Position = UDim2.fromOffset(PAD, 0), Size = UDim2.fromOffset(wide, tall), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = z, Parent = plot,
+		})
+		NonInteract(group)
+		return group, New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = group })
+	end
+	local under, fillStrip, lines, lineStrip
+	local fills, marks = {}, {}
+	if bars then
+		lines, lineStrip = layer("Frame", 2)
+		local thick = math.max(step - math.clamp(step * 0.28, 2, 5), 2)
+		for i = 0, count do
+			marks[i + 1] = New("Frame", {
+				AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset((i - 1) * step + (step - thick) / 2, tall - PAD), Size = UDim2.fromOffset(thick, 0), Visible = false, Parent = lineStrip,
+			})
+			Corner(marks[i + 1], math.min(thick / 2, 3))
+		end
+	else
+		if kind == "area" then
+			under, fillStrip = layer("CanvasGroup", 2)
+			New("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ nkp(0, 0.5), nkp(0.45, 0.72), nkp(1, 0.98) }), Parent = under })
+		end
+		lines, lineStrip = layer("CanvasGroup", 3)
+		New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.08, 0), nkp(1, 0) }), Parent = lines })
+		for i = 1, count * cuts do
+			if fillStrip then fills[i] = New("Frame", { Visible = false, Parent = fillStrip }) end
+			marks[i] = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, Parent = lineStrip })
+			if not lite then Corner(marks[i], "full") end
+		end
+	end
+	local tip = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(8, 8), Visible = false, ZIndex = 5, Parent = plot })
+	NonInteract(tip)
+	Corner(tip, "full")
+	local halo = New("UIStroke", { Thickness = 3, Transparency = 0.7, Parent = tip })
+	local spot = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(0, TOP), Size = UDim2.fromOffset(1, tall - TOP - PAD), BackgroundTransparency = 0.4, Visible = false, ZIndex = 4, Bind = { BackgroundColor3 = "SubText" }, Parent = plot,
+	})
+	NonInteract(spot)
+	local goal
+	if tonumber(o.Goal) then
+		goal = New("Frame", {
+			Position = UDim2.fromOffset(PAD, 0), Size = UDim2.new(1, -2 * PAD, 0, 1), BackgroundTransparency = 0.45, ZIndex = 2, Bind = { BackgroundColor3 = "SubText" }, Parent = plot,
+		})
+		NonInteract(goal)
+	end
+
+	local dirty, phase, acc, over = true, 0, 0, nil
+	local range = Proxy({ Lo = fixedLow or 0, Hi = fixedHigh or 1 }, function() dirty = true end)
+	local function height(v)
+		return TOP + 2 + (tall - TOP - PAD - 4) * (1 - math.clamp((v - range.Lo) / math.max(range.Hi - range.Lo, 0.000001), 0, 1))
+	end
+	local function slot(i) return data[#data - count + i] end
+	local function curve(i, t)
+		local b, c = slot(i), slot(i + 1)
+		if b == nil or c == nil then return b or c end
+		if cuts == 1 then return b + (c - b) * t end
+		local a, d = slot(i - 1) or b, slot(i + 2) or c
+		local v = 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
+		local slack = math.abs(c - b) * 0.12
+		return math.clamp(v, math.min(b, c) - slack, math.max(b, c) + slack)
+	end
+	local function place()
+		local x = math.floor(phase * step * 4 + 0.5) / 4
+		lineStrip.Position = UDim2.fromOffset(x, 0)
+		if fillStrip then fillStrip.Position = UDim2.fromOffset(x, 0) end
+		if not bars and #data > 0 then
+			local v = #data > 1 and curve(count - 1, 1 - phase) or data[#data]
+			tip.Position = UDim2.fromOffset(PAD + wide, height(v))
+		end
+	end
+	local function draw()
+		dirty = false
+		tip.Visible = not bars and #data > 0 and o.Tip ~= false
+		if goal then
+			local g = tonumber(o.Goal)
+			goal.Visible = g >= range.Lo and g <= range.Hi
+			goal.Position = UDim2.fromOffset(PAD, math.floor(height(g) + 0.5))
+		end
+		if bars then
+			for i = 0, count do
+				local v, bar = slot(i), marks[i + 1]
+				bar.Visible = v ~= nil
+				if v ~= nil then bar.Size = UDim2.fromOffset(bar.Size.X.Offset, math.max(tall - PAD - height(v), 2)) end
+			end
+		else
+			local thick = math.clamp(tonumber(o.Thickness) or 2.5, 1, 8)
+			for i = 0, count - 1 do
+				local seen = slot(i) ~= nil and slot(i + 1) ~= nil
+				local y = seen and height(slot(i)) or 0
+				for k = 1, cuts do
+					local at = i * cuts + k
+					local mark, fill = marks[at], fills[at]
+					mark.Visible = seen
+					if fill then fill.Visible = seen end
+					if seen then
+						local x1, x2 = (i - 1 + (k - 1) / cuts) * step, (i - 1 + k / cuts) * step
+						local y2 = height(curve(i, k / cuts))
+						local dx, dy = x2 - x1, y2 - y
+						mark.Position = UDim2.fromOffset((x1 + x2) / 2, (y + y2) / 2)
+						mark.Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + (lite and 1 or thick * 0.8), thick)
+						mark.Rotation = math.deg(math.atan2(dy, dx))
+						if fill then
+							local top = (y + y2) / 2
+							fill.Position, fill.Size = UDim2.fromOffset(x1, top), UDim2.fromOffset(dx + 0.6, math.max(tall - PAD - top, 0))
+						end
+						y = y2
+					end
+				end
+			end
+		end
+		place()
+	end
+	Extra.Recolored(row, function()
+		for i, m in ipairs(marks) do
+			local c = hue(math.clamp((i - 1) / (#marks - 1), 0, 1))
+			m.BackgroundColor3 = c
+			if fills[i] then fills[i].BackgroundColor3 = c end
+		end
+		local c = hue(1)
+		tip.BackgroundColor3, halo.Color = c:Lerp(WHITE, 0.35), c
+	end)
+
+	local function scale(instant)
+		local low, high = fixedLow, fixedHigh
+		local small, big = math.huge, -math.huge
+		for i = 0, count do
+			local v = slot(i)
+			if v ~= nil then small, big = math.min(small, v), math.max(big, v) end
+		end
+		if small == math.huge then small, big = 0, 1 end
+		if low == nil then low = small < 0 and -Extra.NiceTop(-small * 1.05) or 0 end
+		if high == nil then high = low + Extra.NiceTop(math.max(big, tonumber(o.Goal) or big) * 1.08 - low) end
+		if high <= low then high = low + 1 end
+		peak.Text = #data > 0 and say(high) or ""
+		if instant or Settings.Performance == "Low" then Snap(range, { Lo = low, Hi = high }) else Spring(range, { Lo = low, Hi = high }, Presets.Smooth) end
+		dirty = true
+	end
+	local function tell()
+		local v = data[#data]
+		if over then v = slot(over) end
+		local text = say(v)
+		if reading.Text ~= text then reading.Text = text end
+	end
+	local slide = Proxy({ P = 0 }, function(v) phase = v.P end)
+	local function still() return Settings.ReduceMotion or Settings.Performance == "Low" end
+	local obj = { Type = "Graph", Value = nil }
+	local function push(v, quick)
+		v = tonumber(v)
+		if v == nil or v ~= v then return false end
+		data[#data + 1] = v
+		while #data > count + 2 do table.remove(data, 1) end
+		obj.Value = v
+		scale(#data == 1 or quick)
+		tell()
+		return true
+	end
+
+	local ticker
+	ticker = function(dt)
+		if not row.Parent then
+			Tickers[ticker] = nil
+			return
+		end
+		if source then
+			acc = acc + dt
+			if acc >= every then
+				acc = acc < every * 2 and acc - every or 0
+				push(source.Read())
+			end
+		end
+		local seen = Extra.InView(section, row)
+		if lines.Visible ~= seen then
+			lines.Visible = seen
+			if under then under.Visible = seen end
+			dirty = dirty or seen
+		end
+		if not seen then return end
+		if source then phase = still() and 0 or 1 - acc / every end
+		if dirty then draw() else place() end
+	end
+	Tickers[ticker] = true
+
+	plot.InputChanged:Connect(Guard(function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement or #data == 0 then return end
+		local k = math.max(section.Window._scale.Scale, 0.05)
+		local x = (input.Position.X - plot.AbsolutePosition.X) / k - PAD - phase * step
+		local i = math.clamp(bars and math.floor(x / step) + 1 or math.floor(x / step + 0.5) + 1, math.max(count - #data + 1, 1), count)
+		over = i
+		spot.Visible = true
+		spot.Position = UDim2.fromOffset(math.clamp(PAD + (bars and (i - 0.5) or (i - 1)) * step + phase * step, PAD, PAD + wide), TOP)
+		tell()
+	end))
+	OnHover(plot, function() end, function()
+		over = nil
+		spot.Visible = false
+		tell()
+	end)
+	HoverRow(row, rim)
+
+	function obj:Add(v)
+		if push(v) and not source and #data > 1 and not still() then
+			Snap(slide, { P = 1 })
+			Spring(slide, { P = 0 }, Presets.Glide)
+		end
+		return self
+	end
+	function obj:Set(v)
+		if type(v) ~= "table" then return self:Add(v) end
+		data = {}
+		for _, one in ipairs(v) do push(one, true) end
+		if #data == 0 then self:Clear() end
+		return self
+	end
+	function obj:Get() return self.Value end
+	function obj:GetAll()
+		local out = {}
+		for i = math.max(#data - count + 1, 1), #data do out[#out + 1] = data[i] end
+		return out
+	end
+	function obj:Clear()
+		data, self.Value = {}, nil
+		scale(true)
+		tell()
+		return self
+	end
+	function obj:SetRange(low, high)
+		fixedLow, fixedHigh = tonumber(low), tonumber(high)
+		scale()
+		return self
+	end
+	function obj:SetSource(v)
+		source = Extra.SourceOf(v, "AddGraph")
+		say, acc, phase = Extra.Reader(o, source), 0, 0
+		return self
+	end
+	function obj:SetText(t) title.Text = tostring(t) end
+	function obj:Destroy()
+		Tickers[ticker] = nil
+		row:Destroy()
+	end
+	if type(o.Values) == "table" then obj:Set(o.Values) end
+	if source then push(source.Read(), true) end
+	if #data == 0 then scale(true) end
+	tell()
+	return obj
+end
+
+function Extra.RingFace(parent, size, thick)
+	local holder = New("Frame", { Name = "Ring", Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, Parent = parent })
+	NonInteract(holder)
+	local back = New("Frame", { Position = UDim2.fromOffset(thick, thick), Size = UDim2.new(1, -2 * thick, 1, -2 * thick), BackgroundTransparency = 1, Parent = holder })
+	Corner(back, "full")
+	New("UIStroke", { Thickness = thick, Transparency = 0.25, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Bind = { Color = "Background" }, Parent = back })
+	local sweep = Extra.Sweep(holder, thick, "full", 2)
+	local caps = {}
+	for i = 1, 2 do
+		caps[i] = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(thick, thick), Position = UDim2.new(0.5, 0, 0, thick / 2), Visible = false, ZIndex = 3, Parent = holder })
+		Corner(caps[i], "full")
+	end
+	local api = { Holder = holder }
+	function api.Set(part, color)
+		part = math.clamp(part, 0, 1)
+		local angle, r = part * 360, (size - thick) / 2
+		sweep.Turn(angle)
+		sweep.Paint(color)
+		caps[1].Visible, caps[2].Visible = part > 0.003, part > 0.003
+		caps[1].BackgroundColor3, caps[2].BackgroundColor3 = color, color
+		caps[2].Position = UDim2.new(0.5, math.sin(math.rad(angle)) * r, 0.5, -math.cos(math.rad(angle)) * r)
+	end
+	return api
+end
+
+function SectionAPI:AddRing(o)
+	if type(o) ~= "table" then o = { Name = o } end
+	local section = self
+	local source = Extra.SourceOf(o.Source, "AddRing")
+	local size = math.floor(math.clamp(tonumber(o.Size) or 58, 36, 160) / 2 + 0.5) * 2
+	local thick = math.clamp(tonumber(o.Thickness) or math.floor(size / 10 + 0.5), 2, math.floor(size / 4))
+	local top = tonumber(o.Max) or 100
+	if top <= 0 then top = 100 end
+	local value = tonumber(o.Value) or source and tonumber(source.Read()) or 0
+	local hue = Extra.Hue(o.Color, "AddRing")
+	local name = tostring(o.Name or source and source.Name or "Ring")
+	local zones = {}
+	for _, z in ipairs(type(o.Zones) == "table" and o.Zones or {}) do
+		if type(z) == "table" and tonumber(z.At or z[1]) then zones[#zones + 1] = { At = tonumber(z.At or z[1]), Hue = Extra.Hue(z.Color or z[2], "AddRing Zones") } end
+	end
+	table.sort(zones, function(a, b) return a.At < b.At end)
+	local form = o.Format
+	local function say(v)
+		if type(form) == "function" then
+			local ok, s = pcall(form, v, top)
+			return ok and tostring(s) or "-"
+		end
+		if form == "Percent" then return math.floor(v / top * 100 + 0.5) .. "%" end
+		if form == "None" then return "" end
+		return Extra.Figure(v)
+	end
+
+	local left = o.Side == "Left"
+	local tall = size + 22
+	local row, rim = Row(self, tall)
+	local face = Extra.RingFace(row, size, thick)
+	face.Holder.AnchorPoint, face.Holder.Position = Vector2.new(left and 0 or 1, 0.5), UDim2.new(left and 0 or 1, left and 12 or -12, 0.5, 0)
+	local mid = New("TextLabel", {
+		Text = "", FontFace = Fonts.Bold, TextSize = math.clamp(math.floor(size * 0.26 + 0.5), 10, 34), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -2 * thick - 2, 0, size / 2),
+		TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4, Parent = face.Holder,
+	})
+	Extra.Words(mid, "Values", "Value", o.ValueColor)
+	local title, note = Extra.ChartHead(row, o, name, math.floor(tall / 2 - (o.Description and 17 or 9)))
+	for _, l in ipairs({ title, note }) do
+		l.Size = UDim2.new(1, -size - 38, 0, l.Size.Y.Offset)
+		if left then l.Position = UDim2.fromOffset(size + 26, l.Position.Y.Offset) end
+	end
+	local function tone(v)
+		local pick = nil
+		for _, z in ipairs(zones) do
+			if v >= z.At then pick = z end
+		end
+		if not pick then pick = zones[1] end
+		return pick and pick.Hue(0.5) or hue(math.clamp(v / top, 0, 1))
+	end
+	local live = Proxy({ V = 0 }, function(v)
+		face.Set(v.V / top, tone(v.V))
+		local text = say(v.V)
+		if mid.Text ~= text then mid.Text = text end
+	end)
+	Extra.Recolored(row, function() face.Set(live.V / top, tone(live.V)) end)
+	HoverRow(row, rim)
+	local obj = { Type = "Ring", Value = value, Max = top }
+	local function go(instant)
+		obj.Value, obj.Max = value, top
+		if instant then Snap(live, { V = value }) else Spring(live, { V = value }, Presets.Smooth) end
+	end
+	local ticker
+	if source then
+		local acc, every = 0, math.max(tonumber(o.Every) or 0.5, 0.1)
+		ticker = function(dt)
+			if not row.Parent then
+				Tickers[ticker] = nil
+				return
+			end
+			acc = acc + dt
+			if acc < every then return end
+			acc = 0
+			local v = tonumber(source.Read())
+			if v == nil or v == value then return end
+			value = v
+			go(not Extra.InView(section, row))
+		end
+		Tickers[ticker] = true
+	end
+	function obj:Set(v, max)
+		top = tonumber(max) and tonumber(max) > 0 and tonumber(max) or top
+		value = tonumber(v) or value
+		go()
+		return self
+	end
+	function obj:Get() return value end
+	function obj:SetText(t) title.Text = tostring(t) end
+	function obj:SetDescription(t)
+		if note then note.Text = tostring(t) end
+	end
+	function obj:Destroy()
+		if ticker then Tickers[ticker] = nil end
+		row:Destroy()
+	end
+	go(o.Value == nil or Settings.ReduceMotion)
+	return obj
+end
+
+function SectionAPI:AddStats(o)
+	if type(o) ~= "table" then o = { o } end
+	local section, items = self, type(o.Items) == "table" and o.Items or o
+	local wide, GAP = Extra.Room(self), 7
+	local cols = math.clamp(math.floor(tonumber(o.Columns) or 2), 1, 4)
+	if wide / cols < 84 then cols = math.max(math.floor(wide / 84), 1) end
+	local tall = math.clamp(tonumber(o.Height) or 62, 48, 120)
+	local w = math.floor((wide - GAP * (cols - 1)) / cols)
+	local holder = New("Frame", { Size = UDim2.new(1, 0, 0, 0), LayoutOrder = nextOrder(self), BackgroundTransparency = 1, Parent = self.Card })
+	local tiles, byName = {}, {}
+	local obj = { Type = "Stats", Tiles = tiles }
+
+	local function build(item, i)
+		if type(item) ~= "table" then item = { Source = item } end
+		local source = Extra.SourceOf(item.Source, "AddStats")
+		local words = source ~= nil and source.Words == true or type(item.Value) == "string"
+		local name = tostring(item.Name or source and source.Name or "Stat")
+		local unit = item.Unit ~= nil and tostring(item.Unit) or source and source.Unit or ""
+		local form = item.Format or source and source.Format
+		local hue = Extra.Hue(item.Color, "AddStats")
+		local x, y = (i - 1) % cols, math.floor((i - 1) / cols)
+		local box = New("Frame", {
+			Position = UDim2.fromOffset(x * (w + GAP), y * (tall + GAP)), Size = UDim2.fromOffset(x == cols - 1 and wide - x * (w + GAP) or w, tall), Bind = { BackgroundColor3 = "Element" }, Parent = holder,
+		})
+		Corner(box, 9)
+		Shade(box, 0.16)
+		HoverRow(box, Rim(box, 0.78, 0.94, RIM_IDLE))
+		local icon = item.Icon or source and source.Icon
+		local art = type(icon) == "string" and DrawIcon(box, icon, 13, WHITE) or nil
+		if icon and not art then Report("AddStats", "unknown icon '" .. tostring(icon) .. "' (Nyx.Icons lists them all)") end
+		if art then
+			art.Holder.Position = UDim2.fromOffset(12, 11)
+			Extra.Recolored(art.Holder, function() art:Paint(hue(0.2):Lerp(WHITE, 0.2)) end)
+		end
+		local label = New("TextLabel", {
+			Text = name, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(art and 31 or 12, 10), Size = UDim2.new(1, art and -40 or -22, 0, 15),
+			Bind = { TextColor3 = "SubText" }, Parent = box,
+		})
+		Extra.Words(label, "Names", "Text", item.TextColor or o.TextColor)
+		local bottom = New("Frame", { Position = UDim2.new(0, 12, 1, -34), Size = UDim2.new(1, -22, 0, 24), BackgroundTransparency = 1, Parent = box })
+		local lay = List(bottom, 4, true)
+		lay.VerticalAlignment = Enum.VerticalAlignment.Center
+		local big = New("TextLabel", {
+			Text = "", FontFace = Fonts.Heavy, TextSize = words and 15 or 20, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, AutomaticSize = words and Enum.AutomaticSize.None or Enum.AutomaticSize.X,
+			Size = words and UDim2.fromScale(1, 1) or UDim2.fromScale(0, 1), LayoutOrder = 1, Parent = bottom,
+		})
+		Extra.Words(big, "Values", "Value", item.ValueColor or o.ValueColor)
+		if unit ~= "" then
+			New("TextLabel", { Text = unit, TextSize = 12, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, -5), TextYAlignment = Enum.TextYAlignment.Bottom, LayoutOrder = 2, Bind = { TextColor3 = "Muted" }, Parent = bottom })
+		end
+		local trend = item.Trend
+		if trend == nil then trend = o.Trend ~= false and source ~= nil and (source == Extra.Sources.fps or source == Extra.Sources.ping or source == Extra.Sources.memory) end
+		local sticks, past = {}, {}
+		if trend and not words and w >= 128 and Settings.Performance ~= "Low" then
+			local strip = New("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -13), Size = UDim2.fromOffset(43, 18), BackgroundTransparency = 1, Parent = box })
+			NonInteract(strip)
+			for k = 1, 9 do
+				sticks[k] = New("Frame", {
+					AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, (k - 1) * 5, 1, 0), Size = UDim2.fromOffset(3, 2), BackgroundTransparency = 0.75 - 0.07 * k, Parent = strip,
+				})
+				Corner(sticks[k], 1.5)
+			end
+			Extra.Recolored(strip, function()
+				for k, s in ipairs(sticks) do s.BackgroundColor3 = hue(k / #sticks) end
+			end)
+		end
+		local tile = { Name = name, Source = source, Value = nil, Words = words, Roll = nil }
+		local function write(v)
+			local text
+			if type(form) == "function" then
+				local ok, s = pcall(form, v)
+				text = ok and tostring(s) or "-"
+			else
+				text = v == nil and "-" or Extra.Figure(v)
+			end
+			if big.Text ~= text then big.Text = text end
+		end
+		tile.Roll = Proxy({ V = 0 }, function(v) if type(tile.Value) == "number" then write(v.V) end end)
+		function tile.Set(v, quick)
+			local was = tile.Value
+			tile.Value = v
+			if type(v) == "number" and type(was) == "number" and not quick and not source and not Settings.ReduceMotion then
+				local whole = v == math.floor(v) and was == math.floor(was)
+				if whole and not form then tile.Roll.V = was end
+				Spring(tile.Roll, { V = v }, Presets.Smooth)
+			else
+				if type(v) == "number" then Snap(tile.Roll, { V = v }) end
+				write(v)
+			end
+			if #sticks == 0 or type(v) ~= "number" then return end
+			past[#past + 1] = v
+			if #past > #sticks then table.remove(past, 1) end
+			local most = 0
+			for _, p in ipairs(past) do most = math.max(most, p) end
+			for k, s in ipairs(sticks) do
+				local p = past[#past - #sticks + k]
+				Spring(s, { Size = UDim2.fromOffset(3, p and most > 0 and math.max(18 * p / most, 2) or 2) }, Presets.Smooth)
+			end
+		end
+		tile.Set(source and source.Read() or item.Value, true)
+		tiles[#tiles + 1], byName[string.lower(name)] = tile, tile
+		return tile
+	end
+	for i, item in ipairs(items) do build(item, i) end
+	holder.Size = UDim2.new(1, 0, 0, math.max(math.ceil(#tiles / cols), 1) * (tall + GAP) - GAP)
+
+	local acc, every = 0, math.max(tonumber(o.Every) or 1, 0.1)
+	local ticker
+	ticker = function(dt)
+		if not holder.Parent then
+			Tickers[ticker] = nil
+			return
+		end
+		acc = acc + dt
+		if acc < every or not Extra.InView(section, holder) then return end
+		acc = 0
+		for _, t in ipairs(tiles) do
+			if t.Source then t.Set(t.Source.Read()) end
+		end
+	end
+	Tickers[ticker] = true
+	local function find(which)
+		local t = type(which) == "number" and tiles[which] or byName[string.lower(tostring(which))]
+		if not t then Report("AddStats", "there's no stat called \"" .. tostring(which) .. "\"") end
+		return t
+	end
+	function obj:Set(which, v)
+		local t = find(which)
+		if t then t.Set(v) end
+		return self
+	end
+	function obj:Get(which)
+		local t = find(which)
+		return t and t.Value or nil
+	end
+	function obj:Destroy()
+		Tickers[ticker] = nil
+		holder:Destroy()
+	end
+	return obj
+end
+
+function SectionAPI:AddChart(o)
+	if type(o) ~= "table" then o = { Name = o } end
+	local kind = string.lower(tostring(o.Type or "Donut"))
+	if kind ~= "donut" and kind ~= "bars" then
+		Report("AddChart", "Type should be \"Donut\" or \"Bars\", not " .. tostring(o.Type))
+		kind = "donut"
+	end
+	local donut = kind == "donut"
+	local row, rim = Row(self, 60)
+	local title = Extra.ChartHead(row, o, tostring(o.Name or "Chart"), 9)
+	local head = o.Description and 53 or 36
+	local body = New("Frame", { Position = UDim2.fromOffset(14, head), Size = UDim2.new(1, -28, 1, -head - 12), BackgroundTransparency = 1, Parent = row })
+	local base = Extra.Hue(o.Color, "AddChart")
+	local size = math.floor(math.clamp(tonumber(o.Size) or 92, 60, 180) / 2 + 0.5) * 2
+	local thick = math.clamp(tonumber(o.Thickness) or math.floor(size / 7), 4, math.floor(size / 3))
+	local unit = o.Unit and " " .. tostring(o.Unit) or ""
+	local data, parts, ends, sum, tint = {}, {}, nil, 0, nil
+	local under = donut and Extra.Room(self) - 28 - size - 16 < 130
+	local obj = { Type = "Chart", Total = 0 }
+
+	local function read(list)
+		local out = {}
+		for k, v in pairs(type(list) == "table" and list or {}) do
+			if type(v) == "table" then
+				out[#out + 1] = { Name = tostring(v.Name or v[1] or k), Value = math.max(tonumber(v.Value or v[2]) or 0, 0), Color = v.Color, At = type(k) == "number" and k or 999 }
+			else
+				out[#out + 1] = { Name = tostring(k), Value = math.max(tonumber(v) or 0, 0), Color = nil, At = type(k) == "number" and k or 999 }
+			end
+		end
+		table.sort(out, function(a, b)
+			if a.At ~= b.At then return a.At < b.At end
+			if a.Value ~= b.Value then return a.Value > b.Value end
+			return a.Name < b.Name
+		end)
+		while #out > 8 do
+			local last = table.remove(out)
+			out[8].Name, out[8].Color = "Other", nil
+			out[8].Value = out[8].Value + last.Value
+		end
+		return out
+	end
+	local function toneOf(i)
+		local d = data[i]
+		if d.Color ~= nil then return Extra.Hue(d.Color, "AddChart")(0.5) end
+		local c = base(#data > 1 and (i - 1) / (#data - 1) or 0)
+		return i % 2 == 0 and c:Lerp(WHITE, 0.22) or c
+	end
+	local function share(v) return sum > 0 and v / sum or 0 end
+	local function words(d)
+		if type(o.Format) == "function" then
+			local ok, s = pcall(o.Format, d.Value, share(d.Value), d.Name)
+			return ok and tostring(s) or "-"
+		end
+		if donut and o.Percent ~= false or o.Percent == true then return math.floor(share(d.Value) * 100 + 0.5) .. "%" end
+		return Extra.Figure(d.Value) .. unit
+	end
+	local function build()
+		for _, c in ipairs(body:GetChildren()) do c:Destroy() end
+		local mine = {}
+		parts, ends = mine, nil
+		local n = #data
+		local tall = donut and (under and size + 10 + n * 20 or math.max(size, n * 20)) or math.max(n * 32 - 6, 20)
+		row.Size = UDim2.new(1, 0, 0, head + tall + 14)
+		if donut then
+			local ring = New("Frame", { AnchorPoint = under and Vector2.new(0.5, 0) or Vector2.new(0, 0.5), Position = under and UDim2.fromScale(0.5, 0) or UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, Parent = body })
+			local back = New("Frame", { Position = UDim2.fromOffset(thick, thick), Size = UDim2.new(1, -2 * thick, 1, -2 * thick), BackgroundTransparency = 1, Parent = ring })
+			Corner(back, "full")
+			New("UIStroke", { Thickness = thick, Transparency = 0.25, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Bind = { Color = "Background" }, Parent = back })
+			local center = New("TextLabel", {
+				Text = "", FontFace = Fonts.Heavy, TextSize = math.floor(size * 0.2 + 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -2 * thick - 4, 0, size / 2),
+				TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 40, Parent = ring,
+			})
+			Extra.Words(center, "Values", "Value", o.ValueColor)
+			parts.Center = center
+			local init = {}
+			for i = 1, n do
+				init["E" .. i] = 0
+				parts[i] = { Gap = Extra.Sweep(ring, thick, "full", 2 * (n - i) + 2), Arc = Extra.Sweep(ring, thick, "full", 2 * (n - i) + 3) }
+			end
+			ends = Proxy(init, function(v)
+				for i = 1, n do
+					local from, to = i > 1 and v["E" .. (i - 1)] or 0, v["E" .. i]
+					local gap = n > 1 and to - from > 5 and 3 or 0
+					mine[i].Gap.Turn(to)
+					mine[i].Arc.Turn(to - from < 0.3 and 0 or to - gap)
+				end
+			end)
+		end
+		for i, d in ipairs(data) do
+			local p = parts[i] or { Fill = nil }
+			parts[i] = p
+			local line = New("Frame", {
+				Position = under and UDim2.fromOffset(0, size + 10 + (i - 1) * 20) or donut and UDim2.new(0, size + 16, 0.5, (i - 1) * 20 - n * 10) or UDim2.fromOffset(0, (i - 1) * 32),
+				Size = UDim2.new(1, donut and not under and -size - 16 or 0, 0, donut and 20 or 26), BackgroundTransparency = 1, Parent = body,
+			})
+			local x = 0
+			if donut then
+				p.Dot = New("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(8, 8), Parent = line })
+				Corner(p.Dot, "full")
+				x = 15
+			end
+			New("TextLabel", {
+				Text = d.Name, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -x - 52, 0, donut and 20 or 15),
+				Bind = { TextColor3 = "SubText" }, Parent = line,
+			})
+			p.Say = New("TextLabel", {
+				Text = words(d), FontFace = Fonts.Bold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(donut and 48 or 80, donut and 20 or 15), Parent = line,
+			})
+			if not donut then
+				local track = New("Frame", { Position = UDim2.fromOffset(0, 19), Size = UDim2.new(1, 0, 0, 6), Bind = { BackgroundColor3 = "Background" }, Parent = line })
+				Corner(track, "full")
+				p.Fill = New("Frame", { Size = UDim2.fromScale(0, 1), Parent = track })
+				Corner(p.Fill, "full")
+			end
+		end
+		tint()
+	end
+	function tint()
+		for i in ipairs(data) do
+			local p, c = parts[i], toneOf(i)
+			if p.Arc then
+				p.Arc.Paint(c)
+				p.Gap.Paint(Theme.Element)
+			end
+			if p.Dot then p.Dot.BackgroundColor3 = c end
+			if p.Fill then p.Fill.BackgroundColor3 = c end
+		end
+	end
+	local function show(instant)
+		local move = instant and Snap or Spring
+		local most, run = tonumber(o.Max) or 0, 0
+		for _, d in ipairs(data) do most = math.max(most, d.Value) end
+		local to = {}
+		for i, d in ipairs(data) do
+			run = run + d.Value
+			to["E" .. i] = share(run) * 360
+			parts[i].Say.Text = words(d)
+			if parts[i].Fill then move(parts[i].Fill, { Size = UDim2.fromScale(most > 0 and d.Value / most or 0, 1) }, Presets.Smooth) end
+		end
+		if ends and #data > 0 then move(ends, to, Presets.Smooth) end
+		if parts.Center then parts.Center.Text = o.Center ~= nil and tostring(o.Center) or Extra.Figure(sum) end
+	end
+	function obj:Set(list)
+		local fresh = read(list)
+		local same = #fresh == #data
+		for i, d in ipairs(fresh) do same = same and data[i].Name == d.Name end
+		data, sum = fresh, 0
+		for _, d in ipairs(data) do sum = sum + d.Value end
+		self.Total = sum
+		if not same or not parts[1] then build() end
+		show(Settings.ReduceMotion)
+		return self
+	end
+	function obj:Get()
+		local out = {}
+		for i, d in ipairs(data) do out[i] = { Name = d.Name, Value = d.Value } end
+		return out
+	end
+	function obj:SetText(t) title.Text = tostring(t) end
+	function obj:Destroy() row:Destroy() end
+	obj:Set(o.Data)
+	Extra.Recolored(row, function() tint() end)
+	HoverRow(row, rim)
+	return obj
+end
+
+function Extra.Picture(v, where, ready)
+	if v == nil or v == false or v == "" then return "" end
+	if type(v) == "number" or type(v) == "string" and v:match("^%d+$") then return "rbxassetid://" .. (type(v) == "number" and string.format("%.0f", v) or v) end
+	if type(v) == "string" then
+		local low = string.lower(v)
+		if low == "avatar" then return LocalPlayer and "rbxthumb://type=AvatarHeadShot&id=" .. string.format("%.0f", LocalPlayer.UserId) .. "&w=150&h=150" or "" end
+		if low == "game" then return "rbxthumb://type=GameIcon&id=" .. string.format("%.0f", tonumber(game.GameId) or 0) .. "&w=150&h=150" end
+		if low == "banner" then return "rbxthumb://type=GameThumbnail&id=" .. string.format("%.0f", tonumber(game.PlaceId) or 0) .. "&w=768&h=432" end
+		if low:find("^rbx") then return v end
+		local emoji = Extra.EmojiOf(v)
+		if emoji then
+			local now = ""
+			Extra.EmojiImage(emoji, function(image)
+				now = image or now
+				if ready then ready(now) end
+			end)
+			return now
+		end
+	end
+	Report(where, "'" .. tostring(v) .. "' isn't an image id, a Discord emoji, \"Avatar\", \"Game\" or \"Banner\"")
+	return ""
+end
+
+function SectionAPI:AddImage(o)
+	if type(o) ~= "table" then o = { Image = o } end
+	local tall = math.clamp(tonumber(o.Height) or 130, 24, 500)
+	local press = type(o.Callback) == "function"
+	local row, rim = Row(self, tall, press)
+	local corner = tonumber(o.Corner) or 9
+	row:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, math.floor(corner * Settings.Roundness + 0.5))
+	if o.Background == false then
+		row.BackgroundTransparency = 1
+		rim.Enabled = false
+	end
+	local img = New("ImageLabel", {
+		BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ScaleType = string.lower(tostring(o.Fit or "Crop")) == "fit" and Enum.ScaleType.Fit or Enum.ScaleType.Crop,
+		ImageTransparency = math.clamp(tonumber(o.Transparency) or 0, 0, 1), Parent = row,
+	})
+	NonInteract(img)
+	Corner(img, corner)
+	if o.Color ~= nil then
+		local hue = Extra.Hue(o.Color, "AddImage")
+		Extra.Recolored(img, function() img.ImageColor3 = hue(0.5) end)
+	end
+	local function show(v)
+		img.Image = Extra.Picture(v, "AddImage", function(image)
+			if img.Parent then img.Image = image end
+		end)
+	end
+	show(o.Image)
+	local title, note, dim
+	if o.Name or o.Description then
+		dim = New("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, math.min(tall, 76)), BackgroundColor3 = BLACK, ZIndex = 2, Parent = row })
+		NonInteract(dim)
+		Corner(dim, corner)
+		New("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.35, 0.7), nkp(1, 0.2) }), Parent = dim })
+		title, note = Extra.ChartHead(row, o, tostring(o.Name or ""), 0)
+		title.FontFace, title.ZIndex = Fonts.Bold, 3
+		title.Position, title.Size = UDim2.new(0, 14, 1, note and -44 or -28), UDim2.new(1, -28, 0, 18)
+		if note then note.Position, note.Size, note.ZIndex = UDim2.new(0, 14, 1, -26), UDim2.new(1, -28, 0, 15), 3 end
+	end
+	HoverRow(row, rim)
+	if press then
+		row.MouseButton1Click:Connect(Tap(Guard(function()
+			if Extra.Used then Extra.Used({ Name = o.Name, Track = o.Track }) end
+			o.Callback()
+		end, "callback of the image")))
+	end
+	local obj = { Type = "Image" }
+	function obj:Set(v)
+		show(v)
+		return self
+	end
+	function obj:SetText(t)
+		if title then title.Text = tostring(t) end
+	end
+	function obj:SetDescription(t)
+		if note then note.Text = tostring(t) end
+	end
+	function obj:Destroy() row:Destroy() end
+	return obj
+end
+
+function Extra.Hello(section, o)
+	local row, rim = Row(section, 74)
+	local face = New("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0), Size = UDim2.fromOffset(50, 50), Bind = { BackgroundColor3 = "Hover" }, Parent = row })
+	Corner(face, 14)
+	local img = New("ImageLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ScaleType = Enum.ScaleType.Crop, Image = Extra.Picture(o.Image or "Avatar", "AddDashboard"), Parent = face })
+	Corner(img, 14)
+	local edge = New("UIStroke", { Thickness = 1.5, Color = WHITE, Parent = face })
+	Palette.Paint(New("UIGradient", { Rotation = 45, Parent = edge }), 0.3)
+	local hour = os.date("*t").hour
+	local hi = hour < 5 and "Good night" or hour < 12 and "Good morning" or hour < 18 and "Good afternoon" or "Good evening"
+	local title = New("TextLabel", {
+		Text = tostring(o.Greeting or (Extra.Room(section) < 250 and "Hi" or hi) .. ", " .. (LocalPlayer and LocalPlayer.DisplayName or "Player")), FontFace = Fonts.Bold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.new(0, 74, 0.5, -19), Size = UDim2.new(1, -86, 0, 19), Parent = row,
+	})
+	Extra.Words(title, "Headings", "Title", o.TitleColor)
+	local sub = New("TextLabel", {
+		Text = tostring(o.Message or ""), TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.new(0, 74, 0.5, 2), Size = UDim2.new(1, -86, 0, 16),
+		Bind = { TextColor3 = "SubText" }, Parent = row,
+	})
+	Extra.Words(sub, "Content", "Text", o.TextColor)
+	if not o.Message then
+		Spawn(function()
+			local name = Extra.PlaceName()
+			if sub.Parent then sub.Text = name and "Playing " .. name or "Glad you're here" end
+		end)
+	end
+	HoverRow(row, rim)
+end
+
+function Extra.Dashboard(tab, o)
+	if type(o) ~= "table" then o = {} end
+	local show = type(o.Show) == "table" and o.Show or { "Welcome", "Session", "FPS", "Ping" }
+	local out = {}
+	local makers = {
+		welcome = function()
+			out.Welcome = tab:AddSection({ Name = o.Name or "Welcome", Icon = "sparkles" })
+			Extra.Hello(out.Welcome, o)
+			if o.Stats then out.Stats = out.Welcome:AddStats(o.Stats) end
+		end,
+		fps = function()
+			out.Performance = tab:AddSection({ Name = "Performance", Icon = "activity" })
+			out.FPS = out.Performance:AddGraph({ Source = "FPS", Name = "Frame rate", Color = o.Color })
+			out.FPSRing = out.Performance:AddRing({
+				Source = "FPS", Name = "Right now", Description = "Out of " .. Extra.Figure(tonumber(o.TargetFPS) or 60) .. " fps", Max = tonumber(o.TargetFPS) or 60, Color = o.Color,
+			})
+		end,
+		ping = function()
+			out.Connection = tab:AddSection({ Name = "Connection", Icon = "wifi" })
+			out.Ping = out.Connection:AddGraph({ Source = "Ping", Name = "Ping", Type = "Bars", Color = o.Color })
+		end,
+		session = function()
+			out.Overview = tab:AddSection({ Name = "Session", Icon = "clock" })
+			out.Session = out.Overview:AddStats({ { Source = "Session", Name = "Playing for" }, { Source = "Players" }, { Source = "Memory" }, { Source = "Executor" }, Color = o.Color })
+		end,
+	}
+	for _, name in ipairs(show) do
+		local make = makers[string.lower(tostring(name))]
+		if make then make() else Report("AddDashboard", "Show doesn't know \"" .. tostring(name) .. "\". Use Welcome, Session, FPS or Ping") end
+	end
+	return out
+end
+
 function Extra.KeyTimeBar(parent, order, tall)
 	local track = New("Frame", { Name = "Bar", Size = UDim2.new(1, 0, 0, tall), LayoutOrder = order, Bind = { BackgroundColor3 = "Background" }, Parent = parent })
 	Corner(track, "full")
@@ -5996,7 +7027,7 @@ function Extra.Plain(list)
 		end
 	end
 end
-Extra.Plain({ "AddLabel", "AddParagraph", "AddDivider", "AddProgress", "AddKeyTime" })
+Extra.Plain({ "AddLabel", "AddParagraph", "AddDivider", "AddProgress", "AddKeyTime", "AddGraph", "AddRing", "AddStats", "AddChart", "AddImage" })
 
 for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider", "AddDropdown", "AddTextbox", "AddKeybind", "AddColorPicker", "AddIconPicker" }) do
 	local build = SectionAPI[method]
@@ -11212,6 +12243,74 @@ function Extra.HushToasts(on)
 	if notifGui then notifGui.Enabled = not on end
 end
 
+Extra.ToastLooks = { classic = "Classic", card = "Card", compact = "Compact" }
+Extra.ToastTimers = { auto = "Auto", bar = "Bar", outline = "Outline", seconds = "Seconds", ring = "Ring", none = "None" }
+
+function Extra.ToastWord(list, v, what, names)
+	if v == nil then return nil end
+	if v == false then v = "None" end
+	local word = list[string.lower(tostring(v))]
+	if not word then Report("Notifications", what .. " should be " .. names .. ", not " .. tostring(v)) end
+	return word
+end
+
+function Extra.ToastStyle(o)
+	local rules = Settings.Notifications
+	local looks, timers = "\"Classic\", \"Card\" or \"Compact\"", "\"Bar\", \"Outline\", \"Seconds\", \"Ring\", \"None\" or \"Auto\""
+	local look = Extra.ToastWord(Extra.ToastLooks, o.Look, "Look", looks) or Extra.ToastLooks[string.lower(tostring(rules.Look))] or "Classic"
+	local timer = Extra.ToastWord(Extra.ToastTimers, o.Timer, "Timer", timers) or Extra.ToastTimers[string.lower(tostring(rules.Timer))] or "Auto"
+	if timer == "Auto" then timer = look == "Classic" and "Bar" or "Outline" end
+	return look, timer
+end
+
+function Extra.Sweep(parent, thick, corner, z)
+	local api = { Clips = {}, Lines = {}, Turns = {} }
+	local cut = NumberSequence.new({ nkp(0, 0), nkp(0.496, 0), nkp(0.504, 1), nkp(1, 1) })
+	for side = 1, 2 do
+		local clip = New("Frame", {
+			Size = UDim2.fromScale(0.5, 1), Position = UDim2.fromScale(side == 1 and 0.5 or 0, 0), BackgroundTransparency = 1, ClipsDescendants = true,
+			Visible = false, ZIndex = z or 1, Parent = parent,
+		})
+		NonInteract(clip)
+		local face = New("Frame", {
+			Size = UDim2.new(2, -2 * thick, 1, -2 * thick), Position = UDim2.new(side == 1 and -1 or 0, thick, 0, thick), BackgroundTransparency = 1, Parent = clip,
+		})
+		if corner == "full" then Corner(face, "full") else New("UICorner", { CornerRadius = UDim.new(0, math.max(corner - thick, 0)), Parent = face }) end
+		local line = New("UIStroke", { Thickness = thick, Color = WHITE, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = face })
+		api.Clips[side], api.Lines[side] = clip, line
+		api.Turns[side] = New("UIGradient", { Transparency = cut, Rotation = side == 1 and 0 or 180, Parent = line })
+	end
+	function api.Turn(angle)
+		angle = math.clamp(angle, 0, 360)
+		api.Clips[1].Visible = angle > 0.4
+		api.Clips[2].Visible = angle > 180.4
+		api.Turns[1].Rotation = math.min(angle, 180)
+		api.Turns[2].Rotation = math.max(angle, 180)
+	end
+	function api.Paint(color) api.Lines[1].Color, api.Lines[2].Color = color, color end
+	return api
+end
+
+function Extra.EdgeAngle(part, w, h)
+	local s = math.clamp(part, 0, 1) * 2 * (w + h)
+	local x, y
+	if s <= w / 2 then
+		x, y = s, -h / 2
+	elseif s <= w / 2 + h then
+		x, y = w / 2, s - w / 2 - h / 2
+	elseif s <= w * 1.5 + h then
+		x, y = w - (s - h), h / 2
+	elseif s <= w * 1.5 + 2 * h then
+		x, y = -w / 2, h / 2 - (s - w * 1.5 - h)
+	else
+		x, y = s - 2 * (w + h), -h / 2
+	end
+	local angle = math.deg(math.atan2(x / w, -y / h))
+	if angle < 0 then angle = angle + 360 end
+	if part >= 1 then angle = 360 end
+	return angle
+end
+
 local function toastShell(color)
 	ensureNotifHolder()
 	notifHolder.Visible = true
@@ -11224,11 +12323,11 @@ local function toastShell(color)
 		Size = UDim2.new(1, 0, 0, 64), Position = UDim2.fromOffset(46 * notifSide(), 0), ClipsDescendants = true,
 		BackgroundTransparency = 0.04, Bind = { BackgroundColor3 = "Background" }, Parent = sh.wrap,
 	})
-	Corner(sh.toast, 14)
+	sh.corners = { Corner(sh.toast, 14) }
 	Shade(sh.toast, 0.3)
 	sh.wash = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = color, Parent = sh.toast })
 	NonInteract(sh.wash)
-	Corner(sh.wash, 14)
+	sh.corners[2] = Corner(sh.wash, 14)
 	sh.washG = New("UIGradient", {
 		Rotation = 12, Transparency = NumberSequence.new({ nkp(0, 0.8), nkp(0.32, 0.94), nkp(1, 1) }), Parent = sh.wash,
 	})
@@ -11245,6 +12344,7 @@ local function toastShell(color)
 		BackgroundColor3 = color, BackgroundTransparency = 0.2, Parent = sh.toast,
 	})
 	NonInteract(spine)
+	sh.spine = spine
 	Corner(spine, "full")
 	New("UIGradient", {
 		Rotation = 90, Color = ColorSequence.new(color:Lerp(WHITE, 0.45), color),
@@ -11259,13 +12359,14 @@ local function toastShell(color)
 	sh.inner = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = sh.toast,
 	})
-	Pad(sh.inner, 20, 14, 14, 22)
+	sh.pad = Pad(sh.inner, 20, 14, 14, 22)
 
 	local track = New("Frame", {
 		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 20, 1, -10), Size = UDim2.new(1, -34, 0, 2),
 		BackgroundColor3 = WHITE, BackgroundTransparency = 0.93, Parent = sh.toast,
 	})
 	Corner(track, "full")
+	sh.track = track
 	sh.prog = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = color, Parent = track })
 	Corner(sh.prog, "full")
 	New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 0.75), nkp(1, 0) }), Parent = sh.prog })
@@ -11281,7 +12382,7 @@ local function toastShell(color)
 		Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.88, ZIndex = 4, Parent = sh.toast,
 	})
 	NonInteract(gloss)
-	Corner(gloss, 14)
+	sh.corners[3] = Corner(gloss, 14)
 	sh.glossG = New("UIGradient", {
 		Rotation = 14, Offset = Vector2.new(-1, 0),
 		Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.38, 1), nkp(0.5, 0.2), nkp(0.62, 1), nkp(1, 1) }),
@@ -11335,7 +12436,7 @@ local function launchToast(sh, dur, onEnter, onTick)
 			return
 		end
 		if not hovered then remaining = remaining - dt end
-		sh.prog.Size = UDim2.new(math.clamp(remaining / dur, 0, 1), 0, 1, 0)
+		if sh.tick then sh.tick(math.clamp(remaining / dur, 0, 1), math.max(remaining, 0)) else sh.prog.Size = UDim2.new(math.clamp(remaining / dur, 0, 1), 0, 1, 0) end
 		if onTick then onTick(dt) end
 		if remaining <= 0 then dismiss() end
 	end
@@ -11364,6 +12465,59 @@ local function launchToast(sh, dur, onEnter, onTick)
 end
 
 
+Extra.Inbox = { List = {}, Unread = 0, Views = {} }
+
+function Extra.InboxTell(fresh)
+	for view in pairs(Extra.Inbox.Views) do view(fresh) end
+end
+
+function Extra.InboxAdd(o, old)
+	if o.Keep == false then return nil end
+	local box, list = Extra.Inbox, Extra.Inbox.List
+	local most = math.max(math.floor(tonumber(Settings.Notifications.History) or 50), 0)
+	if Settings.Notifications.History == false or most == 0 then return nil end
+	local entry = old or { Title = nil, Content = nil, Rich = false, Type = "info", Icon = nil, At = 0, Count = 0, Unread = false }
+	for i, one in ipairs(list) do
+		if one == entry then
+			table.remove(list, i)
+			break
+		end
+	end
+	local kind = string.lower(tostring(o.Type or "info"))
+	entry.Title, entry.Content, entry.Rich = o.Title and tostring(o.Title) or nil, o.Content and tostring(o.Content) or nil, o.RichText == true
+	entry.Type, entry.Icon, entry.At, entry.Count = kind, type(o.Icon) == "string" and o.Icon or nil, os.time(), entry.Count + 1
+	if not entry.Unread then box.Unread = box.Unread + 1 end
+	entry.Unread = true
+	table.insert(list, 1, entry)
+	while #list > most do
+		if list[#list].Unread then box.Unread = box.Unread - 1 end
+		list[#list] = nil
+	end
+	Extra.InboxTell(true)
+	return entry
+end
+
+function Extra.InboxRead()
+	local box = Extra.Inbox
+	if box.Unread == 0 then return end
+	for _, e in ipairs(box.List) do e.Unread = false end
+	box.Unread = 0
+	Extra.InboxTell(false)
+end
+
+function Library:GetNotifications()
+	local out = {}
+	for i, e in ipairs(Extra.Inbox.List) do
+		out[i] = { Title = e.Title, Content = e.Content, Type = e.Type, Icon = e.Icon, Time = e.At, Count = e.Count, Unread = e.Unread }
+	end
+	return out
+end
+
+function Library:ClearNotifications()
+	Extra.Inbox.List, Extra.Inbox.Unread = {}, 0
+	Extra.InboxTell(false)
+end
+
 function Library:Notify(o)
 	if Extra.Stopped then return { Dismiss = function() end } end
 	if type(o) == "string" then o = { Content = o } end
@@ -11376,13 +12530,14 @@ function Library:Notify(o)
 				local item = list == toasts.Live and one.Item or one
 				if item and item.Same == same then
 					item.Count, item.Options = item.Count + 1, o
+					item.Entry = Extra.InboxAdd(o, item.Entry)
 					if item.Shell then item.Shell.again(item.Count, Extra.ToastTime(o)) end
 					return item.Handle
 				end
 			end
 		end
 	end
-	local item = { Options = o, Same = same, Count = 1, Shell = nil, Handle = nil }
+	local item = { Options = o, Same = same, Count = 1, Shell = nil, Handle = nil, Entry = Extra.InboxAdd(o, nil) }
 	item.Handle = {
 		Dismiss = function()
 			if item.Shell then
@@ -11410,6 +12565,153 @@ function Extra.ToastTime(o)
 	return math.max(tonumber(o.Duration) or tonumber(Settings.Notifications.Duration) or 4.5, 0.5)
 end
 
+function Extra.ToastRing(sh, host, color, size)
+	local holder = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, Parent = host,
+	})
+	NonInteract(holder)
+	local ring = Extra.Sweep(holder, 2, "full")
+	ring.Paint(color:Lerp(WHITE, 0.15))
+	ring.Turn(360)
+	sh.tick = function(part) ring.Turn(part * 360) end
+end
+
+function Extra.ToastClock(sh, timer, color, corner)
+	if timer == "Bar" then return end
+	sh.track.Visible = false
+	sh.pad.PaddingBottom = UDim.new(0, 14)
+	sh.tick = function() end
+	if timer == "Outline" then
+		local round = corner == "full" and "full" or math.floor(corner * Settings.Roundness + 0.5)
+		local edge = Extra.Sweep(sh.toast, 2, round, 3)
+		edge.Paint(color:Lerp(WHITE, 0.12))
+		edge.Turn(360)
+		sh.tick = function(part)
+			local size = sh.toast.AbsoluteSize
+			if size.X < 1 or size.Y < 1 then return end
+			edge.Turn(Extra.EdgeAngle(part, size.X, size.Y))
+		end
+	elseif timer == "Seconds" then
+		sh.chip = New("Frame", {
+			AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -22, 0, -1), Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X,
+			Bind = { BackgroundColor3 = "Element" }, Parent = sh.inner,
+		})
+		Corner(sh.chip, "full")
+		Pad(sh.chip, 8, 0, 8, 0)
+		local left = New("TextLabel", {
+			Text = "", FontFace = Fonts.Bold, TextSize = 11, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), Bind = { TextColor3 = "SubText" }, Parent = sh.chip,
+		})
+		sh.tick = function(_, seconds)
+			local text = math.max(math.ceil(seconds - 0.02), 0) .. "s"
+			if left.Text ~= text then left.Text = text end
+		end
+	end
+end
+
+function Extra.ToastPlain(sh, item, kind, color, look, timer, launch)
+	local o = item.Options
+	local light, small = color:Lerp(WHITE, 0.2), look == "Compact"
+	local glyphs = { info = "info", success = "check-circle-2", warning = "alert-triangle", error = "x-circle" }
+	sh.spine.Visible = false
+	sh.washG.Transparency = NumberSequence.new({ nkp(0, 0.93), nkp(0.5, 0.98), nkp(1, 1) })
+	sh.rimG.Color = ColorSequence.new(WHITE)
+	sh.rimG.Transparency = NumberSequence.new({ nkp(0, 0.86), nkp(1, 0.9) })
+	Extra.ToastClock(sh, timer, color, small and "full" or 14)
+	local low = timer == "Bar" and 18 or 13
+	if small then
+		for _, c in ipairs(sh.corners) do c.CornerRadius = UDim.new(1, 0) end
+		sh.pad.PaddingLeft, sh.pad.PaddingRight, sh.pad.PaddingTop, sh.pad.PaddingBottom = UDim.new(0, 14), UDim.new(0, 16), UDim.new(0, 0), UDim.new(0, 0)
+		sh.track.Position, sh.track.Size = UDim2.new(0, 24, 1, -4), UDim2.new(1, -48, 0, 2)
+	else
+		sh.pad.PaddingLeft, sh.pad.PaddingTop, sh.pad.PaddingBottom = UDim.new(0, 13), UDim.new(0, 13), UDim.new(0, low)
+		sh.track.Position, sh.track.Size = UDim2.new(0, 14, 1, -8), UDim2.new(1, -28, 0, 2)
+	end
+
+	local px = small and 22 or 38
+	local body = New("Frame", { Size = UDim2.new(1, 0, 0, small and 42 or 38), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = sh.inner })
+	local tile = New("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(px, px), BackgroundColor3 = color,
+		BackgroundTransparency = small and 1 or 0.84, Parent = body,
+	})
+	Corner(tile, timer == "Ring" and "full" or 10)
+	local pop = New("UIScale", { Scale = 0.6, Parent = tile })
+	local icon = type(o.Icon) == "string" and o.Icon ~= "" and o.Icon or nil
+	local size = small and 17 or 18
+	if icon and icon:find("rbxasset") then
+		New("ImageLabel", {
+			Image = icon, BackgroundTransparency = 1, Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			ImageColor3 = light, Parent = tile,
+		})
+	else
+		if icon and not IconData[icon] then
+			Report("Nyx:Notify()", "unknown icon '" .. icon .. "' (Nyx.Icons lists them all)")
+			icon = nil
+		end
+		local ic = DrawIcon(tile, icon or glyphs[kind], size, light)
+		ic.Holder.AnchorPoint, ic.Holder.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+	end
+	if timer == "Ring" then Extra.ToastRing(sh, tile, color, small and 28 or 46) end
+
+	local words = tostring(o.Content or "")
+	local rich = o.RichText == true
+	if words:find("`[^`]+`") then
+		if not rich then words = Extra.Plaintext(words) end
+		words, rich = words:gsub("`([^`]+)`", '<font color="#' .. color:Lerp(WHITE, 0.5):ToHex() .. '">%1</font>'), true
+	end
+	local x = px + (small and 9 or 12)
+	local side = timer == "Seconds" and 44 or 0
+	local text = New("Frame", {
+		Position = UDim2.new(0, x, 0, 0), Size = UDim2.new(1, -x - side, 0, small and 42 or 38), AutomaticSize = small and Enum.AutomaticSize.None or Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1, ClipsDescendants = small, Parent = body,
+	})
+	local lay = List(text, small and 8 or 2, small)
+	lay.VerticalAlignment = Enum.VerticalAlignment.Center
+	local title = New("TextLabel", {
+		Text = tostring(o.Title or (words == "" or small and o.Content == nil) and "Notice" or ""), FontFace = Fonts.Bold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 1,
+		Size = small and UDim2.fromScale(0, 1) or UDim2.fromScale(1, 0), AutomaticSize = small and Enum.AutomaticSize.X or Enum.AutomaticSize.Y, TextWrapped = not small, Parent = text,
+	})
+	title.Visible = title.Text ~= ""
+	if small then New("UISizeConstraint", { MaxSize = Vector2.new(words == "" and 250 or 170, 42), Parent = title }) end
+	Clip(title, small and 250 or 9999)
+	Extra.Words(title, "Headings", "Title", o.TitleColor)
+	if words ~= "" then
+		local para = New("TextLabel", {
+			Text = small and words:gsub("%s*\n%s*", " ") or words, RichText = rich, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 2, LineHeight = 1.12,
+			Size = UDim2.new(1, 0, small and 1 or 0, 0), AutomaticSize = small and Enum.AutomaticSize.None or Enum.AutomaticSize.Y, TextWrapped = not small,
+			TextTruncate = small and Enum.TextTruncate.AtEnd or Enum.TextTruncate.None, Bind = { TextColor3 = "SubText" }, Parent = text,
+		})
+		Extra.Words(para, "Content", "Text", o.TextColor)
+		if small then
+			local function room() para.Size = UDim2.new(1, title.Visible and -math.ceil(title.AbsoluteSize.X / notifK) - 8 or 0, 1, 0) end
+			title:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(room))
+			room()
+		end
+	end
+	if sh.chip then
+		sh.chip.AnchorPoint, sh.chip.Position, sh.chip.Parent = Vector2.new(1, 0.5), UDim2.new(1, 0, 0.5, 0), body
+	end
+
+	local times = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, small and 0 or -2, 0, small and 3 or 2), Size = UDim2.fromOffset(16, 16), AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = color, Visible = item.Count > 1, ZIndex = 3, Parent = tile,
+	})
+	Corner(times, "full")
+	Pad(times, 4, 0, 4, 0)
+	local count = New("TextLabel", {
+		Text = tostring(item.Count), FontFace = Fonts.Bold, TextSize = 10, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 8, 1, 0), TextColor3 = WHITE, ZIndex = 3, Parent = times,
+	})
+	sh.Item = item
+	sh.dismiss = launch(sh, Extra.ToastTime(o), function() Spring(pop, { Scale = 1 }, Presets.Bouncy) end)
+	function sh.again(n, seconds)
+		times.Visible = true
+		count.Text = n > 99 and "99+" or tostring(n)
+		sh.renew(seconds)
+		Snap(pop, { Scale = 0.85 })
+		Spring(pop, { Scale = 1 }, Presets.Bouncy)
+	end
+	return sh
+end
+
 function Extra.ShowToast(item)
 	local o = item.Options
 	local keys = { info = "Accent", success = "Success", warning = "Warning", error = "Danger" }
@@ -11418,6 +12720,9 @@ function Extra.ShowToast(item)
 	local color = Theme[keys[kind]]
 	local light = color:Lerp(WHITE, 0.3)
 	local sh = toastShell(color)
+	local look, timer = Extra.ToastStyle(o)
+	if look ~= "Classic" then return Extra.ToastPlain(sh, item, kind, color, look, timer, launchToast) end
+	Extra.ToastClock(sh, timer, color, 14)
 
 	local badge = New("Frame", { Position = UDim2.fromOffset(0, 5), Size = UDim2.fromOffset(34, 34), BackgroundTransparency = 1, Parent = sh.inner })
 	Glow(badge, 70, color, 0.32, 8)
@@ -11454,6 +12759,7 @@ function Extra.ShowToast(item)
 		ic.Holder.Position = UDim2.fromScale(0.5, 0.5)
 	end
 
+	if timer == "Ring" then Extra.ToastRing(sh, disc, color, 42) end
 	local close = DrawIcon(sh.inner, "x", 12, Theme.Muted)
 	close.Holder.AnchorPoint = Vector2.new(1, 0)
 	close.Holder.Position = UDim2.new(1, 0, 0, 3)
@@ -11700,7 +13006,11 @@ function Library:Configure(c)
 		for k in pairs(into.Effects) do into.Effects[k] = false end
 	end
 	if type(c.Notifications) == "table" then
-		for k, v in pairs(c.Notifications) do Settings.Notifications[k] = v end
+		local n = c.Notifications
+		Extra.ToastWord(Extra.ToastLooks, n.Look, "Look", "\"Classic\", \"Card\" or \"Compact\"")
+		Extra.ToastWord(Extra.ToastTimers, n.Timer, "Timer", "\"Bar\", \"Outline\", \"Seconds\", \"Ring\", \"None\" or \"Auto\"")
+		for k, v in pairs(n) do Settings.Notifications[k] = v end
+		if n.Timer == false then Settings.Notifications.Timer = "None" end
 		placeNotifs()
 		Extra.NextToast()
 	end
@@ -13543,10 +14853,249 @@ function Extra.Appear(frame, fade, on, instant, done)
 	end
 end
 
+function Extra.TagText(v)
+	if v == nil or v == false or v == "" then return nil end
+	v = tostring(v)
+	return v:find("^%d") and "v" .. v or v
+end
+
+function Extra.TopBar(o)
+	local t = o.TopBar
+	if t == false or type(t) == "string" and t:lower() == "classic" then
+		t = { Search = false, Bell = false }
+	elseif type(t) ~= "table" then
+		if t ~= nil and t ~= true and not (type(t) == "string" and t:lower() == "full") then Report("TopBar", "use \"Full\", \"Classic\" or a table like { Search = true, Bell = true, Tag = \"v1.0\" }") end
+		t = {}
+	end
+	local tag = t.Tag
+	if tag == nil then
+		local own = o.Version
+		tag = (type(own) == "string" or type(own) == "number") and own or Library.Version
+	end
+	local ex = t.Executor
+	return {
+		Search = t.Search ~= false, Bell = t.Bell ~= false, Tag = Extra.TagText(tag), Own = t.Tag ~= nil, Executor = type(ex) == "string" and ex:lower() or ex,
+		 Width = math.clamp(tonumber(t.SearchWidth) or 200, 110, 400),
+	}
+end
+
+function Extra.HeadRoom(win, o, W, title, subtitle, keyBtn, ks, po)
+	local compactHeader = W < 600
+	local bars = Extra.TopBar(o)
+	local showBadge, slim = not compactHeader and bars.Executor ~= false, bars.Executor == "dot"
+	local bell = bars.Bell and W >= 420
+	local shift = bell and 38 or 0
+	local rightEdge = (keyBtn and 104 + keyBtn.Widest() or 96) + shift
+	local rightReserve = rightEdge + (showBadge and (slim and 41 or 53 + math.ceil(#Library.Executor.Name * 6.6)) or 10)
+	local timed = ks and Extra.Trials[ks] and Extra.Trials[ks].Timer or false
+	local dated = win._keyTime and win._keyTime.Title and win._keyTime.Date
+	local showVer = bars.Tag ~= nil and not (compactHeader and po)
+	local longestPlan = 0
+	for _, p in ipairs(win._plans or {}) do longestPlan = math.max(longestPlan, #p.Name) end
+	local timeW = (timed or win._keyTime and win._keyTime.Title) and not compactHeader and (dated and 116 or 90) or 0
+	local tagsW = (showVer and math.max(18 + #bars.Tag * 6, 52) or 0) + (po and (34 + longestPlan * 7) or 0) + timeW
+	local timeLow = compactHeader
+	local spare = W - 62 - rightReserve - tagsW - 28 - math.clamp(math.max(#tostring(title) * 10, #tostring(subtitle or "") * 6), 90, 240)
+	if bars.Search and spare < 110 then
+		local less = showBadge and not slim and rightReserve - rightEdge - 41 or 0
+		local tag = showVer and not bars.Own and spare + less < 110 and math.max(18 + #bars.Tag * 6, 52) or 0
+		local down = spare + less + tag < 110 and timeW or 0
+		if spare + less + down + tag >= 110 then
+			slim, rightReserve, spare = showBadge, rightReserve - less, spare + less + down + tag
+			timeLow, tagsW = timeLow or down > 0, tagsW - down
+			if tag > 0 then showVer, tagsW = false, tagsW - tag end
+		end
+	end
+	spare = math.min(spare, bars.Width)
+	local seek = bars.Search and spare >= 110 and { Header = nil, Right = 92 + shift, Width = math.floor(spare / 2) * 2 } or nil
+	if seek then
+		shift = shift + seek.Width + 10
+		rightReserve = rightReserve + seek.Width + 10
+	end
+	return { Bars = bars, Bell = bell, Badge = showBadge, Slim = slim, Tag = showVer, TimeLow = timeLow, Seek = seek, Shift = shift, Reserve = rightReserve, Tags = tagsW }
+end
+
+function Extra.Ago(at)
+	local s = math.max(os.time() - at, 0)
+	if s < 60 then return "now" end
+	if s < 3600 then return math.floor(s / 60) .. "m" end
+	if s < 86400 then return math.floor(s / 3600) .. "h" end
+	return math.floor(s / 86400) .. "d"
+end
+
+function Extra.Bell(win, body, W, H, btn, icon)
+	local api = { Shown = false }
+	win._bell = api
+	btn.Name = "Bell"
+	local dot = New("Frame", {
+		Name = "Unread", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -5, 0, 5), Size = UDim2.fromOffset(15, 15), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 3,
+		Visible = false, Bind = { BackgroundColor3 = "Accent" }, Parent = btn,
+	})
+	NonInteract(dot)
+	Corner(dot, "full")
+	Pad(dot, 4, 0, 4, 0)
+	New("UIStroke", { Thickness = 2, Bind = { Color = "Background" }, Parent = dot })
+	local number = New("TextLabel", {
+		Text = "", FontFace = Fonts.Bold, TextSize = 10, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 7, 1, 0), TextColor3 = WHITE, ZIndex = 3, Parent = dot,
+	})
+	react(number, function()
+		local c = Theme.Accent
+		number.TextColor3 = c.R * 0.3 + c.G * 0.59 + c.B * 0.11 > 0.62 and Theme.Background or WHITE
+	end)
+	local dotFade = GroupFade({ dot })
+
+	local away = New("TextButton", { Name = "BellAway", Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 30, Parent = body })
+	local wide, most = math.min(310, W - 24), math.min(352, H - 74)
+	local panel = New("Frame", {
+		Name = "BellPanel", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 44), Size = UDim2.fromOffset(wide, 150), Active = true, Visible = false, ZIndex = 31,
+		ClipsDescendants = true, Bind = { BackgroundColor3 = "Raised" }, Parent = body,
+	})
+	Corner(panel, 14)
+	Shade(panel, 0.25)
+	Rim(panel, 0.6, 0.9, 0)
+	Extra.Words(New("TextLabel", {
+		Text = "Notifications", FontFace = Fonts.Bold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -100, 0, 18), Position = UDim2.fromOffset(16, 13), Parent = panel,
+	}), "Headings", "Title")
+	local wipe = New("TextButton", {
+		Text = "", Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8), BackgroundTransparency = 1, Bind = { BackgroundColor3 = "Hover" }, Parent = panel,
+	})
+	Corner(wipe, "full")
+	local bin = DrawIcon(wipe, "trash-2", 14, Theme.SubText)
+	bin.Holder.AnchorPoint, bin.Holder.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+	react(wipe, function() bin:Paint(Theme.SubText) end)
+	OnHover(wipe, function()
+		Spring(wipe, { BackgroundTransparency = 0 }, Presets.Smooth)
+		bin:Paint(Theme.Text)
+	end, function()
+		Spring(wipe, { BackgroundTransparency = 1 }, Presets.Gentle)
+		bin:Paint(Theme.SubText)
+	end)
+	local line = New("Frame", { Size = UDim2.new(1, -32, 0, 1), Position = UDim2.fromOffset(16, 43), Bind = { BackgroundColor3 = "Stroke" }, Parent = panel })
+	New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 0), nkp(1, 0.8) }), Parent = line })
+	local list = New("ScrollingFrame", {
+		Position = UDim2.fromOffset(0, 44), Size = UDim2.new(1, 0, 1, -44), BackgroundTransparency = 1, ScrollBarThickness = IS_TOUCH and 0 or 3, ScrollBarImageTransparency = 0.4,
+		CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y, Bind = { ScrollBarImageColor3 = "Accent" }, Parent = panel,
+	})
+	local inner = New("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = list })
+	Pad(inner, 8, 7, 8, 8)
+	List(inner, 4)
+	local none = New("Frame", { Position = UDim2.fromOffset(0, 44), Size = UDim2.new(1, 0, 1, -44), BackgroundTransparency = 1, Parent = panel })
+	local quiet = DrawIcon(none, "bell-off", 22, Theme.Muted)
+	quiet.Holder.AnchorPoint, quiet.Holder.Position = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, -13)
+	react(none, function() quiet:Paint(Theme.Muted) end)
+	New("TextLabel", {
+		Text = "Nothing new", TextSize = 13, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 13), Size = UDim2.new(1, -20, 0, 16), Bind = { TextColor3 = "SubText" }, Parent = none,
+	})
+	local fade = GroupFade({ panel }, { Visible = true })
+	local glyphs = { info = "info", success = "check-circle-2", warning = "alert-triangle", error = "x-circle" }
+	local tones = { info = "Accent", success = "Success", warning = "Warning", error = "Danger" }
+
+	local function row(e, i)
+		local tone = Theme[tones[e.Type] or "Accent"]
+		local r = New("Frame", {
+			Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = i, BackgroundTransparency = e.Unread and 0.35 or 1, Bind = { BackgroundColor3 = "Element" }, Parent = inner,
+		})
+		Corner(r, 10)
+		Pad(r, 9, 9, 10, 9)
+		local tile = New("Frame", { Size = UDim2.fromOffset(28, 28), BackgroundColor3 = tone, BackgroundTransparency = 0.84, Parent = r })
+		Corner(tile, 8)
+		local name = e.Icon
+		if name and name:find("rbxasset") then
+			New("ImageLabel", {
+				Image = name, BackgroundTransparency = 1, Size = UDim2.fromOffset(14, 14), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ImageColor3 = tone:Lerp(WHITE, 0.2), Parent = tile,
+			})
+		else
+			local ic = DrawIcon(tile, name and IconData[name] and name or glyphs[e.Type] or "info", 14, tone:Lerp(WHITE, 0.2))
+			ic.Holder.AnchorPoint, ic.Holder.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+		end
+		New("TextLabel", {
+			Text = (e.Count > 1 and "x" .. e.Count .. "  " or "") .. Extra.Ago(e.At), FontFace = Fonts.Mono, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, 0, 0, 1), Size = UDim2.fromOffset(70, 14), Bind = { TextColor3 = "Muted" }, Parent = r,
+		})
+		local text = New("Frame", { Position = UDim2.fromOffset(38, 0), Size = UDim2.new(1, -38, 0, 28), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = r })
+		List(text, 2).VerticalAlignment = Enum.VerticalAlignment.Center
+		New("TextLabel", {
+			Text = e.Title or "Notice", FontFace = Fonts.Bold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -56, 0, 16),
+			LayoutOrder = 1, Parent = text,
+		})
+		if e.Content and e.Content ~= "" then
+			New("TextLabel", {
+				Text = (e.Content:gsub("`([^`]+)`", "%1")), RichText = e.Rich, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, LineHeight = 1.1, LayoutOrder = 2,
+				Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Bind = { TextColor3 = "SubText" }, Parent = text,
+			})
+		end
+	end
+	local function fit()
+		local scale = math.max(win._scale.Scale, 0.05)
+		local h = inner.AbsoluteSize.Y / scale
+		if inner.AbsoluteSize.X < 1 then return end
+		list.CanvasSize = UDim2.fromOffset(0, math.ceil(h))
+		local tall = #Extra.Inbox.List == 0 and 150 or math.clamp(math.ceil(h) + 44, 96, most)
+		if panel.Size.Y.Offset ~= tall then Spring(panel, { Size = UDim2.fromOffset(wide, tall) }, Presets.Smooth) end
+	end
+	inner:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(fit))
+	local function fill()
+		for _, c in ipairs(inner:GetChildren()) do
+			if c:IsA("Frame") then c:Destroy() end
+		end
+		local all = Extra.Inbox.List
+		none.Visible, wipe.Visible, list.Visible = #all == 0, #all > 0, #all > 0
+		for i, e in ipairs(all) do row(e, i) end
+		fit()
+	end
+
+	function api.Close()
+		if not api.Shown then return end
+		api.Shown = false
+		away.Visible = false
+		Spring(panel, { Position = UDim2.new(1, -14, 0, 44) }, Presets.Smooth)
+		Extra.Appear(panel, fade, false)
+	end
+	function api.Open()
+		if api.Shown or win:_busy() or win.Destroyed then return api.Shown end
+		if win._search and win._search.on then win._search.close(true) end
+		api.Shown = true
+		fill()
+		Extra.InboxRead()
+		away.Visible = true
+		Snap(panel, { Position = UDim2.new(1, -14, 0, 44) })
+		Spring(panel, { Position = UDim2.new(1, -14, 0, 52) }, Presets.Glide)
+		Extra.Appear(panel, fade, true)
+		return true
+	end
+	btn.MouseButton1Click:Connect(Tap(Guard(function()
+		if api.Shown then api.Close() else api.Open() end
+	end)))
+	away.MouseButton1Click:Connect(Tap(Guard(api.Close)))
+	wipe.MouseButton1Click:Connect(Tap(Guard(function() Library:ClearNotifications() end)))
+
+	local function view(fresh)
+		if not btn.Parent then
+			Extra.Inbox.Views[view] = nil
+			return
+		end
+		if api.Shown then
+			fill()
+			if fresh then Extra.InboxRead() end
+		end
+		local n = Extra.Inbox.Unread
+		if n > 0 then number.Text = n > 99 and "99+" or tostring(n) end
+		if dot.Visible ~= (n > 0) or n > 0 and dotFade.A > 0 then Extra.Appear(dot, dotFade, n > 0) end
+		if fresh and n > 0 and not api.Shown and win.Visible and not Settings.ReduceMotion then
+			Snap(icon.Holder, { Rotation = 16 })
+			Spring(icon.Holder, { Rotation = 0 }, { 19, 0.16 })
+		end
+	end
+	Extra.Inbox.Views[view] = true
+	view(false)
+	win:_conn({ Disconnect = function() Extra.Inbox.Views[view] = nil end })
+	return api
+end
+
 function Extra.Search(win, ui)
-	local content, pageTitle, pageDesc = ui.content, ui.pageTitle, ui.pageDesc
-	pageTitle.Size = UDim2.new(1, -66, 0, 24)
-	pageDesc.Size = UDim2.new(1, -66, 0, 16)
+	local content, pageTitle, pageDesc, top = ui.content, ui.pageTitle, ui.pageDesc, ui.top
+	pageTitle.Size = UDim2.new(1, top and -40 or -66, 0, 24)
+	pageDesc.Size = UDim2.new(1, top and -40 or -66, 0, 16)
 	local S = { on = false, enabled = true, links = {} }
 	win._search = S
 
@@ -13577,10 +15126,11 @@ function Extra.Search(win, ui)
 		glass:Paint(Theme.SubText)
 	end)
 	local btnFade = GroupFade({ btn })
+	btn.Visible = not top
 
 	local bar = New("Frame", {
-		Size = UDim2.fromOffset(30, 30), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 14), Visible = false,
-		ClipsDescendants = true, ZIndex = 5, Bind = { BackgroundColor3 = "Element" }, Parent = content,
+		Name = "SearchBar", Size = UDim2.fromOffset(top and top.Width or 30, 30), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, top and -top.Right or -16, 0, 14),
+		Visible = top ~= nil, ClipsDescendants = true, ZIndex = 5, Bind = { BackgroundColor3 = "Element" }, Parent = top and top.Header or content,
 	})
 	Corner(bar, "full")
 	local barLine = New("UIStroke", {
@@ -13589,7 +15139,11 @@ function Extra.Search(win, ui)
 	local barIcon = DrawIcon(bar, "search", 14, Theme.Accent)
 	barIcon.Holder.AnchorPoint = Vector2.new(0, 0.5)
 	barIcon.Holder.Position = UDim2.new(0, 8, 0.5, 0)
-	react(bar, function() barIcon:Paint(Theme.Accent:Lerp(WHITE, 0.25)) end)
+	local barTone = Proxy({ C = Theme.SubText }, function(v) barIcon:Paint(v.C) end)
+	react(bar, function()
+		Snap(barTone, { C = (not top or S.on) and Theme.Accent:Lerp(WHITE, 0.25) or Theme.SubText })
+		if top then Snap(barLine, { Color = S.on and Theme.Accent or Theme.Stroke }) end
+	end)
 	local box = New("TextBox", {
 		Text = "", PlaceholderText = "Search", ClearTextOnFocus = false, TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
@@ -13606,10 +15160,30 @@ function Extra.Search(win, ui)
 	react(shut, function() shutIc:Paint(Theme.SubText) end)
 	OnHover(shut, function() Spring(shut, { BackgroundTransparency = 0 }, Presets.Smooth) end,
 		function() Spring(shut, { BackgroundTransparency = 1 }, Presets.Gentle) end)
+	local barFade, heading = nil, nil
+	if top then
+		shut.Visible = false
+		barFade = GroupFade({ bar }, { Visible = true })
+		OnHover(bar, function() Spring(bar, { BackgroundColor3 = Theme.Hover }, Presets.Smooth) end, function() Spring(bar, { BackgroundColor3 = Theme.Element }, Presets.Gentle) end)
+		heading = New("TextLabel", {
+			Text = "Search", FontFace = Fonts.Heavy, TextSize = 21, TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 1, TextTruncate = Enum.TextTruncate.AtEnd,
+			Size = UDim2.new(1, -40, 0, 24), Position = UDim2.fromOffset(20, 13), Parent = content,
+		})
+		Extra.Words(heading, "Pages", "Text")
+	end
+	local function pageHead(shown)
+		Spring(pageTitle, { TextTransparency = shown and 0 or 1 }, shown and Presets.Smooth or Presets.Fast)
+		Spring(pageDesc, { TextTransparency = shown and 0 or 1 }, shown and Presets.Smooth or Presets.Fast)
+	end
+	local function barLook(on)
+		Spring(barTone, { C = on and Theme.Accent:Lerp(WHITE, 0.25) or Theme.SubText }, Presets.Smooth)
+		Spring(barLine, { Color = on and Theme.Accent or Theme.Stroke }, Presets.Smooth)
+		shut.Visible = on
+	end
 
 	local note = New("TextLabel", {
 		Text = "", FontFace = Fonts.Bold, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 1,
-		Size = UDim2.new(1, -44, 0, 12), Position = UDim2.fromOffset(22, 50), Bind = { TextColor3 = "Muted" }, Parent = content,
+		Size = UDim2.new(1, -44, 0, 12), Position = UDim2.fromOffset(top and 20 or 22, top and 42 or 50), Bind = { TextColor3 = "Muted" }, Parent = content,
 	})
 
 	local results = New("ScrollingFrame", {
@@ -13678,6 +15252,10 @@ function Extra.Search(win, ui)
 	local function setShowing(on)
 		if on == showing then return end
 		showing = on
+		if heading then
+			pageHead(not on)
+			Spring(heading, { TextTransparency = on and 0 or 1 }, on and Presets.Smooth or Presets.Fast)
+		end
 		local cur = win.Current
 		if on then
 			Spring(note, { TextTransparency = 0 }, Presets.Smooth)
@@ -13813,7 +15391,7 @@ function Extra.Search(win, ui)
 		end)
 	end))
 
-	local function open()
+	local function open(typing)
 		if S.on then
 			box:CaptureFocus()
 			return
@@ -13823,6 +15401,11 @@ function Extra.Search(win, ui)
 		box.Text = ""
 		local n = #pool()
 		box.PlaceholderText = "Search " .. n .. (n == 1 and " option" or " options")
+		if top then
+			barLook(true)
+			if not typing then box:CaptureFocus() end
+			return
+		end
 		Snap(bar, { Size = UDim2.fromOffset(30, 30) })
 		Spring(bar, { Size = UDim2.new(1, -32, 0, 30) }, Presets.Glide)
 		Snap(barLine, { Transparency = 0.9 })
@@ -13842,6 +15425,11 @@ function Extra.Search(win, ui)
 		clear()
 		setShowing(false)
 		box:ReleaseFocus()
+		if top then
+			box.Text, box.PlaceholderText = "", "Search"
+			barLook(false)
+			return
+		end
 		Spring(bar, { Size = UDim2.fromOffset(30, 30) }, quick and Presets.Fast or Presets.Smooth, function()
 			if not S.on then bar.Visible = false end
 		end)
@@ -13889,6 +15477,15 @@ function Extra.Search(win, ui)
 		if e.Type ~= "Tab" then Delay(moving and 0.2 or 0.05, function() focus(e) end) end
 	end
 
+	if top then
+		box.Focused:Connect(Guard(function()
+			if S.enabled and not S.on and not win.Destroyed then open(true) end
+		end))
+		bar.InputBegan:Connect(Guard(function(input)
+			if IsPointer(input) and S.enabled and not S.on then open() end
+		end))
+	end
+
 	function S.set(on, instant)
 		on = on ~= false
 		for _, t in ipairs(S.links) do
@@ -13897,6 +15494,10 @@ function Extra.Search(win, ui)
 		if S.enabled == on then return end
 		S.enabled = on
 		if not on then close(true) end
+		if top then
+			Extra.Appear(bar, barFade, on, instant)
+			return
+		end
 		local w = on and -66 or -40
 		pageTitle.Size = UDim2.new(1, w, 0, 24)
 		pageDesc.Size = UDim2.new(1, w, 0, 16)
@@ -15100,9 +16701,30 @@ function Extra.Settings(tab, so)
 				local spot = (tostring(v):gsub(" (%l)", string.upper))
 				if spot == Settings.Notifications.Position then return end
 				Library:Configure({ Notifications = { Position = spot } })
-				Library:Notify({ Title = "Notifications", Content = "They'll show up here now.", Icon = "bell", Duration = 2.5 })
+				Library:Notify({ Title = "Notifications", Content = "They'll show up here now.", Icon = "bell", Duration = 2.5, Keep = false })
 			end,
 		})
+		if so.NotificationLook ~= false then
+			local function pick(name, key, list, words)
+				local back, options = {}, {}
+				for i, word in ipairs(list) do
+					options[i] = words[word] or word
+					back[options[i]] = word
+				end
+				local now = tostring(Settings.Notifications[key])
+				return sec:AddDropdown({
+					Name = name, Options = options, Default = words[now] or now, Flag = flag("Notification" .. key), _nyxOwn = true, KeepOpen = so.KeepOpen ~= false,
+					Callback = function(v)
+						local word = back[v]
+						if not word or word == Settings.Notifications[key] then return end
+						Library:Configure({ Notifications = { [key] = word } })
+						Library:Notify({ Title = "Notifications", Content = "They look like this now.", Icon = "bell", Duration = 4, Keep = false })
+					end,
+				})
+			end
+			out.NotificationLook = pick("Notification look", "Look", { "Classic", "Card", "Compact" }, {})
+			out.NotificationTimer = pick("Notification countdown", "Timer", { "Auto", "Bar", "Outline", "Seconds", "Ring", "None" }, { Auto = "Fits the look", Bar = "Line below", Outline = "Around the edge", Ring = "Around the icon" })
+		end
 	end
 
 	if so.Performance ~= false then out.Performance = sec:AddPerformance() end
@@ -15669,19 +17291,14 @@ function Library:CreateWindow(o)
 	end
 
 	local exName = Library.Executor.Name
-	local showBadge = not compactHeader
 	local slideBadge = function() end
 	local keyBtn = ks and ks.Button ~= false and Extra.KeyButton(win, header, ks, not compactHeader, function(wide, quick) slideBadge(wide, quick) end) or nil
 	if keyBtn then keyBtn.Set(ks.Button) end
-	local rightEdge = keyBtn and 104 + keyBtn.Widest() or 96
-	local rightReserve = rightEdge + (showBadge and (41 + math.ceil(#exName * 6.6) + 12) or 10)
-	local timed = ks and Extra.Trials[ks] and Extra.Trials[ks].Timer or false
-	local dated = win._keyTime and win._keyTime.Title and win._keyTime.Date
-	local showVer = not (compactHeader and po)
-	local longestPlan = 0
-	for _, p in ipairs(win._plans or {}) do longestPlan = math.max(longestPlan, #p.Name) end
-	local tagsW = (showVer and 52 or 0) + (po and (34 + longestPlan * 7) or 0) + ((timed or win._keyTime and win._keyTime.Title) and not compactHeader and (dated and 116 or 90) or 0)
-	local titleMax = math.max(70, W - 62 - rightReserve - tagsW - 16)
+	local fits = Extra.HeadRoom(win, o, W, title, subtitle, keyBtn, ks, po)
+	local bars, shift, seek, rightReserve = fits.Bars, fits.Shift, fits.Seek, fits.Reserve
+	if seek then seek.Header = header end
+	if keyBtn then keyBtn.Button.Position = UDim2.new(1, -92 - shift, 0, 14) end
+	local titleMax = math.max(70, W - 62 - rightReserve - fits.Tags - 16)
 
 	local titleRow = New("Frame", {
 		Size = UDim2.new(1, -(62 + rightReserve), 0, 20), Position = UDim2.fromOffset(62, 10), BackgroundTransparency = 1, Parent = header,
@@ -15704,14 +17321,14 @@ function Library:CreateWindow(o)
 	Extra.Words(subLbl, "Subtitle", "Text")
 
 	local verPill = New("Frame", {
-		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 16), LayoutOrder = 2, Visible = showVer,
+		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 16), LayoutOrder = 2, Visible = fits.Tag,
 		Bind = { BackgroundColor3 = "Element" }, Parent = titleRow,
 	})
 	Corner(verPill, "full")
 	Pad(verPill, 6, 0, 6, 0)
 	local verStroke = New("UIStroke", { Thickness = 1, Transparency = 0.55, Parent = verPill })
 	local verText = New("TextLabel", {
-		Text = "v" .. Library.Version, FontFace = Fonts.Mono, TextSize = 10, AutomaticSize = Enum.AutomaticSize.X,
+		Text = bars.Tag or "", FontFace = Fonts.Mono, TextSize = 10, AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromScale(0, 1), Parent = verPill,
 	})
 	react(verPill, function()
@@ -15757,7 +17374,7 @@ function Library:CreateWindow(o)
 	end
 	local pillFade = GroupFade({ verPill, planPill })
 	pillFade.A = 1
-	if ks then win._timePill = Extra.TimePill(win, titleRow, compactHeader and subLbl or nil) end
+	if ks then win._timePill = Extra.TimePill(win, titleRow, fits.TimeLow and subLbl or nil) end
 
 	if not subtitle then
 		Spawn(function()
@@ -15793,10 +17410,11 @@ function Library:CreateWindow(o)
 		end)
 		b.MouseButton1Down:Connect(Guard(function() Spring(sc, { Scale = 0.9 }, Presets.Fast) end))
 		b.MouseButton1Up:Connect(Guard(function() Spring(sc, { Scale = 1 }, Presets.Bouncy) end))
-		return b
+		return b, ic
 	end
 	local closeBtn = headerButton(-16, "Danger", "x")
 	local minBtn = headerButton(-54, "Hover", "minus")
+	if fits.Bell then Extra.Bell(win, body, W, H, headerButton(-92, "Hover", "bell")) end
 
 	win.ExecutorChecks, win._needs = ExecutorChecks(o.Requires)
 	win.ExecutorSupport = ExecutorSupport(o.ExecutorSupport, win.ExecutorChecks, win._needs)
@@ -15811,16 +17429,16 @@ function Library:CreateWindow(o)
 	if keyBtn then keyBtn.Refresh(true) end
 	local badge = New("TextButton", {
 		Text = "", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 26), AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, keyBtn and -104 - keyBtn.Width or -96, 0, 16), BackgroundTransparency = 0.2, Visible = showBadge,
+		Position = UDim2.new(1, (keyBtn and -104 - keyBtn.Width or -96) - shift, 0, 16), BackgroundTransparency = 0.2, Visible = fits.Badge,
 		Bind = { BackgroundColor3 = "Element" }, Parent = header,
 	})
 	slideBadge = function(wide, quick)
-		local to = { Position = UDim2.new(1, -104 - wide, 0, 16) }
+		local to = { Position = UDim2.new(1, -104 - wide - shift, 0, 16) }
 		if quick then Snap(badge, to) else Spring(badge, to, Presets.Smooth) end
 	end
 	Corner(badge, "full")
 	Rim(badge, 0.8, 0.95, 0)
-	Pad(badge, 10, 0, 12, 0)
+	Pad(badge, fits.Slim and 11 or 10, 0, fits.Slim and 11 or 12, 0)
 	local badgeLay = List(badge, 7, true)
 	badgeLay.VerticalAlignment = Enum.VerticalAlignment.Center
 	local badgeDot = New("Frame", { Size = UDim2.fromOffset(7, 7), LayoutOrder = 1, Parent = badge })
@@ -15828,7 +17446,7 @@ function Library:CreateWindow(o)
 	local dotRing = New("UIStroke", { Thickness = 2.5, Transparency = 0.75, Parent = badgeDot })
 	Extra.Words(New("TextLabel", {
 		Text = exName, FontFace = Fonts.Medium, TextSize = 12, AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = badge,
+		Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Visible = not fits.Slim, Parent = badge,
 	}), "Badges", "Text")
 	react(badge, function()
 		local c = Theme[SUPPORT[win.ExecutorSupport].Color]
@@ -15955,7 +17573,7 @@ function Library:CreateWindow(o)
 		Position = UDim2.fromOffset(0, 72), Size = UDim2.new(1, 0, 1, -72), BackgroundTransparency = 1, ClipsDescendants = true,
 		Parent = content,
 	})
-	Extra.Search(win, { content = content, pageTitle = pageTitle, pageDesc = pageDesc })
+	Extra.Search(win, { content = content, pageTitle = pageTitle, pageDesc = pageDesc, top = seek })
 	if o.Search == false then win._search.set(false, true) end
 
 	local sheenBox = New("Frame", {
@@ -16203,6 +17821,7 @@ function Library:CreateWindow(o)
 		if v and (self._gated or self._blocked or self._intro or self._choosing) then return end
 		self.Visible = v
 		if not v and self._tip then self._tip.hide() end
+		if not v and self._bell then self._bell.Close() end
 		if self._onVisible then self._onVisible(v) end
 		if v and (Extra.Signs[gui].Hurt or Extra.Signs[gui].Seen < 0.4) then Extra.Owe(self, gui, root) end
 		if v then
@@ -16331,6 +17950,19 @@ function Library:CreateWindow(o)
 			Clip(titleLbl, titleMax)
 		end
 		if s then subLbl.Text = s end
+	end
+	function win:SetTag(text)
+		text = Extra.TagText(text)
+		verText.Text = text or ""
+		verPill.Visible = text ~= nil
+	end
+	function win:OpenNotifications()
+		if not self._bell then return false end
+		if not self.Visible then self:SetVisible(true) end
+		return self._bell.Open()
+	end
+	function win:CloseNotifications()
+		if self._bell then self._bell.Close() end
 	end
 
 	minBtn.MouseButton1Click:Connect(Tap(Guard(function() win:SetVisible(false) end)))
@@ -16824,6 +18456,7 @@ function Library:CreateWindow(o)
 
 		function tab:AddConfigManager(co) return Extra.Configs(self, co) end
 		function tab:AddSettings(so) return Extra.Settings(self, so) end
+		function tab:AddDashboard(so) return Extra.Dashboard(self, so) end
 
 		self.Tabs[idx] = tab
 		tab:_applyLock(true)
