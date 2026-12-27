@@ -1,6 +1,7 @@
 // What came with which version, and where it is in this app. The newest is first. Every update adds its lines here.
 // page: a page of the dashboard. spot: a page of Messages or Builder, light: the choices on it. code: a line for the script. for: what has to be there
 export const NEWS = [
+  { since: "2.52.0", id: "again", icon: "refresh-cw", name: "Post a deleted message again", words: "Somebody deleted one of the bot's messages? Open its channel and press Post the message again.", page: "server", spot: "texts", light: [".n-words"], for: "bot" },
   { since: "2.51.0", id: "parts", icon: "pencil", name: "Change one part of a message", words: "Open one and click a line in the preview to change it or take it out. There's an Undo.", page: "server", spot: "texts", light: [".n-words"], for: "bot" },
   { since: "2.49.0", id: "wide", icon: "image", name: "One picture for all banners", words: "Use your own for every banner at once, for a whole category, or for one channel.", page: "server", spot: "pics", light: [".n-shot.n-all"], for: "bot" },
   { since: "2.48.0", id: "builder", icon: "hammer", name: "Build your Discord server", words: "Pick a template, change what you like, and your bot makes the channels, roles and messages.", page: "server", spot: "home", light: [".n-temps"], for: "bot" },

@@ -16,7 +16,7 @@ const SHAPES = { icon: [1, 512], banner: [16 / 9, 1920], splash: [16 / 9, 1920] 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const some = (n, one, more = one + "s") => `${n} ${n === 1 ? one : more}`;
 
-export function builder({ ask, post, sheet, side, shut, toast, doing, line, spoken, written, calm, old }) {
+export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line, spoken, written, calm, old }) {
   let box = null, foot = null, v = null, now = null, bot = "", place = "home", open = "", turn = 0, writing = null, steps = [], looked = 0, card = null, back0 = { said: "" }, left = null, right = null, drag = "", fresh = null;
   const own = new Map(), sent = new Map();
   const { strip, inside, said, drawn, form, act, control, smile } = cards({ what: "server", prefix: "srv|nyx|", ask, post, heads: (id) => HEADS[id] || HEADS[id.split(":")[0]], lists: () => (v ? { channels: v.channels, roles: v.ranked } : { channels: [], roles: [] }), colors: () => (v ? v.tones : {}), opens: (id) => /^(form:|open$|go:pic$|rooms$)/.test(id), faces: true, spoken: (t) => spoken(t.replaceAll("<@0>", "@them")), written, sheet, shut, toast, doing, line, show });
@@ -257,10 +257,17 @@ export function builder({ ask, post, sheet, side, shut, toast, doing, line, spok
       if (words) Object.assign(words, { small: true, words: "Save the message", more: h("button.link", { type: "button", onclick: (e) => act(e.currentTarget, "quiet:" + id, {}) }, "Take the message out") });
       if (r.on) form("form:room:" + id, about);
       if (words) form("form:note:" + id, words);
+      // for a message somebody deleted. One that's still there is only posted again after a question
+      const again = at["again:" + id] && h("button.go.small.calm.n-repost", { type: "button", onclick: async (e) => {
+        const b = e.currentTarget, back = await doing(b, () => ask("server", { key: "again:" + id }));
+        if (!back) return;
+        if (!/^again:/.test(back.page)) return show(back, true);
+        if (await sure("The message is still there", "Nobody deleted it. You can still post it again: the new one goes to the bottom, and the old one goes away.", "Post it again", "Leave it")) act(b, `again:${id}:new`, {});
+      } }, glyph("refresh-cw", 16), writes ? "Post the message again" : "Post the stats again");
       const moves = [at["up:" + id], at["down:" + id], at["flip:" + id], at["plain:" + id], at["drop:" + id]].filter(Boolean);
       return [
         h("button.link.n-back", { type: "button", onclick: () => { open = ""; visit("rooms"); } }, pic("back"), "All channels"),
-        h("section.n-card", {}, h("header", {}, h("h2", {}, r.icon && h("i.n-emo", {}, r.icon), r.name), h("em.pill" + (r.on ? ".good" : ""), {}, r.on ? "It's in" : "Left out")), text && h("div.n-lead", {}, said(text)), r.on && [about, menus.map((c) => control(c))], buttons(r.on ? moves : moves.filter((x) => !/^(up|down):/.test(strip(x.custom_id))))),
+        h("section.n-card", {}, h("header", {}, h("h2", {}, r.icon && h("i.n-emo", {}, r.icon), r.name), h("div.n-top2", {}, again, h("em.pill" + (r.on ? ".good" : ""), {}, r.on ? "It's in" : "Left out"))), text && h("div.n-lead", {}, said(text)), r.on && [about, menus.map((c) => control(c))], buttons(r.on ? moves : moves.filter((x) => !/^(up|down):/.test(strip(x.custom_id))))),
         r.on && !writes && at["form:note:" + id] && h("section.n-card", {}, h("header", {}, h("div", {}, h("h2", {}, "The bot writes nothing in it"), h("p", {}, r.theirs ? "It's your own channel, so the bot leaves it alone. It can still write a message in it if you want." : "People and your team fill it. The bot can write a first message if you want."))), h("div.row.n-does", {}, h("button.go.small.calm", { type: "button", onclick: (e) => (quiet ? act(e.currentTarget, "quiet:" + id, {}) : form("form:note:" + id)) }, quiet ? "Let the bot write one" : "Write a message"))),
         words && h("section.n-card", {}, h("header", {}, h("div", {}, h("h2", {}, "What the bot writes in it"), h("p", {}, "Click a part of it on the right to change only that, or to take it out. Discord gets it when you update your server, and nothing is posted twice."))), words),
         r.on && writes && p && pictures([p], "Picture above the message"),

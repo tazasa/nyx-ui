@@ -763,7 +763,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   });
 
   // announcements
-  const loadServer = builder({ ask: get, post, sheet, side, shut: () => side.close(), toast, doing, line, spoken, written, calm, old: behind });
+  const loadServer = builder({ ask: get, post, sheet, side, shut: () => side.close(), sure, toast, doing, line, spoken, written, calm, old: behind });
   async function loadPosts(box) {
     const [back, room] = await Promise.all([get("posts"), post("/desk", { do: "ask", id: now.id, body: { do: "bot" } })]);
     if (back.late || !box.isConnected) return;

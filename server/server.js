@@ -32,7 +32,7 @@ const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
 const SHAPE = 41;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.51.1";
+const VERSION = "2.52.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -5210,6 +5210,30 @@ const gone = (work_) => work_.catch((problem) => {
   if (problem.status !== 404) throw problem;
 });
 const byPlace = (a, b) => a.position - b.position;
+// a picture that doesn't load is no reason to stop. It's said once, and the next update tries it again
+const artFor = (work, id, how, from) => artOf(work, id, how, from).catch((problem) => {
+  const { problems } = work.built, why = problem.say || "A picture didn't load.";
+  if (!problems.includes(why)) problems.push(why);
+  return null;
+});
+
+// what a channel's message is made of right now, as a number, to see if the posted one is out of date
+const markOf = (work, r) => {
+  const { bot, plan } = work, how = howOf(plan, r.id), from = fromOf(plan, r.id) || r.id;
+  return sumOf(JSON.stringify(noteFor(work, r)) + how + (from === r.id ? "" : from) + colorOf(bot, plan));
+};
+
+// posts a channel's message, or changes the one that's there. anew: a new one, even with one there
+async function sendNote(work, r, anew = false) {
+  const { plan, built } = work, sum = markOf(work, r), how = howOf(plan, r.id), to = built.ids[r.id], old = built.posts[r.id];
+  const art = how === "none" ? null : await artFor(work, r.id, how, fromOf(plan, r.id) || r.id), { flags, ...body } = noteFor(work, r, !!art), says = faceless(titleFor(work, r)).slice(0, 1000);
+  if (art) (body.components[0].type === 17 ? body.components[0].components : body.components).unshift({ type: 12, items: [{ media: { url: "attachment://" + art.name }, ...(says ? { description: says } : {}) }] });
+  const same = !anew && old && old.channel === to, path = `/channels/${to}/messages`, files = art ? [art] : [], send = (id) => change(work, id ? "PATCH" : "POST", id ? `${path}/${id}` : path, { ...body, flags: 32768, attachments: files.map((f, i) => ({ id: i, filename: f.name })) }, files);
+  if (r.id === "faq") built.asked = plan.asked;
+  const data = await (same ? send(old.message).catch((problem) => (problem.status === 404 || problem.code === 50005 ? send() : Promise.reject(problem))) : send());
+  built.posts[r.id] = { channel: to, message: String(data.id), sum: art || how === "none" ? sum : 0 };
+}
+
 function worklist(work) {
   const { bot, plan, guild, built, layout: drawn, db } = work, { ids, made } = built, list = [], add = (id, says, run, must = false) => list.push({ id, says, run, must });
   const keep = (key, data, what) => {
@@ -5292,16 +5316,10 @@ function worklist(work) {
     });
     built.flow = sumOf(JSON.stringify(flow_()));
   });
-  // a picture that doesn't load is no reason to stop. It's said once, and the next update tries it again
-  const artFor = (id, how, from) => artOf(work, id, how, from).catch((problem) => {
-    const why = problem.say || "A picture didn't load.";
-    if (!built.problems.includes(why)) built.problems.push(why);
-    return null;
-  });
   for (const r of drawn.rooms) {
     if (!ids[r.id] || !posts(plan, r)) continue;
-    const note = noteFor(work, r), how = howOf(plan, r.id), from = fromOf(plan, r.id) || r.id, sum = sumOf(JSON.stringify(note) + how + (from === r.id ? "" : from) + colorOf(bot, plan)), old = built.posts[r.id];
-    if (old && old.sum === sum && old.channel === ids[r.id]) continue;
+    const old = built.posts[r.id];
+    if (old && old.sum === markOf(work, r) && old.channel === ids[r.id]) continue;
     for (const id of logosFor(work, r)) if (!list.some((s) => s.id === "logo:" + id)) add("logo:" + id, `the logo of ${EXECUTORS[id] || (SERVICES[id] || {}).name || id}`, async () => {
       wanted.clear();
       wanted.add(id);
@@ -5312,14 +5330,7 @@ function worklist(work) {
         throw problem;
       });
     });
-    add("post:" + r.id, `the message in ${r.title}`, async () => {
-      const art = how === "none" ? null : await artFor(r.id, how, from), { flags, ...body } = noteFor(work, r, !!art), says = faceless(titleFor(work, r)).slice(0, 1000);
-      if (art) (body.components[0].type === 17 ? body.components[0].components : body.components).unshift({ type: 12, items: [{ media: { url: "attachment://" + art.name }, ...(says ? { description: says } : {}) }] });
-      const same = old && old.channel === ids[r.id], path = `/channels/${ids[r.id]}/messages`, files = art ? [art] : [], send = (id) => change(work, id ? "PATCH" : "POST", id ? `${path}/${id}` : path, { ...body, flags: 32768, attachments: files.map((f, i) => ({ id: i, filename: f.name })) }, files);
-      if (r.id === "faq") built.asked = plan.asked;
-      const data = await (same ? send(old.message).catch((problem) => (problem.status === 404 || problem.code === 50005 ? send() : Promise.reject(problem))) : send());
-      built.posts[r.id] = { channel: ids[r.id], message: String(data.id), sum: art || how === "none" ? sum : 0 };
-    });
+    add("post:" + r.id, `the message in ${r.title}`, () => sendNote(work, r));
   }
   // a message that's turned off now, and what the plan doesn't have anymore
   for (const [id, { channel, message }] of Object.entries(built.posts)) if (!drawn.rooms.some((r) => r.id === id && ids[id] === channel && posts(plan, r))) add("unpost:" + id, "an old message", async () => {
@@ -5344,7 +5355,7 @@ function worklist(work) {
   if (wants && !built.bare) add("server", "the server's own look", async () => {
     const body = {}, was = built.was.guild, old = {}, dresses = {};
     for (const id of DRESS) if (dress[id] && dress[id] !== "off") {
-      const art = await artFor(id, dress[id], plan.art[id] === "all" ? "all" : id);
+      const art = await artFor(work, id, dress[id], plan.art[id] === "all" ? "all" : id);
       if (!art) continue;
       if (guild[id] && was[id] === undefined) {
         const end = gate && guild[id].startsWith("a_") ? "gif" : "png", back = await fetch(`https://cdn.discordapp.com/${{ icon: "icons", banner: "banners", splash: "splashes" }[id]}/${guild.id}/${guild[id]}.${end}?size=${gate ? 512 : 256}`, { signal: AbortSignal.timeout(10000) }).catch(() => null);
@@ -5667,6 +5678,51 @@ const oneColor = (text) => {
   return typed ? parseInt(typed, 16) : 0;
 };
 
+// a channel with something of the bot's in it that can be posted once more: its message, or the stats
+const canAgain = ({ bot, plan, built }, r) => !!r && !!r.now && built.ids[r.id] === r.now.id && (r.place === "stats" ? bot.place.stats === r.now.id : !!built.posts[r.id] && posts(plan, r));
+
+// posts it again after somebody deleted it. sure: even when it's still there, then the old one goes. Gives back "" when it has to ask first
+async function postAgain({ db, bot, secret }, work, id, sure) {
+  const { built, plan, guild } = work, r = work.layout.rooms.find((x) => x.id === id), GONE = "This channel isn't there anymore. Press **Update my server**, then the bot makes it again, with its message.";
+  if (["going", "waiting"].includes(bot.built.state)) throw trouble("Your server is being built right now. Try again when that's done.");
+  if (r && !r.now && built.posts[id]) throw trouble(GONE);
+  if (!canAgain(work, r)) throw trouble("The bot has no message in this channel yet. Press **Update my server** first.");
+  if (r.place === "stats") {
+    const now = async () => (await loadBot(db)).rows.tick, was = parse(await now(), {}).message, back = await pulse(db, secret, true);
+    if (!back || !back.ok) throw trouble("Discord didn't take the stats. Try again in a moment.");
+    return parse(await now(), {}).message === was ? "The stats are still there, now with the newest numbers." : "The stats are back.";
+  }
+  if (!(await claim(db, 16, Math.floor(Date.now() / 1000), 60))) throw trouble("It's at it already. Give it a moment.");
+  try {
+    // somebody else may have pressed it a moment ago
+    const fresh = await loadBot(db), old = fresh.built.posts[id], token = await unseal(bot.rows.token, secret);
+    built.posts = fresh.built.posts;
+    const there = old && old.channel === r.now.id && await change(work, "GET", `/channels/${old.channel}/messages/${old.message}`).then(() => true, (problem) => {
+      if (problem.code === 10003) throw problem;
+      if (problem.status === 404) return false;
+      throw problem;
+    });
+    if (there && !sure) return "";
+    const logos = logosFor(work, r);
+    if (logos.length > 0) {
+      wanted.clear();
+      for (const one of logos) wanted.add(one);
+      await quietly(() => stock(db, bot, token, gate ? 100 : 12));
+    }
+    await sendNote(work, r, true);
+    bot.built = { ...fresh.built, posts: built.posts, asked: built.asked };
+    await saveBot(db, "built", bot.built);
+    if (there) await quietly(() => gone(change(work, "DELETE", `/channels/${old.channel}/messages/${old.message}`)));
+    return `${there ? "Posted again, and the old one is gone." : "The message is back."}${built.posts[id].sum === 0 ? " Its picture didn't load, so press **Update my server** later to add it." : ""}`;
+  } catch (problem) {
+    if (problem.code !== 10003) throw problem;
+    guilds.delete(guild.id);
+    throw trouble(GONE);
+  } finally {
+    await db.prepare("UPDATE pace SET wait = 0 WHERE id = 16").run();
+  }
+}
+
 async function builder(ctx, key, values) {
   const { db, bot, secret, chief, later, tell, show } = ctx;
   if (!chief) throw trouble(TO_BUILD);
@@ -5848,6 +5904,11 @@ async function builder(ctx, key, values) {
       own.there = true;
     }
     await keep({ texts: { ...plan.texts, [arg]: own } });
+  } else if (what === "again" && find(arg)) {
+    page = "room:" + arg;
+    said = await postAgain(ctx, work, arg, more === "new");
+    if (said) tell({ spot: "refresh", did: `posted the ${find(arg).place === "stats" ? "stats" : "message"} in <#${bot.built.ids[arg]}> again`, lines: [] }, "settings");
+    else page = "again:" + arg;
   } else if (what === "ask") {
     page = "asked";
     const all = structuredClone(plan.asked.length > 0 ? plan.asked : ASKED), i = Number(arg), q = label(values.title, 100);
@@ -6020,9 +6081,16 @@ function builderPage({ bot }, work, page, said) {
       [{ type: 8, custom_id: "srv|nyx|use:" + r.id, placeholder: "Use a channel you already have", channel_types: voice ? [2] : [0, 5, 15], min_values: 0, max_values: 1, ...(there.now ? { default_values: [{ id: there.now.id, type: "channel" }] } : {}) }],
       ...(note ? [menu("form:bit:" + r.id, "Change one part of the message, or take it out", chunks(plan, r.id), [])] : []),
       [go("Change it", "note", "form:room:" + r.id, 1), !voice && go(has ? "Change the message" : "Write a message", "bell", "form:note:" + r.id), r.id === "works" && go("Pick executors", "server", "go:more", plan.works.length > 0 ? 2 : 1), note && go("Picture", "star", "go:pic:" + r.id), !voice && has && go(note ? "No message" : "With a message", note ? "off" : "on", "quiet:" + r.id)],
+      ...(canAgain(work, there) ? [[go(r.place === "stats" ? "Post the stats again" : "Post the message again", "refresh", "again:" + r.id)]] : []),
       [go("Up", "list", "up:" + r.id), go("Down", "list", "down:" + r.id), r.own ? go("Delete it", "trash", "drop:" + r.id, 4) : go(r.on ? "Leave it out" : "Put it in", r.on ? "off" : "on", "flip:" + r.id, r.on ? 2 : 3), !r.own && (plan.edit[r.id] || plan.texts[r.id] || plan.art[r.id] || plan.use[r.id]) && go("Back to normal", "reset", "plain:" + r.id), go("The whole category", "list", "go:rooms:" + r.part)],
       nav("rooms"),
     ]);
+  }
+  if (here === "again") {
+    const post_ = built.posts[sub] || {};
+    return card("bell", "The message is still there", [`Nobody deleted the one in <#${post_.channel}>. You can still post it again: the new one goes to the bottom, and the old one goes away.`], [[
+      go("Post it again", "refresh", `again:${sub}:new`, 1), go("Leave it", "ok", "go:room:" + sub), { type: 2, style: 5, label: "Look at it", url: `https://discord.com/channels/${guild.id}/${post_.channel}/${post_.message}` },
+    ]]);
   }
   if (here === "roles") {
     const all = ranksOf(plan, rooms), on = all.filter((r) => r.on), says = (r) => drawn.roles.find((x) => x.id === r.id && x.now) ? `<@&${drawn.roles.find((x) => x.id === r.id).now.id}>` : `**${clean(r.name, 60)}**`;

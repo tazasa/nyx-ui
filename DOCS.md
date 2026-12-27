@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.51.1. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.52.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -5417,6 +5417,20 @@ You don't have to rewrite a whole message to change one line of it.
 
 Nothing changes in Discord until you press **Update my server**. Your server needs version 2.51 or newer for it.
 
+**When somebody deletes a message**
+
+Deleted one of the bot's messages by accident? Every channel has a button that posts it again, with its picture and its buttons.
+
+- **In the Nyx app:** open **Builder**, **Channels** and the channel, then press **Post the message again** at the top.
+- **In Discord:** open the channel under **Channels** in `/server build` and press **Post the message again**.
+- **Nothing is posted twice.** If the message is still there, it asks first. When you say yes, the new one goes to the bottom and the old one goes away.
+- **It has the words the Builder has right now,** so a text you changed since the last update goes out with it.
+- **The stats** have the button too. The staff log and the activity channel don't: what was in there can't be brought back.
+- **The whole channel is gone?** Press **Update my server**, then the bot makes the channel again, with its message.
+- For an [announcement](#announcements), write it again.
+
+Your server needs version 2.52 or newer for it.
+
 These words turn into something else in every text:
 
 | Word | What people see |
@@ -6889,7 +6903,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.51.1"`. |
+| `Nyx.Version` | string | `"2.52.0"`. |
 
 ### Window
 
