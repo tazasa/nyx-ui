@@ -639,6 +639,7 @@ export class Stage {
     if (n.radius !== rad) { n.radius = rad; st.borderRadius = rad; if (n.clip) n.clip.style.borderRadius = rad; if (n.i) n.i.style.borderRadius = rad; }
     const g = live(m.grad);
     st.background = a <= 0.001 ? '' : g !== null ? gradient(g, n.w, n.h, p.BackgroundColor3, a) : rgba(p.BackgroundColor3, a);
+    if (n.c.name === 'CanvasGroup') st.maskImage = g !== null ? gradient(g, n.w, n.h, new Color3(1, 1, 1), 1) : '';
     let shadow = '';
     let rings = 0;
     if (p.BorderSizePixel > 0 && a > 0.001) shadow = `0 0 0 ${p.BorderSizePixel * n.S}px ${rgba(p.BorderColor3, a)}`;
