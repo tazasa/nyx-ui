@@ -5568,8 +5568,16 @@ The bot shows the real logo next to a name, in the activity channel, the stats, 
 | **Key services** | Every one in [the list](#key-services) that has a logo |
 | **Anything else** | A normal sign for other executors, phone, PC, your own API and website |
 
+**The emoji names.** An executor's emoji is its name in lowercase, without spaces:
+
+| | Emoji names |
+|---|---|
+| **Executors** | `arceusx`, `athena`, `axis`, `delta`, `dx9ware`, `isaeva`, `jjsploit`, `lucid`, `lumen`, `lynx`, `macsploit`, `madium`, `matcha`, `matrixhub`, `opiumware`, `photon`, `potassium`, `real`, `serotonin`, `severe`, `sirhurt`, `solara`, `synapsez`, `velocity`, `volcano`, `volt`, `wave`, `xeno` |
+| **Services** | `junkie`, `keyauth`, `luarmor`, `keygen`, `keyforge`, `polar`, `gumroad`, `panda`, `platoboost`, `workink`, `linkvertise`, `lootlabs`, `discord`, `cloudflare` |
+| **Other signs** | `executor` (any executor that isn't in the list), `pc`, `phone`, `web`, `api` |
+
 - **Only executors that still get updates are in.** On December 25, 2026 every one of these had an update in the last two months. Others show their name with a normal sign.
-- **Your own logo, or one that's missing:** open your bot on the [Discord Developer Portal](https://discord.com/developers/applications), go to **Emojis** and upload a picture with the executor's name, like `codex`. Then press **Look for new emojis** in `/settings`. Yours is always used before ours.
+- **Your own logo, or one that's missing:** open your bot on the [Discord Developer Portal](https://discord.com/developers/applications), go to **Emojis** and upload a picture with one of the names above, or with the name of an executor that's missing, like `codex`. Then press **Look for new emojis** in `/settings`. Yours is always used before ours.
 - **For somewhere else:** [nyx-logos.zip](https://tazasa.github.io/nyx-ui/nyx-logos.zip) has all of them as pictures, 128 by 128 pixels.
 - **They belong to their makers.** They're only there so you can see what's what, and none of them has anything to do with Nyx.
 
