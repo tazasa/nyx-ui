@@ -21,6 +21,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("Nyx App")]
+[assembly: AssemblyDescription("Sets up and looks after a Nyx server and its Discord bot. The source code is at github.com/tazasa/nyx-ui")]
 [assembly: AssemblyProduct("Nyx App")]
 [assembly: AssemblyCompany("Nyx UI")]
 [assembly: AssemblyCopyright("MIT licence, github.com/tazasa/nyx-ui")]
@@ -35,6 +36,21 @@ static class Program
     [STAThread]
     static void Main()
     {
+        var windows = Environment.OSVersion.Version;
+        if (windows.Major < 10 || windows.Build < 14393)
+        {
+            MessageBox.Show("The Nyx app needs Windows 10 or 11 with its updates.", "Nyx App", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        try
+        {
+            Parts.Lay();
+        }
+        catch (Exception problem)
+        {
+            MessageBox.Show("The Nyx app couldn't start.\n\n" + problem.Message, "Nyx App", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
         AppDomain.CurrentDomain.AssemblyResolve += Parts.Resolve;
         Start();
     }
@@ -61,11 +77,40 @@ static class Program
 static class Parts
 {
     static readonly Assembly Me = Assembly.GetExecutingAssembly();
+    static readonly string Shelf = Path.Combine(Program.Home, "webview2-" + Me.GetReferencedAssemblies().First(a => a.Name == "Microsoft.Web.WebView2.Core").Version);
+
+    public static void Lay()
+    {
+        Directory.CreateDirectory(Shelf);
+        foreach (var name in Me.GetManifestResourceNames().Where(n => n.EndsWith(".dll")))
+        {
+            var file = Path.Combine(Shelf, name);
+            var body = Read(name);
+            if (Same(file, body)) continue;
+            var fresh = file + "." + Process.GetCurrentProcess().Id;
+            File.WriteAllBytes(fresh, body);
+            try
+            {
+                if (File.Exists(file)) File.Delete(file);
+                File.Move(fresh, file);
+            }
+            catch (Exception)
+            {
+                File.Delete(fresh);
+                if (!Same(file, body)) throw;
+            }
+        }
+    }
+
+    static bool Same(string file, byte[] body)
+    {
+        return File.Exists(file) && File.ReadAllBytes(file).SequenceEqual(body);
+    }
 
     public static Assembly Resolve(object sender, ResolveEventArgs ask)
     {
-        var name = new AssemblyName(ask.Name).Name + ".dll";
-        return Me.GetManifestResourceNames().Contains(name) ? Assembly.Load(Read(name)) : null;
+        var file = Path.Combine(Shelf, new AssemblyName(ask.Name).Name + ".dll");
+        return File.Exists(file) ? Assembly.LoadFrom(file) : null;
     }
 
     public static byte[] Read(string name)
@@ -147,11 +192,11 @@ static class Parts
 
     public static void Tidy()
     {
-        var keep = new[] { Folder("engine"), Folder("base") };
+        var keep = new[] { Folder("engine"), Folder("base"), Shelf };
         foreach (var folder in Directory.GetDirectories(Program.Home))
         {
             var name = Path.GetFileName(folder);
-            if ((name.StartsWith("engine-") || name.StartsWith("base-")) && !keep.Contains(folder))
+            if ((name.StartsWith("engine-") || name.StartsWith("base-") || name.StartsWith("webview2-")) && !keep.Contains(folder))
             {
                 try
                 {

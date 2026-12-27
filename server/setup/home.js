@@ -763,7 +763,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   });
 
   // announcements
-  const loadServer = builder({ ask: get, post, sheet, side, shut: () => side.close(), sure, toast, doing, line, spoken, written, calm, old: behind });
+  const loadServer = builder({ ask: get, post, sheet, side, shut: () => side.close(), sure, toast, doing, line, spoken, written, calm, old: behind, settings: (spot) => { loadTalk.open(spot, []); go("talk"); } });
   async function loadPosts(box) {
     const [back, room] = await Promise.all([get("posts"), post("/desk", { do: "ask", id: now.id, body: { do: "bot" } })]);
     if (back.late || !box.isConnected) return;
@@ -799,7 +799,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     };
     name();
     look();
-    const status2 = (p) => (p.state === "sent" ? h("em.pill.good", {}, "Posted") : p.state === "waiting" ? h("em.pill", {}, "Waiting") : h("em.pill.bad", {}, "Didn't work")), edit = (p) => { draft = { ...fresh(), ...p, time: p.state === "waiting" ? "" : "" }; loadPosts(box); view.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); };
+    const status2 = (p) => (p.state === "sent" ? h("em.pill.good", {}, "Posted") : p.state === "waiting" ? h("em.pill", {}, "Waiting") : p.check ? h("em.pill", {}, "For you to check") : h("em.pill.bad", {}, "Didn't work")), edit = (p) => { draft = { ...fresh(), ...p, time: p.state === "waiting" ? "" : "" }; loadPosts(box); view.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }); };
     const rows = back.posts.map((p) => h("div.n-row.n-post", {}, h("button", { type: "button", onclick: () => edit(p) }, h("span", {}, h("b", {}, p.title || p.text), h("small", {}, `${channels.find((c) => c.id === p.channel) ? "# " + channels.find((c) => c.id === p.channel).name + ", " : ""}${p.state === "failed" ? p.why || "it wasn't posted" : ago(p.at)}`)), status2(p)), p.url && h("button.n-icon", { type: "button", title: "Open it in Discord", "aria-label": "Open it in Discord", onclick: () => post("/open", { message: p.url }) }, pic("out")), h("button.n-icon", { type: "button", title: "Delete", "aria-label": "Delete", onclick: async (e) => { const x = e.currentTarget; if (!(await sure("Delete this announcement?", p.state === "sent" ? "It goes away in Discord too." : "It won't be posted.", "Delete it", "Keep it"))) return; if (await doing(x, () => get("unpost", { id: p.id }))) { if (draft && draft.id === p.id) draft = null; toast("It's gone"); loadPosts(box); } } }, glyph("trash-2", 17))));
     box.replaceChildren(...[room.warn && h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("small", {}, room.warn))),
       h("div.n-write", {}, h("div", {}, d.id && h("div.item.n-editing", {}, glyph("pencil", 18), h("div", {}, h("b", {}, sent ? "Changing one that's posted" : "Changing one that isn't posted yet")), h("button.go.small.calm", { type: "button", onclick: () => { draft = null; loadPosts(box); } }, "Write a new one")),
@@ -808,6 +808,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
           h("details.n-extra", { open: !!(d.picture || d.link) }, h("summary", {}, "Picture and button"), h("div.fields", {}, text("Picture", "picture", { hint: "https://", about: "Its link.", most: 500, need: false }), text("Button", "link", { hint: "https://", about: "Where it leads.", most: 500, need: false }), text("Words on the button", "words", { hint: "Open", most: 60, need: false }))),
           !sent && [h("div.field.wide", {}, h("span", {}, "Channel"), where, share), h("div.field", {}, h("span", {}, "Ping"), pings), Object.assign(time, { className: "field" })]),
         h("div.row", {}, b)), h("div.n-peek", {}, h("h2", {}, "How it looks"), card)),
+      back.github !== undefined && h("div.item.n-hub", {}, glyph("git-branch", 20), h("div", {}, h("b", {}, back.github > 0 ? "GitHub is connected" : "Post updates from GitHub by themselves"), h("small", {}, back.github > 0 ? "New releases and changes show up here too." : "The bot posts what you write in a release or a change.")), h("button.go.small.calm", { type: "button", onclick: () => { loadTalk.open("github", []); go("talk"); } }, back.github > 0 ? "Open" : "Connect")),
       h("h2.n-gap", {}, "Your announcements"), rows.length > 0 ? h("div.n-list", {}, rows) : h("p.say", {}, "Nothing posted yet. Staff can also use /announce in Discord.")].filter(Boolean));
     shown("posts", back, box);
   }

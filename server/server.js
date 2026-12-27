@@ -32,7 +32,7 @@ const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
 const SHAPE = 41;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.52.1";
+const VERSION = "2.53.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -47,7 +47,7 @@ const MOVES = {
   tickets: ["id", "user", "name", "kind", "state", "made", "closed", "channel", "call", "staff", "body"],
   pictures: ["name", "type", "data"],
 };
-const CARRY = ["look", "place", "bans", "base", "tick", "emojis", "logo", "shelf", "about", "release", "build", "built", "tickets", "faces"];
+const CARRY = ["look", "place", "bans", "base", "tick", "emojis", "logo", "shelf", "about", "release", "build", "built", "tickets", "faces", "git", "gitseen"];
 const STATS_EVERY = 900;
 const STATS_DAYS = 400;
 let BUSY_DAY = 2000;
@@ -2092,7 +2092,7 @@ const EXECUTORS = {
   potassium: "Potassium", volt: "Volt", madium: "Madium", delta: "Delta", arceusx: "Arceus X", wave: "Wave", velocity: "Velocity", xeno: "Xeno", solara: "Solara", synapsez: "Synapse Z", real: "Real", lynx: "Lynx", lucid: "Lucid", athena: "Athena",
   isaeva: "Isaeva", volcano: "Volcano", sirhurt: "SirHurt", macsploit: "MacSploit", opiumware: "Opiumware", jjsploit: "JJSploit", matcha: "Matcha", photon: "Photon", severe: "Severe", serotonin: "Serotonin", matrixhub: "Matrix Hub", dx9ware: "DX9WARE", axis: "Axis", lumen: "Lumen",
 };
-// these stopped, or nobody knows when they were updated last. They only have a logo, nothing offers them
+// these stopped, or nobody knows when they were updated last. They have a logo and can be picked for the list of what doesn't work, nothing else offers them
 const OLD = {
   krnl: "Krnl", fluxus: "Fluxus", synapsex: "Synapse X", codex: "Codex", scriptware: "Script-Ware", electron: "Electron", hydrogen: "Hydrogen", evon: "Evon", comet: "Comet", trigon: "Trigon", swift: "Swift", seliware: "Seliware",
   cryptic: "Cryptic", nezur: "Nezur", zenith: "Zenith", ronix: "Ronix", bunni: "Bunni", luna: "Luna", visenya: "Visenya", rbxcli: "RbxCli", melatonin: "Melatonin", protosmasher: "ProtoSmasher", sentinel: "Sentinel",
@@ -2157,7 +2157,7 @@ async function loadBot(db) {
   const { used } = Object.fromEntries(look);
   // saved before 2.48, when one below the other was the normal way, so nobody picked it
   if (used && used.same === undefined && used.shape === "list") delete used.shape;
-  return { rows, app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), shelf: read("shelf", {}), plugs: read("plugs", {}), built: shaped(structuredClone(BUILT), read("built", {})), desk: shaped(structuredClone(DESK), read("tickets", {})), look: { ...LOOK, ...Object.fromEntries(look), used: { ...LOOK.used, ...Object.fromEntries(look).used } } };
+  return { rows, app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), shelf: read("shelf", {}), plugs: read("plugs", {}), git: shaped(structuredClone(GIT), read("git", {})), built: shaped(structuredClone(BUILT), read("built", {})), desk: shaped(structuredClone(DESK), read("tickets", {})), look: { ...LOOK, ...Object.fromEntries(look), used: { ...LOOK.used, ...Object.fromEntries(look).used } } };
 }
 
 function saveBot(db, name, value) {
@@ -3029,6 +3029,7 @@ const PAGES = {
   keys: ["Keys", "Which service the bot uses for keys"],
   panel: ["Panel", "The numbers and buttons in /panel"],
   say: ["Announcements", "Where they go, who gets pinged, who can post"],
+  github: ["GitHub", "Posts your releases and changes by itself"],
   release: ["Old versions", "Stop old copies of your script"],
   log: ["Staff log", "What gets written down"],
   places: ["Channels and staff", "Where the bot posts and who can use it"],
@@ -3855,6 +3856,7 @@ function settingsForm(bot, what) {
       { id: "text", label: "What they see", about: "Empty is the normal text", most: 200, start: rule.say }, { id: "link", label: "Where the newest one is", about: "Like your Discord invite. They can copy it", most: 200, start: rule.link },
     ]);
   }
+  if (what.startsWith("git:")) return gitForm(bot, what.slice(4));
   if (what === "leave") return form("set|nyx|leave", "Leave things out", [{ id: "text", label: "One in each line", about: "A feature like Visuals: Fullbright, or a whole section like Visuals", most: 2500, long: true, start: bot.look.used.skip.join("\n") }]);
   const id = Object.hasOwn(WORDS, what) ? what : "new", w = WORDS[id], title = !Object.hasOwn(NEWS, id);
   return form("set|nyx|word:" + id, w.name.slice(0, 45), [
@@ -3901,7 +3903,11 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   const renew = () => later(async () => sendCommands(bot, await unseal(bot.rows.token, secret)));
   let page = "home", said = "Saved.";
 
-  if (what === "go") [page, said] = [Object.hasOwn(PAGES, list[0] || arg) ? list[0] || arg : "home", ""];
+  if (what === "go") [page, said] = [Object.hasOwn(PAGES, list[0] || arg) ? list[0] || (arg === "github" ? key.slice(3) : arg) : "home", ""];
+  else if (what === "git") {
+    [page, said] = await gitChange({ db, bot, secret, tell }, key.slice(4), values, list, text);
+    bot.rows.gitseen = ((await db.prepare("SELECT value FROM bot WHERE name = 'gitseen'").first()) || {}).value;
+  }
   else if (what === "theme") {
     page = "look";
     if (one(THEMES)) await keep({ color: THEMES[one(THEMES)][1] });
@@ -4218,9 +4224,10 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
       ...(role || mine.ping === "role" ? [[{ type: 6, custom_id: "set|nyx|say:role", placeholder: "Which role", min_values: 0, max_values: 1, ...(role ? { default_values: [{ id: mine.ping, type: "role" }] } : {}) }]] : []),
       "**Starts as**", menu("say:kind", "Pick one", Object.fromEntries(Object.entries(SAYS).map(([k, [name, , , about]]) => [k, [name, about]])), [mine.kind]),
       "**Who can post them**", menu("say:who", "Pick one", { staff: ["All your staff", "Everyone who can use the bot"], admins: ["Only admins", "Admins of this Discord server"] }, [mine.who]),
-      [button("Write one", "bell", "post|nyx|form:new", 1)],
+      [button("Write one", "bell", "post|nyx|form:new", 1), go("Post what's new on GitHub", "rocket", "go:github")],
     ]);
   }
+  if (here === "github") return gitPage({ bot, draw, show, go, menu, button, now, sub });
   if (here === "places") {
     const spot = (id, placeholder) => [{ type: 8, custom_id: "set|nyx|place:" + id, placeholder, channel_types: [0, 5], min_values: 0, max_values: 1, ...(bot.place[id] ? { default_values: [{ id: bot.place[id], type: "channel" }] } : {}) }];
     return show("places", "Channels and staff", "", [
@@ -4233,8 +4240,9 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   }
   if (here === "ask") return card("warn", "Back to normal?", ["Your colors, words and choices go back to how they were at the start. Channels and staff stay."], [[go("Back to normal", "reset", "normal", 4), go("Keep mine", "ok", "go:home")]], RED);
   if (here === "see") {
-    const back = [go("Back", "list", "go:" + (["stats", "report", "lines", "used"].includes(sub) ? sub : "feed"), 1)];
+    const back = [go("Back", "list", "go:" + (["stats", "report", "lines", "used", "github"].includes(sub) ? sub : "feed"), 1)];
     const body = sub === "stats" ? await board(db, draw, look, today, today, wording(bot, "live"), "-# A preview, only you see it.", { ...(await outside(db, request, bot, secret, draw)), front: front(bot, "live") })
+      : sub === "github" ? gitLook(bot, draw)
       : sub === "report" ? await board(db, draw, look, today - 1, today - 1, wording(bot, "daily"), "-# A preview, only you see it.", { front: front(bot, "daily") })
         : sub === "used" ? draw.card(front(bot, "live"), wording(bot, "live"), [await asUsed()])
         : draw.log("feed", [...(sub === "lines" ? samples().split("\n\n") : lettered(bot, draw, (bot.place.tells.length > 0 ? bot.place.tells : ["new"]).map((kind, i) => sample(kind, { id: i, ...(["new", "start", "open", "trial", "key"].includes(kind) ? { user: "u" + i } : {}), name: ["StarryNoob", "PixelPia", "Mango", "Lunar_K"][i % 4] })), 0).map((lines) => (look.length === "rows" ? lines : [lines.join("\n")])).flat().slice(0, 25)), "-# A preview, only you see it."]);
@@ -4328,6 +4336,333 @@ async function dropPost(db, bot, secret, row) {
   await db.prepare("DELETE FROM posts WHERE id = ?").bind(row.id).run();
 }
 
+// what's new on GitHub goes out as announcements: releases, and commits with their description
+const GIT = { repos: [], what: "both", which: "all", mark: "[post]", show: "both", channel: "", ping: "auto", together: true, link: true, test: false, first: false, title: "", text: "", words: "" };
+const GIT_WHAT = { both: ["Releases and commits", "Everything that's new"], releases: ["Only releases", "What you publish under Releases"], commits: ["Only commits", "Every change you upload or push"], off: ["Nothing right now", "Your repos stay in the list"] };
+const GIT_WHICH = { all: ["All of them", "Except ones that only say something like Update script.lua"], about: ["Only with a description", "The bigger box below the title on GitHub"], mark: ["Only with a word you pick", "Everything else stays quiet"] };
+const GIT_SHOW = { both: ["Title and description", "Everything you wrote on GitHub"], title: ["Only the title", "Short"], text: ["Only the description", "Without the title"] };
+const GIT_MOST = 5, GIT_KNOWN = 60, GIT_HOUR = 40, QUIET_MARK = "[no post]";
+// titles GitHub fills in by itself, so they tell nobody anything
+const GIT_AUTO = /^(?:add files via upload|initial commit|delete .+ directory|(?:create|update|delete|rename) .+\.[a-z]\w{0,7})$/i;
+const GIT_SAMPLE = { kind: "release", title: "Version 1.5", text: "**New**\n- Fly works in every game now\n- The menu opens faster\n\n**Fixed**\n- Full bright stays on after a respawn", version: "v1.5", who: "you", when: 0, url: "https://github.com/you/your-script/releases" };
+
+// takes owner/name, any address on GitHub, or the whole loadstring line
+function readRepo(typed) {
+  const found = /(github\.com|raw\.githubusercontent\.com)[/:]([^\s"'<>)\]]+)/i.exec(typed), raw = !!found && /^raw/i.test(found[1]);
+  const [owner = "", name = "", ...more] = (found ? found[2] : typed.trim()).replace(/[?#].*$/, "").split("/").filter(Boolean).map((part) => { try { return decodeURIComponent(part); } catch { return part; } });
+  const repo = name.replace(/\.git$/i, "");
+  if (!/^[a-z\d][a-z\d-]{0,38}$/i.test(owner) || !/^[\w.-]{1,100}$/.test(repo) || /^\.+$/.test(repo)) throw trouble("Type it like owner/name, or paste its address on GitHub.");
+  const rest = raw ? more : ["tree", "blob", "raw", "commits"].includes(more[0]) ? more.slice(1) : [], at = rest[0] === "refs" && rest[1] === "heads" ? rest.slice(2) : rest;
+  return { name: `${owner}/${repo}`, branch: at[0] || "", path: at.slice(1).join("/") };
+}
+
+async function github(path, token) {
+  let back;
+  try {
+    back = await fetch("https://api.github.com/repos/" + path, { headers: { Accept: "application/vnd.github+json", "User-Agent": "nyx-server", "X-GitHub-Api-Version": "2022-11-28", ...(token ? { Authorization: "Bearer " + token } : {}) }, signal: AbortSignal.timeout(10000) });
+  } catch {
+    throw trouble("GitHub didn't answer. The bot tries again by itself.");
+  }
+  const data = await back.json().catch(() => null), now = Math.floor(Date.now() / 1000);
+  if (back.status === 401) throw Object.assign(trouble("GitHub doesn't take your token anymore. Put in a new one."), { lasts: true });
+  if (back.status === 429 || (back.status === 403 && (back.headers.get("X-RateLimit-Remaining") === "0" || back.headers.get("Retry-After")))) {
+    const until = back.headers.get("Retry-After") ? now + Number(back.headers.get("Retry-After")) : Number(back.headers.get("X-RateLimit-Reset"));
+    throw Object.assign(trouble(token ? "GitHub gets too many requests with this token right now. The bot goes on by itself." : "GitHub only allows 60 questions an hour from one address, and they're used up. The bot goes on by itself. With a token it's 5,000."), { until: Math.min(now + 3700, Math.max(now + 60, until || 0)) });
+  }
+  if (back.status >= 500) throw trouble("GitHub has a problem right now. The bot tries again by itself.");
+  return { ok: back.ok && data !== null, status: back.status, data };
+}
+
+const gitToken = async (bot, secret) => (bot.rows.gittoken ? unseal(bot.rows.gittoken, secret) : "");
+const gitWhen = (text) => Math.floor(Date.parse(text) / 1000) || 0;
+
+// GitHub's writing the way Discord shows it: without pictures, hidden notes, names of helpers and lines cut in the middle
+function gitText(text, wrapped) {
+  const plain = String(text ?? "").slice(0, 20000).replace(/\r/g, "").replace(/<!--[^]*?-->/g, "").replace(/!\[[^\]\n]*\]\([^)\n]*\)|<img\b[^>]*>/gi, "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/?(?:details|summary|p|div|center|b|i|strong|em|ul|ol|li|h[1-6]|a|sub|sup|kbd)(?: [^>]*)?>/gi, "")
+    .replace(/^(?:(?:co-authored-by|signed-off-by|reviewed-by|change-id):.*|\(cherry picked from.*\))$/gim, "").replace(/^#{4,6} +(.+)$/gm, "**$1**").replace(/@(?=everyone|here)/g, "@\u200b");
+  return (wrapped ? plain.replace(/([^\n]{56,80})\n(?=[a-z(])/g, "$1 ") : plain).replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+const isHubLink = (url) => (/^https:\/\/github\.com\/[^\s"'<>]+$/.test(url) ? url : "");
+function fromCommit(c) {
+  const { message = "", author, committer } = c.commit || {}, [title, ...rest] = String(message).trim().split("\n");
+  return { kind: "commit", id: String(c.sha), print: `${(author || {}).date || ""}|${label(title, 60)}`, when: gitWhen((committer || author || {}).date), title: label(title, 150), text: gitText(rest.join("\n"), true), who: label((c.author || {}).login || (author || {}).name || "", 40), version: "", url: isHubLink(c.html_url), merge: (c.parents || []).length > 1 };
+}
+const fromRelease = (r) => ({ kind: "release", id: String(r.id), print: String(r.tag_name), when: gitWhen(r.published_at), title: label(r.name || r.tag_name, 150), text: gitText(r.body), who: label((r.author || {}).login || "", 40), version: label(r.tag_name, 60), url: isHubLink(r.html_url), test: r.prerelease === true });
+
+async function askGit(repo, what, token) {
+  const out = {}, gone = (status) => Object.assign(trouble(status === 403 ? `Your token isn't allowed to read ${repo.name}.` : `GitHub shows no repo called ${repo.name}. Was it renamed or made private? A private one needs a token.`), { lasts: true });
+  if (what !== "commits") {
+    const back = await github(`${repo.name}/releases?per_page=10`, token);
+    if (!back.ok || !Array.isArray(back.data)) throw gone(back.status);
+    out.release = back.data.filter((r) => r && r.draft !== true && r.published_at).map(fromRelease);
+  }
+  if (what !== "releases") {
+    const back = await github(`${repo.name}/commits?per_page=30${repo.branch ? "&sha=" + encodeURIComponent(repo.branch) : ""}${repo.path ? "&path=" + encodeURIComponent(repo.path) : ""}`, token);
+    // 409: a repo without any files yet
+    if (back.status !== 409 && (!back.ok || !Array.isArray(back.data))) throw repo.branch && back.status === 404 ? Object.assign(trouble(`${repo.name} has no branch called ${repo.branch}, or GitHub doesn't show it.`), { lasts: true }) : gone(back.status);
+    out.commit = back.status === 409 ? [] : back.data.filter((c) => c && c.sha).map(fromCommit);
+  }
+  return out;
+}
+
+// what wasn't there the last time, oldest first. Going back in history or rewriting it isn't news
+function gitNews(list, known) {
+  if (!known) return [];
+  return list.filter((x) => !known.ids.includes(x.id) && !known.prints.includes(x.print) && x.when >= known.floor).reverse();
+}
+const gitKnown = (list, known, full) => {
+  const old = known || { ids: [], prints: [], floor: 0 }, floor = list.length >= full ? Math.min(...list.map((x) => x.when)) : 0;
+  return { ids: [...new Set([...list.map((x) => x.id), ...old.ids])].slice(0, GIT_KNOWN), prints: [...new Set([...list.map((x) => x.print), ...old.prints])].slice(0, GIT_KNOWN), floor };
+};
+
+function gitWanted(git, x) {
+  const all = `${x.title}\n${x.text}`, has = (word) => !!word && all.toLowerCase().includes(word.toLowerCase());
+  if (has(QUIET_MARK)) return false;
+  if (x.kind === "release") return !x.test || git.test;
+  if (x.merge) return false;
+  return git.which === "mark" ? has(git.mark) : git.which === "about" ? x.text !== "" : x.text !== "" || !GIT_AUTO.test(x.title);
+}
+
+function gitPost(bot, repo, list) {
+  const { git } = bot, path = pathOf(bot, "update"), first = list.at(-1), many_ = list.length > 1, out = (text) => (git.which === "mark" && git.mark ? text.split(new RegExp(git.mark.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join("").replace(/ {2,}/g, " ").trim() : text);
+  const each = list.map((x) => ({ ...x, title: x.kind === "commit" && GIT_AUTO.test(x.title) ? "" : out(x.title), text: git.show === "title" ? "" : out(x.text) }));
+  const joined = each.map((x) => { const title = git.show === "text" && x.text ? "" : x.title; return x.text ? `${title ? `**${title}**\n` : ""}${x.text}` : title && `- ${title}`; }).filter(Boolean);
+  const words = {
+    title: many_ ? `${list.length} changes` : (git.show !== "text" && each[0].title) || (first.kind === "release" ? `Version ${first.version}` : "What's new"),
+    text: many_ ? joined.reduce((all, x) => `${all}${all && !(x.startsWith("- ") && /(^|\n)- [^\n]*$/.test(all)) ? "\n\n" : all ? "\n" : ""}${x}`, "") : each[0].text,
+    repo: repo.name.split("/")[1], version: first.version, who: first.who, count: String(list.length), branch: repo.branch || repo.main || "main",
+  };
+  const fill = (text) => text.replace(/\{(\w+)\}/g, (all, k) => (Object.hasOwn(words, k) ? words[k] : all));
+  let text = fill(git.text || "{text}").replace(/\n{3,}/g, "\n\n").trim();
+  if (text.length > 2800) text = text.slice(0, 2800).replace(/\n[^\n]*$/, "") + "\n\u2026";
+  if ((text.match(/```/g) || []).length % 2 === 1) text += "\n```";
+  const url = many_ && list.every((x) => x.kind === "commit") ? isHubLink(`https://github.com/${repo.name}/commits${repo.branch ? "/" + repo.branch.split("/").map(encodeURIComponent).join("/") : ""}`) : first.url;
+  const channel = git.channel || path.channel || bot.look.say.channel, link = git.link && !repo.private && url;
+  return {
+    channel,
+    body: { kind: "update", title: label(fill(git.title || "{title}"), 150), text, picture: "", link: link || "", words: link ? git.words || "Look at it on GitHub" : "", ping: git.ping === "auto" ? path.ping : git.ping === "role" ? "" : git.ping, share: !!channel && channel === path.channel && path.follow, follow: !!channel && channel === path.channel && path.follow },
+  };
+}
+
+const gitLast = (x) => ({ kind: x.kind, id: x.id, title: x.title, text: x.text.slice(0, 3000), version: x.version, who: x.who, when: x.when, url: x.url });
+const newestOf = (found) => [...(found.release || []).slice(0, 1), ...(found.commit || []).filter((x) => !x.merge).slice(0, 1)].sort((a, b) => b.when - a.when)[0];
+
+// two looks at the same time never post the same thing: only the one that writes it down first goes on
+async function gitSeen(db, id, change) {
+  for (let i = 0; i < 5; i++) {
+    const row = await db.prepare("SELECT value FROM bot WHERE name = 'gitseen'").first(), all = parse(row && row.value, {}), next = change(all[id] || {});
+    if (!next) return null;
+    const value = JSON.stringify({ ...all, [id]: next });
+    const done = await (row ? db.prepare("UPDATE bot SET value = ? WHERE name = 'gitseen' AND value = ?").bind(value, row.value) : db.prepare("INSERT OR IGNORE INTO bot (name, value) VALUES ('gitseen', ?)").bind(value)).run();
+    if (done.meta.changes > 0) return next;
+  }
+  return null;
+}
+
+async function postGit(db, bot, secret, repo, list) {
+  const { channel, body } = gitPost(bot, repo, list), row = { ...newPost(bot, "GitHub", body, channel || "0"), channel }, named = `**${clean(body.title || body.text, 80)}** from ${clean(repo.name, 140)}`;
+  if (bot.git.first) {
+    await keepPost(db, { ...row, state: 4, body: { ...body, why: "From GitHub. Look at it, then post it.", check: true } });
+    await quietly(() => logged(bot, secret, "posts", "GitHub", { spot: "bell", did: `has something new: ${named}. Look at it, then post it.`, open: [drawing(bot).button("Look at it", "search", "post|nyx|see:" + row.id, 1)] }));
+    return "kept";
+  }
+  const sent = await tryPost(db, bot, secret, row);
+  if (sent) await quietly(() => logged(bot, secret, "posts", "GitHub", postEntry(bot, sent, `posted ${named} in <#${sent.channel}>`)));
+  return sent ? "sent" : "failed";
+}
+
+async function lookGit(db, secret, hurry) {
+  const bot = await loadBot(db), { git } = bot, out = { sent: 0, kept: 0, failed: 0, why: "" }, now = Math.floor(Date.now() / 1000);
+  if (!bot.app || !bot.place || git.repos.length === 0 || git.what === "off") return out;
+  const calls = git.repos.length * (git.what === "both" ? 2 : 1), pace = bot.rows.gittoken ? 120 : Math.max(300, Math.ceil((calls * 3600) / GIT_HOUR));
+  if (!hurry) {
+    await db.prepare("INSERT OR IGNORE INTO pace (id, wait) VALUES (17, 0)").run();
+    // 20 seconds early is fine: a timer is never exactly on time
+    const mine = await db.prepare("UPDATE pace SET wait = ?1 WHERE id = 17 AND wait <= ?2").bind(now + pace, now + 20).run();
+    if (mine.meta.changes === 0) return out;
+  }
+  const seen = parse(bot.rows.gitseen, {}), since = (repo) => (seen[repo.id] || {}).at || 0, turn = [...git.repos].sort((a, b) => since(a) - since(b)).slice(0, gate ? GIT_MOST : 3);
+  for (const repo of turn) {
+    let news = [];
+    try {
+      const found = await askGit(repo, git.what, await gitToken(bot, secret)), same = (await loadBot(db)).git;
+      // changed on the page while GitHub was thinking
+      if (!same.repos.some((r) => JSON.stringify(r) === JSON.stringify(repo)) || same.what !== git.what) continue;
+      await gitSeen(db, repo.id, (old) => {
+        news = [...(found.release ? gitNews(found.release, old.release) : []), ...(found.commit ? gitNews(found.commit, old.commit) : [])];
+        const last = newestOf(found);
+        return { at: now, why: "", release: found.release ? gitKnown(found.release, old.release, 10) : old.release, commit: found.commit ? gitKnown(found.commit, old.commit, 30) : old.commit, last: last ? gitLast(last) : old.last, sent: old.sent };
+      }) || (news = []);
+    } catch (problem) {
+      if (!problem.say) console.error(problem);
+      const why = problem.say || "Something went wrong. The bot tries again by itself.";
+      out.why = why;
+      let first = false;
+      await gitSeen(db, repo.id, (old) => {
+        first = old.why !== why;
+        return { ...old, at: now, why };
+      });
+      if (problem.until) {
+        await db.prepare("INSERT INTO pace (id, wait) VALUES (17, ?1) ON CONFLICT (id) DO UPDATE SET wait = ?1").bind(problem.until).run();
+        break;
+      }
+      if (problem.lasts && first && !hurry) await quietly(() => logged(bot, secret, "posts", "GitHub", { spot: "warn", did: `can't be read right now. ${clean(why, 300)}`, color: RED }));
+      continue;
+    }
+    const wanted_ = news.filter((x) => gitWanted(git, x)), commits = wanted_.filter((x) => x.kind === "commit"), groups = [...(git.together && commits.length > 1 ? [commits] : commits.map((x) => [x])), ...wanted_.filter((x) => x.kind === "release").map((x) => [x])];
+    for (const list of groups.slice(-10)) {
+      out[await postGit(db, bot, secret, repo, list)]++;
+      await gitSeen(db, repo.id, (old) => ({ ...old, sent: list.at(-1).id }));
+    }
+  }
+  return out;
+}
+
+const gitName = (repo) => `${repo.name}${repo.branch ? `, ${repo.branch}` : ""}${repo.path ? `, only ${repo.path}` : ""}`;
+
+function gitForm(bot, what) {
+  const { git } = bot;
+  if (what === "words") return form("set|nyx|git:words", "How it's written", [
+    { id: "title", label: "Title", about: "{title}, {version}, {repo}, {who}, {branch}, {count}. Empty is {title}", most: 150, start: git.title }, { id: "text", label: "Text", about: "{text} is what you wrote on GitHub. Empty is only that", most: 1500, long: true, start: git.text },
+    { id: "button", label: "Words on the button", about: "Empty is Look at it on GitHub", most: 60, start: git.words },
+  ]);
+  if (what === "mark") return form("set|nyx|git:mark", "The word", [{ id: "text", label: "Only commits with this in them", about: "Anywhere in the title or description. People don't see it", most: 40, must: true, start: git.mark }]);
+  if (what === "token") return form("set|nyx|git:token", "GitHub token", [{ id: "text", label: "Token", about: "Only allowed to read. It's kept encrypted. Empty takes it away", most: 300, hint: "github_pat_..." }]);
+  const repo = git.repos.find((r) => r.id === what);
+  return form("set|nyx|git:repo:" + (repo ? repo.id : "new"), repo ? "Change this repo" : "Connect a repo", [
+    { id: "repo", label: "Repo", about: "Its address on GitHub, owner/name, or your whole loadstring", most: 300, must: true, start: repo ? repo.name : "" }, { id: "branch", label: "Branch", about: "Empty is the main one", most: 100, start: repo ? repo.branch : "" },
+    { id: "path", label: "Only one file or folder", about: "Like script.lua. Commits that don't touch it stay quiet. Empty is everything", most: 200, start: repo ? repo.path : "" },
+  ]);
+}
+
+async function gitChange({ db, bot, secret, tell }, key, values, list, text) {
+  const { git } = bot, [what, id = "", more = ""] = key.split(":"), keep = (next) => saveBot(db, "git", Object.assign(git, next)), one = list[0];
+  // what isn't watched for a while isn't posted all at once later
+  const forget = async (kinds, ids = git.repos.map((r) => r.id)) => { for (const repo of ids) await gitSeen(db, repo, (old) => ({ ...old, ...Object.fromEntries(kinds.map((k) => [k, undefined])) })); };
+  if (what === "repo") {
+    const typed = readRepo(values.repo || ""), old = git.repos.find((r) => r.id === id), branch = label(values.branch || "", 100) || typed.branch, path = label(values.path || "", 200).replace(/^\/+|\/+$/g, "") || typed.path;
+    if (!old && git.repos.length >= GIT_MOST) throw trouble(`${GIT_MOST} repos are the most.`);
+    const token = await gitToken(bot, secret), back = await github(typed.name, token);
+    if (!back.ok) throw trouble(token ? `GitHub shows no repo called ${typed.name}. Check the name, and that your token may read it.` : `GitHub shows no repo called ${typed.name}. Check the name. If it's private, put in a token first.`);
+    const repo = { id: old ? old.id : Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => LETTERS[b % LETTERS.length]).join("").toLowerCase(), name: String(back.data.full_name || typed.name), branch, path, main: String(back.data.default_branch || ""), private: back.data.private === true };
+    if (git.repos.some((r) => r.id !== repo.id && gitName(r).toLowerCase() === gitName(repo).toLowerCase())) throw trouble("This one is in the list already.");
+    const found = await askGit(repo, "both", token);
+    if (path && found.commit.length === 0) throw trouble(`Nothing in ${repo.name} is called ${path}. Capital letters count.`);
+    const last = newestOf(found);
+    await gitSeen(db, repo.id, () => ({ at: Math.floor(Date.now() / 1000), why: "", ...(["both", "releases"].includes(git.what) ? { release: gitKnown(found.release, null, 10) } : {}), ...(["both", "commits"].includes(git.what) ? { commit: gitKnown(found.commit, null, 30) } : {}), ...(last ? { last: gitLast(last) } : {}) }));
+    await keep({ repos: old ? git.repos.map((r) => (r.id === repo.id ? repo : r)) : [...git.repos, repo] });
+    tell({ spot: "gear", did: `${old ? "changed" : "connected"} the GitHub repo **${clean(repo.name, 140)}**` }, "settings");
+    return ["github", old ? "Saved." : "Connected. What's new from now on gets posted."];
+  }
+  if (what === "drop") {
+    const repo = git.repos.find((r) => r.id === id);
+    if (!repo) return ["github", "It's gone already."];
+    if (more !== "sure") return [`github:${id}:drop`, ""];
+    await keep({ repos: git.repos.filter((r) => r !== repo) });
+    const left = parse(((await db.prepare("SELECT value FROM bot WHERE name = 'gitseen'").first()) || {}).value, {});
+    delete left[id];
+    await saveBot(db, "gitseen", left);
+    tell({ spot: "gear", did: `disconnected the GitHub repo **${clean(repo.name, 140)}**` }, "settings");
+    return ["github", "Disconnected. What was posted stays."];
+  }
+  if (what === "post") {
+    const repo = git.repos.find((r) => r.id === id), old = parse(bot.rows.gitseen, {})[id] || {};
+    if (!repo || !old.last) throw trouble("There's nothing in this repo yet.");
+    if (!gitPost(bot, repo, [old.last]).channel) throw trouble("Pick a channel first.");
+    if (old.sent === old.last.id && more !== "again") return [`github:${id}:twice`, ""];
+    await gitSeen(db, id, (now) => ({ ...now, sent: old.last.id }));
+    const back = await postGit(db, bot, secret, repo, [old.last]);
+    return ["github:" + id, back === "sent" ? "Posted." : back === "kept" ? "It's in **/announce list** and waits for you." : "It wasn't posted. **/announce list** says why."];
+  }
+  if (what === "now") {
+    if (git.repos.length === 0) throw trouble("Connect a repo first.");
+    const { sent, kept, failed, why } = await lookGit(db, secret, true);
+    return ["github", why ? clean(why, 400) : sent + kept + failed === 0 ? "Nothing new." : [sent > 0 && `Posted ${sent}.`, kept > 0 && `${kept} ${kept === 1 ? "waits" : "wait"} for you in **/announce list**.`, failed > 0 && `${failed} couldn't be posted. **/announce list** says why.`].filter(Boolean).join(" ")];
+  }
+  if (what === "token") {
+    const token = text.replace(/\s+/g, "");
+    if (!token) {
+      await db.prepare("DELETE FROM bot WHERE name = 'gittoken'").run();
+      delete bot.rows.gittoken;
+      return ["github:more", "The token is gone."];
+    }
+    if (!/^[\w-]{20,255}$/.test(token)) throw trouble("That doesn't look like a GitHub token. It starts with github_pat_ or ghp_.");
+    const back = await github(git.repos.length > 0 ? git.repos[0].name : "octocat/Hello-World", token).catch((problem) => { throw problem.lasts ? trouble("GitHub doesn't know this token. Copy it again, all of it.") : problem; });
+    if (!back.ok && back.status !== 404) throw trouble("GitHub doesn't let this token read anything.");
+    bot.rows.gittoken = await seal(token, secret);
+    await saveBot(db, "gittoken", bot.rows.gittoken);
+    await db.prepare("UPDATE pace SET wait = 0 WHERE id = 17").run();
+    return ["github:more", back.ok || git.repos.length === 0 ? "The token works." : `The token works, but it can't read ${clean(git.repos[0].name, 140)}. Allow that repo on GitHub's page for the token.`];
+  }
+  if (what === "what" && Object.hasOwn(GIT_WHAT, one)) {
+    const off = { both: [], releases: ["commit"], commits: ["release"], off: ["commit", "release"] };
+    await keep({ what: one });
+    await forget(off[one]);
+  } else if (what === "which" && Object.hasOwn(GIT_WHICH, one)) await keep({ which: one });
+  else if (what === "show" && Object.hasOwn(GIT_SHOW, one)) await keep({ show: one });
+  else if (what === "channel") await keep({ channel: one || "" });
+  else if (what === "ping" && (one === "none" || one === "auto" || Object.hasOwn(PINGS, one))) await keep({ ping: one === "none" ? "" : one });
+  else if (what === "role") await keep({ ping: one === bot.place.guild ? "everyone" : one || "role" });
+  else if (what === "mark") await keep({ mark: label(text, 40) || GIT.mark, which: "mark" });
+  else if (what === "extra") return await keep({ together: list.includes("together"), link: list.includes("link"), test: list.includes("test"), first: list.includes("first") }), ["github:more", "Saved."];
+  else if (what === "words") return await keep({ title: label(values.title || "", 150), text: text.slice(0, 1500), words: label(values.button || "", 60) }), ["github:more", "Saved."];
+  return ["github", "Saved."];
+}
+
+const GIT_EXTRA = { together: ["Several commits in one message", "Otherwise each gets its own"], link: ["A button to GitHub", "Never for private repos"], test: ["Also test versions", "Releases marked as pre-release"], first: ["Show me first", "They wait until you post them"] };
+function gitPage({ bot, draw, show, go, menu, button, now, sub }) {
+  const { git } = bot, { face } = draw, seen = parse(bot.rows.gitseen, {}), path = pathOf(bot, "update"), where = git.channel || path.channel || bot.look.say.channel, state = (bot.page || "").split(":")[2] || "";
+  const last = (repo) => { const s = seen[repo.id] || {}; return s.why ? `${face("warn")} ${clean(s.why, 400)}` : s.last ? `Newest: **${clean(s.last.title || "No title", 80)}** <t:${s.last.when || now}:R>` : "Nothing in it yet."; };
+  if (sub === "more") return show("github", "GitHub, more choices", bot.rows.gittoken ? "The bot reads GitHub with your token." : "The bot reads GitHub without a token. That's enough for public repos on your own host. On Cloudflare, or for a private repo, it needs one: on GitHub open **Settings**, **Developer settings**, **Fine-grained tokens**, pick your repos, and allow **Contents** to be read. Nothing else.", [
+    "**Extras**", menu("git:extra", "None of them", GIT_EXTRA, Object.keys(GIT_EXTRA).filter((k) => git[k]), 0, 4),
+    [go("Write it your way", "note", "form:git:words"), go(bot.rows.gittoken ? "Change the token" : "Put in a token", "key", "form:git:token"), go("Back to GitHub", "list", "go:github")],
+  ]);
+  const repo = git.repos.find((r) => r.id === sub);
+  if (repo && state === "drop") return show("github", "Disconnect this repo?", `**${clean(repo.name, 140)}**\nWhat's new there isn't posted anymore. What was posted stays.`, [[go("Disconnect it", "trash", `git:drop:${repo.id}:sure`, 4), go("Keep it", "ok", "go:github:" + repo.id)]]);
+  if (repo && state === "twice") return show("github", "It's posted already", `The newest one from **${clean(repo.name, 140)}** went out before. You can post it a second time.`, [[go("Post it again", "refresh", `git:post:${repo.id}:again`, 1), go("Leave it", "ok", "go:github:" + repo.id)]]);
+  if (repo) return show("github", "GitHub", [
+    `**${clean(repo.name, 140)}**`, last(repo), `**Branch:** ${clean(repo.branch || repo.main || "main")}`, repo.path && `**Only when this changes:** ${clean(repo.path)}`, repo.private && "It's private, so messages get no button to GitHub.", (seen[repo.id] || {}).at && `-# Looked <t:${seen[repo.id].at}:R>`,
+  ].filter(Boolean).join("\n"), [[(seen[repo.id] || {}).last && go(git.first ? "Get the newest one" : "Post the newest one now", "rocket", "git:post:" + repo.id, 1), go("Change it", "note", "form:git:" + repo.id), go("Disconnect it", "trash", "git:drop:" + repo.id, 4), go("Back to GitHub", "list", "go:github")].filter(Boolean)]);
+  if (git.repos.length === 0) return show("github", "GitHub", "Connect your script's repo. When you publish a release or upload a change, the bot posts what you wrote about it. You can look at it first, and pick what counts.\n\nNothing old gets posted, only what's new from then on.", [[go("Connect a repo", "new", "form:git:new", 1)]]);
+  const role = /^\d+$/.test(git.ping), pings = { ...(path.ping ? { auto: ["The updates role", "Only people who picked it"] } : {}), ...pingList() }, ping = role ? "role" : git.ping === "auto" ? (path.ping ? "auto" : "none") : git.ping || "none";
+  return show("github", "GitHub", [
+    git.repos.map((r) => `**${clean(gitName(r), 200)}**\n${last(r)}`).join("\n\n"),
+    git.what === "off" ? "It's paused, so nothing gets posted." : where ? `Goes to <#${where}>${git.first ? ", after you looked at it" : ""}.` : `${face("warn")} **Pick a channel**, or nothing can be posted.`,
+    git.first && !bot.place.log && `${face("warn")} There's no staff log, so look into **/announce list** now and then.`,
+  ].filter(Boolean).join("\n\n"), [
+    git.repos.map((r) => go(r.name.split("/")[1].slice(0, 80), "gear", "go:github:" + r.id)),
+    "**What gets posted**", menu("git:what", "Pick one", GIT_WHAT, [git.what]),
+    ...(["both", "commits"].includes(git.what) ? ["**Which commits**", menu("git:which", "Pick one", { ...GIT_WHICH, mark: [`Only with ${git.mark} in them`, GIT_WHICH.mark[1]] }, [git.which])] : []),
+    "**What it says**", menu("git:show", "Pick one", GIT_SHOW, [git.show]),
+    "**Channel**", [{ type: 8, custom_id: "set|nyx|git:channel", placeholder: path.channel ? "Your updates channel" : bot.look.say.channel ? "Where announcements go" : "Pick a channel", channel_types: [0, 5], min_values: 0, max_values: 1, ...(git.channel ? { default_values: [{ id: git.channel, type: "channel" }] } : {}) }],
+    "**Who gets pinged**", menu("git:ping", "Nobody", pings, [ping]),
+    ...(role || git.ping === "role" ? [[{ type: 6, custom_id: "set|nyx|git:role", placeholder: "Which role", min_values: 0, max_values: 1, ...(role ? { default_values: [{ id: git.ping, type: "role" }] } : {}) }]] : []),
+    [git.repos.length < GIT_MOST && go("Connect a repo", "new", "form:git:new"), go("Look now", "refresh", "git:now", 1), button("How it looks", "search", "set|nyx|see:github"), git.which === "mark" && git.what !== "releases" && go("Change the word", "note", "form:git:mark"), go("More choices", "gear", "go:github:more")].filter(Boolean),
+  ]);
+}
+
+// the newest one the way it would go out, or a made-up one
+function gitLook(bot, draw) {
+  const seen = parse(bot.rows.gitseen, {}), repo = [...bot.git.repos].filter((r) => (seen[r.id] || {}).last).sort((a, b) => seen[b.id].last.when - seen[a.id].last.when)[0];
+  const { body } = gitPost(bot, repo || { name: "you/your-script", branch: "", main: "main", private: false }, [repo ? seen[repo.id].last : GIT_SAMPLE]);
+  return { ...poster(bot, { ...body, ping: "" }), flags: 32768 | 64 };
+}
+
+// one that can't go out stays in the list with the reason, and the staff log says so
+async function tryPost(db, bot, secret, row) {
+  try {
+    if (!bot.app) throw trouble("No bot is connected.");
+    return await publish(db, bot, secret, row);
+  } catch (problem) {
+    if (!problem.say) console.error(problem);
+    const why = problem.say || "Something went wrong.";
+    await keepPost(db, { ...row, state: 4, body: { ...row.body, why } });
+    if (bot.app && bot.place && bot.place.log) await quietly(async () => discord(await unseal(bot.rows.token, secret), "POST", `/channels/${bot.place.log}/messages`, { ...drawing(bot).card("warn", "An announcement wasn't posted", [`**${clean(row.body.title || row.body.text, 80)}**\n${clean(why)}\nType **/announce list** to try again.`], [], RED), flags: 32768 }));
+    return null;
+  }
+}
+
 async function due(db, secret) {
   const { results } = await db.prepare("SELECT id FROM posts WHERE state = 1 AND at <= ? ORDER BY at LIMIT 5").bind(Math.floor(Date.now() / 1000)).all();
   if (results.length === 0) return;
@@ -4335,16 +4670,7 @@ async function due(db, secret) {
   for (const { id } of results) {
     const mine = await db.prepare("UPDATE posts SET state = 3 WHERE id = ? AND state = 1").bind(id).run();
     if (mine.meta.changes === 0) continue;
-    const row = await onePost(db, id);
-    try {
-      if (!bot.app) throw trouble("No bot is connected.");
-      await publish(db, bot, secret, row);
-    } catch (problem) {
-      if (!problem.say) console.error(problem);
-      const why = problem.say || "Something went wrong.";
-      await keepPost(db, { ...row, state: 4, body: { ...row.body, why } });
-      if (bot.app && bot.place && bot.place.log) await quietly(async () => discord(await unseal(bot.rows.token, secret), "POST", `/channels/${bot.place.log}/messages`, { ...drawing(bot).card("warn", "An announcement wasn't posted", [`**${clean(row.body.title || row.body.text, 80)}**\n${clean(why)}\nType **/announce list** to try again.`], [], RED), flags: 32768 }));
-    }
+    await tryPost(db, bot, secret, await onePost(db, id));
   }
 }
 
@@ -4368,7 +4694,7 @@ async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, 
 
   if (what === "list") {
     const { results } = await db.prepare("SELECT * FROM posts WHERE state > 0 ORDER BY state = 1 DESC, at DESC LIMIT 10").all(), rows = results.map((row) => ({ ...row, body: parse(row.body, {}) }));
-    const when = (row) => (row.state === 1 ? `goes out <t:${row.at}:R>` : row.state === 2 ? `<t:${row.at}:R>` : "wasn't posted");
+    const when = (row) => (row.state === 1 ? `goes out <t:${row.at}:R>` : row.state === 2 ? `<t:${row.at}:R>` : row.body.check ? "waits for you to look at it" : "wasn't posted");
     return card("bell", "Announcements", [rows.map((row) => `**${called(row)}** ${row.channel ? `<#${row.channel}> ` : ""}${when(row)}`).join("\n") || "Nothing yet. Write one, look at it, then post it."], [
       rows.length > 0 ? [{ type: 3, custom_id: "post|nyx|open", placeholder: "Open one", options: rows.map((row) => ({ label: (row.body.title || row.body.text || "?").replace(/\s+/g, " ").slice(0, 100), value: row.id, description: [(SAYS[row.body.kind] || SAYS.news)[0], { 1: "not posted yet", 2: "posted" }[row.state] || "didn't work"].join(", ") })) }] : [],
       [go("Write one", "new", "form:new", 3), button("Panel", "list", "panel")],
@@ -4404,7 +4730,7 @@ async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, 
     if (row.state === 2) throw trouble("It's posted already.");
     if (row.body.ping === "role") throw trouble("Pick the role first, or ping nobody.");
     if (row.body.ping) needPing();
-    const { why, ...body } = row.body;
+    const { why, check, ...body } = row.body;
     row = await publish(db, bot, secret, { ...row, state: 0, body });
     tell(postEntry(bot, row, `posted the announcement **${called(row)}** in <#${row.channel}>`), "posts");
     said = "Posted.";
@@ -4428,7 +4754,7 @@ async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, 
   const body = poster(bot, row.body), about = [said && `${face("ok")} ${said}`], sent = row.state === 2;
   if (sent) about.push(`${face("bell")} Posted in <#${row.channel}> <t:${row.at}:R>.`);
   else if (row.state === 1) about.push(`${face("time")} Goes out in <#${row.channel}> <t:${row.at}:R>, at <t:${row.at}:f>.`);
-  else about.push(row.state === 4 ? `${face("warn")} It wasn't posted: ${clean(row.body.why || "")}` : "-# This is how it looks. Only you see it so far.");
+  else about.push(row.state === 4 ? (row.body.check ? `${face("bell")} ${clean(row.body.why)}` : `${face("warn")} It wasn't posted: ${clean(row.body.why || "")}`) : "-# This is how it looks. Only you see it so far.");
   if (!sent && unseen(bot, `${row.body.title}\n${row.body.text}`).length > 0) about.push("-# The bot gets the missing logos when it posts this.");
   if (!sent && row.channel && row.body.ping && !(await quietly(async () => mayPing(await unseal(bot.rows.token, secret), bot.place.guild, row.channel, row.body.ping), true))) about.push(`${face("warn")} The bot isn't allowed to ping there, so nobody would get a notification. In Discord, open **Server Settings**, **Roles**, the bot's role, and turn on **Mention @everyone, @here and All Roles**.`);
   const role = /^\d+$/.test(row.body.ping || ""), rows = [{ type: 10, content: about.filter(Boolean).join("\n") }];
@@ -4768,7 +5094,7 @@ const SAID = {
   faq: ["Quick answers", "Pick your question. Only you see the answer.\nNot in the list? Ask in {help}\nStill stuck? The team helps you in {tickets}"],
   getkey: ["Get a key", "**1.** Start the script and press **Get key**.\n**2.** Do what the page says.\n**3.** Copy the key, put it in the script and press **Unlock**.\n\nIt doesn't work? {tickets}\n-# A key is for one person. The team never sells keys in DMs."],
   howto: ["How to use it", "**1.** Open your executor and join a game.\n**2.** {script}\n**3.** If it asks for a key, get one here: {getkey}\n\nIt doesn't start? {faq} has quick answers.\n{tickets} is for everything else."],
-  works: ["Which executors work", "{executors}\n\nYours is missing, or doesn't work? Tell us in {bugs}"],
+  works: ["Which executors work", "# \u{1F5A5}\uFE0F SUPPORTED EXECUTORS\n{executors}\n\n## \u274C WON'T WORK\n{broken}\n\nFree and outdated executors are often missing functions the script needs.\n\n**Not on either list?**\nMost others run it fine. If the menu opens, you're good.\nIf it doesn't, tell us in {bugs}\n\n-# Needs {needs}"],
   prices: ["Prices", "Ask for the prices in {tickets}\nHow it works is in {buy}"],
   buy: ["How to buy", "**1.** Open a ticket in {tickets}\n**2.** Say what you'd like. The team tells you the price and how to pay.\n**3.** You get your key in the ticket.\n\n-# Only buy here. Nobody from the team sells anything in DMs."],
   crew: ["For the team", "Only you can see this part of the server.\n\n{log} says who changed what with the bot\n{feed} shows who starts the script\n{stats} has the numbers\n{tlog} keeps the closed tickets\n\nType **/panel** for keys and players, and **/announce** to post news."],
@@ -4793,7 +5119,7 @@ const MAY = {
 const may = (words) => words.split(" ").filter(Boolean).reduce((sum, name) => sum | (1n << BigInt(MAY[name][0])), 0n);
 
 const DRAFT = {
-  kind: "hub", size: "normal", name: "", front: "dot", head: "caps", rooms: {}, edit: {}, more: [], order: [], roles: {}, texts: {}, asked: [], script: "", works: [], pics: "moving", art: {}, color: -1,
+  kind: "hub", size: "normal", name: "", front: "dot", head: "caps", rooms: {}, edit: {}, more: [], order: [], roles: {}, texts: {}, asked: [], script: "", works: [], broken: [], needs: [], lists: "mix", checks: false, pics: "moving", art: {}, color: -1,
   use: {}, rest: "stay", restyle: true, hide: {}, gate: false, tough: false, calm: true,
 };
 const BUILT = { guild: "", at: 0, first: false, state: "", why: "", until: 0, tried: "", back: false, by: "", ids: {}, made: { channels: [], roles: [] }, was: { channels: {}, guild: {}, place: {} }, last: {}, posts: {}, drop: {}, dress: {}, bare: false, flow: 0, name: "", asked: [], did: [], all: 0, problems: [], pick: {}, team: [], paths: {}, spare: [] };
@@ -4804,7 +5130,7 @@ function roomsOf(plan) {
   const from = new Map(list.split(" ").filter(Boolean).map((word) => [word.replace(/[+*]$/, ""), word.endsWith("*") ? 2 : word.endsWith("+") ? 1 : 0]));
   const known = Object.entries(ROOMS).map(([id, [part, icon, name, see, topic, more]]) => ({ id, part, icon, name, see, topic, ...more, given: from.has(id) && from.get(id) <= level }));
   const all = [...known, ...plan.more.map((r) => ({ ...r, own: true, given: true }))], spot = (r) => { const at = plan.order.indexOf(r.id); return at < 0 ? 1e6 + all.indexOf(r) : at; };
-  return all.map((r) => ({ ...r, was: r.name, ...plan.edit[r.id], on: plan.rooms[r.id] ?? (r.given || (r.id === "works" && plan.works.length > 0)), at: spot(r) })).sort((a, b) => a.at - b.at);
+  return all.map((r) => ({ ...r, was: r.name, ...plan.edit[r.id], on: plan.rooms[r.id] ?? (r.given || (r.id === "works" && plan.works.length + plan.broken.length > 0)), at: spot(r) })).sort((a, b) => a.at - b.at);
 }
 
 function ranksOf(plan, rooms) {
@@ -4919,7 +5245,7 @@ function layout(bot, plan, guild) {
 }
 
 // ---- building it ----
-const WHY = { 50013: "The bot isn't allowed to do that.", 50001: "The bot can't see that channel.", 30013: "Discord allows 500 channels in a server, and this one is full.", 30005: "Discord allows 250 roles in a server, and this one is full.", 60003: "Discord wants whoever owns the bot to have two-factor login for that." };
+const WHY = { 50013: "The bot isn't allowed to do that.", 50001: "The bot can't see that channel. In the channel's settings, give the bot View Channel.", 30013: "Discord allows 500 channels in a server, and this one is full.", 30005: "Discord allows 250 roles in a server, and this one is full.", 60003: "Discord wants whoever owns the bot to have two-factor login for that." };
 async function change(work, method, path, body, files) {
   work.asked = (work.asked || 0) + 1;
   const back = await discord(work.token, method, path, body, files);
@@ -4951,9 +5277,12 @@ function rulesFor({ bot, plan, guild, built }, see, { quiet, start, people = [],
     all("talk video");
     if (see === "wait") staff("talk move mute" + shy);
     else if (member) staff("view");
+    // "Rules first" hides it from everyone without the role, and the bot would be one of them
+    if (member) set(guild.me, 1, "view join");
   } else if (see === "call") {
     all("join");
     staff("join talk video move mute" + shy);
+    if (member) set(guild.me, 1, "view join");
   } else if (see === "crew") {
     set(guild.id, 0, "", "view join");
     staff("view join talk video move mute");
@@ -5034,8 +5363,15 @@ const colorOf = (bot, plan) => (plan.color >= 0 ? plan.color : bot.look.color);
 // a title in somebody's own words gets the picture without words in it
 // what the message in a channel says before channels and lists are filled in. bare: somebody took all of the text out
 const wrote = (plan, id) => !!(plan.texts[id] || {}).text || !!(plan.texts[id] || {}).bare;
+// the bot's own words for a channel. The ones about executors go by what was picked
+const firstOf = (plan, id) => {
+  const [title, text] = SAID[id] || ["", ""];
+  if (id !== "works") return [title, text];
+  const some = plan.broken.length > 0 ? text : text.replace("Not on either list?", "Not on the list?");
+  return [title, !plan.checks ? some : some.replace("are often missing functions the script needs.", "are missing the functions the script needs. It checks on launch and refuses to load rather than half-run.").replace("you're good.\nIf it doesn't, tell us", "you're good. If it doesn't, the script names the missing function.\nTell us")];
+};
 const rawOf = (plan, id) => {
-  const own = plan.texts[id] || {}, [title, text] = SAID[id] || ["", ""];
+  const own = plan.texts[id] || {}, [title, text] = firstOf(plan, id);
   return { title: own.title ?? title, text: own.bare ? "" : own.text || text };
 };
 const drawnFor = (plan, id) => (!DRESS.includes(id) && (!DRAWN.includes(id) || (plan.texts[id] || {}).title) ? "plain" : id);
@@ -5069,7 +5405,7 @@ const howOf = (plan, id, above) => plan.art[fromOf(plan, id, above)] || (DRAWN.i
 // the bot writes in its own new channels. In one that was there before only when it has to, or when somebody wants it
 const posts = (plan, r) => {
   const own = plan.texts[r.id] || {};
-  return r.on && !r.voice && r.type !== 15 && !own.off && !r.mute && (r.id !== "works" || plan.works.length > 0 || wrote(plan, r.id)) && (wrote(plan, r.id) || Object.hasOwn(SAID, r.id)) && (!r.now || r.mine || own.there === true || r.id === "tickets" || r.id === "roles");
+  return r.on && !r.voice && r.type !== 15 && !own.off && !r.mute && (r.id !== "works" || plan.works.length + plan.broken.length > 0 || wrote(plan, r.id)) && (wrote(plan, r.id) || Object.hasOwn(SAID, r.id)) && (!r.now || r.mine || own.there === true || r.id === "tickets" || r.id === "roles");
 };
 
 // what a full welcome message keeps
@@ -5081,22 +5417,38 @@ function placesIn({ bot, built, layout: drawn, early }) {
   return spots.filter((r) => some.includes(r)).map((r) => `${bot.look.emojis === "none" || r.title.includes(r.icon) ? "" : r.icon + " "}{${r.id}} ${r.say}`);
 }
 
+const executorName = (id) => EXECUTORS[id] || OLD[id] || clean(id, 40);
+// headings above a list with nothing in it. They go away together with the list
+function lonely(plan, text) {
+  const lines = text.split("\n"), out = new Set();
+  lines.forEach((line, i) => {
+    const list = /^\s*\{(executors|broken)\}\s*$/.exec(line);
+    if (!list || plan[list[1] === "broken" ? "broken" : "works"].length > 0 || (lines[i + 1] || "").trim()) return;
+    for (let at = i - 1; at >= 0; at--) if (lines[at].trim()) return /^#{1,3} /.test(lines[at]) ? out.add(at) : undefined;
+  });
+  return out;
+}
+
 // fills in channels, the name of the server and lists. A line that needs a channel which isn't there goes away
 function saidIn(work, text) {
   const { bot, plan, guild, built, layout: drawn, early, app } = work, isRoom = (n) => Object.hasOwn(ROOMS, n) || plan.more.some((r) => r.id === n);
   const there = (name) => drawn.rooms.find((r) => r.id === name), id = (name) => there(name) && (built.ids[name] || early), draw = drawing(bot), link = (name) => (built.ids[name] ? `<#${built.ids[name]}>` : `**#${there(name).title}**`);
   const places = () => placesIn(work).map((line) => line.replace(/\{(\w+)\}/, (all, n) => link(n))).join("\n");
-  // one below the other, and a long list in rows of three
-  const executors = () => {
+  // the ones that work are one below the other, a long list and the ones that don't are in rows
+  const listOf = (ids, bold) => {
     // some logos aren't there before it's posted. The Nyx app has its own for those, marked with a 0
-    const soon_ = app ? lacking(bot, plan) : [], all = plan.works.map((x) => (soon_.includes(x) ? `<:${x}:0>${bot.look.logos === "only" ? "" : " " + EXECUTORS[x]}` : Object.hasOwn(EXECUTORS, x) ? draw.named(EXECUTORS[x], x) : clean(x, 40))), wide = all.length > 10 ? 3 : 1;
-    return all.flatMap((_, i) => (i % wide === 0 ? [all.slice(i, i + wide).join(" \u00B7 ")] : [])).join("\n");
+    const soon_ = app ? lacking(bot, ids) : [], signs = ids.map((x) => (soon_.includes(x) ? `<:${x}:0>` : draw.logo(x))), all = ids.map((x, i) => (signs[i] && bot.look.logos === "only" ? signs[i] : [signs[i], bold ? `**${executorName(x)}**` : executorName(x)].filter(Boolean).join(" ")));
+    const wide = plan.lists === "lines" || (plan.lists === "mix" && bold && all.length <= 10) ? 1 : bold ? 3 : 4, gap = signs.every(Boolean) ? " \u2002" : " \u00B7 ";
+    return all.flatMap((_, i) => (i % wide === 0 ? [all.slice(i, i + wide).join(gap)] : [])).join("\n");
   };
   const own = {
-    server: () => clean(plan.name || guild.name, 80), places, executors,
+    server: () => clean(plan.name || guild.name, 80), places, executors: () => listOf(plan.works, true), broken: () => listOf(plan.broken, false), needs: () => plan.needs.map((x) => clean(x, 40)).join(" \u00B7 "),
     script: () => (plan.script ? "Paste this and run it:\n```lua\n" + plan.script.replaceAll("```", "") + "\n```" : "Paste the script and run it."),
   };
-  return smiled(bot, text, app).split("\n").flatMap((line) => {
+  const alone = lonely(plan, text);
+  return smiled(bot, text, app).split("\n").flatMap((line, i) => {
+    if (alone.has(i)) return [];
+    if (draw.quiet) line = line.replace(/^(#{1,3} )(?:\p{Extended_Pictographic}\uFE0F? ?)+/u, "$1");
     const names = [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
     if (names.some((n) => (isRoom(n) && !id(n)) || (Object.hasOwn(own, n) && !own[n]()))) return [];
     return [line.replace(/\{(\w+)\}/g, (all, n) => (isRoom(n) ? link(n) : Object.hasOwn(own, n) ? own[n]() : all))];
@@ -5136,9 +5488,10 @@ function partsOf(text) {
 }
 // the same with how it looks, for the app. A list of channels comes in lines too, so one of them can go
 function bitsOf(work, r) {
-  const { bot, plan } = work, { title, text } = rawOf(plan, r.id), { tidy } = drawing(bot), out = [];
+  const { bot, plan } = work, { title, text } = rawOf(plan, r.id), { tidy } = drawing(bot), out = [], alone = lonely(plan, listed(r.id, text));
   for (const one of partsOf(text)) {
-    const list = one.raw.includes("{places}") ? "places" : /\{(executors|works)\}/.test(listed(r.id, one.raw)) && listed(r.id, one.raw).includes("{executors}") ? "works" : one.raw.includes("{script}") ? "script" : "";
+    if (alone.has(one.at)) continue;
+    const list = one.raw.includes("{places}") ? "places" : /\{(executors|broken|needs)\}/.test(listed(r.id, one.raw)) ? "works" : one.raw.includes("{script}") ? "script" : "";
     const some = one.raw.trim() === "{places}" ? placesIn(work).map((raw, i) => ({ ...one, id: `${one.id}.${i}`, raw, gap: one.gap && i === 0 })) : [one];
     for (const { id, raw, gap } of some) {
       const says = tidy(saidIn(work, listed(r.id, raw)));
@@ -5149,7 +5502,7 @@ function bitsOf(work, r) {
 }
 // one part gets other words, or goes away without any. Gives back what's kept for this channel
 function swapped(work, id, spot, words, was) {
-  const { plan } = work, first = SAID[id] || ["", ""], raw = rawOf(plan, id), own = { ...plan.texts[id] };
+  const { plan } = work, first = firstOf(plan, id), raw = rawOf(plan, id), own = { ...plan.texts[id] };
   let { title, text } = raw;
   if (spot === "title") title = label(words, 150);
   else if (spot === "new") text = text && words ? `${text}\n${words}` : text || words;
@@ -5174,11 +5527,11 @@ function swapped(work, id, spot, words, was) {
 // logos the message in a channel needs
 function logosFor({ bot, plan }, r) {
   const { title, text } = rawOf(plan, r.id), said = listed(r.id, text), more = r.id === "faq" ? (plan.asked.length > 0 ? plan.asked : ASKED).map(([, a]) => a) : [];
-  return [...new Set([...(r.id === "works" && said.includes("{executors}") ? lacking(bot, plan) : []), ...unseen(bot, [title, said, ...more].join("\n"))])];
+  return [...new Set([...lacking(bot, [...(said.includes("{executors}") ? plan.works : []), ...(said.includes("{broken}") ? plan.broken : [])]), ...unseen(bot, [title, said, ...more].join("\n"))])];
 }
 
-// logos the list of executors needs that the bot doesn't have yet
-const lacking = (bot, plan) => (bot.look.emojis === "none" || bot.look.logos === "none" ? [] : plan.works.filter((id) => Object.hasOwn(EXECUTORS, id) && !Object.hasOwn(bot.shelf, id) && Date.now() - (refusedAt.get(id) || 0) > 36e5));
+// logos the lists of executors need that the bot doesn't have yet
+const lacking = (bot, ids) => (bot.look.emojis === "none" || bot.look.logos === "none" ? [] : ids.filter((id) => isLogo(id) && !Object.hasOwn(bot.shelf, id) && Date.now() - (refusedAt.get(id) || 0) > 36e5));
 
 const iconOf = (icon) => {
   const own = /^<(a?):(\w+):(\d+)>$/.exec(icon);
@@ -5548,9 +5901,12 @@ const BUILD_PAGES = {
   texts: ["Texts", "Welcome, rules, quick answers and more"],
   pics: ["Pictures", "Banners and the server's icon, moving or still"],
   desk: ["Tickets", "What people can ask, and what happens after"],
+  works: ["Executors", "Which ones work, which don't, and how the lists look"],
   mine: ["What's already there", "Which of your channels get used, and where the rest goes"],
-  more: ["More", "Your script's line, executors and safety"],
+  more: ["More", "Your script's line and safety"],
 };
+const LISTS = { mix: ["A line each, then rows", "What works gets a line each, the others sit in rows"], lines: ["A line each", "Both lists, one below the other"], rows: ["In rows", "Both lists. It takes the least room"] };
+const CHECKS = { no: ["No, or I don't know", "The message only says what works"], yes: ["Yes, it refuses to load", "For scripts with BlockUnsupported. The message says so"] };
 const PICS = { moving: ["Moving", "Nyx banners that move, in your color"], still: ["Still", "The same banners, as pictures"], none: ["No pictures", "Only words"] };
 const DRESSED = { icon: ["Server icon", "The round picture on the left. It only moves in a boosted server"], banner: ["Server banner", "On top of the channel list. Discord gives it to boosted servers"], splash: ["Invite background", "Behind the invite. Discord gives it to boosted servers"] };
 const FLAGS = { gate: ["Rules first", "People press a button below the rules, then they see the rest"], tough: ["Moderators can kick and ban", "Without it they delete messages and time people out"], calm: ["Fewer notifications", "New people only get one when somebody pings them"] };
@@ -5633,7 +5989,7 @@ function builderForm(bot, what, picked = "") {
   }
   if (name === "note") {
     const one = picked || id, { title, text: said } = rawOf(plan, one);
-    return form(`${to}note:${one}${picked ? ":texts" : ""}`, "Change the message", [{ id: "title", label: "Title", most: 150, start: title }, { id: "text", label: "Text", about: one === "works" ? "{executors} is the list you picked, {bugs} links to a channel, :delta: is a logo" : "{server} is your server's name, {rules} links to a channel, :rocket: is an emoji", most: 3000, long: true, start: said }]);
+    return form(`${to}note:${one}${picked ? ":texts" : ""}`, "Change the message", [{ id: "title", label: "Title", most: 150, start: title }, { id: "text", label: "Text", about: one === "works" ? "{executors} and {broken} are the lists you picked, {bugs} links to a channel, :delta: is a logo" : "{server} is your server's name, {rules} links to a channel, :rocket: is an emoji", most: 3000, long: true, start: said }]);
   }
   if (name === "rank") {
     const r = ranksOf(plan, rooms).find((x) => x.id === (picked || id)) || null, on = r || { name: "", color: 0, icon: "", kind: "pick" };
@@ -5648,6 +6004,7 @@ function builderForm(bot, what, picked = "") {
   }
   if (name === "art") return form(`${to}art:${id}`, "Your own picture", [{ id: "link", label: "Link to the picture", about: "PNG, JPG, GIF or WebP. A GIF moves", must: true, most: 500, hint: "https://", start: /^https?:/.test(plan.art[id] || "") ? plan.art[id] : "" }]);
   if (name === "script") return form(`${to}script`, "Your script's line", [{ id: "text", label: "What people paste", about: "It's shown in how-to-use", most: 1000, long: true, start: plan.script, hint: "loadstring(game:HttpGet(\"https://...\"))()" }]);
+  if (name === "needs") return form(`${to}needs`, "What your script needs", [{ id: "text", label: "Functions", about: "With commas between them. It's the small line at the end", most: 600, long: true, start: plan.needs.join(", "), hint: "getconnections, gethui, request, setclipboard" }]);
   if (name === "called") return form(`${to}called`, "Name in the texts", [{ id: "name", label: "Name", about: "Empty takes the name of your Discord server", most: 80, start: plan.name }]);
   if (name === "color") return form(`${to}color`, "Your own color", [{ id: "color", label: "Color", about: "Like #ff6b4a", most: 7, must: true, start: hex(colorOf(bot, plan)) }]);
   if (name === "topic") {
@@ -5874,7 +6231,7 @@ async function builder(ctx, key, values) {
     await keep({ color: oneColor(values.color) });
   } else if (what === "note" && find(arg)) {
     page = more === "texts" ? "texts" : "room:" + arg;
-    const [title, normal_] = SAID[arg] || ["", ""], own = { ...plan.texts[arg] }, typed = { title: label(values.title, 150), text: (values.text || "").trim().slice(0, 3000) };
+    const [title, normal_] = firstOf(plan, arg), own = { ...plan.texts[arg] }, typed = { title: label(values.title, 150), text: (values.text || "").trim().slice(0, 3000) };
     // somebody took the text out before, and left it that way
     if (typed.text) delete own.bare;
     for (const [k, first] of [["title", title], ["text", normal_]]) {
@@ -5886,8 +6243,9 @@ async function builder(ctx, key, values) {
   } else if (what === "bit" && find(arg)) {
     page = "room:" + arg;
     const own = swapped(work, arg, more, (values.text || "").trim(), values.was), { [arg]: old_, ...rest } = plan.texts, next = { ...plan, texts: Object.keys(own).length > 0 ? { ...rest, [arg]: own } : rest }, { title, text: words } = rawOf(next, arg);
-    // nothing left to post, so the message goes away as a whole. With one again it starts with the normal words
-    if (!title && !words && howOf(next, arg) === "none" && !["roles", "faq", "tickets"].includes(arg)) {
+    // nothing left that people would see, so the message goes away as a whole. With one again it starts with the normal words
+    const seen = (raw) => saidIn({ ...work, plan: next, early: true }, listed(arg, raw));
+    if (!seen(title) && !seen(words) && howOf(next, arg) === "none" && !["roles", "faq", "tickets"].includes(arg)) {
       await keep({ texts: { ...plan.texts, [arg]: { off: true } } });
       said = "That was the last part, so the bot writes no message in there now.";
     } else await keep({ texts: next.texts });
@@ -5963,10 +6321,24 @@ async function builder(ctx, key, values) {
   } else if (what === "flags") {
     page = "more";
     await keep(Object.fromEntries(Object.keys(FLAGS).map((k) => [k, list.includes(k)])));
-  } else if (what === "works") {
-    page = "more";
-    const half = worksHalf(Number(arg));
-    await keep({ works: [...plan.works.filter((id) => !half.includes(id)), ...half.filter((id) => list.includes(id))] });
+  } else if (what === "works" || what === "broken") {
+    page = "works";
+    // one that's picked here leaves the other list, and the ones that were there keep their order
+    const some = pickable(what, Number(arg)), next = [...plan[what].filter((id) => !some.includes(id) || list.includes(id)), ...some.filter((id) => list.includes(id) && !plan[what].includes(id))], other = what === "works" ? "broken" : "works";
+    await keep({ [what]: next, [other]: plan[other].filter((id) => !next.includes(id)) });
+  } else if (what === "lists") {
+    page = "works";
+    if (Object.hasOwn(LISTS, list[0])) await keep({ lists: list[0] });
+  } else if (what === "checks") {
+    page = "works";
+    if (Object.hasOwn(CHECKS, list[0])) await keep({ checks: list[0] === "yes" });
+  } else if (what === "needs") {
+    page = "works";
+    await keep({ needs: [...new Set(text.split(/[\n,;\u00B7]+/).map((x) => label(x, 40)).filter(Boolean))].slice(0, 30) });
+  } else if (what === "normal" && find(arg)) {
+    page = arg === "works" ? "works" : "room:" + arg;
+    const { [arg]: old_, ...rest } = plan.texts;
+    await keep({ texts: rest });
   } else if (what === "script") {
     page = "more";
     await keep({ script: text.slice(0, 1000) });
@@ -6040,13 +6412,14 @@ async function builder(ctx, key, values) {
 
 // the parts of a message as choices for a dropdown
 const chunks = (plan, id) => {
-  const { title, text } = rawOf(plan, id), plainly = (raw) => ({ "{places}": "The list of channels", "{executors}": "The list of executors", "{script}": "Your script's line" }[raw.trim()] || raw.replace(/```\w*|\*\*|^-# |^#+ /gm, "").replace(/\s+/g, " ").trim()) || "A line";
+  const { title, text } = rawOf(plan, id), plainly = (raw) => ({ "{places}": "The list of channels", "{executors}": "The list of executors", "{broken}": "The ones that don't work", "{script}": "Your script's line" }[raw.trim()] || raw.replace(/```\w*|\*\*|^-# |^#+ /gm, "").replace(/\s+/g, " ").trim()) || "A line";
   return [...(title ? [{ id: "title", name: title.slice(0, 100), about: "The title" }] : []), ...partsOf(text).slice(0, 23).map((p) => ({ id: p.id, name: plainly(listed(id, p.raw)).slice(0, 100) })), { id: "new", name: "Add a line" }];
 };
 
-const worksHalf = (n) => {
+// Discord's dropdowns have 25 choices at most. The old ones are only there for the list of what doesn't work
+const pickable = (what, n) => {
   const all = Object.keys(EXECUTORS), half = Math.ceil(all.length / 2);
-  return n ? all.slice(half) : all.slice(0, half);
+  return n === 0 ? all.slice(0, half) : n === 1 ? all.slice(half) : what === "broken" && n === 2 ? Object.keys(OLD) : [];
 };
 
 function builderPage({ bot }, work, page, said) {
@@ -6079,13 +6452,13 @@ function builderPage({ bot }, work, page, said) {
     const facts = [
       !r.on && "It's off, so it isn't made.", there.now && !there.mine ? `It's your <#${there.now.id}>. What's in it stays.` : there.now ? `It's <#${there.now.id}>.` : r.on && "It's new.", `**${SEES[r.see][0]}.** ${SEES[r.see][1]}.`, r.topic && `**Topic:** ${clean(r.topic, 300)}`, !voice && r.slow > 0 && `**Slow mode:** ${sayTime(r.slow)}`, voice && r.limit > 0 && `**Fits:** ${r.limit} people`,
       r.place && `The bot writes your ${{ log: "staff log", feed: "players' activity", stats: "stats" }[r.place]} here.`, !voice && (note ? "The bot writes a message in it." : has && r.on && "The bot doesn't write a message in it."),
-      r.id === "works" && r.on && (plan.works.length > 0 ? `**In the list:** ${plan.works.map((id) => EXECUTORS[id] || id).join(", ")}` : "**The list is empty.** Press **Pick executors**, then the bot writes them in here."),
+      ...(r.id === "works" && r.on ? (plan.works.length + plan.broken.length > 0 ? [plan.works.length > 0 && `**In the list:** ${plan.works.map(executorName).join(", ")}`, plan.broken.length > 0 && `**Won't work:** ${plan.broken.map(executorName).join(", ")}`] : ["**The list is empty.** Press **Pick executors**, then the bot writes them in here."]) : []),
     ].filter(Boolean).join("\n"), kinds = Object.entries(SEES).filter(([id]) => VOICE.includes(id) === voice).map(([id, [name, about]]) => ({ id, name, about }));
     return card("=" + r.icon, clean(r.name, 80), [facts, done], [
       menu("see:" + r.id, "Who it's for", kinds, [r.see]), menu("in:" + r.id, "Category", Object.entries(SECTIONS).map(([id, [icon, name]]) => ({ id, icon, name: (plan.edit["#" + id] || {}).name || name })), [r.part]),
       [{ type: 8, custom_id: "srv|nyx|use:" + r.id, placeholder: "Use a channel you already have", channel_types: voice ? [2] : [0, 5, 15], min_values: 0, max_values: 1, ...(there.now ? { default_values: [{ id: there.now.id, type: "channel" }] } : {}) }],
       ...(note ? [menu("form:bit:" + r.id, "Change one part of the message, or take it out", chunks(plan, r.id), [])] : []),
-      [go("Change it", "note", "form:room:" + r.id, 1), !voice && go(has ? "Change the message" : "Write a message", "bell", "form:note:" + r.id), r.id === "works" && go("Pick executors", "server", "go:more", plan.works.length > 0 ? 2 : 1), note && go("Picture", "star", "go:pic:" + r.id), !voice && has && go(note ? "No message" : "With a message", note ? "off" : "on", "quiet:" + r.id)],
+      [go("Change it", "note", "form:room:" + r.id, 1), !voice && go(has ? "Change the message" : "Write a message", "bell", "form:note:" + r.id), r.id === "works" && go("Pick executors", "server", "go:works", plan.works.length > 0 ? 2 : 1), note && go("Picture", "star", "go:pic:" + r.id), r.id === "updates" && button("Connect GitHub", "rocket", "set|nyx|go:github"), !voice && has && go(note ? "No message" : "With a message", note ? "off" : "on", "quiet:" + r.id)],
       ...(canAgain(work, there) ? [[go(r.place === "stats" ? "Post the stats again" : "Post the message again", "refresh", "again:" + r.id)]] : []),
       [go("Up", "list", "up:" + r.id), go("Down", "list", "down:" + r.id), r.own ? go("Delete it", "trash", "drop:" + r.id, 4) : go(r.on ? "Leave it out" : "Put it in", r.on ? "off" : "on", "flip:" + r.id, r.on ? 2 : 3), !r.own && (plan.edit[r.id] || plan.texts[r.id] || plan.art[r.id] || plan.use[r.id]) && go("Back to normal", "reset", "plain:" + r.id), go("The whole category", "list", "go:rooms:" + r.part)],
       nav("rooms"),
@@ -6163,10 +6536,23 @@ function builderPage({ bot }, work, page, said) {
       [plan.restyle ? go("Keep their old names", "note", "restyle:off") : go("Give them matching names", "star", "restyle:on")],
     ]);
   }
-  if (here === "more") return show("more", "More", [`**Your script's line:** ${plan.script ? "\n```lua\n" + plan.script.replaceAll("```", "").slice(0, 600) + "\n```" : "none yet"}`, `**Name in the texts:** ${clean(plan.name || guild.name, 80)}`, plan.works.length > 0 && `**Executors:** ${plan.works.map((id) => EXECUTORS[id] || id).join(", ")}`].filter(Boolean).join("\n"), [
-    menu("flags", "Nothing extra", of(FLAGS), Object.keys(FLAGS).filter((k) => plan[k]), 0, Object.keys(FLAGS).length), ...[0, 1].map((n) => menu("works:" + n, n ? "More executors it works with" : "Executors your script works with", worksHalf(n).map((id) => ({ id, name: EXECUTORS[id] })), plan.works, 0, worksHalf(n).length)),
+  if (here === "more") return show("more", "More", [`**Your script's line:** ${plan.script ? "\n```lua\n" + plan.script.replaceAll("```", "").slice(0, 600) + "\n```" : "none yet"}`, `**Name in the texts:** ${clean(plan.name || guild.name, 80)}`].join("\n"), [
+    menu("flags", "Nothing extra", of(FLAGS), Object.keys(FLAGS).filter((k) => plan[k]), 0, Object.keys(FLAGS).length),
     [go("Your script's line", "note", "form:script", 1), go("Name in the texts", "note", "form:called"), go("Start over", "reset", "go:fresh")],
   ]);
+  if (here === "works") {
+    const r = rooms.find((x) => x.id === "works"), { text } = rawOf(plan, "works"), any = plan.works.length + plan.broken.length > 0, misses = wrote(plan, "works") && [["{executors}", plan.works], ["{broken}", plan.broken]].filter(([word, ids]) => ids.length > 0 && !listed("works", text).includes(word)).map(([word]) => word);
+    const pick = (what, n, placeholder) => menu(`${what}:${n}`, placeholder, pickable(what, n).map((id) => ({ id, name: executorName(id), icon: !draw.quiet && bot.look.logos !== "none" && Object.hasOwn(bot.shelf, id) ? draw.logo(id) : "" })), plan[what], 0, pickable(what, n).length);
+    return show("works", "Executors", [
+      plan.works.length > 0 && `**Works:** ${plan.works.map(executorName).join(", ")}`, plan.broken.length > 0 && `**Won't work:** ${plan.broken.map(executorName).join(", ")}`, plan.needs.length > 0 && `**Needs:** ${plan.needs.map((x) => clean(x, 40)).join(", ")}`, !any && "Pick the ones that work and the ones that don't. The bot writes them in a channel of their own, with their logos.",
+      any && !r.on && "**The channel is off,** so nobody sees them.", misses && misses.length > 0 && `**You wrote this message yourself,** and it doesn't have \`${misses.join("\` and \`")}\` in it, so what you pick here isn't shown. Add it, or use the normal message.`,
+    ].filter(Boolean).join("\n"), [
+      pick("works", 0, "Executors your script works with"), pick("works", 1, "More executors it works with"), pick("broken", 0, "Executors that won't work"), pick("broken", 1, "More that won't work"), pick("broken", 2, "Old ones that won't work"),
+      menu("lists", "How the lists look", of(LISTS), [plan.lists]), menu("checks", "Does your script check the executor?", of(CHECKS), [plan.checks ? "yes" : "no"]),
+      [go("What your script needs", "note", "form:needs", 1), go("Change the message", "bell", "form:note:works"), wrote(plan, "works") && go("Use the normal message", "reset", "go:normal:works"), any && !r.on && go("Put the channel in", "on", "flip:works", 3)],
+    ]);
+  }
+  if (here === "normal") return card("warn", "Use the normal message?", ["The words you wrote yourself for this channel are gone then. The lists you picked and the picture stay."], [[go("Use the normal message", "reset", "normal:" + sub, 4), go("Keep mine", "ok", sub === "works" ? "go:works" : "go:room:" + sub)]], RED);
   if (here === "fresh") return card("warn", "Start over?", ["The plan goes back to how it was at the start: channels, texts, pictures, everything. Your Discord server doesn't change."], [[go("Start over", "reset", "fresh", 4), go("Keep my plan", "ok", "go:home")]], RED);
   if (here === "undo") {
     const wrote = wroteIn(guild, built), made = built.made.channels.map((id) => guild.channels.find((c) => c.id === id)).filter((c) => c && c.type !== 4), theirs = Object.keys(built.was.channels).filter((id) => guild.channels.some((c) => c.id === id && c.type !== 4)).length;
@@ -7199,7 +7585,7 @@ async function desk({ db, request, secret, later }, ask) {
     const shape = (row) => ({ id: row.id, state: ["draft", "waiting", "sent", "sending", "failed"][row.state], at: row.at, channel: row.channel, ...row.body, link: row.body.link || "", url: row.message ? `https://discord.com/channels/${bot.place.guild}/${row.channel}/${row.message}` : "" });
     if (what === "posts") {
       const { results } = await db.prepare("SELECT * FROM posts WHERE state > 0 ORDER BY state = 1 DESC, at DESC LIMIT 50").all();
-      return ok({ posts: results.map((row) => shape({ ...row, body: parse(row.body, {}) })), faces: allFaces(bot), say: bot.look.say, kinds: Object.entries(SAYS).map(([id, [name, spot, color, about]]) => ({
+      return ok({ github: bot.git.repos.length, posts: results.map((row) => shape({ ...row, body: parse(row.body, {}) })), faces: allFaces(bot), say: bot.look.say, kinds: Object.entries(SAYS).map(([id, [name, spot, color, about]]) => ({
         id, name, about, face: spot && bot.look.emojis !== "none" ? EMOJIS[spot] : "", color: hex({ [EMBER]: bot.look.color, [GREEN]: bot.look.good, [RED]: bot.look.bad }[color]), ...(spot && bot.look.emojis === "own" && bot.emojis[spot] ? { art: bot.emojis[spot].id, moves: bot.emojis[spot].animated === true } : {}),
       })), pings: Object.entries(PINGS).map(([id, [name, about]]) => ({ id, name, about })) });
     }
@@ -7214,6 +7600,7 @@ async function desk({ db, request, secret, later }, ask) {
     body.kind = Object.hasOwn(SAYS, String(said.kind)) ? said.kind : body.kind || "news";
     if (!sent) Object.assign(body, { ping: /^(here|everyone|\d{5,25})$/.test(String(said.ping)) ? said.ping : "", share: said.share === true });
     delete body.why;
+    delete body.check;
     const row = old || newPost(bot, "app", {}), channel = sent ? row.channel : /^\d{5,25}$/.test(String(ask.channel)) ? ask.channel : "";
     if (!channel) throw trouble("Pick a channel first.");
     const wait = ask.time ? readTime(words(ask.time)) : 0;
@@ -7410,7 +7797,7 @@ async function botAdmin(request, db, ask, secret) {
 
   if (ask.do === "bot") {
     const back = {
-      ok: true, app: bot.app && { id: bot.app.id, name: bot.app.name }, place: bot.place, news: NEWS, quick: QUICK, emojis: Object.keys(bot.emojis).length, spots: Object.keys(EMOJIS),
+      ok: true, app: bot.app && { id: bot.app.id, name: bot.app.name }, place: bot.place, hub: !!bot.rows.gittoken, news: NEWS, quick: QUICK, emojis: Object.keys(bot.emojis).length, spots: Object.keys(EMOJIS),
       services: Object.entries(SERVICES).filter(([id, s]) => s.fields && (!s.old || bot.plugs[id])).map(([id, s]) => ({ id, name: s.name, fields: s.fields, on: !!bot.plugs[id], says: bot.plugs[id] ? bot.plugs[id].says : "" })), guilds: [], roles: [], channels: [],
     };
     if (!bot.app) return answer(back);
@@ -7569,10 +7956,11 @@ export default {
   version: VERSION,
   moves: MOVES,
   reads: (text, secret) => unseal(text, secret).then(() => true, () => false),
-  async stash(db, { rows, app, token, place, pictures = [] }, secret) {
+  async stash(db, { rows, app, token, place, pictures = [], hub = "" }, secret) {
     await prepare(db);
     for (const row of pictures) await db.prepare("INSERT OR IGNORE INTO pictures (name, type, data) VALUES (?, ?, ?)").bind(...row).run();
-    for (const [name, value] of rows) if (CARRY.includes(name) && typeof value === "string" && (app || ["look", "bans", "base", "build", "built", "tickets", "faces"].includes(name))) await saveBot(db, name, value);
+    for (const [name, value] of rows) if (CARRY.includes(name) && typeof value === "string" && (app || ["look", "bans", "base", "build", "built", "tickets", "faces", "git", "gitseen"].includes(name))) await saveBot(db, name, value);
+    if (hub) await saveBot(db, "gittoken", await seal(hub, secret));
     if (!app || !token) return;
     await saveBot(db, "app", app);
     await saveBot(db, "token", await seal(token, secret));
@@ -7627,12 +8015,12 @@ export default {
   },
   async minute(env) {
     await prepare(env.DB);
-    for (const work of [due, (db, secret) => deliver(db, secret, 30), tend, carryOn]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
+    for (const work of [due, (db, secret) => deliver(db, secret, 30), tend, carryOn, lookGit]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
   },
   async scheduled(event, env) {
     if (!env.DB || typeof env.ADMIN_PASSWORD !== "string" || env.ADMIN_PASSWORD.length < 12) return;
     await prepare(env.DB);
-    for (const work of [credits, mend, due, deliver, pulse, ...(gate ? [] : [tend, carryOn])]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
+    for (const work of [credits, mend, due, deliver, pulse, ...(gate ? [] : [tend, carryOn]), lookGit]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);

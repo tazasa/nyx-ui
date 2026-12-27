@@ -280,12 +280,13 @@ async function moveIn(next) {
         if (token && (await server.reads(token.value, password))) {
           if (blank) db.exec("INSERT OR REPLACE INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('app', 'token', 'place')");
           db.prepare("INSERT OR REPLACE INTO main.bot (name, value) VALUES ('plugs', ?)").run(JSON.stringify({ ...plugs("old"), ...plugs("main") }));
+          db.exec("INSERT OR IGNORE INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name = 'gittoken'");
           const both = columns("old", "ads").filter((c) => columns("main", "ads").includes(c)).join(", ");
           if (both) db.exec(`INSERT OR IGNORE INTO main.ads (${both}) SELECT ${both} FROM old.ads`);
         }
       }
       const bot = (where) => `(SELECT json_extract(value, '$.id') FROM ${where}.bot WHERE name = 'app')`;
-      if (columns("old", "bot").length > 0) db.exec(`INSERT INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('look', 'bans', 'base', 'tick', 'emojis', 'logo', 'shelf', 'about', 'release', 'build', 'built', 'tickets', 'faces') AND ${bot("old")} = ${bot("main")} ON CONFLICT (name) DO UPDATE SET value = CASE name WHEN 'look' THEN json_patch(excluded.value, value) ELSE value END`);
+      if (columns("old", "bot").length > 0) db.exec(`INSERT INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('look', 'bans', 'base', 'tick', 'emojis', 'logo', 'shelf', 'about', 'release', 'build', 'built', 'tickets', 'faces', 'git', 'gitseen') AND ${bot("old")} = ${bot("main")} ON CONFLICT (name) DO UPDATE SET value = CASE name WHEN 'look' THEN json_patch(excluded.value, value) ELSE value END`);
       if (sum > 0) console.log("Your new file is in place. The keys and players that were here before are still there.");
     } catch (problem) {
       console.error(problem);
@@ -329,7 +330,7 @@ async function fill(from, whole) {
     let sum = 0;
     db.exec("BEGIN");
     if (whole) db.exec("INSERT OR REPLACE INTO main.bot (name, value) SELECT name, value FROM box.bot WHERE name IN ('look', 'bans', 'base', 'tick')");
-    if (unread) db.exec("DELETE FROM main.bot WHERE name IN ('app', 'token', 'place', 'plugs'); DELETE FROM main.ads");
+    if (unread) db.exec("DELETE FROM main.bot WHERE name IN ('app', 'token', 'place', 'plugs', 'gittoken'); DELETE FROM main.ads");
     for (const table of [...Object.keys(server.moves), "ads", "bot"]) {
       const both = columns("box", table).filter((c) => columns("main", table).includes(c)).join(", ");
       if (both) sum += Number(db.prepare(`INSERT OR IGNORE INTO main.${table} (${both}) SELECT ${both} FROM box.${table}`).run().changes);

@@ -33,7 +33,7 @@ const placeOf = (s) => {
   return { guild, roles: roles || [], log: log || null, stats: (on && stats) || null, report: on && report === true, feed: (on && feed) || null, tells: on && feed ? tells : [] };
 };
 
-export async function backup({ database, copy, far, discord }, { address, passwords, state, plugs = {}, tokens = [], bot = null, live = true, look = null }) {
+export async function backup({ database, copy, far, discord }, { address, passwords, state, plugs = {}, hub = "", tokens = [], bot = null, live = true, look = null }) {
   const until = Date.now() + LONGEST, given = passwords.filter(Boolean), found = live && address ? await answers(far, address, given) : {};
   const password = found.password || given[0], has = { keys: 0, players: 0, blocks: 0, bot: "", settings: true, live: !!found.password && !found.old }, lacks = [];
   if (!password) return null;
@@ -107,10 +107,11 @@ export async function backup({ database, copy, far, discord }, { address, passwo
       }
     }
     if (!app && spare) [app, token] = [{ id, name: (wanted && wanted.name) || String((state && state.name) || "") || "Your bot", verify: "" }, spare];
+    if (theirs && theirs.hub && !hub) lacks.push("the GitHub token");
     if (wanted && !app) lacks.push("bot");
     if (app) has.bot = app.name;
     const spot = (theirs && theirs.place) || (state && placeOf(state)) || (bot && bot.place) || null;
-    await own.server.stash(DB, { rows, app, token, place: spot, pictures }, password);
+    await own.server.stash(DB, { rows, app, token, place: spot, pictures, hub: theirs && !theirs.hub ? "" : hub }, password);
     DB.close();
     DB = null;
     const settings = { password, port: saved.port || 0, address: saved.address || address || "", proxy: saved.proxy === true, made: Math.floor(Date.now() / 1000) };

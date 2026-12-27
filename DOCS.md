@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.52.1. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.53.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -4647,7 +4647,7 @@ A program for your computer with two parts:
 
 To get it:
 
-- **Windows:** download **[the Nyx app](https://tazasa.github.io/nyx-ui/bot.html#start)** and open it. It's one file with everything in it, so there's nothing to install or unpack. Windows may stop you the first time, because the program isn't signed with a paid certificate: press **More info**, then **Run anyway**.
+- **Windows:** download **[the Nyx app](https://tazasa.github.io/nyx-ui/bot.html#start)** and open it. It's one file with everything in it, so there's nothing to install or unpack. Windows may stop you the first time, because the program isn't signed with a paid certificate: press **More info**, then **Run anyway**. A few virus scanners guess wrong about unsigned programs for the same reason. All of its code is in the repo, in `tools/app` and `server`.
 - **Mac and Linux:** get [nyx-server.zip](https://tazasa.github.io/nyx-ui/nyx-server.zip) and unpack it. Install [Node](https://nodejs.org) 22.13 or newer, open a terminal in the folder and type `npm run app`. The app opens in your browser.
 
 Until version 2.42 it was called Nyx Setup. If you have that one, it turns into the Nyx app by itself, and your history stays.
@@ -5304,6 +5304,7 @@ Type `/settings`. Everything there is a menu or a button, it's saved right away,
 | **Keys** | [Which service the bot uses for keys](#which-service-the-bot-uses-for-keys): ask every time, or always the same one. Also what's already filled in when you make a key. |
 | **Panel** | Which numbers and buttons `/panel` has. |
 | **Announcements** | Which channel, ping and kind an [announcement](#announcements) starts with, and who can post them. |
+| **GitHub** | [Posts what's new in your repo](#updates-from-github): which repos, what counts, what it says, where it goes and who gets pinged. |
 | **Old versions** | The [oldest version of your script](#stop-old-versions) that still works, what happens to older ones, and who runs what. |
 | **Staff log** | What gets written down: keys, blocks, new free trials, announcements and settings. [What each entry says](#the-staff-log), and how much of a key it shows. |
 | **Channels and staff** | Where the bot posts, and who can use it. |
@@ -5362,7 +5363,54 @@ News, updates, giveaways or "it's down right now", posted by your bot in the sam
 - **Who can post** is all your staff, or only admins. That and what a new one starts with is under **Announcements** in `/settings`.
 - **Later means up to 15 minutes late** on Cloudflare, because its timer runs every 15 minutes. On [another host](#on-another-host) it's a minute at most.
 
+To post what's new on GitHub without writing it again, [connect your repo](#updates-from-github).
+
 This posts in Discord. To tell people inside your script, use a [notification](#notifications) or the changelog.
+
+#### Updates from GitHub
+
+Is your script on GitHub? Then the bot can look there for changes and post them in your updates channel, with what you wrote about them. It comes out as a normal [announcement](#announcements), so you can still change or delete it.
+
+**1. Connect it.** Type `/settings` and pick **GitHub**, or press **Connect GitHub** on your updates channel in the [server builder](#the-server-builder). In [the Nyx app](#the-dashboard) it's under **Messages**, **GitHub**. Then press **Connect a repo** and paste its address, `owner/name`, or your whole `loadstring` line. If the line leads to a file, only changes of that file count. Empty that field to watch everything.
+
+**2. Pick a channel.** If the bot built your server, it already knows your updates channel.
+
+**3. Write something when you change your script.** On GitHub, the page for uploading or saving a file has two boxes: a title, and a bigger one for the description. What you write there is what people read. Or publish a release, then its title and text get posted.
+
+From then on it works by itself. Nothing from before gets posted, and nothing twice.
+
+| Choice | What's in it |
+|---|---|
+| **What gets posted** | Releases and commits, only one of them, or nothing right now. A commit is one saved change. |
+| **Which commits** | All of them, only ones with a description, or only ones with a word you pick, like `[post]`. The word isn't shown to people. |
+| **What it says** | Title and description, or only one of them. |
+| **Channel** and **Who gets pinged** | Like for an announcement. If the bot built your server, it pings the people who picked the updates role. |
+| **Several commits in one message** | On by default. Otherwise each gets its own. |
+| **A button to GitHub** | On by default. A private repo never gets one. |
+| **Also test versions** | Releases you marked as a pre-release. Off by default. |
+| **Show me first** | Off by default. New ones wait in `/announce list` and in the staff log until you post them. |
+| **Write it your way** | Your own title, text and button. |
+
+These words work in your own title and text: `{title}`, `{text}`, `{version}` (only for releases), `{repo}`, `{branch}`, `{who}` and `{count}`.
+
+- **These are never posted:** merges, commits with `[no post]` in them, and ones that only have a title GitHub made up, like `Update script.lua` or `Add files via upload`. With a description they are posted, under the title **What's new**.
+- **How fast:** on [your own host](#on-another-host) the bot looks about every 5 minutes, a bit less often with several repos. On Cloudflare it's about every 15 minutes. **Look now** looks right away.
+- **Up to 5 repos,** each with its own branch and file.
+- **To try it,** open your repo there and press **Post the newest one now**.
+- **What's left out:** pictures, hidden notes, and lines like `Co-authored-by`. Very long texts are cut, the button leads to the rest. `@everyone` in a description never pings anyone.
+- **It only reads.** The bot never changes anything on GitHub, and it never runs anything from there.
+
+**When you need a token**
+
+Public repos work without one on your own host. You need one for a **private repo**, and on **Cloudflare**, because GitHub only allows 60 questions an hour from one address and many people share Cloudflare's.
+
+1. On GitHub, open **Settings**, **Developer settings**, **Personal access tokens**, **Fine-grained tokens**, and make a new one.
+2. Pick only the repos the bot should read. Under **Permissions**, allow **Contents** as **Read-only**, and nothing else.
+3. In `/settings`, **GitHub**, **More choices**, press **Put in a token**.
+
+It's kept encrypted and never shown again. When GitHub doesn't take it anymore, the staff log says so once.
+
+Your server needs version 2.53 or newer for it.
 
 #### The server builder
 
@@ -5402,7 +5450,8 @@ Each one comes in **Small**, **Normal** and **Big**. After that you can change e
 | **Pictures** | [Banners and the server's icon](#pictures-for-your-server): moving, still, none, or your own for everything, a category or one channel. |
 | **Tickets** | [What people can ask, and what happens after](#tickets). |
 | **What's already there** | Which of your channels get used, and where the others go. |
-| **More** | Your script's line, the executors it works with, and safety: people read the rules first, moderators can also kick and ban, and new people only get a notification when somebody pings them. |
+| **Executors** | [Which ones work, which don't](#the-executors-message), and how the lists look. |
+| **More** | Your script's line and safety: people read the rules first, moderators can also kick and ban, and new people only get a notification when somebody pings them. |
 
 **Changing one part of a message**
 
@@ -5438,9 +5487,33 @@ These words turn into something else in every text:
 | `{rules}`, `{tickets}`, `{bugs}`, `{help}` and so on | A link to that channel. If it isn't there, the whole line is left out. In the app, **Link a channel** puts in the right word. |
 | `{server}` | The name of your server. |
 | `{places}` | The list of channels in the welcome. |
-| `{executors}` | The executors you picked under **More**, each with its logo. |
+| `{executors}` | The executors you picked under **Executors**, each with its logo. |
+| `{broken}` | The ones that won't work. |
+| `{needs}` | The functions your script needs. |
 | `{script}` | Your script's line. |
 | `:rocket:`, `:delta:` and so on | That emoji. All names are in [the list](#logos-of-executors-and-key-services). |
+
+##### The executors message
+
+Under **Executors** you pick what goes in it, and the bot writes the message:
+
+> **🧩 Which executors work**<br>**🖥️ SUPPORTED EXECUTORS**<br>**Potassium**<br>**Wave**<br>**Delta**<br><br>**❌ WON'T WORK**<br>Xeno · Solara · JJSploit<br><br>Free and outdated executors are often missing functions the script needs.<br><br>**Not on either list?**<br>Most others run it fine. If the menu opens, you're good.<br>If it doesn't, tell us in **#bugs**<br><br>Needs getconnections · gethui · request
+
+In Discord every name has its logo in front.
+
+| Choice | What it does |
+|---|---|
+| **Executors your script works with** | The first list. They stay in the order you pick them. |
+| **Executors that won't work** | The second list. The [old executors](#logos-of-executors-and-key-services) are in here too. One that you pick here leaves the first list. |
+| **How the lists look** | What works gets a line each and the rest sits in rows, or both get a line each, or both sit in rows. More than ten that work sit in rows of three. |
+| **Does your script check the executor?** | Pick **Yes** only if your script really stops on executors that can't run it, like with [`BlockUnsupported`](#blocking-unsupported-executors). Then the message says that it refuses to load and names the missing function. |
+| **What your script needs** | The small line at the end, like `getconnections, request`. |
+
+- **Without a second list,** that part isn't there. The same goes for the line with the functions.
+- **You wrote the message yourself?** Then your words stay the way they are. Put `{executors}` and `{broken}` in, or press **Use the normal message**. Your lists and the picture stay.
+- **Nothing changes in Discord** until you press **Update my server**.
+
+Your server needs version 2.53 or newer for it.
 
 **The channels you already have**
 
@@ -5596,8 +5669,8 @@ An executor's emoji is its name in lowercase, without spaces:
 | **Other signs** | `executor` (any executor that isn't in the list), `pc`, `phone`, `web`, `api` |
 | **The bot's own** | `nyx`, `ok`, `no`, `key`, `new`, `search`, `list`, `player`, `online`, `offline`, `ban`, `unban`, `trial`, `time`, `off`, `on`, `reset`, `trash`, `refresh`, `note`, `gift`, `warn`, `stats`, `star`, `bell`, `server`, `rocket`, `gear` |
 
-- **The first row still gets updates.** On December 25, 2026 every one of those had an update in the last two months, and only those are offered under **Pick executors**.
-- **The old ones** stopped, or nobody knows when they were updated last. They're only here as emojis for your texts, that doesn't say they work or are safe. Your server needs version 2.52.1 or newer for them. ProtoSmasher and Sentinel are only letters, because no picture of theirs could be trusted.
+- **The first row still gets updates.** On December 25, 2026 every one of those had an update in the last two months, and only those can be picked as working in the [server builder](#the-executors-message).
+- **The old ones** stopped, or nobody knows when they were updated last. They're here as emojis for your texts, and to say that they [won't work](#the-executors-message). That they're in the list doesn't say they work or are safe. Your server needs version 2.52.1 or newer for them. ProtoSmasher and Sentinel are only letters, because no picture of theirs could be trusted.
 - **Any other executor** shows its name with a normal sign.
 - **Your own logo, or one that's missing:** open your bot on the [Discord Developer Portal](https://discord.com/developers/applications), go to **Emojis** and upload a picture with one of the names above, or with the name of an executor that's missing, without spaces. Then press **Look for new emojis** in `/settings`. Yours is always used before ours.
 - **For somewhere else:** [nyx-logos.zip](https://tazasa.github.io/nyx-ui/nyx-logos.zip) has all of them as pictures, 128 by 128 pixels.
@@ -6907,7 +6980,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.52.1"`. |
+| `Nyx.Version` | string | `"2.53.0"`. |
 
 ### Window
 

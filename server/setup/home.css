@@ -155,3 +155,4 @@ textarea { width: 100%; min-height: 128px; padding: 12px 14px; border: 0; border
 @media (max-width: 1112px) and (min-width: 861px) { .n-guild { height: clamp(340px, calc(100vh - 362px), 780px); } .n-peek:has(> .n-under) .n-guild { height: clamp(320px, calc(100vh - 416px), 780px); } }
 @media (max-width: 860px) { .n-make { grid-template-columns: minmax(0, 1fr); } .n-make .n-peek { position: static; } .n-guild, .n-peek:has(> .n-under) .n-guild { height: 560px; } }
 @media (max-width: 700px) { .n-dress { grid-template-columns: 1fr 1fr; } .n-dress .n-shot:first-child { grid-column: 1 / -1; } }
+.item.n-hub { margin-top: 26px; }

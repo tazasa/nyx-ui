@@ -30,7 +30,7 @@ export function named(text, faces) {
   }))).join("");
 }
 
-export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({}), opens = () => false, faces = false, spoken, written, sheet, shut, toast, doing, line, show }) {
+export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({}), opens = () => false, faces = false, spoken, written, sheet, shut, toast, doing, line, show, mark = () => 0 }) {
   const strip = (id) => (String(id).startsWith(prefix) ? String(id).slice(prefix.length) : String(id));
   const inside = (card) => (card[0] && card[0].type === 17 ? card[0].components : card);
   // Discord's own way to write text: escapes, times, channels, roles and emojis
@@ -52,7 +52,7 @@ export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({
     let n = 0;
     const color = card[0] && card[0].accent_color, framed = card[0] && card[0].type === 17;
     return h("div.n-discord", {}, h("div.who", {}, h("span.face", {}, name.slice(0, 1).toUpperCase()), h("div", {}, h("b", {}, name), h("i", {}, "APP"))),
-      h("div" + (framed ? ".n-embed" : ".n-bare"), framed ? { style: color === undefined ? "border-left-color:transparent" : `border-left-color:#${color.toString(16).padStart(6, "0")}` } : {}, picture, inside(card).filter((c) => rows || c.type !== 1).map((c) => (c.type === 14 ? h("hr") : c.type === 1 ? (buttons || ((e) => e))(h("div.n-gbtns", {}, c.components.map(item))) : (c.type === 9 ? c.components : [c]).filter((x) => x.type === 10).map((x) => (texts && texts(x.content, n++)) || said(x.content))))));
+      h("div" + (framed ? ".n-embed" : ".n-bare"), framed ? { style: color === undefined ? "border-left-color:transparent" : `border-left-color:#${color.toString(16).padStart(6, "0")}` } : {}, picture, inside(card).filter((c) => rows || c.type !== 1 || c.components.every((x) => x.style === 5)).map((c) => (c.type === 14 ? h("hr") : c.type === 1 ? (buttons || ((e) => e))(h("div.n-gbtns", {}, c.components.map(item))) : (c.type === 9 ? c.components : [c]).filter((x) => x.type === 10).map((x) => (texts && texts(x.content, n++)) || said(x.content))))));
   }
 
   function picker(input) {
@@ -93,12 +93,13 @@ export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({
     fields[0].input.focus();
   }
   async function act(button, key, values) {
-    const back = await doing(button, () => ask(what, { key, values }));
-    if (back) show(back, true);
+    const at = mark(), back = await doing(button, () => ask(what, { key, values }));
+    if (back) show(back, true, at);
     return !!back;
   }
 
-  const label = (o) => [faces && o.emoji && smile(o.emoji), o.label];
+  // executors come with their logo, also when the bot doesn't have it yet
+  const label = (o, id = "") => [/^(works|broken):/.test(id) ? h("span.n-smile", {}, appMark(o.value)) : faces && o.emoji && smile(o.emoji), o.label];
   function control(c, [head, words] = []) {
     const id = strip(c.custom_id), name = head || heads(id) || c.placeholder, box = (...kids) => h("div.n-ask", { "data-ask": id }, h("h3", {}, name), words && h("p", {}, words), ...kids);
     if (c.type === 8 || c.type === 6) {
@@ -124,7 +125,7 @@ export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({
         act(e, id, { list: on });
       } });
       i.checked = o.default === true;
-      return h("label.tick", { title: o.description || null }, i, label(o));
+      return h("label.tick", { title: o.description || null }, i, label(o, id));
     }));
     return e;
   }

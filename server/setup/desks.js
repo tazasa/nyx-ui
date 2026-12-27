@@ -90,7 +90,7 @@ export function desks({ at, database, copy, far, kept }) {
       const at = plain((own && own.state.address) || (list.find((x) => x.id === desk) || {}).address || address), one = at ? list.find((x) => plain(x.address) === at) : null;
       const made = own || (at && kept ? kept.list().filter((x) => x.done && plain(x.address) === at).map((x) => read(x.id)).find(Boolean) : null), state = made ? made.state : null;
       const passwords = [...new Set([password, one && one.password, state && state.password, ...((one && one.older) || [])].map((x) => String(x || "").trim()).filter(Boolean))];
-      return passwords.length > 0 ? { address: (one && one.address) || String((state && state.address) || address).trim().replace(/\/+$/, ""), passwords, state, plugs: (one && one.plugs) || {}, tokens: [...(load().tokens || []).map((x) => x.token), ...(kept ? kept.list().map((x) => (((read(x.id) || {}).state || {}).v || {}).bot?.token) : [])].map((x) => String(x || "").trim()).filter(Boolean) } : null;
+      return passwords.length > 0 ? { address: (one && one.address) || String((state && state.address) || address).trim().replace(/\/+$/, ""), passwords, state, plugs: (one && one.plugs) || {}, hub: (one && one.hub) || "", tokens: [...(load().tokens || []).map((x) => x.token), ...(kept ? kept.list().map((x) => (((read(x.id) || {}).state || {}).v || {}).bot?.token) : [])].map((x) => String(x || "").trim()).filter(Boolean) } : null;
     },
     // a bot's token somebody pasted later. Which bot it belongs to is in the token itself
     remember(address, token) {
@@ -170,6 +170,7 @@ export function desks({ at, database, copy, far, kept }) {
         const { [body.id]: was, ...rest } = one.plugs || {};
         change(id, { plugs: body.what === "plug" ? { ...rest, [body.id]: body.values || {} } : rest });
       }
+      if (back.ok && one.address && body.do === "desk" && body.what === "settings" && body.key === "git:token" && body.values) change(id, { hub: String(body.values.text || "").replace(/\s+/g, "") });
       if (home && !one.seen && (back.ok ? back.version : back.message === "Unknown request.")) known(id, back.version || "2.40.0");
       if (home && back.ok) back.seen = one.seen || back.version;
       return back.message === "Unknown request." ? { ok: false, old: true, message: "Your server is older than this app." } : back.message === "Wrong password." ? { ok: false, locked: true, message: "Your server has another password now." } : back;

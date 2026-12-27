@@ -2,7 +2,7 @@ import ctypes, hashlib, json, os, struct, subprocess, sys, tempfile, urllib.requ
 
 import manifest
 
-SHELL = 2
+SHELL = 3
 HERE = os.path.dirname(os.path.abspath(__file__))
 NODE = ("https://nodejs.org/dist/v24.24.0/win-x64/node.exe", "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e")
 VIEW = ("https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4443.33/microsoft.web.webview2.1.0.4443.33.nupkg", "a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b")

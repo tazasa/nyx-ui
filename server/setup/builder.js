@@ -5,9 +5,9 @@ import { cards } from "./cards.js";
 
 const HEADS = {
   see: "Who it's for", in: "Category", use: "Use a channel you already have", front: "Channel names", head: "Category names", theme: "Color", topics: "What people can ask about", quiets: "When nobody writes", keep: "After it's closed", most: "How many one person can have open", extras: "Extras", ping: "Who gets pinged",
-  rest: "Your other channels", hide: "Hide them from everyone else", flags: "Safety", spare: "Keep some of them", drop: "Delete these too", "form:topic": "Change a topic", "form:ask": "Questions", "form:note": "Messages the bot writes", "works:0": "Executors your script works with", "works:1": "More executors",
+  rest: "Your other channels", hide: "Hide them from everyone else", flags: "Safety", spare: "Keep some of them", drop: "Delete these too", "form:topic": "Change a topic", "form:ask": "Questions", "form:note": "Messages the bot writes", "works:0": "Executors your script works with", "works:1": "More that work", "broken:0": "Executors that won't work", "broken:1": "More that won't work", "broken:2": "Old ones that won't work", lists: "How the lists look", checks: "Does your script check the executor?",
 };
-const ICONS = { home: "layout-template", rooms: "hash", roles: "users", style: "palette", texts: "align-left", pics: "image", desk: "ticket", mine: "folder-check", more: "settings" };
+const ICONS = { home: "layout-template", rooms: "hash", roles: "users", style: "palette", texts: "align-left", pics: "image", desk: "ticket", works: "monitor", mine: "folder-check", more: "settings" };
 const KINDS = { 2: "volume-2", 5: "megaphone", 15: "message-square" }, HIDDEN = ["team", "crew", "customer", "tester"];
 const PICS = [["moving", "Moving", "Nyx banners that move"], ["still", "Still", "The same ones, as pictures"], ["none", "No pictures", "Only words"]];
 const HOW = { moving: "Moving", still: "Still", none: "No picture", yours: "Yours stays", own: "Your own", link: "Your own", off: "Needs boosts" };
@@ -16,10 +16,10 @@ const SHAPES = { icon: [1, 512], banner: [16 / 9, 1920], splash: [16 / 9, 1920] 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const some = (n, one, more = one + "s") => `${n} ${n === 1 ? one : more}`;
 
-export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line, spoken, written, calm, old }) {
-  let box = null, foot = null, v = null, now = null, bot = "", place = "home", open = "", turn = 0, writing = null, steps = [], looked = 0, card = null, back0 = { said: "" }, left = null, right = null, drag = "", fresh = null;
+export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line, spoken, written, calm, old, settings }) {
+  let box = null, foot = null, v = null, now = null, bot = "", place = "home", want = "", late = "", open = "", turn = 0, writing = null, steps = [], looked = 0, card = null, back0 = { said: "" }, left = null, right = null, drag = "", fresh = null;
   const own = new Map(), sent = new Map();
-  const { strip, inside, said, drawn, form, act, control, smile } = cards({ what: "server", prefix: "srv|nyx|", ask, post, heads: (id) => HEADS[id] || HEADS[id.split(":")[0]], lists: () => (v ? { channels: v.channels, roles: v.ranked } : { channels: [], roles: [] }), colors: () => (v ? v.tones : {}), opens: (id) => /^(form:|open$|go:pic$|rooms$)/.test(id), faces: true, spoken: (t) => spoken(t.replaceAll("<@0>", "@them")), written, sheet, shut, toast, doing, line, show });
+  const { strip, inside, said, drawn, form, act, control, smile } = cards({ what: "server", prefix: "srv|nyx|", ask, post, heads: (id) => HEADS[id] || HEADS[id.split(":")[0]], lists: () => (v ? { channels: v.channels, roles: v.ranked } : { channels: [], roles: [] }), colors: () => (v ? v.tones : {}), opens: (id) => /^(form:|open$|go:pic$|rooms$)/.test(id), faces: true, spoken: (t) => spoken(t.replaceAll("<@0>", "@them")), written, sheet, shut, toast, doing, line, show, mark: () => turn });
   // a file that misses its spot would open in the window instead of the app
   for (const kind of ["dragover", "drop"]) document.addEventListener(kind, (e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
   const plain = (text) => String(text).replace(/^#+ |<a?:\w+:\d+> ?|\*\*/g, "").replace(/^[^\p{L}\p{N}]+/u, ""), rooms = () => v.groups.flatMap((g) => g.rooms), find = (id) => rooms().find((r) => r.id === id);
@@ -137,7 +137,7 @@ export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line
       : note ? drawn(note, bot, { rows: true, ...(parts || { picture: p && !["none", "link"].includes(p.how) ? h("div.n-gpic", {}, photo(p, true)) : null }) }) : live ? h("div.n-hold", { style: "height:170px" }) : h("div.n-gvoice", {}, h("span.n-round.n-large", {}, glyph(KINDS[r.type] || "hash", 27)), h("p", {}, r.place === "log" ? "The bot writes down here what your team changes." : "The bot writes no message in here. It's all yours."), undo(r.id)));
     if (parts) body.firstChild.append(parts.tools);
     if (live) ask("settings", { key: live }).then((back) => { if (back.ok && body.isConnected) body.replaceChildren(drawn(back.card, bot)); });
-    return [h("header.n-ghead", {}, h("button.n-icon", { type: "button", title: "All channels", "aria-label": "All channels", onclick: () => { open = ""; aside(); if (place.startsWith("room:")) visit("rooms"); } }, pic("back")), glyph(KINDS[r.type] || "hash", 18), h("div", {}, h("b", {}, r.title), r.topic && h("small", {}, r.topic))), body,
+    return [h("header.n-ghead", {}, h("button.n-icon", { type: "button", title: "All channels", "aria-label": "All channels", onclick: () => { open = ""; aside(); if (place.startsWith("room:") || String(want).startsWith("room:")) visit("rooms"); } }, pic("back")), glyph(KINDS[r.type] || "hash", 18), h("div", {}, h("b", {}, r.title), r.topic && h("small", {}, r.topic))), body,
       !voice && h("footer.n-gwrite" + (["read"].includes(who) ? ".n-gno" : ""), {}, who === "read" ? [pic("lock", 2.4), "Only your team can write here"] : `Message #${r.title}`)];
   }
 
@@ -171,7 +171,7 @@ export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line
       writing.stop();
     }
     const input = title ? h("input", { type: "text", value: raw, maxlength: "150", "aria-label": "Title" }) : h("textarea", { rows: "1", maxlength: "3000", "aria-label": "Text" }, raw), save = h("button.go.small", { type: "button" }, "Save"), names = h("small"), grow = () => { if (!title) { input.style.height = "auto"; input.style.height = input.scrollHeight + 2 + "px"; } };
-    const known = { server: "your server's name", places: "the list of your channels", executors: "the executors you picked", script: "your script's line" }, targets = rooms().filter((x) => x.type !== 2 && !HIDDEN.includes(x.see) && x.id !== r.id);
+    const known = { server: "your server's name", places: "the list of your channels", executors: "the executors that work", broken: "the ones that don't", needs: "what your script needs", script: "your script's line" }, targets = rooms().filter((x) => x.type !== 2 && !HIDDEN.includes(x.see) && x.id !== r.id);
     const tell = () => { names.textContent = [...new Set([...input.value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].map((n) => { const to = rooms().find((x) => x.id === n); return to || known[n] ? `{${n}} is ${to ? "#" + to.title : known[n]}.` : `{${n}} isn't known.`; }).concat(list === "places" && !raw.includes("{places}") ? ["This list doesn't add new channels by itself anymore once you change it."] : []).join(" "); };
     const link = !title && targets.length > 0 && h("select", { "aria-label": "Link a channel", onchange: () => { const word = `{${link.value}}`, a = input.selectionStart; input.setRangeText(word, a, input.selectionEnd, "end"); link.value = ""; tell(); grow(); input.focus(); } }, h("option", { value: "" }, "Link a channel"), targets.map((x) => h("option", { value: x.id }, "#" + x.title)));
     const stop = () => { if (writing && writing.e === e) writing = null; e.replaceWith(at); }, go = async () => {
@@ -181,7 +181,7 @@ export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line
       if (await swap(e, r, `bit:${r.id}:${spot}`, { text, ...(spot === "new" || title ? {} : { was: raw }) })) writing = null;
     };
     save.onclick = go;
-    const e = h("div.n-gedit", {}, input, names, h("div.n-gmore", {}, link, list === "works" && h("button.link", { type: "button", onclick: () => { stop(); visit("more"); } }, "Pick executors"), list === "script" && h("button.link", { type: "button", onclick: () => { stop(); form("form:script"); } }, "Change your script's line")), h("div.row", {}, save, h("button.go.small.calm", { type: "button", onclick: stop }, "Cancel"), spot !== "new" && h("button.link.n-gout", { type: "button", onclick: () => { input.value = ""; go(); } }, "Take it out")));
+    const e = h("div.n-gedit", {}, input, names, h("div.n-gmore", {}, link, list === "works" && h("button.link", { type: "button", onclick: () => { stop(); visit(v.pages.some((p) => p.id === "works") ? "works" : "more"); } }, "Pick executors"), list === "script" && h("button.link", { type: "button", onclick: () => { stop(); form("form:script"); } }, "Change your script's line")), h("div.row", {}, save, h("button.go.small.calm", { type: "button", onclick: stop }, "Cancel"), spot !== "new" && h("button.link.n-gout", { type: "button", onclick: () => { input.value = ""; go(); } }, "Take it out")));
     e.addEventListener("keydown", (x) => {
       if (x.key === "Escape") { x.preventDefault(); x.stopPropagation(); stop(); }
       if (x.key === "Enter" && (title || x.ctrlKey || x.metaKey)) { x.preventDefault(); go(); }
@@ -211,7 +211,7 @@ export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line
 
   // ---- the left side ----
   const block = (name, words, ...rest) => h("section.n-card", {}, h("header", {}, h("div", {}, h("h2", {}, name), words && h("p", {}, words))), ...rest);
-  const visit = (key) => load0("go:" + key);
+  const visit = (key) => { want = late = key; return load0("go:" + key); };
   function step(id) {
     open = id;
     aside();
@@ -270,6 +270,7 @@ export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line
         h("section.n-card", {}, h("header", {}, h("h2", {}, r.icon && h("i.n-emo", {}, r.icon), r.name), h("div.n-top2", {}, again, h("em.pill" + (r.on ? ".good" : ""), {}, r.on ? "It's in" : "Left out"))), text && h("div.n-lead", {}, said(text)), r.on && [about, menus.map((c) => control(c))], buttons(r.on ? moves : moves.filter((x) => !/^(up|down):/.test(strip(x.custom_id))))),
         r.on && !writes && at["form:note:" + id] && h("section.n-card", {}, h("header", {}, h("div", {}, h("h2", {}, "The bot writes nothing in it"), h("p", {}, r.theirs ? "It's your own channel, so the bot leaves it alone. It can still write a message in it if you want." : "People and your team fill it. The bot can write a first message if you want."))), h("div.row.n-does", {}, h("button.go.small.calm", { type: "button", onclick: (e) => (quiet ? act(e.currentTarget, "quiet:" + id, {}) : form("form:note:" + id)) }, quiet ? "Let the bot write one" : "Write a message"))),
         words && h("section.n-card", {}, h("header", {}, h("div", {}, h("h2", {}, "What the bot writes in it"), h("p", {}, "Click a part of it on the right to change only that, or to take it out. Discord gets it when you update your server, and nothing is posted twice."))), words),
+        r.on && at["set|nyx|go:github"] && h("section.n-card.n-hub", {}, h("header", {}, h("div", {}, h("h2", {}, "Post updates from GitHub"), h("p", {}, "Publish a release or upload a change, and the bot posts what you wrote about it in here."))), h("div.row.n-does", {}, h("button.go.small.calm", { type: "button", onclick: () => settings("github") }, glyph("git-branch", 16), "Connect GitHub"))),
         r.on && writes && p && pictures([p], "Picture above the message"),
       ];
     },
@@ -394,9 +395,12 @@ export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line
   }
 
   // ---- everything together ----
-  function show(back, changed) {
+  // at: which page was open when a change was sent. Somebody who went on in the meantime stays where they went
+  function show(back, changed, at = turn) {
     if (!box || !box.isConnected) return;
+    const had = !!(v && v.notes.works);
     if (back.view) v = back.view;
+    if (changed && at !== turn) return void visit(want);
     if (back.now && !going()) now = back.now;
     bot = back.bot || bot;
     if (changed && back.said) toast(plain(back.said).replace(/`/g, "").replace(/\.$/, ""));
@@ -404,6 +408,7 @@ export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line
     const was = place, name = back.page || place;
     place = /^rooms/.test(name) ? "rooms" : /^pic:/.test(name) ? (place.startsWith("room:") ? place : "pics") : name;
     if (place !== "room:" + open && place.startsWith("room:")) open = place.slice(5);
+    if (place === "works" && v.notes.works && (was !== place || !had)) open = "works";
     if (!(back.page && /^pic:/.test(back.page) && place.startsWith("room:"))) back0 = back;
     paint(was !== place);
   }
@@ -444,22 +449,24 @@ export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line
   async function load0(key) {
     const mine = ++turn, back = await ask("server", { key });
     if (mine !== turn || back.late || !box.isConnected) return;
+    late = "";
     if (!back.ok) return void toast(back.message);
     show(back);
   }
   async function load(into, more) {
     [box, foot, card, left, right] = [into, more, null, null, null];
     looked++;
-    const mine = ++turn, back = await ask("server", { key: "go:" + (place === "asked" ? "asked" : place) });
+    const mine = ++turn, back = await ask("server", { key: "go:" + (late || place) });
     if (mine !== turn || back.late || !box.isConnected) return;
+    late = "";
     if (!back.ok) return void box.replaceChildren(back.old ? old() : h("p.nothing", {}, back.message));
     now = null;
     show(back);
     if (going()) watch0();
   }
   // light: what's new there, after an update
-  load.open = (spot, light) => { [place, open, fresh] = [spot, "", { spot, light }]; };
+  load.open = (spot, light) => { [place, late, open, fresh] = [spot, "", "", { spot, light }]; };
   load.plain = () => { fresh = null; };
-  load.leave = () => { looked++; own.clear(); [v, now, place, open, fresh] = [null, null, "home", "", null]; [writing, steps] = [null, []]; };
+  load.leave = () => { looked++; own.clear(); [v, now, place, late, open, fresh] = [null, null, "home", "", "", null]; [writing, steps] = [null, []]; };
   return load;
 }

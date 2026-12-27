@@ -7,9 +7,10 @@ const HEADS = {
   theme: "Color", style: "Card", title: "Titles", emojis: "Emojis", extras: "Extras", logos: "How they're shown", parts: "What it shows", top: "Lists", reports: "Which ones", hour: "When", quick: "Quick pick", tells: "What gets posted", every: "How often",
   most: "How many lines", length: "How long", facts: "What they say about people", jobs: "Where the JobId shows", time: "Time", logs: "What gets written down", main: "Where keys go", write: "Messages",
   older: "What happens to old copies", bare: "Copies without a version", counts: "What counts", shape: "How it looks", value: "Numbers", names: "Names", many: "How many", skip: "Leave out", same: "An event with the same name", entry: "What each entry says", masked: "How keys look",
+  "git:what": "What gets posted", "git:which": "Which commits", "git:show": "What it says", "git:channel": "Channel", "git:ping": "Who gets pinged", "git:role": "Which role", "git:extra": "Extras",
 };
-const ICONS = { keys: "key", look: "palette", logos: "smile", stats: "bar-chart-3", used: "star", report: "calendar", feed: "activity", lines: "align-left", words: "pencil", release: "history", log: "list", panel: "layout-grid", say: "megaphone", places: "hash" };
-const LOOKS = { look: "see:lines", feed: "see:feed", lines: "see:lines", logos: "see:lines", stats: "see:stats", used: "see:used", report: "see:report" };
+const ICONS = { keys: "key", look: "palette", logos: "smile", stats: "bar-chart-3", used: "star", report: "calendar", feed: "activity", lines: "align-left", words: "pencil", release: "history", log: "list", panel: "layout-grid", say: "megaphone", github: "git-branch", places: "hash" };
+const LOOKS = { look: "see:lines", feed: "see:feed", lines: "see:lines", logos: "see:lines", stats: "see:stats", used: "see:used", report: "see:report", github: "see:github" };
 
 export function talk({ ask, room, written, spoken, sheet, shut, toast, sure, doing, line, news, old }) {
   let box = null, place = "feed", lists = null, turn = 0, colors = {}, fresh = null;
@@ -62,7 +63,7 @@ export function talk({ ask, room, written, spoken, sheet, shut, toast, sure, doi
     else if (looks) { side.append(h("h2", {}, "How it looks"), h("div.n-hold", { style: "height:190px", "aria-hidden": "true" })); peek(side, looks); }
     // led here by what's new: those choices stay lit until another page opens
     if (fresh && fresh.spot !== spot) fresh = null;
-    const found = fresh ? fresh.light.map((id) => box.querySelector(`[data-ask="${id}"]`)).filter(Boolean) : [];
+    const found = fresh ? fresh.light.map((id) => box.querySelector(id[0] === "." ? id : `[data-ask="${id}"]`)).filter(Boolean) : [];
     for (const e of found) { e.classList.add("n-fresh"); e.querySelector("h3")?.append(h("em.pill.n-new3", {}, "New")); }
     if (found.length > 0 && !changed) found[0].scrollIntoView({ block: "center" });
     return mine;
