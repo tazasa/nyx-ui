@@ -32,7 +32,7 @@ const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
 const SHAPE = 41;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.52.0";
+const VERSION = "2.52.1";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -2092,12 +2092,17 @@ const EXECUTORS = {
   potassium: "Potassium", volt: "Volt", madium: "Madium", delta: "Delta", arceusx: "Arceus X", wave: "Wave", velocity: "Velocity", xeno: "Xeno", solara: "Solara", synapsez: "Synapse Z", real: "Real", lynx: "Lynx", lucid: "Lucid", athena: "Athena",
   isaeva: "Isaeva", volcano: "Volcano", sirhurt: "SirHurt", macsploit: "MacSploit", opiumware: "Opiumware", jjsploit: "JJSploit", matcha: "Matcha", photon: "Photon", severe: "Severe", serotonin: "Serotonin", matrixhub: "Matrix Hub", dx9ware: "DX9WARE", axis: "Axis", lumen: "Lumen",
 };
+// these stopped, or nobody knows when they were updated last. They only have a logo, nothing offers them
+const OLD = {
+  krnl: "Krnl", fluxus: "Fluxus", synapsex: "Synapse X", codex: "Codex", scriptware: "Script-Ware", electron: "Electron", hydrogen: "Hydrogen", evon: "Evon", comet: "Comet", trigon: "Trigon", swift: "Swift", seliware: "Seliware",
+  cryptic: "Cryptic", nezur: "Nezur", zenith: "Zenith", ronix: "Ronix", bunni: "Bunni", luna: "Luna", visenya: "Visenya", rbxcli: "RbxCli", melatonin: "Melatonin", protosmasher: "ProtoSmasher", sentinel: "Sentinel",
+};
 const MARKS = ["executor", "pc", "phone", "web", "api", "junkie", "keyauth", "luarmor", "keygen", "keyforge", "polar", "gumroad", "panda", "platoboost", "workink", "linkvertise", "lootlabs", "discord", "cloudflare"];
 const ALIAS = { arceus: "arceusx", madius: "madium", matrix: "matrixhub", custom: "api", ownapi: "api", ownwebsite: "web" };
 const wanted = new Set(), refusedAt = new Map();
 const plain = (text) => String(text).toLowerCase().replace(/[^a-z0-9]/g, "");
-const isLogo = (id) => Object.hasOwn(EXECUTORS, id) || MARKS.includes(id);
-const allLogos = () => [...Object.keys(EXECUTORS), ...MARKS];
+const isLogo = (id) => Object.hasOwn(EXECUTORS, id) || Object.hasOwn(OLD, id) || MARKS.includes(id);
+const allLogos = () => [...Object.keys(EXECUTORS), ...MARKS, ...Object.keys(OLD)];
 
 function logoOf(shelf, text) {
   const words = String(text || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).slice(0, 3);
@@ -4115,9 +4120,9 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     const all = allLogos(), have = all.filter((id) => Object.hasOwn(bot.shelf, id)), mine = Object.keys(bot.shelf).filter((id) => !isLogo(id));
     const line = have.slice(0, 40).map((id) => `<:${bot.shelf[id].name}:${bot.shelf[id].id}>`).join(" ");
     return show("logos", "Logos and emojis", [
-      `Your bot has **${have.length}** of ${all.length} logos, for ${Object.keys(EXECUTORS).length} executors and the key services. A missing one is added by itself the first time it's needed.`, line,
+      `Your bot has **${have.length}** of ${all.length} logos, for ${Object.keys(EXECUTORS).length} executors, ${Object.keys(OLD).length} old ones and the key services. A missing one is added by itself the first time it's needed.`, line,
       `**Your own:** ${mine.length > 0 ? mine.slice(0, 20).map((id) => `\`:${bot.shelf[id].name}:\``).join(" ") + (mine.length > 20 ? ` and ${mine.length - 20} more` : "") : "none yet"}`,
-      `Add emojis on [Discord's page for your bot](https://discord.com/developers/applications/${bot.app.id}/emojis), then press **Look for new emojis**. One with an executor's name, like \`codex\`, is used for that executor. In your own words, write \`:codex:\`.`,
+      `Add emojis on [Discord's page for your bot](https://discord.com/developers/applications/${bot.app.id}/emojis), then press **Look for new emojis**. One with an executor's name, like \`delta\`, is used for that executor. In your own words, write \`:codex:\`.`,
     ].filter(Boolean).join("\n\n"), [
       menu("logos", "How they're shown", LOGO_WAYS, [look.logos]),
       [have.length < all.length && go("Add all logos", "new", "fetch", 1), go("Look for new emojis", "search", "scan")],
@@ -5320,7 +5325,7 @@ function worklist(work) {
     if (!ids[r.id] || !posts(plan, r)) continue;
     const old = built.posts[r.id];
     if (old && old.sum === markOf(work, r) && old.channel === ids[r.id]) continue;
-    for (const id of logosFor(work, r)) if (!list.some((s) => s.id === "logo:" + id)) add("logo:" + id, `the logo of ${EXECUTORS[id] || (SERVICES[id] || {}).name || id}`, async () => {
+    for (const id of logosFor(work, r)) if (!list.some((s) => s.id === "logo:" + id)) add("logo:" + id, `the logo of ${EXECUTORS[id] || OLD[id] || (SERVICES[id] || {}).name || id}`, async () => {
       wanted.clear();
       wanted.add(id);
       work.asked += 2;

@@ -1,4 +1,4 @@
---[[ Nyx UI v2.52.0
+--[[ Nyx UI v2.52.1
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -31,7 +31,7 @@ do
 end
 
 local Library = {
-	Version = "2.52.0",
+	Version = "2.52.1",
 	Flags   = {},
 	Options = {},
 	Windows = {},

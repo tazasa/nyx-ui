@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.52.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.52.1. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -5580,6 +5580,7 @@ The bot shows the real logo next to a name, in the activity channel, the stats, 
 | | |
 |---|---|
 | **28 executors** | Arceus X, Athena, Axis, Delta, DX9WARE, Isaeva, JJSploit, Lucid, Lumen, Lynx, MacSploit, Madium, Matcha, Matrix Hub, Opiumware, Photon, Potassium, Real, Serotonin, Severe, SirHurt, Solara, Synapse Z, Velocity, Volcano, Volt, Wave, Xeno |
+| **23 old ones** | Bunni, Codex, Comet, Cryptic, Electron, Evon, Fluxus, Hydrogen, Krnl, Luna, Melatonin, Nezur, ProtoSmasher, RbxCli, Ronix, Script-Ware, Seliware, Sentinel, Swift, Synapse X, Trigon, Visenya, Zenith |
 | **Key services** | Every one in [the list](#key-services) that has a logo |
 | **Anything else** | A normal sign for other executors, phone, PC, your own API and website |
 
@@ -5590,12 +5591,15 @@ An executor's emoji is its name in lowercase, without spaces:
 | | Emoji names |
 |---|---|
 | **Executors** | `arceusx`, `athena`, `axis`, `delta`, `dx9ware`, `isaeva`, `jjsploit`, `lucid`, `lumen`, `lynx`, `macsploit`, `madium`, `matcha`, `matrixhub`, `opiumware`, `photon`, `potassium`, `real`, `serotonin`, `severe`, `sirhurt`, `solara`, `synapsez`, `velocity`, `volcano`, `volt`, `wave`, `xeno` |
+| **Old executors** | `bunni`, `codex`, `comet`, `cryptic`, `electron`, `evon`, `fluxus`, `hydrogen`, `krnl`, `luna`, `melatonin`, `nezur`, `protosmasher`, `rbxcli`, `ronix`, `scriptware`, `seliware`, `sentinel`, `swift`, `synapsex`, `trigon`, `visenya`, `zenith` |
 | **Services** | `junkie`, `keyauth`, `luarmor`, `keygen`, `keyforge`, `polar`, `gumroad`, `panda`, `platoboost`, `workink`, `linkvertise`, `lootlabs`, `discord`, `cloudflare` |
 | **Other signs** | `executor` (any executor that isn't in the list), `pc`, `phone`, `web`, `api` |
 | **The bot's own** | `nyx`, `ok`, `no`, `key`, `new`, `search`, `list`, `player`, `online`, `offline`, `ban`, `unban`, `trial`, `time`, `off`, `on`, `reset`, `trash`, `refresh`, `note`, `gift`, `warn`, `stats`, `star`, `bell`, `server`, `rocket`, `gear` |
 
-- **Only executors that still get updates are in.** On December 25, 2026 every one of these had an update in the last two months. Others show their name with a normal sign.
-- **Your own logo, or one that's missing:** open your bot on the [Discord Developer Portal](https://discord.com/developers/applications), go to **Emojis** and upload a picture with one of the names above, or with the name of an executor that's missing, like `codex`. Then press **Look for new emojis** in `/settings`. Yours is always used before ours.
+- **The first row still gets updates.** On December 25, 2026 every one of those had an update in the last two months, and only those are offered under **Pick executors**.
+- **The old ones** stopped, or nobody knows when they were updated last. They're only here as emojis for your texts, that doesn't say they work or are safe. Your server needs version 2.52.1 or newer for them. ProtoSmasher and Sentinel are only letters, because no picture of theirs could be trusted.
+- **Any other executor** shows its name with a normal sign.
+- **Your own logo, or one that's missing:** open your bot on the [Discord Developer Portal](https://discord.com/developers/applications), go to **Emojis** and upload a picture with one of the names above, or with the name of an executor that's missing, without spaces. Then press **Look for new emojis** in `/settings`. Yours is always used before ours.
 - **For somewhere else:** [nyx-logos.zip](https://tazasa.github.io/nyx-ui/nyx-logos.zip) has all of them as pictures, 128 by 128 pixels.
 - **They belong to their makers.** They're only there so you can see what's what, and none of them has anything to do with Nyx.
 
@@ -6903,7 +6907,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.52.0"`. |
+| `Nyx.Version` | string | `"2.52.1"`. |
 
 ### Window
 
