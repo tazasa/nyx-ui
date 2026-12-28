@@ -18,6 +18,12 @@ local Window = Nyx:CreateWindow({
 		Recheck = true,
 		Trial = { Time = "1h", Server = "https://your-worker.your-name.workers.dev" },
 	},
+	PlayerLog = {
+		Analytics = true,
+		OnMessage = function(note) print("Message:", note.Title, note.Text) end,
+		OnSwitch = function(name, off, reason) print(name, off and "is off" or "works again", reason or "") end,
+	},
+	Language = "Auto",
 })
 
 local Main = Window:AddTab({ Name = "Main", Icon = "key" })

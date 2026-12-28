@@ -16,10 +16,10 @@ const SHAPES = { icon: [1, 512], banner: [16 / 9, 1920], splash: [16 / 9, 1920] 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const some = (n, one, more = one + "s") => `${n} ${n === 1 ? one : more}`;
 
-export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line, spoken, written, calm, old, settings }) {
+export function builder({ where, ask, post, sheet, side, shut, sure, toast, doing, line, spoken, written, calm, old, settings }) {
   let box = null, foot = null, v = null, now = null, bot = "", place = "home", want = "", late = "", open = "", turn = 0, writing = null, steps = [], looked = 0, card = null, back0 = { said: "" }, left = null, right = null, drag = "", fresh = null;
   const own = new Map(), sent = new Map();
-  const { strip, inside, said, drawn, form, act, control, smile } = cards({ what: "server", prefix: "srv|nyx|", ask, post, heads: (id) => HEADS[id] || HEADS[id.split(":")[0]], lists: () => (v ? { channels: v.channels, roles: v.ranked } : { channels: [], roles: [] }), colors: () => (v ? v.tones : {}), opens: (id) => /^(form:|open$|go:pic$|rooms$)/.test(id), faces: true, spoken: (t) => spoken(t.replaceAll("<@0>", "@them")), written, sheet, shut, toast, doing, line, show, mark: () => turn });
+  const { strip, inside, said, drawn, form, act, many, control, smile } = cards({ where, what: "server", prefix: "srv|nyx|", ask, post, heads: (id) => HEADS[id] || HEADS[id.split(":")[0]], lists: () => (v ? { channels: v.channels, roles: v.ranked } : { channels: [], roles: [] }), colors: () => (v ? v.tones : {}), opens: (id) => /^(form:|open$|go:pic$|rooms$)/.test(id), faces: true, spoken: (t) => spoken(t.replaceAll("<@0>", "@them")), written, sheet, shut, toast, doing, line, show, mark: () => turn });
   // a file that misses its spot would open in the window instead of the app
   for (const kind of ["dragover", "drop"]) document.addEventListener(kind, (e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
   const plain = (text) => String(text).replace(/^#+ |<a?:\w+:\d+> ?|\*\*/g, "").replace(/^[^\p{L}\p{N}]+/u, ""), rooms = () => v.groups.flatMap((g) => g.rooms), find = (id) => rooms().find((r) => r.id === id);
@@ -243,9 +243,9 @@ export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line
       ];
     },
     rooms: () => v.parts.map((p) => {
-      const on = p.rooms.filter((r) => r.on), grid = h("div.n-rooms", {}, p.rooms.map((r) => {
-        const i = h("input", { type: "checkbox", value: r.id, "aria-label": r.name, onchange: () => act(grid, "on:" + p.id, { list: [...grid.querySelectorAll("input:checked")].map((x) => x.value) }) });
-        i.checked = r.on;
+      const on = p.rooms.filter((r) => r.on), send = many("on:" + p.id, () => [...grid.querySelectorAll("input")]), grid = h("div.n-rooms", {}, p.rooms.map((r) => {
+        const i = h("input", { type: "checkbox", value: r.id, "aria-label": r.name, onchange: () => send(grid) });
+        i.defaultChecked = r.on;
         return h("div.n-room" + (r.on ? "" : ".n-less"), {}, h("label", { title: r.about }, i, r.icon && h("i.n-emo", {}, r.icon), h("span", {}, h("b", {}, r.name), h("small", {}, r.theirs ? "Your own, it stays" : r.about))), r.on && h("button.n-icon", { type: "button", title: `Change ${r.name}`, "aria-label": `Change ${r.name}`, onclick: () => step(r.id) }, pic("more")));
       }));
       return h("section.n-card.n-part", {}, h("header", {}, h("h2", {}, p.icon && h("i.n-emo", {}, p.icon), p.name, h("em.pill", {}, `${on.length} of ${p.rooms.length}`)), h("span.n-right", {}, h("button.n-icon", { type: "button", title: "Rename it", "aria-label": `Rename ${p.name}`, onclick: () => form("form:part:" + p.id) }, glyph("pencil", 16)), h("button.go.small.calm", { type: "button", onclick: () => form("form:add:" + p.id) }, pic("fresh"), "Add your own"))), grid);
@@ -274,15 +274,19 @@ export function builder({ ask, post, sheet, side, shut, sure, toast, doing, line
         r.on && writes && p && pictures([p], "Picture above the message"),
       ];
     },
-    roles: () => [Object.entries(RANKS).map(([kind, [name, words]]) => {
-      const all = v.ranks.filter((r) => r.kind === kind);
-      if (all.length === 0) return null;
-      return block(name, words, h("div.n-rooms", {}, all.map((r) => {
-        const i = h("input", { type: "checkbox", "aria-label": r.name, onchange: () => act(i.closest(".n-room"), "ranks", { list: v.ranks.filter((x) => (x.id === r.id ? i.checked : x.on)).map((x) => x.id) }) });
-        i.checked = r.on;
-        return h("div.n-room" + (r.on ? "" : ".n-less"), {}, h("label", {}, i, h("i.n-dot2", { style: `background:${r.color || "#99a0ab"}` }), h("span", {}, h("b", {}, r.icon && h("i.n-emo", {}, r.icon), r.name), r.about && h("small", {}, r.about))), h("button.n-icon", { type: "button", title: `Change ${r.name}`, "aria-label": `Change ${r.name}`, onclick: () => form("form:rank", null, { list: [r.id] }) }, glyph("pencil", 16)));
-      })));
-    }), h("div.row", {}, h("button.go.small", { type: "button", onclick: () => form("form:rank:new") }, pic("fresh"), "Add a role"))],
+    roles() {
+      const ticked = new Map(), send = many("ranks", () => [...ticked.values()], () => v.ranks.filter((x) => (ticked.has(x.id) ? ticked.get(x.id).checked : x.on)).map((x) => x.id));
+      return [Object.entries(RANKS).map(([kind, [name, words]]) => {
+        const all = v.ranks.filter((r) => r.kind === kind);
+        if (all.length === 0) return null;
+        return block(name, words, h("div.n-rooms", {}, all.map((r) => {
+          const i = h("input", { type: "checkbox", "aria-label": r.name, onchange: () => send(i.closest(".n-room")) });
+          i.defaultChecked = r.on;
+          ticked.set(r.id, i);
+          return h("div.n-room" + (r.on ? "" : ".n-less"), {}, h("label", {}, i, h("i.n-dot2", { style: `background:${r.color || "#99a0ab"}` }), h("span", {}, h("b", {}, r.icon && h("i.n-emo", {}, r.icon), r.name), r.about && h("small", {}, r.about))), h("button.n-icon", { type: "button", title: `Change ${r.name}`, "aria-label": `Change ${r.name}`, onclick: () => form("form:rank", null, { list: [r.id] }) }, glyph("pencil", 16)));
+        })));
+      }), h("div.row", {}, h("button.go.small", { type: "button", onclick: () => form("form:rank:new") }, pic("fresh"), "Add a role"))];
+    },
     texts(all) {
       const list = all.filter((c) => c.type === 1).flatMap((c) => c.components), c = list.find((x) => strip(x.custom_id || "") === "form:note");
       return [block("Texts", "The bot writes these, and changes them when you update your server. Click one to put in your own words.", c ? h("div.n-words", {}, c.options.map((o) => h("button", { type: "button", onclick: () => step(o.value) }, h("span", {}, o.emoji && smile(o.emoji), h("span", {}, o.label, h("small", {}, v.notes[o.value] ? v.notes[o.value].title : "No message in it"))), o.description === "Yours" && h("em.pill.good", {}, "Yours"), pic("more")))) : h("p.nothing", {}, "None of your channels has a message."), buttons(list.filter((x) => x.type === 2)))];

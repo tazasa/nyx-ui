@@ -30,7 +30,7 @@ export function named(text, faces) {
   }))).join("");
 }
 
-export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({}), opens = () => false, faces = false, spoken, written, sheet, shut, toast, doing, line, show, mark = () => 0 }) {
+export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({}), opens = () => false, faces = false, spoken, written, sheet, shut, toast, doing, line, show, mark = () => 0, where = () => 0 }) {
   const strip = (id) => (String(id).startsWith(prefix) ? String(id).slice(prefix.length) : String(id));
   const inside = (card) => (card[0] && card[0].type === 17 ? card[0].components : card);
   // Discord's own way to write text: escapes, times, channels, roles and emojis
@@ -79,11 +79,11 @@ export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({
     if (small && c.style === 2 && c.max_length <= 1000) { e.input.rows = 2; e.classList.add("n-low"); }
     return Object.assign(e, { key: c.custom_id });
   }
-  async function form(id, at, values) {
+  async function form(id, at, values, words) {
     const back = await ask(what, { key: id, ...(values ? { values } : {}) });
     if (!back.ok) return back.late || toast(back.message);
     if (at && !at.isConnected) return;
-    const fields = back.form.components.map((l) => field(l, at && at.small)), b = h("button.go" + (at && at.small ? ".small.calm" : ""), { type: "button" }, (at && at.words) || "Save");
+    const fields = back.form.components.map((l) => field(l, at && at.small)), b = h("button.go" + (at && at.small ? ".small.calm" : ""), { type: "button" }, (at && at.words) || words || "Save");
     b.onclick = async () => { if (await act(b, strip(back.form.custom_id), Object.fromEntries(fields.map((f) => [f.key, f.input.value]))) && !at) shut(); };
     if (at) {
       if (at.small) at.addEventListener("input", () => b.classList.remove("calm"), { once: true });
@@ -92,10 +92,42 @@ export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({
     sheet(back.form.title, "", h("div.fields", {}, fields), h("div.row", {}, b));
     fields[0].input.focus();
   }
-  async function act(button, key, values) {
-    const at = mark(), back = await doing(button, () => ask(what, { key, values }));
-    if (back) show(back, true, at);
+  // changes go out one after the other, because the server works each one into what it has. Only the last answer
+  // is shown: an older one would take back what was clicked since. stale: more was clicked, so it isn't the last
+  let before = Promise.resolve(), waiting = 0, held = null;
+  async function act(button, key, values, stale) {
+    const at = mark(), from = where(), turn = before;
+    let free, back = null;
+    before = new Promise((done) => { free = done; });
+    waiting++;
+    try {
+      back = await doing(button, async () => { await turn; return where() === from ? ask(what, { key, values }) : { ok: false, late: true }; });
+    } finally {
+      waiting--;
+      turn.then(free);
+    }
+    if (back) held = [back, true, at, from];
+    if (held && held[3] !== where()) held = null;
+    if (held && waiting === 0 && !(stale && stale())) { const last = held; held = null; show(...last.slice(0, 3)); }
     return !!back;
+  }
+  // a list with ticks: the first click goes out at once, everything clicked until the answer goes out together after it
+  function many(id, all, read = () => all().filter((i) => i.checked).map((i) => i.value)) {
+    let going = false;
+    return async (button) => {
+      if (going) return;
+      going = true;
+      let list, ok;
+      const more = () => read().join() !== list.join();
+      do {
+        list = read();
+        const then = all().map((i) => [i, i.checked]);
+        ok = await act(button, id, { list }, more);
+        if (ok) for (const [i, was] of then) i.defaultChecked = was;
+      } while (ok && more());
+      going = false;
+      if (!ok) for (const i of all()) i.checked = i.defaultChecked;
+    };
   }
 
   // executors come with their logo, also when the bot doesn't have it yet
@@ -118,16 +150,15 @@ export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({
     return box(h("div.n-opts", { role: "radiogroup", "aria-label": name }, list.map((o) => h("button", { type: "button", role: "radio", "aria-checked": String(o.default === true), onclick: (e) => act(e.currentTarget, id, { list: [o.value] }) }, h("b", {}, id === "theme" && h("i", { style: `background:${colors()[o.value]}` }), label(o)), o.description && h("small", {}, o.description)))), !list.some((o) => o.default) && id === "quick" && h("small.n-own", {}, "You have your own mix right now."));
   }
   function ticks(list, id, least) {
-    const e = h("div.ticks", {}, list.map((o) => {
+    const all = () => [...e.querySelectorAll("input")], send = many(id, all), e = h("div.ticks", {}, list.map((o) => {
       const i = h("input", { type: "checkbox", value: o.value, onchange: () => {
-        const on = [...e.querySelectorAll("input:checked")].map((x) => x.value);
-        if (on.length < least) { i.checked = true; return void toast("One has to stay on."); }
-        act(e, id, { list: on });
+        if (all().filter((x) => x.checked).length < least) { i.checked = true; return void toast("One has to stay on."); }
+        send(e);
       } });
-      i.checked = o.default === true;
+      i.defaultChecked = o.default === true;
       return h("label.tick", { title: o.description || null }, i, label(o, id));
     }));
     return e;
   }
-  return { strip, inside, said, drawn, form, act, control, ticks, smile, next: () => h("span", { html: svg("next", 2.4) }) };
+  return { strip, inside, said, drawn, form, act, many, control, ticks, smile, next: () => h("span", { html: svg("next", 2.4) }) };
 }

@@ -1,15 +1,16 @@
 // Finds out what changed at the server since somebody last looked at it.
 export const MODES = [["count", "Show me a number", "Next to refresh, and in here what it was"], ["auto", "Refresh by itself", "New things show up right away"], ["off", "Do nothing", "Only when you press refresh"]];
 export const TIMES = [[10, "10 seconds"], [30, "30 seconds"], [60, "minute"], [300, "5 minutes"]];
-export const THINGS = [["players", "Players and starts"], ["keys", "Keys"], ["bans", "Blocked people"], ["posts", "Announcements"]];
-export const NORMAL = { mode: "count", every: 30, things: THINGS.map(([id]) => id) };
+export const THINGS = [["players", "Players and starts"], ["keys", "Keys"], ["bans", "Blocked people"], ["posts", "Announcements"], ["script", "Errors"]];
+export const NORMAL = { mode: "count", every: 30, things: THINGS.map(([id]) => id), known: THINGS.length };
 
 export function tidyWatch(v) {
   const x = v && typeof v === "object" ? v : {};
   return {
     mode: MODES.some(([id]) => id === x.mode) ? x.mode : NORMAL.mode,
     every: TIMES.some(([n]) => n === Number(x.every)) ? Number(x.every) : NORMAL.every,
-    things: Array.isArray(x.things) ? NORMAL.things.filter((id) => x.things.includes(id)) : NORMAL.things,
+    things: Array.isArray(x.things) ? NORMAL.things.filter((id, i) => x.things.includes(id) || i >= (Number(x.known) || 4)) : NORMAL.things,
+    known: THINGS.length,
   };
 }
 
@@ -52,7 +53,7 @@ export function listNews(kind, { added, changed, gone }) {
 // the numbers every server and key service sends, for the pages that aren't open
 export function numbers(home) {
   const own = home.services.find((s) => s.id === "nyx"), { now } = home;
-  return { starts: home.log && own && own.sum ? own.sum.starts : now.starts, fresh: now.players, keys: now.keys, used: now.used, blocked: now.blocked, trials: now.trials };
+  return { starts: home.log && own && own.sum ? own.sum.starts : now.starts, fresh: now.players, keys: now.keys, used: now.used, blocked: now.blocked, trials: now.trials, broken: home.broken };
 }
 export function pageNews(page, was, is) {
   const by = (name) => (typeof was[name] === "number" && typeof is[name] === "number" ? is[name] - was[name] : 0), out = [], put = (n, ...words) => n > 0 && out.push([n, some(n, ...words)]);
@@ -71,5 +72,6 @@ export function pageNews(page, was, is) {
     put(by("blocked"), "person was blocked", "people were blocked");
     put(-by("blocked"), "person can play again", "people can play again");
   }
+  if (page === "script") put(by("broken"), "new error");
   return out;
 }

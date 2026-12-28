@@ -6,13 +6,14 @@ import { chart, date, number, table } from "./chart.js";
 import { builder } from "./builder.js";
 import { named, smiles } from "./cards.js";
 import { chooser } from "./chooser.js";
+import { corner } from "./corner.js";
 import { NEWS, newsOf, older } from "./news.js";
 import { SERVICES as KNOWN, addressWrong, tidy } from "./services.js";
 import { talk } from "./talk.js";
 import { themes } from "./themes.js";
 import { MODES, NORMAL, THINGS, TIMES, compare, listNews, numbers, pageNews, prints } from "./watch.js";
 
-const TABS = [["start", "Overview", "stats"], ["keys", "Keys", "key"], ["players", "Players", "players"], ["bans", "Blocked", "shield"], ["posts", "Announce", "bell"], ["talk", "Messages", "talk"], ["server", "Builder", "hammer"]];
+const TABS = [["start", "Overview", "stats"], ["keys", "Keys", "key"], ["players", "Players", "players"], ["bans", "Blocked", "shield"], ["script", "Script", "code"], ["posts", "Announce", "bell"], ["talk", "Messages", "talk"], ["server", "Builder", "hammer"]];
 const KINDS = [["all", "All keys"], ["used", "Used"], ["fresh", "Never used"], ["over", "Expired"], ["off", "Turned off"]];
 const FIELDS = [["people", "Players"], ["runs", "Starts"], ["fresh", "New players"], ["keyed", "Keys used for the first time"], ["trials", "Free trials"], ["refused", "Wrong keys"]];
 const KEYS = [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"], ["lifetime", "Lifetime"]], BANS = [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"], ["", "Permanent"]];
@@ -28,7 +29,7 @@ export function ago(t) {
 }
 const clock = (t) => new Date(t * 1000).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 // services answer with Discord's way to write times and people
-const spoken = (v) => String(v).replace(/<t:(\d+):([a-zA-Z])>/g, (all, t, how) => (how === "R" ? ago(Number(t)) : how === "t" ? new Date(t * 1000).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" }) : new Date(t * 1000).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" }))).replace(/<@(\d+)>/g, "Discord $1");
+const spoken = (v) => String(v).replace(/<t:(\d+):([a-zA-Z])>/g, (all, t, how) => (how === "R" ? ago(Number(t)) : how === "t" ? new Date(t * 1000).toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : how === "f" ? clock(t) : new Date(t * 1000).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" }))).replace(/<@(\d+)>/g, "Discord $1");
 const person = (k) => (k.who ? [k.who].flat().map(spoken).join(", ") : "");
 const nobody = (k) => (k.used || k.tied ? "Used, name not known" : "Nobody yet");
 
@@ -55,7 +56,7 @@ const written = (text) => text.split("\n").map((l) => {
 export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, renew }) {
   let all = { list: [], last: "", past: [] }, now = null, info = null, wrong = null, tab = "start", timer = 0, asked = 0, on = false, adding = false;
   const keys = { service: "all", kind: "all", find: "", from: 0, lists: null }, folk = { show: "all", find: "" }, stats = { days: 30, field: "people", table: false, way: "", back: null };
-  let draft = null, fetched = 0, room0 = "";
+  let draft = null, fetched = 0, room0 = "", part0 = "err", posts0 = "news";
   let watch = { ...NORMAL }, seen = null, base = null, peeked = null, listed = 0, last = 0, mine0 = false, late0 = "", pressed = false;
   let tour = null, reread = false;
 
@@ -68,7 +69,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   const spin = () => { if (!calm) again.firstChild.animate([{ transform: "none" }, { transform: "rotate(1turn)" }], { duration: 700, easing: "cubic-bezier(.3,0,.2,1)" }); };
 
   const tabs = h("ol", { id: "tabs" }, h("i.n-glide", { "aria-hidden": "true" })), spots = TABS.map(([id, name, icon]) => {
-    const e = h("button", { type: "button", onclick: () => go(id) }, { bell: glyph("megaphone", 17), talk: glyph("message-square", 17), hammer: glyph("hammer", 17) }[icon] || pic(icon, 2.3), h("span", {}, name), h("i.n-spot", { "aria-hidden": "true" }));
+    const e = h("button", { type: "button", onclick: () => go(id) }, { bell: glyph("megaphone", 17), talk: glyph("message-square", 17), hammer: glyph("hammer", 17), code: glyph("code", 17) }[icon] || pic(icon, 2.3), h("span", {}, name), h("i.n-spot", { "aria-hidden": "true" }));
     tabs.append(h("li", {}, e));
     return { id, e };
   });
@@ -80,6 +81,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     const at = spots.find((s) => s.id === tab).e, glide = tabs.firstChild;
     glide.style.width = now && !adding ? at.offsetWidth + "px" : "0";
     glide.style.transform = `translateX(${at.parentNode.offsetLeft}px)`;
+    if (tabs.scrollWidth > tabs.clientWidth + 1) tabs.scrollTo({ left: at.parentNode.offsetLeft - (tabs.clientWidth - at.offsetWidth) / 2, behavior: calm ? "auto" : "smooth" });
   }
   addEventListener("resize", () => on && rail());
 
@@ -99,6 +101,9 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     else if (!back.late) toast(back.message || "That didn't work.");
     return back.ok ? back : null;
   }
+  // the numbers on the three buttons of the page Script
+  const parts = () => [["err", info.broken > 0 ? `Errors (${number(info.broken)})` : "Errors"], ["sw", info.offs > 0 ? `Features (${number(info.offs)} off)` : "Features"], ["mn", "Messages in the menu"]];
+  const recount = () => { const l = view.querySelectorAll(".n-chips")[0]?.children; if (l && has54()) parts().forEach(([, name], i) => { if (l[i] && l[i].textContent !== name) l[i].textContent = name; }); };
   async function refresh(quiet) {
     clearTimeout(timer);
     if (!now) return;
@@ -112,8 +117,10 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     else if (back.ok && late0) seen = { ...seen, ...mineOf(late0) };
     if (back.ok) late0 = "";
     if (on && !adding && (wrong || was === "null" || (tab === "start" && JSON.stringify(info) !== was))) draw();
+    if (on && !adding && info && tab === "script" && now.address) recount();
     if (on && !adding && info && quiet && tab === "start" && Date.now() - fetched > 120000) loadStats();
     if (on && !adding && info && quiet && tab === "players" && folk.show === "online") loadFolk(view.querySelector(".n-list"), true);
+    if (on && !adding && back.ok && quiet && tab === "script" && watch.mode === "auto" && loadCorner.idle() && !busyNow() && seen && pageNews("script", seen, numbers(back)).length > 0) loadCorner(view.lastElementChild, part0);
     if (on && !adding && back.ok && quiet && watch.mode !== "off") await peek();
     if (mine !== asked) return;
     news();
@@ -128,7 +135,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   document.addEventListener("visibilitychange", () => { if (on && now && last > 0) next(); });
 
   // what the open list showed last, so a new answer can be compared with it
-  const LISTS = { keys: () => ["keys", { service: keys.service, kind: keys.kind, find: keys.find, from: 0 }], players: () => (folk.show === "online" ? null : [folk.show === "trials" ? "trials" : "players", { find: folk.find }]), bans: () => ["bans", {}], posts: () => (info && info.bot && info.bot.ready ? ["posts", {}] : null) };
+  const LISTS = { keys: () => ["keys", { service: keys.service, kind: keys.kind, find: keys.find, from: 0 }], players: () => (folk.show === "online" || folk.show === "customers" ? null : [folk.show === "trials" ? "trials" : "players", { find: folk.find }]), bans: () => ["bans", {}], posts: () => (info && info.bot && info.bot.ready && posts0 === "news" ? ["posts", {}] : null) };
   const listNow = () => { const x = LISTS[tab] && LISTS[tab](); return x && { kind: x[0], ask: x[1], spot: JSON.stringify([now.id, ...x]) }; };
   const answer = ({ kind, ask }) => (kind === "trials" ? post("/desk", { do: "ask", id: now.id, body: { do: "trials", ...ask } }) : get(kind, ask));
   // lights up the rows that are new or different since the last time
@@ -150,7 +157,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     const rows = [...box.querySelectorAll(".n-lately")], { top: a, bottom: z } = view.getBoundingClientRect();
     if (rows.length > 0 && !rows.some((r) => { const at = r.getBoundingClientRect(); return at.top >= a && at.bottom <= z; })) rows[0].scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
   }
-  const mineOf = (page) => { const all = numbers(info), take = { players: ["starts", "fresh", "trials"], keys: ["keys", "used"], bans: ["blocked"] }[page] || []; return Object.fromEntries(take.map((k) => [k, all[k]])); };
+  const mineOf = (page) => { const all = numbers(info), take = { players: ["starts", "fresh", "trials"], keys: ["keys", "used"], bans: ["blocked"], script: ["broken"] }[page] || []; return Object.fromEntries(take.map((k) => [k, all[k]])); };
   const busyNow = () => side.open || !!document.querySelector(":popover-open:not(#toast)") || (tab === "posts" && view.contains(document.activeElement) && document.activeElement !== view) || (tab === "keys" && keys.from > 0);
   async function peek() {
     const l = listNow();
@@ -173,7 +180,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     if (!info || !seen || adding || watch.mode === "off") return [];
     const is = numbers(info), open = listNow();
     return THINGS.filter(([id]) => watch.things.includes(id)).map(([page, name]) => {
-      const here = tab === page, found = here ? (open && peeked && peeked.spot === open.spot ? peeked.found : []) : pageNews(page, seen, is);
+      const here = tab === page, found = here && page !== "script" ? (open && peeked && peeked.spot === open.spot ? peeked.found : []) : pageNews(page, seen, is);
       return { page, name: TABS.find(([id]) => id === page)[1], here, found, n: found.reduce((sum, [n]) => sum + n, 0) };
     }).filter((x) => x.n > 0);
   }
@@ -234,6 +241,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       h("button.n-pick", { type: "button", role: "menuitem", onclick: close(() => { adding = true; draw(1); }) }, h("span.n-round", {}, pic("fresh", 2.6)), h("span", {}, h("b", {}, "Connect something else"))),
       now && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(like) }, h("span.n-round", {}, glyph("palette", 17)), h("span", {}, h("b", {}, "Name and theme"))),
       speed() && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(quick) }, h("span.n-round", {}, glyph("gauge", 17)), h("span", {}, h("b", {}, "Performance"))),
+      now && now.address && info && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(renewal) }, h("span.n-round", {}, glyph("refresh-cw", 17)), h("span", {}, h("b", {}, "Updates"))),
       now && info && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(() => { [reread, tour] = [true, null]; if (tab === "start") draw(1); else go("start"); led(); }) }, h("span.n-round", {}, glyph("sparkles", 17)), h("span", {}, h("b", {}, "What's new"))),
       now && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(leave) }, h("span.n-round", {}, glyph("log-out", 17)), h("span", {}, h("b", {}, "Disconnect")))].filter(Boolean));
   }
@@ -303,12 +311,15 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     side.close();
     tour = { done: gone(), at: x };
     tour.done.add(x.id);
+    if (x.part) { if (x.page === "script") part0 = x.part; }
+    if (x.page === "posts") posts0 = x.part || "news";
     if (x.spot) (x.page === "server" ? loadServer : loadTalk).open(x.spot, x.light);
     if (x.page && tab !== x.page) go(x.page); else if (x.page) draw(1); else if (tab !== "start") { tab = "start"; draw(-1); } else draw();
     led();
     if (x.page && !x.spot) lit(x.light);
     if (x.menu) setTimeout(() => more0.click(), calm ? 0 : 260);
     if (x.code) line0(x);
+    if (x.open === "renewal") renewal();
   }
   function line0(x) {
     sheet(x.name, "This one is in your script, not on your server.", h("p", {}, "Put this line inside ", h("code", {}, x.put), ":"), h("div.n-mono", {}, h("code", {}, x.code), h("button.go.small", { type: "button", onclick: (e) => copy(e.currentTarget, x.code) }, pic("copy"), "Copy")), h("p", {}, x.about), h("div.row", {}, h("button.go.small.calm", { type: "button", onclick: () => { const list = fresh0(), next = list[list.indexOf(x) + 1]; if (next) lead(next); else over(); } }, fresh0().at(-1) === x ? "Done" : "Next new thing")));
@@ -401,8 +412,10 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       ];
       const newer = info.version && past.version && info.version !== past.version && older(info.version, past.version);
       return [
-        newer && h("div.item.carry", {}, glyph("refresh-cw", 20), h("div", {}, h("b", {}, "There's an update for this server"), h("small", {}, `${[...newsOf(info.version, past.version, info).slice(0, 3).map((x) => x.name), "and it keeps your keys, players and settings"].join(", ").replace(/^and it/, "It")}.`)), updates()),
+        going && going.id === now.id ? waiting() : newer && h("div.item.carry", {}, glyph("refresh-cw", 20), h("div", {}, h("b", {}, "There's an update for this server"), h("small", {}, `${[...newsOf(info.version, past.version, info).slice(0, 3).map((x) => x.name), "and it keeps your keys, players and settings"].join(", ").replace(/^and it/, "It")}.`)), updates()),
         brought(),
+        info.broken > 0 && h("div.item.n-alert", {}, glyph("bug", 20), h("div", {}, h("b", {}, info.broken === 1 ? "One error in your script" : `${number(info.broken)} errors in your script`), h("small", {}, "See what broke, for how many people, and switch that feature off until it's fixed.")), h("button.go.small.calm", { type: "button", onclick: () => { part0 = "err"; go("script"); } }, "Look")),
+        info.offs > 0 && h("div.item.n-alert", {}, glyph("toggle-left", 20), h("div", {}, h("b", {}, `${some(info.offs, "feature is", "features are")} switched off for everyone`), h("small", {}, "Switch them on again when they work.")), h("button.go.small.calm", { type: "button", onclick: () => { part0 = "sw"; go("script"); } }, "Look")),
         info.bot && info.bot.problem && h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("b", {}, "The bot has a problem"), h("small", {}, info.bot.problem))),
         h("div.n-now", {}, first), graph(), h("section.n-card", {}, h("header", {}, h("h2", {}, main.length > 1 || now.address ? "Where your keys are" : "Your key service"), info.more.length > 0 && h("button.go.calm.small", { type: "button", onclick: plugs }, pic("fresh"), "Connect another")), h("div.n-services", {}, main.map(service))), most(),
       ];
@@ -419,10 +432,10 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       return [title("Keys", make), list.length > 1 && chips([["all", "All"], ...list.map((s) => [s.id, s.name, mark(s.id, "tiny")])], () => keys.service, (v) => { keys.service = v; kinds(); ask(); }, "Key service"), filters, box];
     },
     players() {
-      const box = h("div.n-list"), tools = h("div.n-tools"), show = () => { tools.hidden = folk.show === "online"; loadFolk(box); };
+      const box = h("div.n-list"), tools = h("div.n-tools"), show = () => { tools.hidden = folk.show === "online" || folk.show === "customers"; if (folk.show === "customers") loadCorner(box, "cust"); else loadFolk(box); };
       tools.append(seek("Search a name, a user ID, a Nyx ID or a HWID", folk.find, (v) => { folk.find = v; show(); }));
       queueMicrotask(show);
-      return [title("Players", h("button.go.small.calm", { type: "button", onclick: () => ban() }, pic("shield"), "Block someone")), chips([["all", "Everyone"], ["online", "Online now"], ...(now.address && info.now.trials > 0 ? [["trials", "Free trials"]] : [])], () => folk.show, (v) => { folk.show = v; show(); }, "Which players"), tools, box];
+      return [title("Players", h("button.go.small.calm", { type: "button", onclick: () => ban() }, pic("shield"), "Block someone")), chips([["all", "Everyone"], ["online", "Online now"], ...(now.address && info.now.trials > 0 ? [["trials", "Free trials"]] : []), ...(info.bot && info.bot.ready && has54() ? [["customers", "Customers"]] : [])], () => folk.show, (v) => { folk.show = v; show(); }, "Which players"), tools, box];
     },
     bans() {
       const box = h("div.n-list", {}, wait(58, 58, 58)), gate = h("div", {}, now.address && wait(58));
@@ -432,9 +445,17 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     },
     posts() {
       if (!info.bot || !info.bot.ready) return [title("Announcements"), h("div.n-empty", {}, mark("bot", "big"), h("h2", {}, "This needs your Discord bot"), h("p", {}, now.address ? "Your server has no bot yet. Set one up, then write updates, warnings and giveaways here and post them in any channel." : "You're connected straight to a key service. Set up a bot, and you can write updates, warnings and giveaways here and post them in any channel."), h("button.go", { type: "button", onclick: setup }, "Set up a bot"))];
-      const box = h("div", {}, wait(320));
-      loadPosts(box);
-      return [title("Announcements"), box];
+      const box = h("div", {}, wait(320)), show = () => { if (posts0 === "news") loadPosts(box); else loadCorner(box, "gift"); };
+      if (!has54()) posts0 = "news";
+      show();
+      return [title(has54() ? "Announce" : "Announcements"), has54() && chips([["news", "Announcements"], ["gift", "Giveaways"]], () => posts0, (v) => { posts0 = v; box.replaceChildren(...wait(320)); show(); }, "What to post"), box];
+    },
+    script() {
+      if (!now.address) return [title("Script"), h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("code", 26)), h("h2", {}, "This needs your own Nyx server"), h("p", {}, "You're connected straight to a key service. With your own server you see here what breaks in your script, switch features off, and write messages that show up in the menu."), h("button.go", { type: "button", onclick: setup }, "Set one up"))];
+      if (!has54()) return [title("Script"), behind()];
+      const box = h("div", {}, wait(58, 58, 58));
+      loadCorner(box, part0);
+      return [title("Script"), chips(parts(), () => part0, (v) => { part0 = v; box.replaceChildren(...wait(58, 58, 58)); loadCorner(box, v); }, "What to look at"), box];
     },
     talk() {
       if (!info.bot || !info.bot.ready) return [title("Messages"), h("div.n-empty", {}, mark("bot", "big"), h("h2", {}, "This needs your Discord bot"), h("p", {}, "Set up a bot, and you can pick here what it posts, how long its messages are, and which words, colors and emojis they have."), h("button.go", { type: "button", onclick: setup }, "Set up a bot"))];
@@ -450,8 +471,56 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     },
   };
 
+  const has54 = () => !!info && info.broken !== undefined;
   const home0 = () => ({ id: now.id, version: (info && info.version) || "2.40.0" });
-  const updates = () => h("span.row.n-flat", {}, now.where === "cloudflare" ? h("button.go.small", { type: "button", onclick: () => renew("", true, home0()) }, "Update") : now.where ? h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "Update") : [h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "It's on a bot host"), h("button.go.small.calm", { type: "button", onclick: () => renew("", true, home0()) }, "It's on Cloudflare")]);
+  // the server gets the new version itself. Hosts only: this page waits until it's back, or says what went wrong
+  let going = null;
+  async function direct(button) {
+    const id = now.id, was = info.version, to = info.renew.newest || past.version, before = info.renew.last ? info.renew.last.at : 0;
+    if (!(await sure("Update your server now?", "It gets the new version by itself and is gone for about a minute. Your keys, players and settings stay. If the new version doesn't start there, the old one comes back.", "Update now", "Not now"))) return;
+    const back = await doing(button, () => get("renew", { go: true }));
+    if (!back) return;
+    side.close();
+    going = { id, was, to: back.to || to, says: "Getting the new version" };
+    if (tab === "start") draw(); else go("start");
+    clearTimeout(timer);
+    for (const end = Date.now() + 240000; Date.now() < end;) {
+      await new Promise((r) => setTimeout(r, 2500));
+      if (!now || now.id !== id) return void (going = null);
+      const home1 = await get("home");
+      if (home1.late) return void (going = null);
+      if (!home1.ok) { if (going.says !== "Starting it again") { going.says = "Starting it again"; if (tab === "start") draw(); } continue; }
+      const last = (home1.renew && home1.renew.last) || {};
+      if (home1.version === was && !(["undone", "stopped"].includes(last.state) && last.at !== before)) continue;
+      going = null;
+      [info, wrong] = [home1, null];
+      toast(home1.version === was ? `The new version ${last.why || "didn't start there"}, so version ${was} is back. Nothing is lost.` : `Your server runs version ${home1.version} now`);
+      draw();
+      return next();
+    }
+    going = null;
+    refresh();
+  }
+  const waiting = () => h("div.item.carry.n-door.waits", { role: "status" }, h("i.n-wait2"), h("div", {}, h("b", {}, `Updating to version ${going.to}`), h("small", {}, `${going.says}. This takes about a minute, and you can leave this open.`)));
+  // everything about updates of one server: which version it has, and if it gets new ones by itself
+  async function renewal() {
+    const box = h("div", {}, h("div.n-hold", { style: "height:120px", "aria-hidden": "true" }));
+    sheet("Updates", "New versions of your own server.", box);
+    const fill = async (more) => {
+      const back = await get("renew", more);
+      if (!box.isConnected || back.late) return;
+      if (!back.ok) return void box.replaceChildren(h("p", {}, older(info.version, "2.54.0") ? "Your server is older than this feature. Update it once with the file, and from then on one click is enough." : back.message), h("div.row", {}, updates()));
+      const { last } = back, auto = h("input", { type: "checkbox", onchange: () => fill({ auto: auto.checked }) }), now1 = h("button.go.small", { type: "button", onclick: () => direct(now1) }, "Update now");
+      auto.checked = back.auto === true;
+      info.renew = { ...info.renew, ...back };
+      box.replaceChildren(...[facts(fact("It runs", back.here), fact("Newest", back.newest), last && fact("Last update", { done: `From ${last.from}, ${ago(last.at)}`, new: `From ${last.from}, ${ago(last.at)}`, undone: `To ${last.to}, ${ago(last.at)}. It ${last.why || "didn't start there"}, so ${last.from} is back`, stopped: `To ${last.to}, ${ago(last.at)}. It ${last.why || "didn't get in place"}` }[last.state])),
+        !back.can ? h("p", {}, now.where === "cloudflare" ? "On Cloudflare a server can't change itself, so this takes three steps." : "Your server can't update itself on this host, so you get a file for it.") : back.why ? h("p", {}, back.why) : back.node ? h("p", {}, `The new version needs Node ${back.node}. Pick a newer one in your host's panel first.`) : null,
+        back.can && h("label.tick", {}, auto, "Get new versions without asking"), back.can && h("p.say", {}, "It looks every few hours. If a new version doesn't start there, the old one comes back by itself."),
+        h("div.row", {}, back.can && back.fresh && !back.node ? now1 : !back.can && older(back.here, past.version) && updates(), back.can && back.fresh && h("button.go.small.calm", { type: "button", onclick: () => { side.close(); renew("", false, home0()); } }, "Make a file instead"))].filter(Boolean));
+    };
+    fill();
+  }
+  const updates = () => (info && info.renew && info.renew.can ? h("span.row.n-flat", {}, h("button.go.small", { type: "button", onclick: (e) => direct(e.currentTarget) }, "Update now"), h("button.go.small.calm", { type: "button", title: "A file to put on your host yourself", onclick: () => renew("", false, home0()) }, "Make a file")) : h("span.row.n-flat", {}, now.where === "cloudflare" ? h("button.go.small", { type: "button", onclick: () => renew("", true, home0()) }, "Update") : now.where ? h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "Update") : [h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "It's on a bot host"), h("button.go.small.calm", { type: "button", onclick: () => renew("", true, home0()) }, "It's on Cloudflare")]));
   // an update never changes the password: the server started without its settings.json, or somebody changed it
   function locked() {
     if (now.where === "cloudflare") return h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("lock", 26)), h("h2", {}, "Your server has another password now"), h("p", {}, "On Cloudflare it's the variable ADMIN_PASSWORD, in your Worker's settings. Put the old one back there, or type the new one here."), h("div.row", {}, h("button.go", { type: "button", onclick: () => server({ address: now.address, name: now.name }) }, "Type the new one")));
@@ -757,13 +826,19 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     return back;
   };
   const behind = () => h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("refresh-cw", 26)), h("h2", {}, "Your server needs an update"), h("p", {}, "The bot works like always, but it's older than this app. The update keeps your keys, players and settings."), updates());
+  const where = () => now && now.id;
   const loadTalk = talk({
-    ask: counted, room: () => post("/desk", { do: "ask", id: now.id, body: { do: "bot" } }), written, spoken, sheet, shut: () => side.close(), toast, sure, doing, line, news: () => go("posts"),
+    where, ask: counted, room: () => post("/desk", { do: "ask", id: now.id, body: { do: "bot" } }), written, spoken, sheet, shut: () => side.close(), toast, sure, doing, line, news: () => { posts0 = "news"; go("posts"); },
     old: behind,
   });
 
+  const loadCorner = corner({
+    where, ask: get, room: () => post("/desk", { do: "ask", id: now.id, body: { do: "bot" } }), written, spoken, sheet, shut: () => side.close(), toast, sure, doing, line, bot: () => !!info && !!info.bot && info.bot.ready,
+    settings: (spot) => { loadTalk.open(spot, []); go("talk"); },
+    loaded: (name) => { if (name === "err" && info) { seen = { ...(seen || numbers(info)), ...mineOf("script") }; news(); } if (mine0) refresh(true); },
+  });
   // announcements
-  const loadServer = builder({ ask: get, post, sheet, side, shut: () => side.close(), sure, toast, doing, line, spoken, written, calm, old: behind, settings: (spot) => { loadTalk.open(spot, []); go("talk"); } });
+  const loadServer = builder({ where, ask: get, post, sheet, side, shut: () => side.close(), sure, toast, doing, line, spoken, written, calm, old: behind, settings: (spot) => { loadTalk.open(spot, []); go("talk"); } });
   async function loadPosts(box) {
     const [back, room] = await Promise.all([get("posts"), post("/desk", { do: "ask", id: now.id, body: { do: "bot" } })]);
     if (back.late || !box.isConnected) return;

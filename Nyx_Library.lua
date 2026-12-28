@@ -1,4 +1,4 @@
---[[ Nyx UI v2.53.0
+--[[ Nyx UI v2.54.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -31,10 +31,12 @@ do
 end
 
 local Library = {
-	Version = "2.53.0",
+	Version = "2.54.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
+	_words  = false,
+	_guis   = {},
 }
 
 local Report, Guard
@@ -77,6 +79,8 @@ do
 		pcall(warn, text)
 		local hook = rawget(Library, "OnError")
 		if type(hook) == "function" then pcall(hook, tostring(where), msg) end
+		local tell = not soft and not Library._aways[msg] and rawget(Library, "_broke")
+		if tell then pcall(tell, tostring(where), msg) end
 	end
 
 	function Guard(fn, where)
@@ -190,7 +194,7 @@ local Theme = {
 Library.Theme = Theme
 
 local Palette = {
-	User = {}, Named = {}, Watching = {}, Show = nil, Dirty = false,
+	User = {}, Named = {}, Watching = {}, Show = nil, Dirty = false, Made = {}, Left = 0, Turn = 0, Later = nil, At = 0, Quiet = false,
 	Inks = {}, Dyed = setmetatable({}, { __mode = "k" }), Keys = setmetatable({}, { __mode = "k" }),
 }
 function Palette.Tone(rec, c)
@@ -437,7 +441,7 @@ local function step(dt)
 	dt = dt * Settings.AnimationSpeed
 	if dt > 0.05 then dt = 0.05 end
 	local n, w = #States, 0
-	local finished
+	local finished, lastF, lastZ, ca, cb, cc, cd
 
 	for i = 1, n do
 		local st = States[i]
@@ -451,7 +455,10 @@ local function step(dt)
 
 		if not st.dead then
 			local x, v, t, tol = st.x, st.v, st.t, st.tol
-			local ca, cb, cc, cd = coeffs(st.f, st.z, dt)
+			if st.f ~= lastF or st.z ~= lastZ then
+				lastF, lastZ = st.f, st.z
+				ca, cb, cc, cd = coeffs(lastF, lastZ, dt)
+			end
 			local rest = true
 
 			for k = 1, #x do
@@ -523,7 +530,7 @@ local function Spring(obj, props, preset, done)
 		end
 	end
 
-	if Settings.Performance == "Low" and props.A ~= nil and typeof(obj) ~= "Instance" and (tonumber(obj.N) or 0) > 80 then
+	if Palette.Quiet or Settings.Performance == "Low" and props.A ~= nil and typeof(obj) ~= "Instance" and (tonumber(obj.N) or 0) > 80 then
 		local m = Index[obj]
 		for prop, target in pairs(props) do
 			if m and m[prop] then
@@ -643,6 +650,7 @@ local function GroupFade(roots, opt)
 	end
 	local function write(a)
 		if cur <= 0.0001 and a > 0.0001 then collect() end
+		local small = (a <= 0.0001 or a >= 0.9999) and 0 or 0.0015
 		for i = 1, n do
 			local it = items[i]
 			if not it[6] then
@@ -654,8 +662,10 @@ local function GroupFade(roots, opt)
 					local t = it[5] > 0 and math.min(1, a * (1 + it[5])) or a
 					local base = it[3]
 					local val = base + (1 - base) * t
-					o[p] = val
-					it[4] = val
+					if math.abs(val - it[4]) > small then
+						o[p] = val
+						it[4] = val
+					end
 				end
 			end
 		end
@@ -733,28 +743,78 @@ local function react(owner, fn)
 	Reactors[#Reactors + 1] = { owner, fn }
 end
 
-function Palette.Ramp(a, b, loop)
+function Palette.Ramp(a, b, loop, key)
+	local made = key and Palette.Made[key]
+	if made then return made end
 	local show = Palette.Show
 	local one, mid, two = show.A, show.M, show.B
 	if a then one = one:Lerp(WHITE, a) end
 	if a or b then mid = mid:Lerp(WHITE, ((a or 0) + (b or 0)) / 2) end
 	if b then two = two:Lerp(WHITE, b) end
-	if loop then return ColorSequence.new({ ckp(0, two), ckp(0.25, mid), ckp(0.5, one), ckp(0.75, mid), ckp(1, two) }) end
-	return ColorSequence.new({ ckp(0, one), ckp(0.5, mid), ckp(1, two) })
+	made = loop and ColorSequence.new({ ckp(0, two), ckp(0.25, mid), ckp(0.5, one), ckp(0.75, mid), ckp(1, two) })
+		or ColorSequence.new({ ckp(0, one), ckp(0.5, mid), ckp(1, two) })
+	if key then Palette.Made[key] = made end
+	return made
 end
 function Palette.Watch(owner, fn)
 	fn(Palette.Show)
-	Palette.Watching[#Palette.Watching + 1] = { owner, fn }
+	Palette.Watching[#Palette.Watching + 1] = { owner, fn, false }
 end
 function Palette.Paint(g, a, b, loop)
-	Palette.Watch(g, function() g.Color = Palette.Ramp(a, b, loop) end)
+	local key = tostring(a) .. "|" .. tostring(b) .. (loop and "|loop" or "")
+	Palette.Watch(g, function() g.Color = Palette.Ramp(a, b, loop, key) end)
 end
-Palette.Show = Proxy(Palette.Goal(), function() Palette.Dirty = true end)
+Palette.Show = Proxy(Palette.Goal(), function()
+	Palette.Dirty = true
+	if next(Palette.Made) then Palette.Made = {} end
+end)
+function Palette.Place(inst, known)
+	local place = known[inst]
+	if place then return place end
+	if inst:IsA("LayerCollector") then
+		place = not inst:IsDescendantOf(game) and "gone" or inst.Enabled and "seen" or "hidden"
+	elseif inst.Parent == nil then
+		place = inst == game and "seen" or "gone"
+	else
+		place = Palette.Place(inst.Parent, known)
+		if place == "seen" and inst:IsA("GuiObject") and not inst.Visible then place = "hidden" end
+	end
+	known[inst] = place
+	return place
+end
+function Palette.Catch(most)
+	local list = Palette.Later
+	if not list then return end
+	local last = math.min(Palette.At + most, #list)
+	Palette.Quiet = true
+	for i = Palette.At + 1, last do
+		local e = list[i]
+		local ok, err = true, nil
+		if e[1].Parent == nil then
+			ok = true
+		elseif e[3] then
+			ok, err = pcall(Snap, e[1], { [e[2]] = Theme[e[3]] })
+		else
+			ok, err = pcall(e[2])
+		end
+		if not ok then Report("SetTheme", err) end
+	end
+	Palette.Quiet = false
+	Palette.At = last
+	if last >= #list then Palette.Later = nil end
+end
 Tickers[function()
-	if not Palette.Dirty then return end
-	Palette.Dirty = false
-	for _, w in ipairs(Palette.Watching) do
-		if w[1].Parent then w[2](Palette.Show) end
+	if Palette.Later then Palette.Catch(150) end
+	local moved = Palette.Dirty
+	if moved then Palette.Dirty, Palette.Left = false, 16 end
+	if Palette.Left == 0 then return end
+	Palette.Left, Palette.Turn = Palette.Left - 1, (Palette.Turn + 1) % 8
+	for i, w in ipairs(Palette.Watching) do
+		if w[3] then
+			if i % 8 == Palette.Turn and w[1].Parent then w[2](Palette.Show) end
+		elseif moved and w[1].Parent then
+			w[2](Palette.Show)
+		end
 	end
 end] = true
 
@@ -818,22 +878,31 @@ function Library:SetTheme(t)
 	Palette.Derive()
 	if #Palette.Watching == 0 then Snap(Palette.Show, Palette.Goal()) else Spring(Palette.Show, Palette.Goal(), Presets.Gentle) end
 
+	local known, later = {}, {}
+	for _, w in ipairs(Palette.Watching) do w[3] = Palette.Place(w[1], known) == "hidden" end
 	for i = #Bindings, 1, -1 do
 		local b = Bindings[i]
-		if b[1]:IsDescendantOf(game) then
+		local place = Palette.Place(b[1], known)
+		if place == "seen" then
 			Spring(b[1], { [b[2]] = Theme[b[3]] }, Presets.Gentle)
+		elseif place == "hidden" then
+			later[#later + 1] = b
 		else
 			table.remove(Bindings, i)
 		end
 	end
 	for i = #Reactors, 1, -1 do
 		local r = Reactors[i]
-		if r[1]:IsDescendantOf(game) then
+		local place = Palette.Place(r[1], known)
+		if place == "seen" then
 			r[2]()
+		elseif place == "hidden" then
+			later[#later + 1] = r
 		else
 			table.remove(Reactors, i)
 		end
 	end
+	Palette.Later, Palette.At = #later > 0 and later or nil, 0
 end
 
 local function New(class, props, kids)
@@ -853,12 +922,14 @@ local function New(class, props, kids)
 	end
 
 	local parent, binds
+	local words, field = Library._words, class == "TextBox"
 	for k, v in pairs(props) do
 		if k == "Parent" then
 			parent = v
 		elseif k == "Bind" then
 			binds = v
 		else
+			if words and (k == "Text" and not field or k == "PlaceholderText") then v = words[v] or v end
 			inst[k] = v
 		end
 	end
@@ -1085,6 +1156,10 @@ local function mountCandidates()
 end
 
 local function Mount(gui)
+	for i = #Library._guis, 1, -1 do
+		if Library._guis[i].Parent == nil then table.remove(Library._guis, i) end
+	end
+	table.insert(Library._guis, gui)
 	pcall(function()
 		if syn and syn.protect_gui then syn.protect_gui(gui) end
 	end)
@@ -1253,6 +1328,49 @@ local function OnHover(obj, enter, leave)
 end
 
 local Extra = {}
+
+Extra.Tongues = {
+	{ "en", "English", "English" }, { "es", "Espa\195\177ol", "Spanish" }, { "pt", "Portugu\195\170s", "Portuguese" }, { "fr", "Fran\195\167ais", "French" },
+	{ "de", "Deutsch", "German" }, { "it", "Italiano", "Italian" }, { "pl", "Polski", "Polish" }, { "tr", "T\195\188rk\195\167e", "Turkish" },
+	{ "ru", "\208\160\209\131\209\129\209\129\208\186\208\184\208\185", "Russian" }, { "id", "Bahasa Indonesia", "Indonesian" }, { "vi", "Ti\225\186\191ng Vi\225\187\135t", "Vietnamese" },
+}
+Extra.Tongue = { On = false, Pick = true, Save = true, Code = "en", Want = "en", Turn = 0, Own = {}, Lists = {}, Names = {}, Rows = {}, Asked = {}, OnChange = nil }
+
+function Extra.Say(text, ...)
+	local words = Library._words
+	local out = words and words[text] or text
+	if select("#", ...) == 0 then return out end
+	local args = { ... }
+	return (out:gsub("{(%d)}", function(n)
+		local v = args[tonumber(n)]
+		return v ~= nil and tostring(v) or nil
+	end))
+end
+
+function Extra.Case(text, up)
+	text = up and string.upper(text) or string.lower(text)
+	if not text:find("[\128-\255]") or not utf8.len(text) then return text end
+	return (text:gsub("[\194-\239][\128-\191]+", function(c)
+		local n = utf8.codepoint(c)
+		if up and n == 305 then return "I" end
+		local pair = n > 255 and n < 384 and n ~= 304 and n ~= 305 or n >= 7840 and n <= 7929 or n == 416 or n == 417
+		local odd = n >= 313 and n <= 328 or n >= 377 and n <= 382 or n == 431 or n == 432
+		if odd then
+			if up and n % 2 == 0 then n = n - 1 elseif not up and n % 2 == 1 then n = n + 1 end
+		elseif pair then
+			n = n - n % 2 + (up and 0 or 1)
+		elseif up then
+			if n >= 224 and n <= 254 and n ~= 247 or n >= 1072 and n <= 1103 then n = n - 32 elseif n >= 1104 and n <= 1119 then n = n - 80 end
+		elseif n >= 192 and n <= 222 and n ~= 215 or n >= 1040 and n <= 1071 then
+			n = n + 32
+		elseif n >= 1024 and n <= 1039 then
+			n = n + 80
+		end
+		return utf8.char(n)
+	end))
+end
+function Extra.Upper(text) return Extra.Case(Extra.Tongue.Code == "tr" and text:gsub("i", "\196\176") or text, true) end
+function Extra.Lower(text) return Extra.Case(text, false) end
 
 function Extra.Slop(input) return input.UserInputType == Enum.UserInputType.Touch and 24 or 6 end
 
@@ -2468,6 +2586,7 @@ local function nextOrder(section)
 end
 
 Extra.Kept = {}
+Extra.Offs, Extra.OffNames, Extra.Blame = {}, {}, {}
 
 local function register(o, obj, value)
 	if o.Flag then
@@ -2515,7 +2634,9 @@ function Extra.TurnOff(o, ...)
 	Extra.Ended = os.clock()
 	if type(o.Callback) ~= "function" then return end
 	Extra.Ending = Extra.Ending + 1
-	local run = Guard(o.Callback, "callback of '" .. tostring(o.Name or o.Text or o.Flag or "element") .. "'")
+	local where = "callback of '" .. tostring(o.Name or o.Text or o.Flag or "element") .. "'"
+	Extra.Blame[where] = Extra.UsedName(o)
+	local run = Guard(o.Callback, where)
 	task.spawn(function(...)
 		run(...)
 		Extra.Ending = Extra.Ending - 1
@@ -2631,9 +2752,7 @@ local function fire(o, ...)
 	local blocked = rawget(o, "_nyxBlocked")
 	if blocked and blocked() then return end
 	Extra.Used(o, ...)
-	if o.Callback then
-		task.spawn(Guard(o.Callback, "callback of '" .. tostring(o.Name or o.Flag or "element") .. "'"), ...)
-	end
+	if o.Callback then Extra.Run(o, o.Callback, ...) end
 end
 
 local RIM_IDLE = 0.55
@@ -3103,7 +3222,7 @@ function Extra.Plaintext(t) return (tostring(t):gsub("&", "&amp;"):gsub("<", "&l
 
 function Extra.Match(text, q)
 	if q == "" then return Extra.Plaintext(text) end
-	local a, b = string.find(string.lower(text), q, 1, true)
+	local a, b = string.find(Extra.Lower(text), q, 1, true)
 	if not a then return Extra.Plaintext(text) end
 	local hex = Theme.Accent:Lerp(WHITE, 0.4):ToHex()
 	return Extra.Plaintext(text:sub(1, a - 1)) .. '<font color="#' .. hex .. '">' .. Extra.Plaintext(text:sub(a, b)) .. "</font>" .. Extra.Plaintext(text:sub(b + 1))
@@ -3138,7 +3257,7 @@ function Extra.Finder(parent, y, hint, changed, enter)
 
 	local f = { Bar = bar, Box = box, Tall = tall, On = false, Query = "" }
 	local function read()
-		local q = string.lower(box.Text):gsub("^%s+", ""):gsub("%s+$", "")
+		local q = Extra.Lower(box.Text):gsub("^%s+", ""):gsub("%s+$", "")
 		if q == f.Query then return end
 		f.Query = q
 		wipe.Visible = q ~= ""
@@ -3162,10 +3281,30 @@ function Extra.Finder(parent, y, hint, changed, enter)
 	return f
 end
 
+function Extra.RowCount(n, name)
+	if n == nil then return nil end
+	if type(n) ~= "number" or n ~= n then
+		Report(name, "needs a number from 1 to 12, not " .. tostring(n))
+		return nil
+	end
+	return math.clamp(math.floor(n + 0.5), 1, 12)
+end
+
+function Extra.Rail(want, width)
+	local usual = (IS_TOUCH or width < 680) and 144 or 172
+	if type(want) == "number" and want == want then return false, math.floor(math.clamp(want, 110, math.max(110, math.min(280, width * 0.4)))) end
+	local word = type(want) == "string" and string.lower(want) or "auto"
+	if word == "icons" then return true, 60 end
+	if word == "names" then return false, usual end
+	if want ~= nil and word ~= "auto" then Report("Sidebar", "\"" .. tostring(want) .. "\" isn't Auto, Names, Icons or a width") end
+	if width < 540 then return true, 60 end
+	return false, usual
+end
+
 function SectionAPI:AddDropdown(o)
-	local HEAD, ITEM, GAP, MAXV = 38, 30, 2, 5
 	local multi = o.Multi == true
 	local win = self.Window
+	local HEAD, ITEM, GAP, MAXV = 38, 30, 2, Extra.RowCount(o.ShowRows, "ShowRows") or win and win._dropRows or 5
 	local stay = o.KeepOpen
 	if stay == nil then stay = multi or win ~= nil and win._keepOpen == true end
 	local options = o.Options or {}
@@ -3209,7 +3348,7 @@ function SectionAPI:AddDropdown(o)
 		Position = UDim2.fromOffset(1, HEAD + 6), Size = UDim2.new(1, -2, 0, 0),
 		CanvasSize = UDim2.new(), CanvasPosition = Vector2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 2, ScrollBarImageTransparency = 0.3, BorderSizePixel = 0,
-		Bind = { BackgroundColor3 = "Surface", ScrollBarImageColor3 = "Accent" }, Parent = holder,
+		Visible = false, Bind = { BackgroundColor3 = "Surface", ScrollBarImageColor3 = "Accent" }, Parent = holder,
 	})
 	Corner(list, 9)
 	Rim(list, 0.84, 0.95, 0)
@@ -3227,13 +3366,13 @@ function SectionAPI:AddDropdown(o)
 		if multi then
 			local names = {}
 			for _, opt in ipairs(options) do
-				if chosen[opt] then names[#names + 1] = tostring(opt) end
+				if chosen[opt] then names[#names + 1] = Extra.Say(tostring(opt)) end
 			end
-			if #names == 0 then return "None" end
+			if #names == 0 then return Extra.Say("None") end
 			if #names <= 2 then return table.concat(names, ", ") end
-			return #names .. " selected"
+			return Extra.Say("{1} selected", #names)
 		end
-		return single ~= nil and tostring(single) or "None"
+		return Extra.Say(single ~= nil and tostring(single) or "None")
 	end
 
 	local function isSelected(opt)
@@ -3270,6 +3409,19 @@ function SectionAPI:AddDropdown(o)
 	end
 	head:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(function() divide(valLbl.Text) end))
 
+	local function dress(it, instant)
+		local sel = isSelected(it.opt)
+		local textC = sel and Theme.Text or Theme.SubText
+		local bar = UDim2.fromOffset(3, sel and 14 or 0)
+		if instant then
+			Snap(it.label, { TextColor3 = textC })
+			Snap(it.bar, { Size = bar })
+		else
+			Spring(it.label, { TextColor3 = textC }, Presets.Smooth)
+			Spring(it.bar, { Size = bar }, Presets.Bouncy)
+		end
+	end
+
 	local function paint(instant)
 		local text = summary()
 		reink()
@@ -3282,20 +3434,19 @@ function SectionAPI:AddDropdown(o)
 			end
 		end
 		for _, it in ipairs(items) do
-			local sel = isSelected(it.opt)
-			local textC = sel and Theme.Text or Theme.SubText
-			local bar = UDim2.fromOffset(3, sel and 14 or 0)
-			if instant then
-				Snap(it.label, { TextColor3 = textC })
-				Snap(it.bar, { Size = bar })
-			else
-				Spring(it.label, { TextColor3 = textC }, Presets.Smooth)
-				Spring(it.bar, { Size = bar }, Presets.Bouncy)
-			end
+			if it.btn then dress(it, instant) end
 		end
 	end
 
 	obj._reink = reink
+	if win then
+		table.insert(win._rewords, function()
+			if holder.Parent == nil then return false end
+			for _, it in ipairs(items) do it.low = Extra.Lower(tostring(it.opt) .. " " .. Extra.Say(tostring(it.opt))) end
+			paint(true)
+			return true
+		end)
+	end
 	local function listTop()
 		return HEAD + 6 + (finder and finder.On and finder.Tall + 6 or 0)
 	end
@@ -3320,20 +3471,75 @@ function SectionAPI:AddDropdown(o)
 		if not stay then obj:Toggle(false) end
 	end
 
+	local query, terms = "", {}
+	local function title(it)
+		it.label.RichText = query ~= ""
+		it.label.Text = query ~= "" and Extra.Match(Extra.Say(tostring(it.opt)), #terms == 1 and terms[1] or query) or Extra.Say(tostring(it.opt))
+	end
+
+	local function raise(it, i)
+		local btn = New("TextButton", {
+			Text = "", Size = UDim2.new(1, 0, 0, ITEM), BackgroundTransparency = 1,
+			Bind = { BackgroundColor3 = "Element" }, LayoutOrder = i, Parent = list,
+		})
+		Corner(btn, 7)
+		local bar = New("Frame", {
+			Size = UDim2.fromOffset(3, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 5, 0.5, 0),
+			BackgroundColor3 = WHITE, Parent = btn,
+		})
+		Corner(bar, "full")
+		AccentGradient(bar, 90)
+		local label = New("TextLabel", {
+			Text = tostring(it.opt), Size = UDim2.new(1, -22, 1, 0), Position = UDim2.fromOffset(16, 0),
+			TextXAlignment = Enum.TextXAlignment.Left, TextSize = 13, TextColor3 = Theme.SubText, Parent = btn,
+		})
+		local own = hue(it.opt)
+		if own ~= nil then Extra.Words(label, nil, "Option", own) end
+		local colors = rawget(o, "_swatch") and o._swatch(it.opt)
+		if colors then Palette.Swatch(btn, colors) end
+		OnHover(btn, function() Spring(btn, { BackgroundTransparency = 0 }, Presets.Smooth) end,
+			function() Spring(btn, { BackgroundTransparency = 1 }, Presets.Gentle) end)
+		btn.MouseButton1Click:Connect(Tap(Guard(function() choose(it.opt) end)))
+		it.btn, it.bar, it.label = btn, bar, label
+		title(it)
+		dress(it, true)
+	end
+
+	local filling = false
+	local function grow(most)
+		for i, it in ipairs(items) do
+			if it.fits and not it.btn then
+				if most == 0 then return false end
+				most = most - 1
+				raise(it, i)
+			end
+		end
+		return true
+	end
+	local function fill()
+		if grow(MAXV + 2) or filling then return end
+		filling = true
+		Spawn(function()
+			repeat task.wait() until holder.Parent == nil or not open or grow(10)
+			filling = false
+		end)
+	end
+
 	local function sift()
-		local q = finder and finder.Query or ""
-		local words = {}
-		for w in q:gmatch("%S+") do words[#words + 1] = w end
+		query, terms = finder and finder.Query or "", {}
+		for w in query:gmatch("%S+") do terms[#terms + 1] = w end
 		hits = 0
 		for _, it in ipairs(items) do
-			local fits = true
-			for _, w in ipairs(words) do fits = fits and string.find(it.low, w, 1, true) ~= nil end
-			it.btn.Visible = fits
-			if fits then hits = hits + 1 end
-			it.label.RichText = q ~= ""
-			it.label.Text = q ~= "" and Extra.Match(tostring(it.opt), #words == 1 and words[1] or q) or tostring(it.opt)
+			it.fits = true
+			for _, w in ipairs(terms) do it.fits = it.fits and string.find(it.low, w, 1, true) ~= nil end
+			if it.fits then hits = hits + 1 end
+			if it.btn then
+				it.btn.Visible = it.fits
+				title(it)
+			end
 		end
 		none.Visible = hits == 0 and #options > 0
+		if open then fill() end
 	end
 
 	local function fit(instant)
@@ -3364,7 +3570,7 @@ function SectionAPI:AddDropdown(o)
 				fit()
 			end, function()
 				for _, it in ipairs(items) do
-					if it.btn.Visible then
+					if it.fits then
 						choose(it.opt)
 						break
 					end
@@ -3375,32 +3581,12 @@ function SectionAPI:AddDropdown(o)
 	end
 
 	local function build()
-		for _, it in ipairs(items) do it.btn:Destroy() end
+		for _, it in ipairs(items) do
+			if it.btn then it.btn:Destroy() end
+		end
 		items = {}
-		for i, opt in ipairs(options) do
-			local btn = New("TextButton", {
-				Text = "", Size = UDim2.new(1, 0, 0, ITEM), BackgroundTransparency = 1,
-				Bind = { BackgroundColor3 = "Element" }, LayoutOrder = i, Parent = list,
-			})
-			Corner(btn, 7)
-			local bar = New("Frame", {
-				Size = UDim2.fromOffset(3, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 5, 0.5, 0),
-				BackgroundColor3 = WHITE, Parent = btn,
-			})
-			Corner(bar, "full")
-			AccentGradient(bar, 90)
-			local label = New("TextLabel", {
-				Text = tostring(opt), Size = UDim2.new(1, -22, 1, 0), Position = UDim2.fromOffset(16, 0),
-				TextXAlignment = Enum.TextXAlignment.Left, TextSize = 13, TextColor3 = Theme.SubText, Parent = btn,
-			})
-			local own = hue(opt)
-			if own ~= nil then Extra.Words(label, nil, "Option", own) end
-			local colors = rawget(o, "_swatch") and o._swatch(opt)
-			if colors then Palette.Swatch(btn, colors) end
-			OnHover(btn, function() Spring(btn, { BackgroundTransparency = 0 }, Presets.Smooth) end,
-				function() Spring(btn, { BackgroundTransparency = 1 }, Presets.Gentle) end)
-			btn.MouseButton1Click:Connect(Tap(Guard(function() choose(opt) end)))
-			items[#items + 1] = { opt = opt, low = string.lower(tostring(opt)), btn = btn, bar = bar, label = label }
+		for _, opt in ipairs(options) do
+			items[#items + 1] = { opt = opt, low = Extra.Lower(tostring(opt) .. (Library._words and " " .. Extra.Say(tostring(opt)) or "")), fits = true, btn = nil, bar = nil, label = nil }
 		end
 		look()
 		sift()
@@ -3419,14 +3605,20 @@ function SectionAPI:AddDropdown(o)
 			finder.Box:ReleaseFocus()
 		end
 		open = state
-		Spring(holder, { Size = UDim2.new(1, 0, 0, open and openHeight() or HEAD) }, open and Presets.Glide or Presets.Smooth)
+		if open then
+			list.Visible = true
+			sift()
+		end
+		Spring(holder, { Size = UDim2.new(1, 0, 0, open and openHeight() or HEAD) }, open and Presets.Glide or Presets.Smooth, function()
+			if not open then list.Visible = false end
+		end)
 		Spring(chevron, { Rotation = open and 90 or 0 }, Presets.Bouncy)
 		Spring(rim, { Color = open and Theme.Accent or WHITE }, Presets.Smooth)
 		if open then
 			local first = math.floor(list.CanvasPosition.Y / (ITEM + GAP))
 			for i, it in ipairs(items) do
 				local at = i - 1 - first
-				if at >= 0 and at <= MAXV then
+				if it.label and at >= 0 and at <= MAXV then
 					Snap(it.label, { TextTransparency = 1, Position = UDim2.fromOffset(28, 0) })
 					Delay(at * 0.035, function()
 						if it.label.Parent then
@@ -3637,7 +3829,7 @@ function SectionAPI:AddKeybind(o)
 	Extra.Words(chipText, "Values", "Value", o.ValueColor)
 	local pulse
 	local function paint()
-		local txt = listening and "..." or (key and Extra.KeyName(key) or "None")
+		local txt = listening and "..." or (key and Extra.KeyName(key) or Extra.Say("None"))
 		chipText.Text = txt
 		local w = math.max(TextService:GetTextSize(txt, 12, Enum.Font.RobotoMono, Vector2.new(1000, 100)).X + 22, 40)
 		Spring(chip, { Size = UDim2.fromOffset(w, 24) }, Presets.Glide)
@@ -3912,7 +4104,7 @@ function SectionAPI:AddLabel(text)
 	Pad(lbl, 4, 2, 4, 2)
 	Extra.Words(lbl, "Content", "Text", o.TextColor)
 	local obj = { Type = "Label" }
-	function obj:Set(t) lbl.Text = tostring(t) end
+	function obj:Set(t) lbl.Text = Extra.Say(tostring(t)) end
 	function obj:Destroy() lbl:Destroy() end
 	return obj
 end
@@ -3940,8 +4132,8 @@ function SectionAPI:AddParagraph(o)
 	Extra.Words(body, "Content", "Text", o.TextColor)
 	local obj = { Type = "Paragraph" }
 	function obj:Set(t, c)
-		if t then title.Text = t end
-		if c then body.Text = c end
+		if t then title.Text = Extra.Say(t) end
+		if c then body.Text = Extra.Say(c) end
 	end
 	function obj:Destroy() box:Destroy() end
 	return obj
@@ -3959,11 +4151,12 @@ end
 local function lockLabel(lock)
 	if lock.premium then return "Premium" end
 	if type(lock.reason) == "string" and #lock.reason > 0 and #lock.reason <= 18 then return lock.reason end
-	return "Locked"
+	return lock.off and "Off for now" or "Locked"
 end
 
 local function lockMessage(lock)
 	if type(lock.reason) == "string" and lock.reason ~= "" then return lock.reason end
+	if lock.off then return "This is switched off for now. It comes back by itself." end
 	return lock.premium and "This is a premium feature. Enter a key to unlock it." or "This is locked right now."
 end
 
@@ -4002,7 +4195,7 @@ local function LockClicked(win, lock)
 		win._lockNote = now
 	end
 	Library:Notify({
-		Title = lock.premium and "Premium feature" or "Locked", Content = lockMessage(lock),
+		Title = lock.premium and "Premium feature" or lock.off and "Off for now" or "Locked", Content = lockMessage(lock),
 		Type = "warning", Icon = "lock", Duration = 3,
 	})
 end
@@ -4047,7 +4240,7 @@ local function LockChip(parent, small)
 	react(chip, paint)
 	function api:Set(lock)
 		self.Lock = lock
-		text.Text = lockLabel(lock)
+		text.Text = Extra.Say(lockLabel(lock))
 		paint()
 	end
 	function api:Shake()
@@ -4562,7 +4755,7 @@ function SectionAPI:AddProgress(o)
 	function obj:SetMax(m) self:Set(value, m) end
 	function obj:SetText(t)
 		name = tostring(t)
-		title.Text = name
+		title.Text = Extra.Say(name)
 	end
 	function obj:Destroy()
 		if loop then loop:Cancel() end
@@ -5013,7 +5206,7 @@ function SectionAPI:AddGraph(o)
 		say, acc, phase = Extra.Reader(o, source), 0, 0
 		return self
 	end
-	function obj:SetText(t) title.Text = tostring(t) end
+	function obj:SetText(t) title.Text = Extra.Say(tostring(t)) end
 	function obj:Destroy()
 		Tickers[ticker] = nil
 		row:Destroy()
@@ -5137,9 +5330,9 @@ function SectionAPI:AddRing(o)
 		return self
 	end
 	function obj:Get() return value end
-	function obj:SetText(t) title.Text = tostring(t) end
+	function obj:SetText(t) title.Text = Extra.Say(tostring(t)) end
 	function obj:SetDescription(t)
-		if note then note.Text = tostring(t) end
+		if note then note.Text = Extra.Say(tostring(t)) end
 	end
 	function obj:Destroy()
 		if ticker then Tickers[ticker] = nil end
@@ -5449,7 +5642,7 @@ function SectionAPI:AddChart(o)
 		for i, d in ipairs(data) do out[i] = { Name = d.Name, Value = d.Value } end
 		return out
 	end
-	function obj:SetText(t) title.Text = tostring(t) end
+	function obj:SetText(t) title.Text = Extra.Say(tostring(t)) end
 	function obj:Destroy() row:Destroy() end
 	obj:Set(o.Data)
 	Extra.Recolored(row, function() tint() end)
@@ -5531,10 +5724,10 @@ function SectionAPI:AddImage(o)
 		return self
 	end
 	function obj:SetText(t)
-		if title then title.Text = tostring(t) end
+		if title then title.Text = Extra.Say(tostring(t)) end
 	end
 	function obj:SetDescription(t)
-		if note then note.Text = tostring(t) end
+		if note then note.Text = Extra.Say(tostring(t)) end
 	end
 	function obj:Destroy() row:Destroy() end
 	return obj
@@ -5551,7 +5744,7 @@ function Extra.Hello(section, o)
 	local hour = os.date("*t").hour
 	local hi = hour < 5 and "Good night" or hour < 12 and "Good morning" or hour < 18 and "Good afternoon" or "Good evening"
 	local title = New("TextLabel", {
-		Text = tostring(o.Greeting or (Extra.Room(section) < 250 and "Hi" or hi) .. ", " .. (LocalPlayer and LocalPlayer.DisplayName or "Player")), FontFace = Fonts.Bold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = tostring(o.Greeting or Extra.Say(Extra.Room(section) < 250 and "Hi" or hi) .. ", " .. (LocalPlayer and LocalPlayer.DisplayName or "Player")), FontFace = Fonts.Bold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 		Position = UDim2.new(0, 74, 0.5, -19), Size = UDim2.new(1, -86, 0, 19), Parent = row,
 	})
 	Extra.Words(title, "Headings", "Title", o.TitleColor)
@@ -5563,7 +5756,7 @@ function Extra.Hello(section, o)
 	if not o.Message then
 		Spawn(function()
 			local name = Extra.PlaceName()
-			if sub.Parent then sub.Text = name and "Playing " .. name or "Glad you're here" end
+			if sub.Parent then sub.Text = name and Extra.Say("Playing {1}", name) or Extra.Say("Glad you're here") end
 		end)
 	end
 	HoverRow(row, rim)
@@ -5583,7 +5776,7 @@ function Extra.Dashboard(tab, o)
 			out.Performance = tab:AddSection({ Name = "Performance", Icon = "activity" })
 			out.FPS = out.Performance:AddGraph({ Source = "FPS", Name = "Frame rate", Color = o.Color })
 			out.FPSRing = out.Performance:AddRing({
-				Source = "FPS", Name = "Right now", Description = "Out of " .. Extra.Figure(tonumber(o.TargetFPS) or 60) .. " fps", Max = tonumber(o.TargetFPS) or 60, Color = o.Color,
+				Source = "FPS", Name = "Right now", Description = Extra.Say("Out of {1} fps", Extra.Figure(tonumber(o.TargetFPS) or 60)), Max = tonumber(o.TargetFPS) or 60, Color = o.Color,
 			})
 		end,
 		ping = function()
@@ -5674,21 +5867,22 @@ function SectionAPI:AddKeyTime(o)
 		local state, left, total = Extra.KeyClock(win)
 		local info = win.KeyInfo
 		local plan = state ~= "None" and state ~= "Trial" and (win._keyPlan or info and info.Tier) or nil
-		local title = o.Name and tostring(o.Name) or plan and tostring(plan) .. " key" or "Your key"
+		local title = o.Name and tostring(o.Name) or plan and Extra.Say("{1} key", plan) or "Your key"
 		local sub, big, glyph, tone = "", "", "timer", o.Color or "Success"
 		if state == "None" then
 			title, sub, glyph, tone = win._keyOver and "Your key has ended" or "No key", "Press to enter one", "key", "Warning"
 		elseif state == "Trial" then
 			title, sub, big, tone = "Free trial", "Press to enter a key", Extra.ClockText(left), left <= math.min(300, total * 0.25) and "Warning" or "Accent"
 		elseif state == "Left" then
-			sub, big, tone = "Ends " .. Extra.DateText(info.Expires), Extra.ClockText(left), Extra.KeyTone(left, total) or tone
+			sub, big, tone = Extra.Say("Ends {1}", Extra.DateText(info.Expires)), Extra.ClockText(left), Extra.KeyTone(left, total) or tone
 		elseif state == "Over" then
-			sub, big, tone = "Ended " .. Extra.DateText(info.Expires), "Ended", "Danger"
+			sub, big, tone = Extra.Say("Ended {1}", Extra.DateText(info.Expires)), "Ended", "Danger"
 		elseif state == "Lifetime" then
 			sub, big, glyph = "Never ends", o.Lifetime and tostring(o.Lifetime) or "Lifetime", "infinity"
 		else
 			sub, big, glyph = "Your key works", o.Unknown and tostring(o.Unknown) or "Active", "shield-check"
 		end
+		title, sub, big = Extra.Say(title), Extra.Say(sub), Extra.Say(big)
 		if name.Text ~= title then name.Text = title end
 		if note.Text ~= sub then note.Text = sub end
 		if time.Text ~= big then time.Text = big end
@@ -6220,6 +6414,7 @@ function Extra.Notes(section, row, o, top)
 			Bind = { TextColor3 = "SubText" }, Parent = row,
 		})
 		function n.Write(words)
+			words = Extra.Say(words)
 			n.Label.Text = words
 			n.Guess = TextService:GetTextSize(words, n.Label.TextSize, Enum.Font.GothamMedium, Vector2.new(wide, 2000)).Y * 1.1
 		end
@@ -7114,7 +7309,7 @@ function SectionAPI:AddFold(o)
 		left = 38
 	end
 	local name = New("TextLabel", {
-		Text = o.Name or "More", TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(left, 0), Size = UDim2.new(0.6, -left, 1, 0), Parent = head,
+		Text = o.Name or "More", TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(left, 0), Size = UDim2.new(1, -left - 34, 1, 0), Parent = head,
 	})
 	Extra.Words(name, "Names", "Text", o.TextColor)
 	local hint = New("TextLabel", {
@@ -7146,6 +7341,7 @@ function SectionAPI:AddFold(o)
 	function fold:SetText(text)
 		text = text == nil and "" or tostring(text)
 		if hint.Text ~= text then hint.Text = text end
+		name.Size = text == "" and UDim2.new(1, -left - 34, 1, 0) or UDim2.new(0.6, -left, 1, 0)
 		return self
 	end
 	function fold:Toggle(on, instant)
@@ -7202,6 +7398,30 @@ function SectionAPI:AddFold(o)
 	return fold
 end
 
+function Extra.OffKey(name)
+	return string.lower((tostring(name):gsub("^%s+", ""):gsub("%s+$", "")))
+end
+function Extra.OffOf(...)
+	if next(Extra.Offs) == nil then return nil end
+	for _, name in ipairs({ ... }) do
+		local lock = name ~= "" and Extra.Offs[Extra.OffKey(name)]
+		if lock then return lock end
+	end
+	return nil
+end
+function Extra.OffFor(o)
+	local from, name = o._nyxFrom, o.Name or o.Flag or o.Text
+	if next(Extra.Offs) == nil or o._nyxOwn or from and from._nyxOwn or type(name) ~= "string" then return nil end
+	local full = from and type(from.Name) == "string" and from.Name .. ": " .. name or name
+	return Extra.OffOf(full, Extra.Cut(full, 60), name, type(o.Track) == "string" and o.Track or "")
+end
+function Extra.OffQuiet(obj)
+	if obj._off then obj:_off() end
+	if obj.Type ~= "Toggle" or obj:Get() ~= true or obj._held ~= nil then return end
+	Extra.Fill("Skip", function() obj:Set(false, obj._told ~= true) end)
+	obj._held = { Raw = true, Value = true, Run = nil }
+end
+
 Extra.Plain({ "AddFold", "AddLabel", "AddParagraph", "AddDivider", "AddProgress", "AddKeyTime", "AddGraph", "AddRing", "AddStats", "AddChart", "AddImage" })
 
 for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider", "AddDropdown", "AddTextbox", "AddKeybind", "AddColorPicker", "AddIconPicker" }) do
@@ -7220,16 +7440,16 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 		local section, win = self, self.Window
 		Extra.Removable(o.Flag, obj)
 
+		obj._spec = o
 		local function current()
-			if obj._lock then return obj._lock, true end
-			if section._lock then return section._lock, false end
-			local tab = section.Tab
-			if tab and tab._lock then return tab._lock, false end
-			return nil, false
+			local own, tab = obj._out or obj._lock, section.Tab
+			if own then return own, true end
+			if section._out or section._lock then return section._out or section._lock, false end
+			return tab and (tab._out or tab._lock) or nil, false
 		end
 		local nameLbl
 		for _, d in ipairs(root:GetDescendants()) do
-			if d:IsA("TextLabel") and d.Text == o.Name then
+			if d:IsA("TextLabel") and d.Text == Extra.Say(o.Name) then
 				nameLbl = d
 				break
 			end
@@ -7270,6 +7490,9 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 			if l then LockClicked(win, l) end
 		end
 
+		local out = Extra.OffFor(o)
+		if out or not self._nyxOwn and (section._out or section.Tab and section.Tab._out) then Extra.OffQuiet(obj) end
+		obj._out = out
 		if o.RunDefault == true or o.RunDefault == nil and win._runDefaults then Extra.Start(win, o, obj) end
 		obj._lock = lockFrom(o, win)
 		obj._default = type(obj.Value) == "table" and { table.unpack(obj.Value) } or obj.Value
@@ -7301,7 +7524,8 @@ function SectionAPI:Unlock()
 	return self
 end
 function SectionAPI:IsLocked()
-	return self._lock ~= nil or (self.Tab ~= nil and self.Tab._lock ~= nil)
+	local tab = self.Tab
+	return (self._out or self._lock or tab and (tab._out or tab._lock)) ~= nil
 end
 
 function SectionAPI:AddSearchToggle(o)
@@ -7496,6 +7720,260 @@ function Extra.SeekTable(...)
 	return data, code
 end
 
+function Extra.TongueCode(v)
+	local text = Extra.Lower(tostring(v)):gsub("^%s+", ""):gsub("%s+$", "")
+	if text == "" or text == "auto" or text == "true" or text == "automatic" then
+		local ok, id = pcall(function() return game:GetService("LocalizationService").RobloxLocaleId end)
+		text = ok and type(id) == "string" and id:lower() or "en"
+	end
+	for _, t in ipairs(Extra.Tongues) do
+		if text == t[1] or text == Extra.Lower(t[2]) or text == t[3]:lower() then return t[1] end
+	end
+	for code, name in pairs(Extra.Tongue.Names) do
+		if text == Extra.Lower(name) then return code end
+	end
+	return text:match("^(%a%a%a?)[-_]") or text:match("^%a%a%a?$")
+end
+function Extra.TongueName(code)
+	for _, t in ipairs(Extra.Tongues) do
+		if t[1] == code then return t[2] end
+	end
+	return Extra.Tongue.Names[code] or code
+end
+function Extra.TongueHas(code)
+	if code == nil then return false end
+	for _, t in ipairs(Extra.Tongues) do
+		if t[1] == code then return true end
+	end
+	return Extra.Tongue.Own[code] ~= nil
+end
+
+function Extra.TongueRead(raw)
+	local ok, data = pcall(function() return HttpService:JSONDecode(raw) end)
+	if not ok or type(data) ~= "table" or type(data.w) ~= "table" then return nil end
+	local out, n = {}, 0
+	for k, v in pairs(data.w) do
+		if type(k) == "string" and type(v) == "string" and v ~= "" then out[k], n = v, n + 1 end
+	end
+	return n > 0 and { Words = out, Version = tostring(data.v) } or nil
+end
+function Extra.TongueList(code, done)
+	local T = Extra.Tongue
+	local path = "NyxUI/words-" .. code .. ".txt"
+	local list = T.Lists[code]
+	if not list then
+		local ok, raw = pcall(function() return isfile(path) and readfile(path) or nil end)
+		list = ok and raw and Extra.TongueRead(raw) or nil
+		T.Lists[code] = list
+	end
+	if list and list.Version == Library.Version or T.Asked[code] then return list end
+	T.Asked[code] = true
+	Spawn(function()
+		local ok, raw = pcall(Extra.Fetch, Extra.Site .. "lang/" .. code .. ".json?v=" .. Library.Version)
+		local fresh = ok and Extra.TongueRead(raw) or nil
+		if not fresh then
+			T.Asked[code] = nil
+			return
+		end
+		T.Lists[code] = fresh
+		pcall(function()
+			Extra.MakeFolder("NyxUI")
+			writefile(path, raw)
+		end)
+		done(code)
+	end)
+	return list
+end
+
+function Extra.TonguePlates(words)
+	local back, plates, caps = {}, { Caps = {} }, {}
+	for key, text in pairs(words) do
+		if key:find("{1}", 1, true) then
+			local order = {}
+			local find = text:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("{(%d)}", function(n)
+				order[#order + 1] = tonumber(n)
+				return "(.-)"
+			end)
+			plates[#plates + 1] = { Key = key, Find = "^" .. find .. "$", Order = order, Long = #text }
+		elseif back[text] == nil or key < back[text] then
+			back[text] = key
+		end
+	end
+	for text, key in pairs(back) do caps[Extra.Upper(text)] = key end
+	plates.Caps = caps
+	table.sort(plates, function(a, b)
+		if a.Long ~= b.Long then return a.Long > b.Long end
+		return a.Key < b.Key
+	end)
+	return back, plates
+end
+function Extra.Retell(text, back, plates, deep)
+	if text == "" or #text > 400 then return text end
+	local key = back[text]
+	if key then return Extra.Say(key) end
+	key = plates.Caps[text]
+	if key then return Extra.Upper(Extra.Say(key)) end
+	if not text:find(" ", 1, true) then return text end
+	for _, p in ipairs(plates) do
+		local got = { text:match(p.Find) }
+		if got[1] ~= nil then
+			local args = {}
+			for i, n in ipairs(p.Order) do args[n] = deep and got[i] or Extra.Retell(got[i], back, plates, true) end
+			return Extra.Say(p.Key, args[1], args[2], args[3])
+		end
+	end
+	return text
+end
+function Extra.TongueApply(code, list)
+	local T = Extra.Tongue
+	local was = Library._words
+	local words, back, plates = {}, {}, {}
+	for k, v in pairs(list and list.Words or {}) do words[k] = v end
+	for k, v in pairs(T.Own[code] or {}) do
+		if v == false then words[k] = nil else words[k] = tostring(v) end
+	end
+	for _, k in ipairs({ Extra.Maker, Extra.Site }) do words[k] = nil end
+	local now = next(words) ~= nil and words or false
+	if was or now then
+		local from = was or {}
+		if not was then
+			for k in pairs(words) do from[k] = k end
+		end
+		back, plates = Extra.TonguePlates(from)
+	end
+	T.Code, Library._words = code, now
+	if was or now then
+		for _, gui in ipairs(Library._guis) do
+			for _, d in ipairs(gui:GetDescendants()) do
+				if d:IsA("TextBox") then
+					local new = Extra.Retell(d.PlaceholderText, back, plates, false)
+					if new ~= d.PlaceholderText then d.PlaceholderText = new end
+				elseif d:IsA("TextLabel") or d:IsA("TextButton") then
+					local new = Extra.Retell(d.Text, back, plates, false)
+					if new ~= d.Text then d.Text = new end
+				end
+			end
+		end
+		for _, w in ipairs(Library.Windows) do w:_reword() end
+	end
+	for _, row in ipairs(T.Rows) do pcall(row) end
+	if type(T.OnChange) == "function" then Spawn(T.OnChange, code) end
+end
+function Extra.TongueTurn(want, wait)
+	local T = Extra.Tongue
+	local code = Extra.TongueCode(want)
+	if not Extra.TongueHas(code) then code = "en" end
+	T.Want, T.Turn = want, T.Turn + 1
+	local mine, done = T.Turn, false
+	local function arrived()
+		done = true
+		if T.Turn == mine and T.Code == code then Extra.TongueApply(code, T.Lists[code]) end
+	end
+	local built = false
+	for _, t in ipairs(Extra.Tongues) do built = built or t[1] == code and code ~= "en" end
+	local list = built and Extra.TongueList(code, arrived) or nil
+	if built and not list and wait and coroutine.isyieldable() then
+		local from = os.clock()
+		T.Code = nil
+		while not done and T.Asked[code] and os.clock() - from < wait do task.wait() end
+		if T.Turn ~= mine then return end
+	end
+	Extra.TongueApply(code, list or T.Lists[code])
+end
+function Extra.TongueSetup(v)
+	local T = Extra.Tongue
+	if v == nil then return end
+	local o = type(v) == "table" and v or { Use = v }
+	local use = o.Use
+	if use == nil or use == true then use = "Auto" elseif use == false then use = "en" end
+	for code, words in pairs(type(o.Words) == "table" and o.Words or {}) do Library:AddWords(code, words) end
+	T.On, T.Pick, T.Save = true, o.Pick ~= false, o.Save ~= false
+	if o.OnChange ~= nil then T.OnChange = o.OnChange end
+	if tostring(use):lower() ~= "auto" and not Extra.TongueHas(Extra.TongueCode(use)) then
+		Report("Language", "doesn't know \"" .. tostring(use) .. "\". Use \"Auto\", a code like \"es\", or give it your own Words. Using English")
+		use = "en"
+	end
+	local path = Library.ConfigFolder .. "/language.txt"
+	local ok, saved = pcall(function() return T.Save and T.Pick and isfile(path) and readfile(path) or nil end)
+	saved = ok and type(saved) == "string" and saved:match("^%a+$") or nil
+	if saved and saved ~= "auto" and not Extra.TongueHas(saved) then saved = nil end
+	Extra.TongueTurn(saved or use, 1.5)
+end
+
+function Library:AddWords(language, words)
+	local T = Extra.Tongue
+	local code = Extra.TongueCode(language)
+	if type(words) ~= "table" or code == nil or tostring(language):lower() == "auto" then
+		Report("AddWords", "needs a language, like \"es\", and a table with your words")
+		return false
+	end
+	T.Own[code] = T.Own[code] or {}
+	for k, v in pairs(words) do
+		if k == "_name" then T.Names[code] = tostring(v) else T.Own[code][tostring(k)] = v end
+	end
+	if T.On and T.Code == code then Extra.TongueApply(code, T.Lists[code]) end
+	return true
+end
+function Library:SetLanguage(language)
+	local T = Extra.Tongue
+	local want = language == nil and "auto" or tostring(language)
+	local auto = want:lower() == "auto" or want:lower() == "automatic"
+	local code = Extra.TongueCode(want)
+	if not auto and not Extra.TongueHas(code) then
+		Report("SetLanguage", "doesn't know \"" .. want .. "\"")
+		return false
+	end
+	T.On = true
+	if T.Save then
+		pcall(function()
+			Extra.MakeFolder()
+			writefile(Library.ConfigFolder .. "/language.txt", auto and "auto" or code)
+		end)
+	end
+	Extra.TongueTurn(auto and "auto" or code, nil)
+	return true
+end
+function Library:GetLanguage() return Extra.Tongue.Code or "en", Extra.TongueName(Extra.Tongue.Code or "en") end
+function Library:GetLanguages()
+	local out, seen = {}, {}
+	for _, t in ipairs(Extra.Tongues) do
+		out[#out + 1], seen[t[1]] = { Code = t[1], Name = t[2] }, true
+	end
+	local more = {}
+	for code in pairs(Extra.Tongue.Own) do
+		if not seen[code] then more[#more + 1] = code end
+	end
+	table.sort(more)
+	for _, code in ipairs(more) do out[#out + 1] = { Code = code, Name = Extra.TongueName(code) } end
+	return out
+end
+function Library:Translate(text, ...) return Extra.Say(tostring(text), ...) end
+
+function SectionAPI:AddLanguage(o)
+	if type(o) ~= "table" then o = { Name = o } end
+	local T = Extra.Tongue
+	T.On = true
+	local names, codes = { "Automatic" }, { Automatic = "auto" }
+	for _, l in ipairs(Library:GetLanguages()) do
+		names[#names + 1] = l.Name
+		codes[l.Name] = l.Code
+	end
+	local function now()
+		if tostring(T.Want):lower() == "auto" then return "Automatic" end
+		return Extra.TongueName(T.Code or "en")
+	end
+	local row
+	row = self:AddDropdown({
+		Name = o.Name or "Language", Options = names, Default = now(), Search = o.Search, Searchable = false, KeepOpen = o.KeepOpen, _nyxOwn = true,
+		Callback = function(name)
+			if codes[name] and name ~= now() then Library:SetLanguage(codes[name]) end
+			if o.Callback then o.Callback(Library:GetLanguage()) end
+		end,
+	})
+	T.Rows[#T.Rows + 1] = function() row:Set(now(), true) end
+	return row
+end
+
 function Extra.Remote(url)
 	Extra._remote = Extra._remote or {}
 	if Extra._remote[url] == nil then
@@ -7553,6 +8031,7 @@ function Extra.LogAnswer(log, back)
 		if type(back.outdated) == "table" then Extra.GateOld(back.outdated.oldest, back.outdated.plain ~= true and back.outdated.message, back.outdated.link, false) end
 		log.Blocked = nil
 		if back.ok == true and back.look ~= true then log.Done = true end
+		if back.ok == true then Extra.MenuHeard(log, back) end
 	end
 end
 function Extra.EndsAt(left)
@@ -7560,10 +8039,10 @@ function Extra.EndsAt(left)
 	return left > 0 and os.clock() + left or 0
 end
 function Extra.TimeText(seconds)
-	if seconds < 60 then return "Less than a minute" end
+	if seconds < 60 then return Extra.Say("Less than a minute") end
 	local parts = {}
 	local function add(n, name)
-		if n > 0 then parts[#parts + 1] = string.format("%.0f", n) .. " " .. name .. (n == 1 and "" or "s") end
+		if n > 0 then parts[#parts + 1] = Extra.Say("{1} " .. name .. (n == 1 and "" or "s"), string.format("%.0f", n)) end
 	end
 	if seconds >= 5184000 then
 		local days, years = math.ceil(seconds / 86400), 0
@@ -7785,6 +8264,7 @@ function Extra.LogAsk(log, look, win)
 	local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
 		user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(), look = look or nil,
 		access = not look and Extra.LogPass(win) or nil, job = not look and Extra.LogJob(log) or nil, version = Extra.Gate and Extra.Gate.Version or nil,
+		have = Extra.NoteHave(log),
 	})
 	if not ok or type(back.ok) ~= "boolean" then
 		local why = ok and "Server isn't the address of a Nyx server" or type(back) == "table" and back.Say or back
@@ -7807,12 +8287,14 @@ function Extra.LogSend(log, gone)
 	local function back(list, taken)
 		for i = #taken, 1, -1 do table.insert(list, 1, taken[i]) end
 	end
-	local events, features, both = take(log.Events, 8, true), take(log.Features, 12), take(log.Both, 12)
+	local events = take(log.Events, 8, true)
+	room = room - 50 * #events
+	local features, both = take(log.Features, 12), take(log.Both, 12)
 	local on = take(log.On, 60)
 	local ok, answer = pcall(Extra.SeekTable, log.Server .. "/player", {
 		user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(), look = true, still = true,
 		gone = gone or nil, features = #features > 0 and features or nil, events = #events > 0 and events or nil,
-		on = #on > 0 and on or nil, both = #both > 0 and both or nil,
+		on = #on > 0 and on or nil, both = #both > 0 and both or nil, version = Extra.Gate and Extra.Gate.Version or nil, have = Extra.NoteHave(log),
 		access = Extra.LogPass(log.Window), job = Extra.LogJob(log), key = not gone and Extra.KeyPollMine(log.Window, log) or nil,
 		about = log.Stats and { app = Extra.Cut(Library.Executor.Name, 40), phone = Library.IsMobile == true, game = log.Game } or nil,
 	})
@@ -7846,6 +8328,7 @@ function Extra.LogStill(win, log)
 			log.Stats = false
 			return
 		end
+		if back and back.ok == true then Extra.MenuHeard(log, back) end
 		wait = early and 60 or math.max(60, back and tonumber(back.wait) or 300)
 		if back and type(back.key) == "table" then Extra.KeyPollHeard(win, log, back.key, wait) end
 		early = false
@@ -7909,33 +8392,267 @@ function Extra.LogSetup(rule, ks)
 		Report("PlayerLog", "needs Server, the address of your Nyx server")
 		return nil
 	end
-	local live = o.Online == true or o.Online == nil and ks ~= nil and Extra.KeyPollSetup(ks.Recheck, true) ~= nil
+	local live = o.Online == true or o.Online == nil and (o.Messages == true or o.Switches == true or ks ~= nil and Extra.KeyPollSetup(ks.Recheck, true) ~= nil)
+	local errors = o.Errors
+	if errors == nil then errors = o.Analytics end
+	errors = errors == true
+	local saved = { "your Roblox name and ID", "a device ID" }
+	if o.Analytics == true then
+		saved[3], saved[4] = "your executor", o.JobId ~= false and "the game server" or "the game"
+		saved[5] = "which features you use"
+	else
+		if o.JobId ~= false then saved[3] = "the game server you're in" end
+		saved[#saved + 1] = live and "when you use it" or "when you run it"
+	end
+	if errors then saved[#saved + 1] = "what breaks" end
 	local log = {
 		Server = Extra.ServerAt(server), OnBlocked = o.OnBlocked, Done = false, Told = false, Id = nil, Blocked = nil, Old = nil,
 		Heard = false, Ends = nil, Window = nil, Online = live or o.Analytics == true, Still = false, Since = 0, KeyNext = nil,
 		Stats = o.Analytics == true, Game = nil, Seen = {}, Features = {}, On = {}, Both = {}, Events = {}, Hurry = false, Appeal = Extra.AppealLink(o.Appeal) or ks and Extra.AppealLink(ks.Appeal, "KeySystem") or nil,
-		Quiet = o.Notice == false, Job = o.JobId ~= false,
-		Notice = type(o.Notice) == "string" and o.Notice:find("%S") and o.Notice
-			or o.Analytics == true and "This script saves your Roblox name and ID, a device ID, your executor, the game" .. (o.JobId ~= false and " server" or "") .. " and which features you use, to see how it's used and stop abuse."
-			or "This script saves your Roblox name and ID, a device ID" .. (o.JobId ~= false and ", the game server you're in" or "") .. " and when you " .. (live and "use" or "run") .. " it, to see how it's used and stop abuse.",
+		Quiet = o.Notice == false, Job = o.JobId ~= false, Errors = errors, Telling = false, Messages = o.Messages ~= false, Switches = o.Switches ~= false,
+		OnMessage = o.OnMessage, OnSwitch = o.OnSwitch, Have = nil, Seated = false,
+		Notice = type(o.Notice) == "string" and o.Notice:find("%S") and o.Notice or nil, Saves = saved,
 	}
 	Extra.Log = log
+	if not errors then Extra.Breaks = {} elseif #Extra.Breaks > 0 then Extra.BreakRun(log) end
 	return log
+end
+Extra.Breaks, Extra.Broken = {}, 0
+Extra.NoteKinds = { info = "info", good = "success", warn = "warning", bad = "error" }
+
+function Extra.Run(o, f, ...)
+	local where = "callback of '" .. tostring(o.Name or o.Text or o.Flag or "element") .. "'"
+	Extra.Blame[where] = Extra.UsedName(o)
+	task.spawn(Guard(f, where), ...)
+end
+
+function Extra.Scrub(text)
+	text = tostring(text):gsub("https?://[^%s\"'%)]+", "(link)"):gsub("([Uu]sers[/\\])[^/\\%s]+", "%1(name)")
+	text = text:gsub("[%w_%-]+", function(word)
+		if #word >= 24 and word:find("%d") then return "(hidden)" end
+		return nil
+	end)
+	local function hide(name, as)
+		if type(name) ~= "string" or #name < 3 then return end
+		if (" nil attempt index call with field value number string table boolean function callback script line "):find(" " .. name:lower() .. " ", 1, true) then return end
+		local plain = name:gsub("[^%w]", "%%%0")
+		text = text:gsub(name:find("^[%w_]+$") and "%f[%w_]" .. plain .. "%f[^%w_]" or plain, as)
+	end
+	for _, player in ipairs(Players:GetPlayers()) do
+		hide(player.Name, "(player)")
+		hide(player.DisplayName, "(player)")
+	end
+	hide(string.format("%.0f", LocalPlayer.UserId), "(id)")
+	return text
+end
+
+function Extra.Broke(where, msg)
+	local log = Extra.Log
+	if log and not log.Errors or Extra.Stopped or Extra.Broken >= 10 then return end
+	Extra.Broken = Extra.Broken + 1
+	local first, rest = msg:match("^%s*([^\n]*)\n?(.*)$")
+	local what = Extra.Blame[where]
+	table.insert(Extra.Breaks, {
+		at = Extra.Cut(Extra.Scrub(where), 60), what = what and Extra.Cut(Extra.Scrub(what), 60) or nil,
+		text = Extra.Cut(Extra.Scrub(first), 240), more = rest:find("%S") and Extra.Cut(Extra.Scrub(rest), 300) or nil,
+	})
+	if log then Extra.BreakRun(log) end
+end
+Library._broke = Extra.Broke
+
+function Extra.BreakRun(log)
+	if log.Telling then return end
+	log.Telling = true
+	Spawn(function()
+		local wait, tries = 3, 0
+		while #Extra.Breaks > 0 do
+			task.wait(wait)
+			if Extra.Stopped or Extra.Log ~= log or not log.Errors then break end
+			local some = {}
+			while #some < 3 and #Extra.Breaks > 0 do some[#some + 1] = table.remove(Extra.Breaks, 1) end
+			local ok, back = pcall(Extra.SeekTable, log.Server .. "/player", {
+				user = string.format("%.0f", LocalPlayer.UserId), name = LocalPlayer.Name, device = Extra.DeviceHash(), look = true, still = true,
+				version = Extra.Gate and Extra.Gate.Version or nil, errors = some,
+				about = { app = Extra.Cut(Library.Executor.Name, 40), phone = Library.IsMobile == true, game = log.Game },
+			})
+			wait = 30
+			if ok and (back.ok == true and back.heard ~= true or back.blocked == true) then
+				log.Errors = false
+			elseif not ok or back.ok ~= true then
+				tries, wait = tries + 1, 60
+				if tries > 3 then log.Errors = false end
+				for i = #some, 1, -1 do table.insert(Extra.Breaks, 1, some[i]) end
+			end
+		end
+		log.Telling = false
+	end)
+end
+
+function Library:ReportError(name, err)
+	Report(name == nil and "script" or name, err == nil and "unknown error" or err)
+end
+function Library:Try(name, fn, ...)
+	if type(fn) ~= "function" then
+		Report("Try", "needs a name and a function, like Nyx:Try(\"Auto farm\", function() end)")
+		return false
+	end
+	local back = table.pack(xpcall(fn, debug.traceback, ...))
+	if not back[1] then Report(name, back[2]) end
+	return table.unpack(back, 1, back.n)
+end
+function Library:Wrap(name, fn)
+	if type(fn) ~= "function" then
+		Report("Wrap", "needs a name and a function, like Nyx:Wrap(\"Auto farm\", function() end)")
+		return function() end
+	end
+	return function(...)
+		local back = table.pack(self:Try(name, fn, ...))
+		if not back[1] then return nil end
+		return table.unpack(back, 2, back.n)
+	end
+end
+
+function Extra.OffsApply(win)
+	for _, tab in ipairs(win.Tabs) do
+		local wide = Extra.OffOf(tab.Name)
+		for _, sec in ipairs(tab.Sections) do
+			local part = not sec._nyxOwn and Extra.OffOf(sec.Name) or nil
+			for _, e in ipairs(sec._items) do
+				local own = e._spec and Extra.OffFor(e._spec) or nil
+				if own or part or wide and not sec._nyxOwn then
+					if not e:IsLocked() then Extra.OffQuiet(e) end
+				end
+				if e._out ~= own then
+					e._out = own
+					e:_applyLock()
+				end
+			end
+			if sec._out ~= part then
+				sec._out = part
+				sec:_applyLock()
+			end
+		end
+		if tab._out ~= wide then
+			tab._out = wide
+			tab:_applyLock()
+		end
+	end
+end
+function Extra.OffsHeard(log, list)
+	local was, now, names, news = Extra.Offs, {}, {}, {}
+	for _, one in ipairs(list) do
+		local name, why = one[1], one[2]
+		if type(name) == "string" and name:find("%S") then
+			why = type(why) == "string" and why:find("%S") and Extra.Cut(why, 160) or nil
+			local key = Extra.OffKey(name)
+			local old = was[key]
+			now[key] = old and old.reason == why and old or { premium = false, off = true, reason = why }
+			names[key] = name
+			if not old then news[#news + 1] = { name, true, why } end
+		end
+	end
+	for key, name in pairs(Extra.OffNames) do
+		if not now[key] then news[#news + 1] = { name, false } end
+	end
+	local changed = #news > 0
+	for key, lock in pairs(now) do changed = changed or was[key] ~= lock end
+	Extra.Offs, Extra.OffNames = now, names
+	if not changed then return end
+	for _, win in ipairs(Library.Windows) do
+		if not win.Destroyed then Extra.OffsApply(win) end
+	end
+	Extra.OffBars()
+	if type(log.OnSwitch) == "function" then
+		for _, one in ipairs(news) do Spawn(log.OnSwitch, one[1], one[2], one[3]) end
+	end
+end
+function Library:IsOff(name)
+	local lock = type(name) == "string" and Extra.OffOf(name) or nil
+	return lock ~= nil, lock and lock.reason or nil
+end
+
+function Extra.NoteHave(log)
+	if not log.Messages then return false end
+	if not log.Have then
+		log.Have = {}
+		pcall(function()
+			local path = Library.ConfigFolder .. "/messages.txt"
+			for id in (isfile(path) and readfile(path) or ""):gmatch("%w+") do table.insert(log.Have, id) end
+		end)
+	end
+	return table.concat(log.Have, ",")
+end
+function Extra.NotesHeard(log, list)
+	for _, one in ipairs(list) do
+		local id = type(one) == "table" and type(one.id) == "string" and one.id:match("^%w+$") or nil
+		local have = Extra.NoteHave(log)
+		if id and #id <= 12 and not ("," .. have .. ","):find("," .. id .. ",", 1, true) then
+			table.insert(log.Have, id)
+			while #log.Have > 20 do table.remove(log.Have, 1) end
+			pcall(function()
+				Extra.MakeFolder()
+				writefile(Library.ConfigFolder .. "/messages.txt", table.concat(log.Have, "\n"))
+			end)
+			local note = {
+				Id = id, Title = type(one.title) == "string" and Extra.Cut(one.title, 100) or "", Text = type(one.text) == "string" and Extra.Cut(one.text, 500) or "",
+				Type = Extra.NoteKinds[one.kind] or "info", Card = one.how == "card",
+			}
+			Spawn(function()
+				if type(log.OnMessage) == "function" and log.OnMessage(note) == true then return end
+				Extra.NoteShow(log, note)
+			end)
+		end
+	end
+end
+function Extra.NoteShow(log, note)
+	local function win() return log.Window or Library.Windows[1] end
+	while not log.Seated do
+		local w = win()
+		if Extra.Stopped or Extra.Log ~= log or w and w.Destroyed then return end
+		if w and w.Visible and not w:_busy() then log.Seated = true else task.wait(0.2) end
+	end
+	local title, text = note.Title, note.Text
+	if title == "" then title, text = text, "" end
+	local icon = note.Type == "info" and "megaphone" or nil
+	if not note.Card or not win().Visible then
+		Library:Notify({ Title = title, Content = text ~= "" and text or nil, Type = note.Type, Icon = icon, Duration = 12 })
+	end
+	if not note.Card then return end
+	while true do
+		local w = win()
+		if Extra.Stopped or not w or w.Destroyed then return end
+		if w.Visible and not w:_busy() and w:Dialog({ Title = title, Content = text ~= "" and text or nil, Type = note.Type, Icon = icon, Buttons = { "OK" } }).Shown then return end
+		task.wait(0.3)
+	end
+end
+function Extra.MenuHeard(log, back)
+	if log.Switches and type(back.offs) == "table" then Extra.OffsHeard(log, back.offs) end
+	if log.Messages and type(back.notes) == "table" then Extra.NotesHeard(log, back.notes) end
+end
+
+function Extra.NoticeText(log, say)
+	if log.Notice then return say(log.Notice) end
+	local most = {}
+	for i = 1, #log.Saves - 1 do most[i] = say(log.Saves[i]) end
+	return say("This script saves {1} and {2}, to see how it's used and stop abuse.", table.concat(most, ", "), say(log.Saves[#log.Saves]))
 end
 function Extra.LogTell(win, log)
 	if log.Quiet then return end
+	local plain = Extra.NoticeText(log, function(text, a, b)
+		return a and (text:gsub("{1}", function() return a end):gsub("{2}", function() return b end)) or text
+	end)
 	local path = Library.ConfigFolder .. "/told.txt"
-	local ok, told = pcall(function() return isfile(path) and readfile(path) == log.Notice end)
+	local ok, told = pcall(function() return isfile(path) and readfile(path) == plain end)
 	if ok and told then return end
 	if not log.Told then
 		while not win.Visible and not win.Destroyed do task.wait(0.2) end
 		if win.Destroyed then return end
 		log.Told = true
-		Library:Notify({ Title = "What's saved", Content = log.Notice, Icon = "info", Duration = 10 })
+		Library:Notify({ Title = "What's saved", Content = Extra.NoticeText(log, Extra.Say), Icon = "info", Duration = 10 })
 	end
 	pcall(function()
 		Extra.MakeFolder()
-		writefile(path, log.Notice)
+		writefile(path, plain)
 	end)
 end
 
@@ -7960,13 +8677,13 @@ function Extra.DateText(at, short)
 	local ok, d = pcall(os.date, "*t", math.floor(at))
 	if not ok or type(d) ~= "table" then return "" end
 	local months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
-	local day = string.format("%.0f %s", d.day, months[d.month])
+	local day = string.format("%.0f %s", d.day, Extra.Say(months[d.month]))
 	local far = math.abs(at - Extra.Now()) > 25920000
 	if short or far then return far and day .. string.format(" %.0f", d.year) or day end
 	local clock = string.format("%02.0f:%02.0f", d.hour, d.min)
 	for i, word in ipairs({ "today", "tomorrow" }) do
 		local n = os.date("*t", math.floor(Extra.Now()) + (i - 1) * 86400)
-		if n.day == d.day and n.month == d.month and n.year == d.year then return word .. " at " .. clock end
+		if n.day == d.day and n.month == d.month and n.year == d.year then return Extra.Say(word .. " at {1}", clock) end
 	end
 	return day .. ", " .. clock
 end
@@ -7978,7 +8695,7 @@ function Extra.KeyLeft(v)
 	if left <= 0 then return nil end
 	local n, unit = math.ceil(left / 86400), "day"
 	if left < 86400 then n, unit = math.ceil(left / 3600), "hour" end
-	return "Key accepted. " .. n .. " " .. unit .. (n == 1 and "" or "s") .. " left."
+	return Extra.Say("Key accepted.") .. " " .. Extra.Say("{1} left.", Extra.Say("{1} " .. unit .. (n == 1 and "" or "s"), n))
 end
 function Extra.KeyGood(ends, premium, tier, began, silent)
 	return true, Extra.KeyLeft(ends), { Premium = premium == true, Tier = tier, Expires = ends, Started = began, Lifetime = not silent and (Extra.When(ends) or 0) <= 0 }
@@ -9095,7 +9812,7 @@ function Extra.TrialSetup(ks, log)
 		Path = keyPath(ks):gsub("%.key$", "") .. ".trial",
 		Slice = count == "playing" and (keep == "server" or keep == "device") and math.clamp(math.floor(time / 30), 60, 600) or nil,
 		Premium = o.Premium ~= false, Auto = o.Auto == true and not from, Timer = o.Timer ~= false, Warn = alerts, OnEnd = o.OnEnd,
-		Button = o.Button and tostring(o.Button) or "Try it free for " .. Extra.TimeText(time),
+		Button = o.Button and tostring(o.Button) or nil,
 		Ended = o.Ended and tostring(o.Ended) or "Your free trial is over.",
 		AfterKey = o.AfterKey == true, Mark = nil, Asking = false, State = nil, Say = nil, Ends = 0, Next = nil,
 	}
@@ -9211,7 +9928,7 @@ function Extra.TrialKey(ks, key)
 	if not t.AfterKey and Extra.TrialMark(t) then return false, "The free trial is only for people who never had a key.", false end
 	local note = Extra.TrialNote(t)
 	if note and note.Key ~= key then
-		return false, t.State == "over" and t.Ended .. " You only get one." or "You already have a trial key. Use that one.", false
+		return false, t.State == "over" and Extra.Say(t.Ended) .. " " .. Extra.Say("You only get one.") or "You already have a trial key. Use that one.", false
 	end
 	note = note or Extra.TrialNote(t, key)
 	local info, sync = Extra.KeyFacts[t.From].Info, Extra.KeySyncs[ks]
@@ -9318,11 +10035,11 @@ function Extra.TrialRun(win, ks, t)
 		if left <= 0 and Extra.KeySyncLast(win, ks) then left = t.Ends - os.clock() end
 		if left <= 0 or win._trial ~= t or win.Destroyed then break end
 		if win._timePill and t.Timer then
-			win._timePill:Set(t, Extra.ClockText(left), left <= math.min(60, t.Time * 0.1) and "Danger" or left <= math.min(300, t.Time * 0.25) and "Warning" or "Accent", "timer", "Free trial: " .. Extra.ClockText(left))
+			win._timePill:Set(t, Extra.ClockText(left), left <= math.min(60, t.Time * 0.1) and "Danger" or left <= math.min(300, t.Time * 0.25) and "Warning" or "Accent", "timer", Extra.Say("Free trial") .. ": " .. Extra.ClockText(left))
 		end
 		if not told and win.Visible and not win._gated then
 			told = true
-			Library:Notify({ Title = "Free trial", Content = "You have `" .. Extra.TimeText(left):lower() .. "` left.", Icon = "timer", Duration = 6 })
+			Library:Notify({ Title = "Free trial", Content = Extra.Say("You have `{1}` left.", Extra.TimeText(left):lower()), Icon = "timer", Duration = 6 })
 		end
 		local due = nil
 		for _, at in ipairs(t.Warn) do
@@ -9330,7 +10047,7 @@ function Extra.TrialRun(win, ks, t)
 		end
 		if due then
 			Library:Notify({
-				Title = "Free trial", Content = "`" .. Extra.TimeText(due) .. "` left. Enter a key to keep going.",
+				Title = "Free trial", Content = Extra.Say("`{1}` left. Enter a key to keep going.", Extra.TimeText(due)),
 				Type = "warning", Icon = "timer", Duration = 8,
 			})
 		end
@@ -9361,7 +10078,7 @@ function Extra.KeyTimeRun(win, ks)
 	if not o then return end
 	local function alive() return win._keyTimeLoop == mine and win.KeyValid and not win._trial and not win.Destroyed end
 	local function remind(at)
-		Library:Notify({ Title = "Your key", Content = "`" .. Extra.TimeText(at):lower() .. "` left.", Type = "warning", Icon = "timer", Duration = 7 })
+		Library:Notify({ Title = "Your key", Content = Extra.Say("`{1}` left.", Extra.TimeText(at):lower()), Type = "warning", Icon = "timer", Duration = 7 })
 	end
 	local told, ended, again, last = false, false, 0, nil
 	local till = os.clock() + 4
@@ -9373,13 +10090,13 @@ function Extra.KeyTimeRun(win, ks)
 			local words, long, glyph, tone = nil, nil, "timer", o.Color or "Success"
 			if state == "Left" then
 				words = o.Date and Extra.DateText(win.KeyInfo.Expires, true) or Extra.ClockText(left)
-				long, tone, glyph = (o.Date and "Key ends " or "Key: ") .. words .. (o.Date and "" or " left"), Extra.KeyTone(left, total) or tone, o.Date and "calendar" or "timer"
+				long, tone, glyph = o.Date and Extra.Say("Key ends {1}", words) or Extra.Say("Key: {1} left", words), Extra.KeyTone(left, total) or tone, o.Date and "calendar" or "timer"
 			elseif state == "Over" then
-				words, long, tone = "Ended", "Your key has ended", "Danger"
+				words, long, tone = Extra.Say("Ended"), Extra.Say("Your key has ended"), "Danger"
 			elseif state == "Lifetime" and o.Lifetime then
-				words, long, glyph = o.Lifetime, "Key: " .. o.Lifetime, "infinity"
+				words, long, glyph = Extra.Say(o.Lifetime), Extra.Say("Key: {1}", Extra.Say(o.Lifetime)), "infinity"
 			elseif state == "Active" and o.Active then
-				words, long, glyph = o.Active, "Key: " .. o.Active, "key"
+				words, long, glyph = Extra.Say(o.Active), Extra.Say("Key: {1}", Extra.Say(o.Active)), "key"
 			end
 			if words then pill:Set(mine, words, tone, o.Icon or glyph, long) else pill:Hide(mine) end
 		end
@@ -9568,7 +10285,7 @@ function Extra.KeyPollFail(win, ks, o, say, alive)
 	end
 	if o.Grace > 0 then
 		Library:Notify({
-			Title = "Your key", Content = say .. " This " .. (o.Action == "close" and "closes" or "locks") .. " in `" .. Extra.ClockText(o.Grace) .. "`.",
+			Title = "Your key", Content = Extra.Say(say) .. " " .. Extra.Say(o.Action == "close" and "This closes in `{1}`." or "This locks in `{1}`.", Extra.ClockText(o.Grace)),
 			Type = "warning", Icon = "key", Duration = math.min(o.Grace, 12),
 		})
 		task.wait(o.Grace)
@@ -10135,7 +10852,7 @@ function Extra.TimePill(win, titleRow, header, line)
 		elseif own ~= nil then
 			out = tostring(own):gsub("{time}", function() return api.Text end)
 		end
-		local wide = #out * api.Look.Size * 0.62 + (kind == "plain" and 4 or 32)
+		local wide = (utf8.len(out) or #out) * api.Look.Size * 0.62 + (kind == "plain" and 4 or 32)
 		if wide > api.Room and api.Low then out = api.Text end
 		if text.Text ~= out then text.Text = out end
 	end
@@ -10298,7 +11015,7 @@ function Extra.KeyTimeBox(win, card, order, o)
 		local c = resolveColor(color)
 		c = typeof(c) == "Color3" and c or Theme.Text
 		if first then Snap(tone, { C = c }) else Spring(tone, { C = c }, Presets.Smooth) end
-		rows["Time left"].Text = now == "Over" and "Ended" or now == "Left" and Extra.ClockText(left) or now == "Lifetime" and (o.Lifetime or "Lifetime") or o.Active or "Active"
+		rows["Time left"].Text = Extra.Say(now == "Over" and "Ended" or now == "Left" and Extra.ClockText(left) or now == "Lifetime" and (o.Lifetime or "Lifetime") or o.Active or "Active")
 		if rows.Ends then
 			rows.Ends.Text = win.KeyInfo.Expires and Extra.DateText(win.KeyInfo.Expires):gsub("^%l", string.upper) or ""
 		end
@@ -10388,7 +11105,7 @@ function Extra.KeyButton(win, header, ks, texts, onWidth)
 	end
 	local function timeText()
 		local kind, left = Extra.KeyClock(win)
-		return kind == "Left" and Extra.ClockText(left) or kind == "Lifetime" and "Lifetime" or kind == "Over" and "Ended" or "Active"
+		return Extra.Say(kind == "Left" and Extra.ClockText(left) or kind == "Lifetime" and "Lifetime" or kind == "Over" and "Ended" or "Active")
 	end
 	local function planOf()
 		local list = win._plans
@@ -10448,9 +11165,9 @@ function Extra.KeyButton(win, header, ks, texts, onWidth)
 		end
 		if v == nil or v == false or v == "" then return nil end
 		local left = timeText()
-		local out = tostring(v):gsub("{(%a+)}", function(key)
+		local out = Extra.Say(tostring(v)):gsub("{(%a+)}", function(key)
 			key = key:lower()
-			if key == "plan" then return name or "Premium" end
+			if key == "plan" then return name or Extra.Say("Premium") end
 			if key == "time" then return left end
 			return nil
 		end)
@@ -10466,10 +11183,10 @@ function Extra.KeyButton(win, header, ks, texts, onWidth)
 		if s.Tooltip == false then return "" end
 		if s.Tooltip ~= nil then return tostring(s.Tooltip) end
 		local open = s.Click == nil or tostring(s.Click):lower() == "key"
-		if state ~= "Key" then return (state == "Trial" and "You're on a free trial." or "You have no active key.") .. (open and " Click to enter one." or "") end
+		if state ~= "Key" then return Extra.Say(state == "Trial" and "You're on a free trial." or "You have no active key.") .. (open and " " .. Extra.Say("Click to enter one.") or "") end
 		local kind, rest = Extra.KeyClock(win)
-		local left = kind == "Left" and Extra.ClockText(rest) .. " left" or kind == "Lifetime" and "never ends" or nil
-		return "Key active" .. (name and ": " .. name or "") .. (left and (name and ", " or ": ") .. left or "")
+		local left = kind == "Left" and Extra.Say("{1} left", Extra.ClockText(rest)) or kind == "Lifetime" and Extra.Say("never ends") or nil
+		return Extra.Say("Key active") .. (name and ": " .. name or "") .. (left and (name and ", " or ": ") .. left or "")
 	end
 
 	local function dress(state, plan, name)
@@ -10830,14 +11547,15 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 3, Parent = card,
 	}), "Headings", "Title", ks.TitleColor)
 	local function noteText()
-		if active then return "Premium features are unlocked." end
-		if win._keyOver and not win._trial then return win._keyOver .. " Enter a new one to keep using " .. tostring(win.Title or "this script") .. "." end
-		local more = ks.Note or ks.Required == false and "Enter a key to unlock premium features."
-			or "Enter a key to keep using " .. tostring(win.Title or "this script") .. "."
-		if win._trial then return Extra.TimeText(win._trial.Ends - os.clock()) .. " left. " .. more end
-		if trial and trial.State == "over" then return trial.Ended .. " " .. more end
-		return ks.Note or onSkip and "Enter a key to unlock premium features, or skip and look around first."
-			or ks.Required == false and more or "Enter your key to use " .. tostring(win.Title or "this script") .. "."
+		if active then return Extra.Say("Premium features are unlocked.") end
+		local name = win.Title and tostring(win.Title) or Extra.Say("this script")
+		if win._keyOver and not win._trial then return Extra.Say(win._keyOver) .. " " .. Extra.Say("Enter a new one to keep using {1}.", name) end
+		local more = ks.Note and Extra.Say(ks.Note) or ks.Required == false and Extra.Say("Enter a key to unlock premium features.")
+			or Extra.Say("Enter a key to keep using {1}.", name)
+		if win._trial then return Extra.Say("{1} left.", Extra.TimeText(win._trial.Ends - os.clock())) .. " " .. more end
+		if trial and trial.State == "over" then return Extra.Say(trial.Ended) .. " " .. more end
+		return ks.Note and Extra.Say(ks.Note) or onSkip and Extra.Say("Enter a key to unlock premium features, or skip and look around first.")
+			or ks.Required == false and more or Extra.Say("Enter your key to use {1}.", name)
 	end
 	local note = New("TextLabel", {
 		Text = noteText(), TextSize = 13, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
@@ -10861,7 +11579,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	Corner(field, 10)
 	local fieldStroke = New("UIStroke", { Thickness = 1, Transparency = 0.3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Theme.Stroke, Parent = field })
 	local box = New("TextBox", {
-		Text = active and (win.KeyFree and "No key needed" or maskKey(win.Key)) or "", PlaceholderText = ks.Placeholder or "Paste your key here",
+		Text = active and (win.KeyFree and Extra.Say("No key needed") or maskKey(win.Key)) or "", PlaceholderText = ks.Placeholder or "Paste your key here",
 		FontFace = Fonts.Mono, TextSize = 13, ClearTextOnFocus = false, TextEditable = not active,
 		Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(14, 0), TextXAlignment = Enum.TextXAlignment.Left,
 		Bind = { PlaceholderColor3 = "SubText" }, Parent = field,
@@ -10872,7 +11590,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 		TextColor3 = Theme.SubText, LayoutOrder = 6, Parent = card,
 	})
 	local function setStatus(text, kind)
-		status.Text = text or ""
+		status.Text = Extra.Say(text or "")
 		status.TextColor3 = kind == "bad" and Theme.Danger or kind == "good" and Theme.Success or Theme.SubText
 		shell.RefitSoon()
 	end
@@ -10889,7 +11607,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	local again = trial and (trial.State == "on" or trial.From and trial.State == "down")
 	local fetch = trial and trial.From and not again and trial.Linker or nil
 	if trial and not win._trial and trial.State ~= "over" and trial.State ~= "used" and (fetch or again or not trial.From) then
-		tryBtn, tryLbl = KeyButton(card, again and "Continue free trial" or trial.Button, false, UDim2.new(1, 0, 0, 38), 8)
+		tryBtn, tryLbl = KeyButton(card, again and "Continue free trial" or trial.Button or Extra.Say("Try it free for {1}", Extra.TimeText(trial.Length)), false, UDim2.new(1, 0, 0, 38), 8)
 	end
 
 	if onSkip then
@@ -10907,7 +11625,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 	if win._log and not win._log.Quiet and not active then
 		win._log.Told = true
 		New("TextLabel", {
-			Text = win._log.Notice, TextSize = 11, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+			Text = Extra.NoticeText(win._log, Extra.Say), TextSize = 11, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
 			Bind = { TextColor3 = "SubText" }, LayoutOrder = 10, Parent = card,
 		})
 	end
@@ -10926,7 +11644,7 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 			Spawn(function()
 				while card.Parent and not wait.done do task.wait() end
 				task.wait()
-				if not card.Parent or win.KeyValid or status.Text ~= say then return end
+				if not card.Parent or win.KeyValid or status.Text ~= Extra.Say(say) then return end
 				if win._past and box.Text == "" then tell(win._past) else setStatus("") end
 			end)
 		end
@@ -10940,20 +11658,20 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 			while card.Parent and not active do
 				local rest = Extra.KeyWait(ks)
 				if rest <= 0 then break end
-				okLbl.Text = "Wait " .. string.format("%.0f", math.ceil(rest)) .. "s"
+				okLbl.Text = Extra.Say("Wait {1}s", string.format("%.0f", math.ceil(rest)))
 				task.wait(0.2)
 			end
 			held = false
 			if not card.Parent or active then return end
-			okLbl.Text = "Unlock"
-			if status.Text == TOO_MANY then setStatus("You can try again now.") end
+			okLbl.Text = Extra.Say("Unlock")
+			if status.Text == Extra.Say(TOO_MANY) then setStatus("You can try again now.") end
 		end)
 	end
 	local function submit()
 		if busy or active or held then return end
 		busy = true
 		setStatus("Checking key...")
-		okLbl.Text = "Checking..."
+		okLbl.Text = Extra.Say("Checking...")
 		local typed = past and past.Key and box.Text == maskKey(past.Key) and past.Key or box.Text
 		Spawn(function()
 			local try, say, down = Extra.TrialKey(ks, typed)
@@ -10974,14 +11692,14 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 			if not card.Parent then return end
 			if ok then
 				active = true
-				okLbl.Text = "Unlocked"
+				okLbl.Text = Extra.Say("Unlocked")
 				setStatus(type(msg) == "string" and msg or "Key accepted. Welcome in!", "good")
 				paintTile()
 				Snap(tileScale, { Scale = 1.14 })
 				Spring(tileScale, { Scale = 1 }, Presets.Pop)
 				if try then win:_acceptKey(nil, false, trial) else win:_acceptKey(not free and trimKey(typed) or nil) end
 			elseif not win:_shut() then
-				okLbl.Text = "Unlock"
+				okLbl.Text = Extra.Say("Unlock")
 				setStatus(msg, "bad")
 				if wrong then Extra.KeyWrong(ks) end
 				hold()
@@ -11021,13 +11739,13 @@ local function KeyPanel(parent, win, ks, onClose, onSkip, floating)
 			end
 			busy = true
 			local was = tryLbl.Text
-			tryLbl.Text = "Starting..."
+			tryLbl.Text = Extra.Say("Starting...")
 			setStatus("")
 			Spawn(function()
 				local on = Extra.TrialAsk(ks, true)
 				if not card.Parent then return end
 				if on then
-					tryLbl.Text = "Started"
+					tryLbl.Text = Extra.Say("Started")
 					setStatus("Your free trial is on. Have fun!", "good")
 					win:_acceptKey(nil, false, trial)
 					return
@@ -11476,15 +12194,15 @@ local function ExecutorPanel(parent, win, onClose, gate, onAnyway)
 	local exName = ex.Name == "Unknown" and "Unknown executor" or ex.Name
 	local message = info.Text
 	if gate then
-		local who, it = tostring(win.Title or "This script"), ex.Name == "Unknown" and "your executor" or ex.Name
+		local who, it = win.Title and tostring(win.Title) or Extra.Say("This script"), ex.Name == "Unknown" and Extra.Say("your executor") or ex.Name
 		if gate.Text ~= nil then
 			message = tostring(gate.Text)
 		elseif onAnyway then
-			message = who .. (lacking and " needs something " .. it .. " doesn't have." or " doesn't support " .. it .. ".")
-				.. " You can still load it, but parts of it won't work."
+			message = Extra.Say(lacking and "{1} needs something {2} doesn't have." or "{1} doesn't support {2}.", who, it)
+				.. " " .. Extra.Say("You can still load it, but parts of it won't work.")
 		else
-			message = who .. (lacking and " needs something " .. it .. " doesn't have, so it can't run here." or " doesn't work on " .. it .. ".")
-				.. " Try a different executor."
+			message = Extra.Say(lacking and "{1} needs something {2} doesn't have, so it can't run here." or "{1} doesn't work on {2}.", who, it)
+				.. " " .. Extra.Say("Try a different executor.")
 		end
 	end
 	local top = InfoTop(card, 2, info.Icon, info.Color, gate and tostring(gate.Title or "Executor not supported") or exName)
@@ -11667,8 +12385,8 @@ local function ExecutorPanel(parent, win, onClose, gate, onAnyway)
 			local shown = false
 			get.MouseButton1Click:Connect(Tap(Guard(function()
 				if copyText(link) then
-					getLbl.Text = "Link copied"
-					Delay(2, function() if getLbl.Parent then getLbl.Text = text end end)
+					getLbl.Text = Extra.Say("Link copied")
+					Delay(2, function() if getLbl.Parent then getLbl.Text = Extra.Say(text) end end)
 				elseif not shown then
 					shown = true
 					New("TextLabel", {
@@ -11714,10 +12432,10 @@ end
 local function CloseAskPanel(parent, win, onClose, hint, onMinimize, onDestroy)
 	local shell = PanelShell(parent, win, onClose, false, 340)
 	local card = shell.Card
-	InfoTop(card, 1, "power", "Danger", "Close " .. tostring(win.Title) .. "?")
-	local text = hint and ("Minimize hides the menu and keeps your script running. " .. hint .. "\n\n") or ""
+	InfoTop(card, 1, "power", "Danger", Extra.Say("Close {1}?", win.Title))
+	local text = hint and (Extra.Say("Minimize hides the menu and keeps your script running.") .. " " .. hint .. "\n\n") or ""
 	New("TextLabel", {
-		Text = text .. "Close removes the menu for good. To get it back you'll have to run the script again.",
+		Text = text .. Extra.Say("Close removes the menu for good. To get it back you'll have to run the script again."),
 		TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, LineHeight = 1.15,
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Bind = { TextColor3 = "SubText" },
 		LayoutOrder = 2, Parent = card,
@@ -11783,9 +12501,9 @@ function Extra.BlockedPanel(parent, win, log, onClose)
 		if old.Oldest then fact("Oldest that works", old.Oldest, 2) end
 	elseif log.Ends then
 		local function text()
-			if log.Ends == 0 then return "Permanent" end
+			if log.Ends == 0 then return Extra.Say("Permanent") end
 			local rest = log.Ends - os.clock()
-			return rest > 0 and Extra.TimeText(rest) or "Over. Run the script again."
+			return rest > 0 and Extra.TimeText(rest) or Extra.Say("Over. Run the script again.")
 		end
 		local _, label = fact(log.Ends == 0 and "Length" or "Time left", text(), 1)
 		if log.Ends > 0 then
@@ -11804,7 +12522,7 @@ function Extra.BlockedPanel(parent, win, log, onClose)
 		local copy, word = KeyButton(row, "Copy", false, UDim2.fromOffset(52, 24), 1)
 		copy.AnchorPoint, copy.Position = Vector2.new(1, 0.5), UDim2.fromScale(1, 0.5)
 		word.TextSize = 12
-		copy.MouseButton1Click:Connect(Tap(Guard(function() word.Text = copyText(log.Id) and "Copied" or "No copy" end)))
+		copy.MouseButton1Click:Connect(Tap(Guard(function() word.Text = Extra.Say(copyText(log.Id) and "Copied" or "No copy") end)))
 	end
 
 	local appeal = log.Appeal
@@ -11837,9 +12555,9 @@ function Extra.BlockedPanel(parent, win, log, onClose)
 		icon.Holder.LayoutOrder, icon.Holder.ZIndex = 1, 3
 		word.AutomaticSize, word.Size, word.LayoutOrder, word.Parent = Enum.AutomaticSize.X, UDim2.fromScale(0, 1), 2, middle
 		go.MouseButton1Click:Connect(Tap(Guard(function()
-			word.Text = copyText(appeal.Link) and "Copied" or "Can't copy here"
+			word.Text = Extra.Say(copyText(appeal.Link) and "Copied" or "Can't copy here")
 			Delay(1.6, function()
-				if word.Parent then word.Text = words end
+				if word.Parent then word.Text = Extra.Say(words) end
 			end)
 		end)))
 	end
@@ -11884,7 +12602,7 @@ local function GamePanel(parent, win, g, names, onClose, onAnyway)
 	local tones = { "Accent", "Accent2", "Success", "Warning" }
 	local canLoad = g.LoadAnyway ~= false
 	local tone = canLoad and "Warning" or "Danger"
-	local who = tostring(win.Title or "This script")
+	local who = win.Title and tostring(win.Title) or Extra.Say("This script")
 	local shell = PanelShell(parent, win, onClose, true, 350)
 	local card = shell.Card
 	local tall = parent.AbsoluteSize.Y
@@ -11996,13 +12714,13 @@ local function GamePanel(parent, win, g, names, onClose, onAnyway)
 	if g.Note then
 		message = tostring(g.Note)
 	elseif canLoad then
-		message = who .. " doesn't support this game yet. You can still load it, but some features may not work."
+		message = Extra.Say("{1} doesn't support this game yet. You can still load it, but some features may not work.", who)
 	elseif #names > 0 then
-		message = who .. " only works in the games below. Join one of them and run it again."
+		message = Extra.Say("{1} only works in the games below. Join one of them and run it again.", who)
 	elseif g.Link then
-		message = who .. " only works in certain games. Copy the link to see which ones, then run it again there."
+		message = Extra.Say("{1} only works in certain games. Copy the link to see which ones, then run it again there.", who)
 	else
-		message = who .. " only works in certain games, and this isn't one of them."
+		message = Extra.Say("{1} only works in certain games, and this isn't one of them.", who)
 	end
 	New("TextLabel", {
 		Text = message, TextSize = 13, TextWrapped = true, LineHeight = 1.15, Size = UDim2.new(1, 0, 0, 0),
@@ -12043,7 +12761,7 @@ local function GamePanel(parent, win, g, names, onClose, onAnyway)
 			if #names > shown then chip("+" .. (#names - shown) .. " more", shown + 1, true) end
 		else
 			New("TextLabel", {
-				Text = #names .. " GAMES", FontFace = Fonts.Mono, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right,
+				Text = Extra.Say("{1} GAMES", #names), FontFace = Fonts.Mono, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right,
 				Size = UDim2.fromScale(1, 1), Bind = { TextColor3 = "Muted" }, Parent = cap,
 			})
 			local ROW = 30
@@ -12060,7 +12778,7 @@ local function GamePanel(parent, win, g, names, onClose, onAnyway)
 				glass.Holder.AnchorPoint = Vector2.new(0, 0.5)
 				glass.Holder.Position = UDim2.new(0, 10, 0.5, 0)
 				query = New("TextBox", {
-					Text = "", PlaceholderText = "Search " .. #names .. " games", TextSize = 12, ClearTextOnFocus = false,
+					Text = "", PlaceholderText = Extra.Say("Search {1} games", #names), TextSize = 12, ClearTextOnFocus = false,
 					TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -38, 1, 0),
 					Bind = { PlaceholderColor3 = "Muted" }, Parent = field,
 				})
@@ -12154,8 +12872,8 @@ local function GamePanel(parent, win, g, names, onClose, onAnyway)
 		local shownLink
 		get.MouseButton1Click:Connect(Tap(Guard(function()
 			if copyText(g.Link) then
-				getLbl.Text = "Link copied"
-				Delay(2, function() if getLbl.Parent then getLbl.Text = "Copy games link" end end)
+				getLbl.Text = Extra.Say("Link copied")
+				Delay(2, function() if getLbl.Parent then getLbl.Text = Extra.Say("Copy games link") end end)
 			elseif not shownLink then
 				shownLink = New("TextLabel", {
 					Text = tostring(g.Link), FontFace = Fonts.Mono, TextSize = 11, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0),
@@ -12187,17 +12905,17 @@ local function GamePanel(parent, win, g, names, onClose, onAnyway)
 		b.MouseButton1Click:Connect(Tap(Guard(function() onClick(l, tint) end)))
 	end
 	local function copied(l, tint, text, back)
-		l.Text = text
+		l.Text = Extra.Say(text)
 		Snap(tint, { C = Theme.Success })
 		Spring(tint, { C = Theme.SubText }, Presets.Gentle)
-		Delay(2, function() if l.Parent then l.Text = back end end)
+		Delay(2, function() if l.Parent then l.Text = Extra.Say(back) end end)
 	end
 	if canLoad and g.Link then
 		footLink("Copy the supported games link", "link", 9, function(l, tint)
 			if copyText(g.Link) then copied(l, tint, "Link copied to your clipboard", "Copy the supported games link") else l.Text = tostring(g.Link) end
 		end)
 	end
-	local idText = "Place ID " .. tostring(game.PlaceId)
+	local idText = Extra.Say("Place ID {1}", game.PlaceId)
 	footLink(idText, "copy", 10, function(l, tint)
 		if copyText(game.PlaceId) then copied(l, tint, "Place ID copied", idText) end
 	end)
@@ -12293,7 +13011,7 @@ local function PlanPanel(parent, win, onClose)
 
 	local shell = PanelShell(parent, win, onClose, false, 380)
 	local card = shell.Card
-	local top = InfoTop(card, 2, plan.Icon, plan.Color, plan.Name .. " plan")
+	local top = InfoTop(card, 2, plan.Icon, plan.Color, Extra.Say("{1} plan", plan.Name))
 	New("TextLabel", {
 		Text = "Your current plan", TextSize = 12, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1),
 		LayoutOrder = 1, Bind = { TextColor3 = "SubText" }, Parent = top.Sub,
@@ -12323,7 +13041,7 @@ local function PlanPanel(parent, win, onClose)
 				Spring(r.stroke, { Transparency = st }, Presets.Smooth)
 			end
 		end
-		if upLbl and target then upLbl.Text = "Upgrade to " .. plans[target].Name end
+		if upLbl and target then upLbl.Text = Extra.Say("Upgrade to {1}", plans[target].Name) end
 	end
 	for i, p in ipairs(plans) do
 		local row = New("TextButton", {
@@ -12403,7 +13121,7 @@ local function PlanPanel(parent, win, onClose)
 			if type(link) == "string" and link ~= "" then
 				status.Visible = true
 				if copyText(link) then
-					status.Text = "Upgrade link copied. Open it in your browser to get " .. to.Name .. "."
+					status.Text = Extra.Say("Upgrade link copied. Open it in your browser to get {1}.", to.Name)
 					status.TextColor3 = Theme.Success
 				else
 					status.Text = link
@@ -12780,6 +13498,13 @@ function Library:Notify(o)
 	if Extra.Stopped then return { Dismiss = function() end } end
 	if type(o) == "string" then o = { Content = o } end
 	if type(o) ~= "table" then o = {} end
+	if Library._words then
+		local said = {}
+		for k, v in pairs(o) do said[k] = v end
+		if type(o.Title) == "string" then said.Title = Extra.Say(o.Title) end
+		if type(o.Content) == "string" then said.Content = Extra.Say(o.Content) end
+		o = said
+	end
 	local toasts, rules = Extra.Toasts, Settings.Notifications
 	local same = table.concat({ string.lower(tostring(o.Type or "info")), tostring(o.Title), tostring(o.Content), tostring(o.Icon), tostring(o.RichText) }, "\0")
 	if rules.Merge ~= false then
@@ -13052,7 +13777,7 @@ function Extra.ShowToast(item)
 	local pip = New("Frame", { Size = UDim2.fromOffset(4, 4), BackgroundColor3 = light, LayoutOrder = 1, Parent = chip })
 	Corner(pip, "full")
 	New("TextLabel", {
-		Text = string.upper(kind), FontFace = Fonts.Mono, TextSize = 10, AutomaticSize = Enum.AutomaticSize.X,
+		Text = Extra.Upper(Extra.Say(kind:gsub("^%l", string.upper))), FontFace = Fonts.Mono, TextSize = 10, AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromOffset(0, 18), TextColor3 = light, LayoutOrder = 2, Parent = chip,
 	})
 
@@ -13132,7 +13857,7 @@ local function WelcomeToast(title, keyName, buttonName, icon)
 	})
 	List(text, 4)
 	New("TextLabel", {
-		Text = 'Welcome to <font color="#' .. accent:Lerp(WHITE, 0.35):ToHex() .. '">' .. string.upper(title) .. "</font>",
+		Text = Extra.Say("Welcome to {1}", '<font color="#' .. accent:Lerp(WHITE, 0.35):ToHex() .. '">' .. string.upper(title) .. "</font>"),
 		RichText = true, FontFace = Fonts.Heavy, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left,
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, LayoutOrder = 1, Parent = text,
 	})
@@ -13243,6 +13968,7 @@ end
 
 function Library:Configure(c)
 	if type(c) ~= "table" then return self end
+	if c.ConfigServer ~= nil then Extra.ShareAt = c.ConfigServer end
 	if c.Theme ~= nil then self:SetTheme(c.Theme) end
 	for _, k in ipairs({ "AnimationSpeed", "Roundness", "TextScale" }) do
 		local n = tonumber(c[k])
@@ -15667,8 +16393,9 @@ function Extra.Search(win, ui)
 	end
 
 	local function rank(e, q, words)
-		local name = string.lower(e.Name)
-		local where = string.lower((e.Section and e.Section.Name or "") .. " " .. e.Tab.Name)
+		local name = Extra.Lower(Extra.Say(e.Name))
+		local where = Extra.Lower(Extra.Say(e.Section and e.Section.Name or "") .. " " .. Extra.Say(e.Tab.Name))
+		if Library._words then where = where .. " " .. string.lower(e.Name .. " " .. (e.Section and e.Section.Name or "") .. " " .. e.Tab.Name) end
 		local inName = true
 		for _, w in ipairs(words) do
 			local n = string.find(name, w, 1, true) ~= nil
@@ -15733,7 +16460,7 @@ function Extra.Search(win, ui)
 		local paint = Extra.TabIcon(tile, e.Tab, 15, Theme.SubText)
 		local locked = e.Type == "Tab" and e.Tab._lock ~= nil or (e.Obj and e.Obj.IsLocked and e.Obj:IsLocked())
 		New("TextLabel", {
-			Text = Extra.Match(e.Name, q), RichText = true, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
+			Text = Extra.Match(Extra.Say(e.Name), q), RichText = true, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 7), Size = UDim2.new(1, -124, 0, 17), Parent = r,
 		})
 		local path = New("Frame", {
@@ -15741,8 +16468,8 @@ function Extra.Search(win, ui)
 		})
 		List(path, 4, true).VerticalAlignment = Enum.VerticalAlignment.Center
 		local function bit(text, order)
-			text = tostring(text)
-			if #text > 26 then text = text:sub(1, 24) .. "..." end
+			text = Extra.Say(tostring(text))
+			if #text > 26 then text = Extra.Cut(text, 24) .. "..." end
 			New("TextLabel", {
 				Text = text, TextSize = 11, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = order,
 				Bind = { TextColor3 = "Muted" }, Parent = path,
@@ -15786,7 +16513,7 @@ function Extra.Search(win, ui)
 	end
 
 	local function refresh()
-		local q = string.lower(box.Text):match("^%s*(.-)%s*$")
+		local q = Extra.Lower(box.Text):match("^%s*(.-)%s*$")
 		clear()
 		if q == "" then
 			setShowing(false)
@@ -15805,14 +16532,14 @@ function Extra.Search(win, ui)
 			return a.n < b.n
 		end)
 		if #hits == 0 then
-			note.Text = "NO MATCHES"
-			emptyTitle.Text = 'Nothing matches "' .. box.Text:match("^%s*(.-)%s*$") .. '"'
+			note.Text = Extra.Say("NO MATCHES")
+			emptyTitle.Text = Extra.Say('Nothing matches "{1}"', box.Text:match("^%s*(.-)%s*$"))
 			results.Visible = false
 			Extra.Appear(empty, emptyFade, true)
 			return
 		end
 		Extra.Appear(empty, emptyFade, false, true)
-		note.Text = #hits == 1 and "1 RESULT" or (#hits .. " RESULTS")
+		note.Text = #hits == 1 and Extra.Say("1 RESULT") or Extra.Say("{1} RESULTS", #hits)
 		results.CanvasPosition = Vector2.new()
 		results.Visible = true
 		best = hits[1].e
@@ -15838,7 +16565,7 @@ function Extra.Search(win, ui)
 		bar.Visible = true
 		box.Text = ""
 		local n = #pool()
-		box.PlaceholderText = "Search " .. n .. (n == 1 and " option" or " options")
+		box.PlaceholderText = Extra.Say(n == 1 and "Search {1} option" or "Search {1} options", n)
 		if top then
 			barLook(true)
 			if not typing then box:CaptureFocus() end
@@ -15864,7 +16591,7 @@ function Extra.Search(win, ui)
 		setShowing(false)
 		box:ReleaseFocus()
 		if top then
-			box.Text, box.PlaceholderText = "", "Search"
+			box.Text, box.PlaceholderText = "", Extra.Say("Search")
 			barLook(false)
 			return
 		end
@@ -15979,6 +16706,7 @@ function Extra.Configs(tab, co)
 	sec._nyxOwn = true
 	local card = sec.Card
 	local canSave = type(writefile) == "function" and type(readfile) == "function"
+	local canShare, busy = co.Share ~= false, false
 
 	local top = Row(sec, 40)
 	local field = New("Frame", {
@@ -15991,8 +16719,8 @@ function Extra.Configs(tab, co)
 	pen.Holder.AnchorPoint = Vector2.new(0, 0.5)
 	pen.Holder.Position = UDim2.new(0, 8, 0.5, 0)
 	local nameBox = New("TextBox", {
-		Text = "", PlaceholderText = canSave and "Config name" or "Saving isn't available", ClearTextOnFocus = false, TextSize = 13,
-		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, TextEditable = canSave,
+		Text = "", PlaceholderText = canShare and (canSave and "Config name or code" or "Config code") or canSave and "Config name" or "Saving isn't available", ClearTextOnFocus = false, TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, TextEditable = canSave or canShare,
 		Position = UDim2.fromOffset(28, 0), Size = UDim2.new(1, -34, 1, 0), Bind = { PlaceholderColor3 = "Muted" }, Parent = field,
 	})
 	local saveBtn, saveText = KeyButton(top, "Save", true, UDim2.fromOffset(76, 28))
@@ -16064,7 +16792,7 @@ function Extra.Configs(tab, co)
 	local function sync()
 		local name = Extra.Clean(nameBox.Text)
 		local hit = name ~= "" and find(name)
-		if saveText then saveText.Text = hit and "Update" or "Save" end
+		if saveText then saveText.Text = Extra.Say(hit and "Update" or canShare and Extra.CodeOf(nameBox.Text) and "Load" or "Save") end
 		for _, it in ipairs(items) do
 			local on = hit ~= nil and hit == it.name
 			Spring(it.stroke, { Transparency = on and 0.25 or (it.auto and 0.5 or 0.8) }, Presets.Smooth)
@@ -16074,6 +16802,46 @@ function Extra.Configs(tab, co)
 
 	local function say(title, text, kind, icon)
 		Library:Notify({ Title = title, Content = text, Type = kind or "success", Icon = icon, Duration = 3 })
+	end
+
+	local function share(name, t)
+		if busy then return end
+		busy, t.on = true, true
+		t.paint()
+		local code, why = Library:ShareConfig(name)
+		busy, t.on = false, false
+		t.paint()
+		if not code then
+			say("Couldn't share", "`" .. name .. "`: " .. tostring(why) .. ".", "error")
+			return
+		end
+		local long, copy = #code > 12, setclipboard or toclipboard
+		local copied = type(copy) == "function" and pcall(copy, code)
+		if not copied then nameBox.Text = code end
+		if long then
+			say("Config copied", copied and "Send it to a friend. They paste it where the config name goes." or "The code is where the config name goes. Copy it from there.", "success", "share-2")
+		else
+			say(code, (copied and Extra.Say("The code is copied.") .. " " or "") .. Extra.Say("Whoever types it where the config name goes gets these settings."), "success", "share-2")
+		end
+	end
+	local function fetch(code)
+		if busy then return end
+		busy = true
+		if saveText then saveText.Text = "..." end
+		local ok, name = Library:LoadShared(code)
+		busy = false
+		if ok then
+			local new, n = name, 2
+			names = Library:ListConfigs()
+			while find(new) do new, n = Extra.Clean(name:sub(1, 36) .. " " .. n), n + 1 end
+			local kept = canSave and Library:SaveConfig(new) or false
+			nameBox.Text = ""
+			say("Config loaded", kept and Extra.Say("It's in your list as `{1}`.", new) or Extra.Say("`{1}` is loaded.", name), "success", "folder-open")
+			refresh()
+		else
+			say("Couldn't load", Extra.Say((tostring(name):gsub("^%l", string.upper)) .. "."), "error")
+			sync()
+		end
 	end
 
 	local function item(name, i, auto)
@@ -16092,7 +16860,7 @@ function Extra.Configs(tab, co)
 		react(r, function() ic:Paint(auto and Theme.Accent:Lerp(WHITE, 0.2) or Theme.Muted) end)
 		local lbl = New("TextLabel", {
 			Text = name, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-			Position = UDim2.fromOffset(31, 0), Size = UDim2.new(1, -118, 1, 0), Parent = r,
+			Position = UDim2.fromOffset(31, 0), Size = UDim2.new(1, canShare and -144 or -118, 1, 0), Parent = r,
 		})
 		local tools = New("Frame", {
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), AnchorPoint = Vector2.new(1, 0),
@@ -16103,7 +16871,11 @@ function Extra.Configs(tab, co)
 		star.on = auto
 		star.paint()
 		local load = tool(tools, "download", 2, "Accent")
-		local del = tool(tools, "trash-2", 3, "Danger")
+		if canShare then
+			local give = tool(tools, "share-2", 3, "Accent")
+			give.button.MouseButton1Click:Connect(Tap(Guard(function() share(name, give) end)))
+		end
+		local del = tool(tools, "trash-2", 4, "Danger")
 		local it = { name = name, row = r, stroke = stroke, auto = auto }
 
 		OnHover(r, function() Spring(r, { BackgroundTransparency = 0 }, Presets.Smooth) end,
@@ -16119,7 +16891,7 @@ function Extra.Configs(tab, co)
 		load.button.MouseButton1Click:Connect(Tap(Guard(function()
 			local ok, err = Library:LoadConfig(name)
 			if ok then
-				say("Config loaded", "`" .. name .. "` is loaded.", "success", "folder-open")
+				say("Config loaded", Extra.Say("`{1}` is loaded.", name), "success", "folder-open")
 			else
 				say("Couldn't load", "`" .. name .. "`: " .. tostring(err) .. ".", "error")
 			end
@@ -16130,7 +16902,7 @@ function Extra.Configs(tab, co)
 				armed = os.clock()
 				del.warn = true
 				del.paint()
-				lbl.Text = IS_TOUCH and "Tap again to delete" or "Click again to delete"
+				lbl.Text = Extra.Say(IS_TOUCH and "Tap again to delete" or "Click again to delete")
 				lbl.TextColor3 = Theme.Danger:Lerp(WHITE, 0.25)
 				Delay(2.5, function()
 					if r.Parent and os.clock() - armed >= 2.4 then
@@ -16144,7 +16916,7 @@ function Extra.Configs(tab, co)
 			end
 			armed = 0
 			Library:DeleteConfig(name)
-			say("Config deleted", "`" .. name .. "` is gone.", "info", "trash-2")
+			say("Config deleted", Extra.Say("`{1}` is gone.", name), "info", "trash-2")
 			refresh()
 		end)))
 		items[#items + 1] = it
@@ -16167,16 +16939,21 @@ function Extra.Configs(tab, co)
 		end
 		local hex = Theme.Accent:Lerp(WHITE, 0.35):ToHex()
 		if not canSave then
-			foot.Text = "Configs need an executor with writefile and readfile."
+			foot.Text = Extra.Say("Configs need an executor with writefile and readfile.")
 		elseif auto then
-			foot.Text = '<font color="#' .. hex .. '">' .. auto:gsub("&", "&amp;"):gsub("<", "&lt;") .. "</font> loads every time the script starts."
+			foot.Text = Extra.Say("{1} loads every time the script starts.", '<font color="#' .. hex .. '">' .. auto:gsub("&", "&amp;"):gsub("<", "&lt;") .. "</font>")
 		else
-			foot.Text = (IS_TOUCH and "Tap" or "Click") .. " the star on a config to load it every time the script starts."
+			foot.Text = Extra.Say(IS_TOUCH and "Tap the star on a config to load it every time the script starts." or "Click the star on a config to load it every time the script starts.")
 		end
 		sync()
 	end
 
 	local function save()
+		local code = canShare and not find(Extra.Clean(nameBox.Text)) and Extra.CodeOf(nameBox.Text)
+		if code then
+			fetch(code)
+			return
+		end
 		if not canSave then return end
 		local name = Extra.Clean(nameBox.Text)
 		if name == "" then
@@ -16189,7 +16966,7 @@ function Extra.Configs(tab, co)
 		local existed = find(name)
 		local ok, err = Library:SaveConfig(existed or name)
 		if ok then
-			say(existed and "Config updated" or "Config saved", "`" .. (existed or name) .. "` is saved.", "success", "save")
+			say(existed and "Config updated" or "Config saved", Extra.Say("`{1}` is saved.", existed or name), "success", "save")
 		else
 			say("Couldn't save", tostring(err) .. ".", "error")
 		end
@@ -16222,7 +16999,7 @@ function Extra.Configs(tab, co)
 					while not win.Visible and not win.Destroyed and os.clock() - t0 < 20 do task.wait(0.25) end
 					if win.Visible then
 						task.wait(1.6)
-						say("Config loaded", "`" .. auto .. "` was loaded for you.", "success", "folder-open")
+						say("Config loaded", Extra.Say("`{1}` was loaded for you.", auto), "success", "folder-open")
 					end
 				end)
 			end)
@@ -17037,7 +17814,7 @@ function Extra.Changelog(win, c)
 		if win.Destroyed or not ready() then return end
 		remember()
 		win:Dialog({
-			Title = c.Title or ("What's new in " .. version),
+			Title = c.Title or Extra.Say("What's new in {1}", version),
 			Subtitle = c.Subtitle,
 			Icon = c.Icon or "sparkles",
 			Content = c.Note,
@@ -17189,6 +17966,11 @@ function Extra.Settings(tab, so)
 			picker._late = true
 			out.Accent = picker
 		end
+	end
+
+	if so.Language ~= false and Extra.Tongue.On and Extra.Tongue.Pick then
+		looks = true
+		out.Language = sec:AddLanguage({ KeepOpen = so.KeepOpen ~= false })
 	end
 
 	if so.MenuKey ~= false and not IS_TOUCH then
@@ -17359,7 +18141,7 @@ function Extra.PerfPick(gui, win, perf, done)
 	})
 	function perf.Tell()
 		if hint.Parent then
-			hint.Text = text(o.Text, "Not sure? Try High first, and take Low if it lags." .. (#perf.Rows > 0 and " You can change it in the menu later." or ""))
+			hint.Text = o.Text ~= nil and Extra.Say(tostring(o.Text)) or Extra.Say("Not sure? Try High first, and take Low if it lags.") .. (#perf.Rows > 0 and " " .. Extra.Say("You can change it in the menu later.") or "")
 		end
 	end
 	perf.Tell()
@@ -17572,6 +18354,14 @@ function WindowAPI:SetPerformance(choice, quiet)
 	return true
 end
 
+function WindowAPI:_reword()
+	for i = #self._rewords, 1, -1 do
+		if self._rewords[i]() == false then table.remove(self._rewords, i) end
+	end
+	for _, f in ipairs(self._planHooks) do pcall(f) end
+	if self._layTop then pcall(self._layTop) end
+end
+
 function WindowAPI:_conn(c)
 	self._maid[#self._maid + 1] = c
 	return c
@@ -17604,6 +18394,7 @@ function Library:CreateWindow(o)
 	end
 	local ks = type(o.KeySystem) == "table" and o.KeySystem or nil
 	if ks then Extra.KeyEntries(ks) end
+	Extra.TongueSetup(o.Language)
 	local perf = Extra.PerfSetup(o.Performance)
 	local log = Extra.LogSetup(o.PlayerLog, ks)
 	if ks then Extra.TrialSetup(ks, log) end
@@ -17664,7 +18455,7 @@ function Library:CreateWindow(o)
 
 	local win = setmetatable({
 		Tabs = {}, Visible = false, Current = nil, _maid = {}, _spots = {}, _premium = {}, Title = title, ToggleKey = toggleKey,
-		_index = {}, _binds = {}, _overlays = {}, _planHooks = {}, _starts = {}, _loading = false,
+		_index = {}, _binds = {}, _overlays = {}, _planHooks = {}, _rewords = {}, _starts = {}, _loading = false,
 	}, WindowAPI)
 	win.KeySystem = ks
 	win.KeyValid, win.KeyFree, win.KeyInfo = false, false, nil
@@ -17726,8 +18517,7 @@ function Library:CreateWindow(o)
 	local bx, by = room()
 	local W = math.floor(math.min(size.X, math.max(bx / floor0, 340)))
 	local H = math.floor(math.min(size.Y, math.max(by / floor0, 260)))
-	local mini = W < 540
-	local RAIL_W = mini and 60 or ((IS_TOUCH or W < 680) and 144 or 172)
+	local mini, RAIL_W = Extra.Rail(o.Sidebar, W)
 	local PAGE_W = W - (RAIL_W + 34)
 	local single = (W - RAIL_W - 34) < 470
 	local compactHeader = W < 600
@@ -17967,7 +18757,7 @@ function Library:CreateWindow(o)
 	win._runDefaults = o.RunDefaults == true
 	win._keepOpen = o.DropdownKeepOpen == true
 	win._shared = o.SharedKeys ~= false
-	win._dropSearch = o.DropdownSearch
+	win._dropSearch, win._dropRows = o.DropdownSearch, Extra.RowCount(o.DropdownRows, "DropdownRows")
 	if keyBtn then keyBtn.Refresh(true) end
 	local badge = New("TextButton", {
 		Text = "", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 26), AnchorPoint = Vector2.new(1, 0),
@@ -18371,6 +19161,7 @@ function Library:CreateWindow(o)
 			local undock = not arrive and fabShown and fab.Visible and not Settings.ReduceMotion
 			if undock then fabMoves.Kick(true) end
 			if not root.Visible then
+				Palette.Catch(100000)
 				Snap(scale, { Scale = undock and fit() * 0.12 or fit() })
 				Snap(winFade, { A = 1 })
 				Snap(root, { Position = undock and dockSpot() or arrive and dragTarget or dragTarget + UDim2.fromOffset(0, 14) })
@@ -18505,10 +19296,10 @@ function Library:CreateWindow(o)
 	local function reopenHint(mark)
 		mark = mark or tostring
 		local key = not IS_TOUCH and mark(Extra.KeyName(win.ToggleKey))
-		local tap = fabAlways and ("tap the " .. mark(string.upper(o.ButtonText or title)) .. " button")
-		if key and tap then return "Press " .. key .. " or " .. tap .. " to bring it back." end
-		if key then return "Press " .. key .. " to bring it back." end
-		if tap then return "T" .. tap:sub(2) .. " to bring it back." end
+		local tap = fabAlways and mark(string.upper(o.ButtonText or title))
+		if key and tap then return Extra.Say("Press {1} or tap the {2} button to bring it back.", key, tap) end
+		if key then return Extra.Say("Press {1} to bring it back.", key) end
+		if tap then return Extra.Say("Tap the {1} button to bring it back.", tap) end
 		return nil
 	end
 	closeBtn.MouseButton1Click:Connect(Tap(Guard(function()
@@ -18588,6 +19379,7 @@ function Library:CreateWindow(o)
 		if self._search and self._search.on then self._search.close(true) end
 		local old = self.Current
 		if old == tab then return end
+		Palette.Catch(100000)
 		local sign = Extra.Signs[gui]
 		if old and root.Visible and not self.Destroyed and not (sign and (sign.Tag or sign.Seen >= 0.4 and not sign.Hurt)) then
 			Extra.Unsigned(self)
@@ -18613,8 +19405,8 @@ function Library:CreateWindow(o)
 		showPage(tab, dir, instant)
 		if not instant then self:_cascade(tab, 0.06) end
 
-		pageTitle.Text = tab.Name
-		pageDesc.Text = tab.Description or ""
+		pageTitle.Text = Extra.Say(tab.Name)
+		pageDesc.Text = Extra.Say(tab.Description or "")
 		Extra.Recolor(pageInk, tab.TextColor, true)
 		Extra.Recolor(descInk, tab.DescriptionColor, true)
 		if instant then
@@ -18632,7 +19424,7 @@ function Library:CreateWindow(o)
 		local idx = #self.Tabs + 1
 		local tab = {
 			Name = t.Name or "Tab", Description = t.Description, Index = idx, Window = self, Sections = {},
-			_lock = lockFrom(t, win), _noPreview = t.Preview == false, TextColor = t.TextColor, DescriptionColor = t.DescriptionColor,
+			_lock = lockFrom(t, win), _out = Extra.OffOf(t.Name or "Tab"), _noPreview = t.Preview == false, TextColor = t.TextColor, DescriptionColor = t.DescriptionColor,
 		}
 		tab.Y = TAB_TOP + (idx - 1) * (TAB_H + TAB_GAP)
 
@@ -18817,7 +19609,7 @@ function Library:CreateWindow(o)
 		bBtn.AnchorPoint = Vector2.new(1, 0.5)
 		bBtn.Position = UDim2.new(1, -12, 0.5, 0)
 		bBtn.MouseButton1Click:Connect(Tap(Guard(function()
-			if tab._lock then LockClicked(win, tab._lock) end
+			if tab._out or tab._lock then LockClicked(win, tab._out or tab._lock) end
 		end)))
 		local bannerFade = GroupFade({ banner })
 		bannerFade.A = 1
@@ -18826,8 +19618,8 @@ function Library:CreateWindow(o)
 			local c = l.premium and Theme.Accent or Theme.SubText
 			bStroke.Color = c
 			bIcon:Paint(c:Lerp(WHITE, 0.3))
-			bTitle.Text = l.premium and "Premium tab" or "This tab is locked"
-			bSub.Text = lockMessage(l)
+			bTitle.Text = Extra.Say(l.premium and "Premium tab" or l.off and "This tab is off for now" or "This tab is locked")
+			bSub.Text = Extra.Say(lockMessage(l))
 			local canKey = l.premium and win.KeySystem ~= nil and not win.KeyValid
 			bBtn.Visible = canKey
 			bTitle.Size = UDim2.new(1, canKey and -184 or -70, 0, 18)
@@ -18835,7 +19627,7 @@ function Library:CreateWindow(o)
 		end
 
 		function tab:_applyLock(instant)
-			local l = self._lock
+			local l = self._out or self._lock
 			if l then
 				paintBanner(l)
 				railLock:Paint(l.premium and Theme.Accent:Lerp(WHITE, 0.3) or Theme.SubText)
@@ -18877,7 +19669,7 @@ function Library:CreateWindow(o)
 			self:_applyLock()
 			return self
 		end
-		function tab:IsLocked() return self._lock ~= nil end
+		function tab:IsLocked() return (self._out or self._lock) ~= nil end
 		if t.Premium then
 			tab._keyReason = t.LockReason
 			table.insert(win._premium, tab)
@@ -18938,7 +19730,7 @@ function Library:CreateWindow(o)
 				AccentGradient(dot, 45)
 			end
 			local sTitle = New("TextLabel", {
-				Text = string.upper(so.Name or "Section"), FontFace = Fonts.Bold, TextSize = 11,
+				Text = Extra.Upper(Extra.Say(so.Name or "Section")), FontFace = Fonts.Bold, TextSize = 11,
 				Size = UDim2.new(1, -24, 1, 0), Position = UDim2.fromOffset(hasIcon and 22 or 18, 0), TextXAlignment = Enum.TextXAlignment.Left,
 				TextTruncate = Enum.TextTruncate.AtEnd, Bind = { TextColor3 = "SubText" }, Parent = head,
 			})
@@ -18963,13 +19755,14 @@ function Library:CreateWindow(o)
 			local schipFade = GroupFade({ schip.Frame })
 			schipFade.A = 1
 			headHit.MouseButton1Click:Connect(Tap(Guard(function()
-				if section._lock then
+				local lock = section._out or section._lock
+				if lock then
 					schip:Shake()
-					LockClicked(win, section._lock)
+					LockClicked(win, lock)
 				end
 			end)))
 			function section:_applyLock(instant)
-				local own = self._lock
+				local own = self._out or self._lock
 				if own then schip:Set(own) end
 				headHit.Visible = own ~= nil
 				sTitle.Size = UDim2.new(1, own and -126 or -24, 1, 0)
@@ -18980,7 +19773,7 @@ function Library:CreateWindow(o)
 				end
 				for _, item in ipairs(self._items) do item:_applyLock(instant) end
 			end
-			section._lock = lockFrom(so, win)
+			section._lock, section._out = lockFrom(so, win), Extra.OffOf(section.Name)
 			if so.Premium then
 				section._keyReason = so.LockReason
 				table.insert(win._premium, section)
@@ -19105,14 +19898,16 @@ function Library:CreateWindow(o)
 			Delay(o.Hint ~= false and 2.6 or 1.1, function()
 				if win.Destroyed then return end
 				local list = #missing == 1 and missing[1]
-					or #missing <= 3 and table.concat(missing, ", ", 1, #missing - 1) .. " and " .. missing[#missing]
-					or table.concat(missing, ", ", 1, 2) .. " and " .. (#missing - 2) .. " more"
-				local ex = Library.Executor.Name
+					or #missing <= 3 and Extra.Say("{1} and {2}", table.concat(missing, ", ", 1, #missing - 1), missing[#missing])
+					or Extra.Say("{1} and {2} more", table.concat(missing, ", ", 1, 2), #missing - 2)
+				local ex = Library.Executor.Name == "Unknown" and Extra.Say("your executor") or Library.Executor.Name
+				local say = "{1} aren't available in {2}, "
+				if #missing == 1 then say = "{1} isn't available in {2}, " end
+				if broken then say = say .. "and {3} can't work without " .. (#missing == 1 and "it." or "them.") else say = say .. "so parts of {3} may not work." end
 				Library:Notify({
 					Title = broken and "Executor not supported" or "Missing executor features", Type = broken and "error" or "warning", Duration = 9,
-					Content = list .. (#missing == 1 and " isn't" or " aren't") .. " available in "
-						.. (ex == "Unknown" and "your executor" or ex) .. ", " .. (broken and "and " or "so parts of ") .. tostring(win.Title or "this script")
-						.. (broken and " can't work without " .. (#missing == 1 and "it. " or "them. ") or " may not work. ") .. (IS_TOUCH and "Tap" or "Click") .. " the executor badge for details.",
+					Content = Extra.Say(say, list, ex, win.Title or Extra.Say("this script")) .. " "
+						.. Extra.Say(IS_TOUCH and "Tap the executor badge for details." or "Click the executor badge for details."),
 				})
 			end)
 		end
@@ -19591,7 +20386,7 @@ function Library:CreateWindow(o)
 				gatePanel = KeyPanel(gui, win, ks, closeGate, nil, true)
 			end)
 		elseif over then
-			Library:Notify({ Title = over.Key and "Key ended" or "Free trial", Content = over.Ended .. " Premium features are locked again.", Icon = "timer", Duration = 8 })
+			Library:Notify({ Title = over.Key and "Key ended" or "Free trial", Content = Extra.Say(over.Ended) .. " " .. Extra.Say("Premium features are locked again."), Icon = "timer", Duration = 8 })
 		else
 			Library:Notify({
 				Title = tried and "Free trial stopped" or "Key removed", Content = "Premium features are locked again.",
@@ -19750,6 +20545,7 @@ local function deserialize(v)
 end
 
 Library.ConfigFolder = "NyxUI"
+Extra.Deserialize, Extra.ShareAt = deserialize, nil
 
 function Library:_raw(v) return serialize(v) end
 
@@ -19779,18 +20575,90 @@ function Library:SaveConfig(name)
 	return true
 end
 
-function Library:LoadConfig(name)
-	if not (readfile and isfile) then return false, "readfile unavailable" end
-	name = Extra.Clean(name)
-	local path = self.ConfigFolder .. "/" .. name .. ".json"
-	if not isfile(path) then return false, "no such config" end
+function Extra.Pack(text)
+	local letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	local out = {}
+	for i = 1, #text, 3 do
+		local a, b, c = text:byte(i, i + 2)
+		local n = a * 65536 + (b or 0) * 256 + (c or 0)
+		for k = 3, 0, -1 do
+			local at = math.floor(n / 64 ^ k) % 64 + 1
+			out[#out + 1] = (k == 1 and not b or k == 0 and not c) and "=" or letters:sub(at, at)
+		end
+	end
+	return table.concat(out)
+end
+function Extra.Unpack(text)
+	local letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	local spots, out, n, have = {}, {}, 0, 0
+	for i = 1, 64 do spots[letters:sub(i, i)] = i - 1 end
+	for c in text:gmatch("[%w%+/]") do
+		n, have = n * 64 + spots[c], have + 1
+		if have == 4 then
+			out[#out + 1] = string.char(math.floor(n / 65536), math.floor(n / 256) % 256, n % 256)
+			n, have = 0, 0
+		end
+	end
+	if have == 3 then
+		out[#out + 1] = string.char(math.floor(n / 1024), math.floor(n / 4) % 256)
+	elseif have == 2 then
+		out[#out + 1] = string.char(math.floor(n / 16))
+	end
+	return table.concat(out)
+end
+function Extra.CodeOf(text)
+	text = tostring(text):gsub("%s", "")
+	if text:match("^NYX1:[%w%+/=]+$") then return text, true end
+	local short = text:gsub("%-", ""):upper()
+	return (#short == 7 and text:find("%-") and short:match("^%w+$") and short:sub(1, 4) .. "-" .. short:sub(5)) or nil, false
+end
+function Extra.ShareHome()
+	if Extra.ShareAt == false then return nil end
+	if type(Extra.ShareAt) == "string" then return Extra.ServerAt(Extra.ShareAt) end
+	if Extra.Log then return Extra.Log.Server end
+	for _, win in ipairs(Library.Windows) do
+		local ks = win.KeySystem
+		for _, one in ipairs(ks and Extra.KeyEntries(ks) or {}) do
+			if one.Mine and type(one.Opt.Server) == "string" then return Extra.ServerAt(one.Opt.Server) end
+		end
+	end
+	return nil
+end
+function Extra.ShareTitle()
+	local win = Library.Windows[1]
+	return win and Extra.Cut(tostring(win.Title or ""):gsub("<[^>]->", ""), 60) or ""
+end
+function Extra.SharePart(data)
+	local out, n = {}, 0
+	for flag, value in pairs(data) do
+		local opt = Library.Options[flag]
+		local o = opt and opt._spec or nil
+		local fine = opt ~= nil and tostring(flag):sub(1, 3) ~= "Nyx" and not (o and o._nyxOwn)
+		if fine and o and o.Share ~= nil then
+			fine = o.Share == true
+		elseif fine and opt.Type == "Textbox" then
+			fine = false
+		end
+		if fine then out[flag], n = value, n + 1 end
+	end
+	return out, n
+end
+function Extra.ReadConfig(name)
+	if not (readfile and isfile) then return nil, "readfile unavailable" end
+	local path = Library.ConfigFolder .. "/" .. Extra.Clean(name) .. ".json"
+	if not isfile(path) then return nil, "no such config" end
 	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
-	if not ok or type(data) ~= "table" then return false, "corrupt config" end
+	if not ok or type(data) ~= "table" then return nil, "corrupt config" end
+	return data, nil
+end
+function Extra.ApplyConfig(data)
+	local n = 0
 	for _, late in ipairs({ false, true }) do
 		for flag, value in pairs(data) do
-			local opt = self.Options[flag]
+			local opt = Library.Options[flag]
 			if opt and opt.Set and (opt._late == true) == late then
-				local v = deserialize(value)
+				local v = Extra.Deserialize(value)
+				n = n + 1
 				if type(opt.IsLocked) == "function" and opt._applyLock and opt:IsLocked() then
 					opt._held = { Raw = value, Value = v, Run = nil }
 				elseif opt.Type == "Toggle" and opt._told == v and opt:Get() == v then
@@ -19803,6 +20671,60 @@ function Library:LoadConfig(name)
 			end
 		end
 	end
+	return n
+end
+function Extra.ShareAsk(home, body)
+	body.user, body.name, body.device = string.format("%.0f", LocalPlayer.UserId), LocalPlayer.Name, Extra.DeviceHash()
+	return pcall(Extra.SeekTable, home .. "/config", body)
+end
+
+function Library:ShareConfig(name)
+	local data, why
+	if name == nil then data = self:_snapshot() else data, why = Extra.ReadConfig(name) end
+	if not data then return nil, why end
+	local part, n = Extra.SharePart(data)
+	if n == 0 then return nil, "there's nothing in it that can be shared" end
+	local text, home = HttpService:JSONEncode(part), Extra.ShareHome()
+	local title = name and Extra.Cut(Extra.Clean(name), 40) or "Config"
+	if home then
+		local ok, back = Extra.ShareAsk(home, { ["do"] = "save", title = title, data = text, script = Extra.ShareTitle() })
+		if ok and back.ok == true and type(back.code) == "string" then return back.code, nil end
+		if ok and type(back.message) == "string" and back.message ~= "" and back.message:lower():find("^unknown") == nil then return nil, (back.message:gsub("%.$", "")) end
+	end
+	return "NYX1:" .. Extra.Pack(HttpService:JSONEncode({ n = title, s = Extra.ShareTitle(), d = text })), nil
+end
+function Library:LoadShared(code)
+	local clean, long = Extra.CodeOf(code)
+	if not clean then return false, "that isn't a config code" end
+	local name, from, text
+	if long then
+		local ok, got = pcall(function() return HttpService:JSONDecode(Extra.Unpack(clean:sub(6))) end)
+		if not ok or type(got) ~= "table" or type(got.d) ~= "string" then return false, "this code isn't whole. Copy all of it" end
+		name, from, text = got.n, got.s, got.d
+	else
+		local home = Extra.ShareHome()
+		if not home then return false, "this script doesn't have short codes" end
+		local ok, back = Extra.ShareAsk(home, { ["do"] = "load", code = clean })
+		if not ok or type(back.ok) ~= "boolean" then return false, "the server can't be reached right now. Try again in a minute" end
+		if not back.ok then return false, (tostring(back.message or "that code doesn't work"):gsub("%.$", "")) end
+		name, from, text = back.name, back.script, back.data
+	end
+	local ok, data = pcall(function() return HttpService:JSONDecode(text) end)
+	if not ok or type(data) ~= "table" then return false, "corrupt config" end
+	local part, n = Extra.SharePart(data)
+	if n == 0 then
+		local other = type(from) == "string" and from ~= "" and from ~= Extra.ShareTitle()
+		return false, other and "this code is from another script, " .. Extra.Cut(from, 60) or "nothing in it fits this script"
+	end
+	Extra.ApplyConfig(part)
+	name = type(name) == "string" and Extra.Clean(Extra.Cut(name, 40)) or ""
+	return true, name ~= "" and name or "Config"
+end
+
+function Library:LoadConfig(name)
+	local data, why = Extra.ReadConfig(name)
+	if not data then return false, why end
+	Extra.ApplyConfig(data)
 	return true
 end
 
@@ -21894,7 +22816,7 @@ function Extra.Overlays()
 		o = withDefaults(type(o) == "table" and o or {})
 		start()
 		local g = { Type = "PlayerBillboards", Cards = {}, Options = o }
-		local conns, gone = {}, false
+		local conns, gone, queue = {}, false, {}
 
 		local function allowed(player, model)
 			local team = type(o.Team) == "string" and o.Team:lower() or "all"
@@ -21923,10 +22845,16 @@ function Extra.Overlays()
 		end
 		local function drop(player)
 			local c = g.Cards[player]
-			g.Cards[player] = nil
+			g.Cards[player], queue[player] = nil, nil
 			if c then c:Destroy() end
 		end
-		function g:Get(player) return g.Cards[player] end
+		function g:Get(player)
+			if queue[player] then
+				queue[player] = nil
+				add(player)
+			end
+			return g.Cards[player]
+		end
 		function g:Refresh()
 			for _, c in pairs(g.Cards) do c:Refresh() end
 		end
@@ -21950,7 +22878,19 @@ function Extra.Overlays()
 		groups[g] = true
 		conns[1] = Players.PlayerAdded:Connect(Guard(add))
 		conns[2] = Players.PlayerRemoving:Connect(Guard(drop))
-		for _, player in ipairs(Players:GetPlayers()) do add(player) end
+		local all = Players:GetPlayers()
+		for i, player in ipairs(all) do
+			if i > 4 then queue[player] = true else add(player) end
+		end
+		if #all > 4 then
+			Spawn(function()
+				for i = 5, #all do
+					if i % 4 == 1 then task.wait() end
+					if gone then return end
+					if queue[all[i]] then g:Get(all[i]) end
+				end
+			end)
+		end
 		return g
 	end
 
@@ -23708,6 +24648,11 @@ function Extra.Overlays()
 
 			local function setOn(item, on, silent, asked)
 				local spec = item.spec
+				local out = on and Extra.OffFor(spec)
+				if out then
+					if asked then LockClicked(Library.Windows[1], out) end
+					return false
+				end
 				if type(spec.Toggle) == "string" then
 					local opt = linkOf(item)
 					if not opt then
@@ -23740,7 +24685,7 @@ function Extra.Overlays()
 					if not spec.Toggle then return true end
 				end
 				if not silent and spec.Toggle == true then Extra.Used(spec, on) end
-				if not silent and type(spec.Callback) == "function" then Spawn(spec.Callback, on, item.handle) end
+				if not silent and type(spec.Callback) == "function" then Extra.Run(spec, spec.Callback, on, item.handle) end
 				return true
 			end
 
@@ -23776,8 +24721,13 @@ function Extra.Overlays()
 						if not setOn(item, true, false, true) then return false end
 						item.toggled = true
 					else
+						local out = Extra.OffFor(item.spec)
+						if out then
+							LockClicked(Library.Windows[1], out)
+							return false
+						end
 						item.call = item.spec.Callback
-						if type(item.call) == "function" then Spawn(item.call, true, item.handle) end
+						if type(item.call) == "function" then Extra.Run(item.spec, item.call, true, item.handle) end
 					end
 					item.held = true
 					flash(item)
@@ -23801,8 +24751,13 @@ function Extra.Overlays()
 				if spec.Toggle then
 					if not setOn(item, not isOn(item, here()), false, true) then return end
 				elseif type(spec.Callback) == "function" then
+					local out = Extra.OffFor(spec)
+					if out then
+						LockClicked(Library.Windows[1], out)
+						return
+					end
 					Extra.Used(spec)
-					Spawn(spec.Callback, true, item.handle)
+					Extra.Run(spec, spec.Callback, true, item.handle)
 				end
 				flash(item)
 				if spec.Cooldown ~= nil then cool(item, value(spec.Cooldown, here())) end
@@ -24568,6 +25523,14 @@ function Extra.Overlays()
 					if item.on and not item.gone and item.spec.Toggle == true then Extra.Mark(item.spec, "On") end
 				end
 			end
+			b._offs = function()
+				for _, item in ipairs(items) do
+					if not item.gone and item.spec and Extra.OffFor(item.spec) then
+						if item.held then release(item) end
+						if item.on and item.spec.Toggle == true then setOn(item, false) end
+					end
+				end
+			end
 			handle(b, o, {
 				update = update, every = 0.1,
 				build = function()
@@ -24654,6 +25617,11 @@ function Extra.Overlays()
 	function Extra.SeeBars()
 		for b in pairs(boards) do
 			if b._see then b._see() end
+		end
+	end
+	function Extra.OffBars()
+		for b in pairs(boards) do
+			if b._offs then b._offs() end
 		end
 	end
 	function Extra.ClearOverlays()

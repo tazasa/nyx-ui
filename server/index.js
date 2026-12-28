@@ -5,7 +5,7 @@ import { createHash, randomInt } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
-const inner = process.env.NYX_PART === "server", FOR_GOOD = 78, DAMAGED = 79;
+const inner = process.env.NYX_PART === "server", FOR_GOOD = 78, DAMAGED = 79, RENEWED = 80;
 const stop = (message) => {
   console.error("\n" + message + "\n");
   process.exit(inner ? FOR_GOOD : 1);
@@ -14,6 +14,28 @@ for (const out of [process.stdout, process.stderr]) out.on("error", () => {});
 
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 13)) stop(`This needs Node 22.13 or newer, and your host uses ${process.versions.node}. Pick a newer version in your host's panel, often under Startup.`);
+
+// an update keeps the files from before in data/before, until the new ones have run for a while
+const before = here("./data/before/"), about = before + "update.json", PROVEN = Number(process.env.NYX_PROVEN) || 60000;
+const lastRenew = () => {
+  try {
+    const all = JSON.parse(readFileSync(about, "utf8"));
+    return all && Array.isArray(all.files) && all.files.every((name) => /^[\w-]+\.\w+$/.test(name)) ? all : null;
+  } catch {
+    return null;
+  }
+};
+const noteRenew = (all) => {
+  writeFileSync(about + ".part", JSON.stringify(all, null, 2) + "\n");
+  renameSync(about + ".part", about);
+};
+function undo(all, state, why) {
+  for (const name of all.files) {
+    copyFileSync(before + name, here("./" + name + ".old"));
+    renameSync(here("./" + name + ".old"), here("./" + name));
+  }
+  noteRenew({ ...all, state, why });
+}
 
 if (!inner && process.argv[2] !== "setup") await watch();
 
@@ -33,7 +55,19 @@ const { default: server } = await import("./server.js");
 
 function watch() {
   return new Promise((alone) => {
-    let part = null, leaving = false, tries = 0, killed = 0, quiet = 0, heard = false, frozen = false, after = "", told = 0;
+    let part = null, leaving = false, tries = 0, killed = 0, quiet = 0, heard = false, frozen = false, after = "", told = 0, fresh = null, proof = null;
+    const back = (state, why) => {
+      clearTimeout(proof);
+      const was = fresh;
+      fresh = null;
+      try {
+        undo(was, state, why);
+        console.error(`Version ${was.to} ${why}, so version ${was.from} is back. Your data is untouched.`);
+        after = `The update to version ${was.to} ${why}, so version ${was.from} is back. Your keys, players and settings are untouched.`;
+      } catch (problem) {
+        console.error(problem);
+      }
+    };
     const leave = () => {
       leaving = true;
       if (!part || !part.connected) process.exit(0);
@@ -45,11 +79,27 @@ function watch() {
     };
     const start = () => {
       if (leaving) process.exit(0);
-      const began = Date.now();
+      const began = Date.now(), all = lastRenew();
       let one = null;
+      if (all && ["moving", "new"].includes(all.state)) {
+        fresh = { ...all, tries: (all.tries || 0) + 1 };
+        // cut off in the middle, or a host that went down with it again and again
+        if (all.state === "moving") back("stopped", "didn't get in place");
+        else if (fresh.tries > 3) back("undone", "didn't start here");
+        else noteRenew(fresh);
+      }
       const end = (code, signal) => {
         part = null;
         if (leaving) process.exit(0);
+        if (code === RENEWED) {
+          after = "";
+          console.log("The new version is in place. Starting it.");
+          return start();
+        }
+        if (fresh) {
+          back("undone", frozen ? "got stuck here" : "didn't start here");
+          return start();
+        }
         if (code === FOR_GOOD) process.exit(1);
         const lasted = Date.now() - began;
         if (lasted > 600000) tries = 0;
@@ -70,20 +120,28 @@ function watch() {
         }, 200);
       };
       try {
-        one = fork(here("./index.js"), process.argv.slice(2), { env: { ...process.env, NYX_PART: "server", NYX_AFTER: after }, windowsHide: true });
+        one = fork(here("./index.js"), process.argv.slice(2), { env: { ...process.env, NYX_PART: "server", NYX_KEEPER: "2", NYX_AFTER: after }, windowsHide: true });
       } catch (problem) {
         console.error(problem);
       }
       if (one) one.on("error", (problem) => console.error(problem));
       if (!one || !one.pid) return after === "" ? alone() : end(1);
       [part, quiet, heard, frozen] = [one, 0, false, false];
-      one.on("message", () => ([quiet, heard] = [0, true]));
+      one.on("message", (word) => {
+        [quiet, heard] = [0, true];
+        if (word !== "up" || !fresh || part !== one) return;
+        proof = setTimeout(() => {
+          if (!fresh || part !== one) return;
+          noteRenew({ ...fresh, state: "done" });
+          fresh = null;
+        }, PROVEN);
+      });
       one.on("exit", end);
     };
     start();
     if (!part) return;
     setInterval(() => {
-      if (!part || ++quiet < (heard ? 7 : 40)) return;
+      if (!part || ++quiet < (heard ? 7 : fresh ? 18 : 40)) return;
       frozen = true;
       part.kill("SIGKILL");
     }, 10000);
@@ -244,6 +302,20 @@ function state(file, whole) {
   }
 }
 
+function opens(file) {
+  let db = null;
+  try {
+    db = new DatabaseSync(file);
+    db.exec("PRAGMA journal_mode = WAL");
+    return db.prepare("SELECT COUNT(*) AS n FROM sqlite_master").get().n > 0;
+  } catch (problem) {
+    if ([11, 26].includes(kind(problem))) return false;
+    throw problem;
+  } finally {
+    if (db) db.close();
+  }
+}
+
 const kept = () => (existsSync(copies) ? readdirSync(copies).filter((name) => /^\d{4}-\d\d-\d\d\.db$/.test(name)).sort().reverse() : []);
 const newest = () => kept().map((name) => copies + name).find((file) => state(file) === "good");
 const prune = (most) => kept().slice(most).forEach((name) => rmSync(copies + name, { force: true }));
@@ -286,7 +358,7 @@ async function moveIn(next) {
         }
       }
       const bot = (where) => `(SELECT json_extract(value, '$.id') FROM ${where}.bot WHERE name = 'app')`;
-      if (columns("old", "bot").length > 0) db.exec(`INSERT INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('look', 'bans', 'base', 'tick', 'emojis', 'logo', 'shelf', 'about', 'release', 'build', 'built', 'tickets', 'faces', 'git', 'gitseen') AND ${bot("old")} = ${bot("main")} ON CONFLICT (name) DO UPDATE SET value = CASE name WHEN 'look' THEN json_patch(excluded.value, value) ELSE value END`);
+      if (columns("old", "bot").length > 0) db.exec(`INSERT INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('look', 'bans', 'base', 'tick', 'emojis', 'logo', 'shelf', 'about', 'release', 'build', 'built', 'tickets', 'faces', 'git', 'gitseen', 'errors', 'club', 'menu', 'share', 'renew') AND ${bot("old")} = ${bot("main")} ON CONFLICT (name) DO UPDATE SET value = CASE name WHEN 'look' THEN json_patch(excluded.value, value) ELSE value END`);
       if (sum > 0) console.log("Your new file is in place. The keys and players that were here before are still there.");
     } catch (problem) {
       console.error(problem);
@@ -401,8 +473,12 @@ async function open() {
       after = `Your server's data ${what}, so I put the copy from <t:${at}:f> back. Keys made after that are gone, so please make those again.`;
       console.error(`data/nyx.db ${what}, so the copy from ${new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC is in place now. Keys made after that are gone.${how === "missing" ? " To start over, delete the whole data folder." : ""}`);
     } else if (how === "damaged") {
-      checked = true;
-      after = "Your server's data is damaged and there's no copy of it yet, so some things may not work. Upload a new file from the Nyx app to repair it.";
+      const usable = opens(main);
+      checked = usable;
+      if (!usable) aside(folder + "damaged.db");
+      after = usable
+        ? "Your server's data is damaged and there's no copy of it yet, so some things may not work. Upload a new file from the Nyx app to repair it."
+        : "Your server's data is damaged and there's no copy of it yet, so it starts empty: keys, players and the bot are missing. Upload a new file from the Nyx app to put back what's in there. The damaged file is kept as data/damaged.db.";
       console.error(after.replace("Your server's data", "data/nyx.db"));
     }
   }
@@ -414,11 +490,11 @@ async function open() {
   });
 }
 
-function copy() {
+function copy(now) {
   const part = copies + "part.db";
   try {
     const size = statSync(main).size, today = copies + new Date().toISOString().slice(0, 10) + ".db";
-    if (existsSync(today) && Date.now() - statSync(today).mtimeMs < (size < 5e7 ? 3500000 : 86000000)) return;
+    if (!now && existsSync(today) && Date.now() - statSync(today).mtimeMs < (size < 5e7 ? 3500000 : 86000000)) return;
     prune(Math.max(1, Math.min(7, Math.floor(1e8 / size))));
     rmSync(part, { force: true });
     const disk = statfsSync(folder);
@@ -449,7 +525,93 @@ copy();
 const env = { DB, ADMIN_PASSWORD: password, LIMIT: limit(20), ICON_LIMIT: limit(60) };
 const ctx = { waitUntil: (work) => void Promise.resolve(work).catch((problem) => console.error(problem)) };
 
-const gate = { kept: { port: own.port || 0, address, proxy: own.proxy === true }, problem: "", socket: null, turn: 0, session: null, tries: 0, up: false, restart };
+// a new version comes from Nyx's own GitHub, and only when it's exactly what the list there says
+const REPO = process.env.NYX_FROM || "https://raw.githubusercontent.com/tazasa/nyx-ui/main/server/", PARTS = ["index.js", "server.js", "emojis.zip"];
+const digest = (body) => createHash("sha256").update(body).digest("hex"), trouble = (say) => Object.assign(new Error(say), { say });
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  return [0, 1, 2].map((i) => x[i] - y[i]).find((n) => n !== 0) > 0;
+};
+async function get(name, most, ms) {
+  const back = await fetch(REPO + name, { signal: AbortSignal.timeout(ms) }).catch(() => null);
+  if (!back || !back.ok) throw trouble("GitHub doesn't answer right now. Try again in a few minutes.");
+  const parts = [];
+  let size = 0;
+  for await (const part of back.body) {
+    if ((size += part.length) > most) throw trouble("GitHub sent something else. Try again in a few minutes.");
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+const renewal = {
+  can: !inner || process.env.NYX_KEEPER !== "2" ? "alone" : "", busy: false, seen: null, at: 0,
+  last() {
+    const all = lastRenew();
+    return all && { from: all.from, to: all.to, state: all.state, at: all.at, why: all.why || "" };
+  },
+  async look(now) {
+    if (!this.seen || Date.now() - this.at > (now ? 20000 : 3600000)) {
+      let list = null;
+      try {
+        list = JSON.parse((await get("setup/app.json", 100000, 8000)).toString());
+      } catch (problem) {
+        if (problem.say) throw problem;
+      }
+      const right = (name) => Array.isArray(list.files[name]) && list.files[name][0] > 0 && list.files[name][0] < 2e7 && /^[0-9a-f]{64}$/.test(list.files[name][1]);
+      if (!list || !list.files || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(list.version) || !PARTS.every(right)) throw trouble("GitHub sent something else. Try again in a few minutes.");
+      [this.seen, this.at] = [list, Date.now()];
+    }
+    const { version, node = "22.13.0" } = this.seen, last = lastRenew();
+    return { version, fresh: newer(version, server.version), node: newer(String(node), process.versions.node) ? String(node) : "", bad: !!last && last.state === "undone" && last.to === version };
+  },
+  async go() {
+    if (this.can) throw trouble("This server can't do that by itself. Use the update file from the Nyx app.");
+    if (this.busy) throw trouble("It's getting the new version already.");
+    this.busy = true;
+    try {
+      const { version, fresh, node } = await this.look(true);
+      if (!fresh) throw trouble(`This is the newest version already, ${server.version}.`);
+      if (node) throw trouble(`Version ${version} needs Node ${node} or newer, and your host uses ${process.versions.node}. Pick a newer one in your host's panel first.`);
+      const names = PARTS.filter((name) => name.endsWith(".js") || existsSync(here("./" + name))), wanted = names.filter((name) => digest(readFileSync(here("./" + name))) !== this.seen.files[name][1]);
+      const disk = statfsSync(folder);
+      if (disk.bavail * disk.bsize < 3e7) throw trouble("The disk of your host is almost full. Delete something there first.");
+      const bodies = await Promise.all(wanted.map(async (name) => {
+        const [size, sum] = this.seen.files[name], body = await get(name + "?" + sum.slice(0, 12), size, 120000);
+        if (digest(body) !== sum) {
+          this.seen = null;
+          throw trouble("The new files didn't arrive whole, so nothing was changed. Try again in a few minutes.");
+        }
+        return [name, body];
+      }));
+      const pack = existsSync(here("./package.json")) ? peek(here("./package.json")) : null;
+      if (pack) bodies.push(["package.json", Buffer.from(JSON.stringify({ ...pack, version }, null, 2) + "\n")]);
+      copy(true);
+      const all = { from: server.version, to: version, at: Math.floor(Date.now() / 1000), files: bodies.map(([name]) => name), tries: 0 };
+      try {
+        rmSync(before, { recursive: true, force: true });
+        mkdirSync(before, { recursive: true });
+        for (const name of all.files) copyFileSync(here("./" + name), before + name);
+        for (const [name, body] of bodies) writeFileSync(here("./" + name + ".new"), body);
+        noteRenew({ ...all, state: "moving" });
+        for (const [name] of bodies) renameSync(here("./" + name + ".new"), here("./" + name));
+        noteRenew({ ...all, state: "new" });
+      } catch (problem) {
+        console.error(problem);
+        for (const name of all.files) rmSync(here("./" + name + ".new"), { recursive: true, force: true });
+        if ((lastRenew() || {}).state === "moving") undo(all, "stopped", "didn't get in place");
+        throw trouble("Your host doesn't let the server change its own files, so nothing was changed. Use the update file from the Nyx app.");
+      }
+      console.log(`Updating from version ${all.from} to ${all.to}.`);
+      setTimeout(() => leave(RENEWED), 1500);
+      return all;
+    } catch (problem) {
+      this.busy = false;
+      throw problem;
+    }
+  },
+};
+
+const gate = { kept: { port: own.port || 0, address, proxy: own.proxy === true }, problem: "", socket: null, turn: 0, session: null, tries: 0, up: false, restart, renew: renewal };
 const FINAL = {
   4004: "Discord doesn't accept the bot's token anymore. Copy the new one from Discord's page for your bot and put it in with the Nyx app, or on this server's page.",
   4013: "Discord refused the connection. Download the newest version.",
@@ -564,7 +726,8 @@ async function connect(turn) {
       gate.session = { id: d.session_id, link: d.resume_gateway_url, seq: s };
       gate.problem = "";
       console.log("The bot is online as " + d.user.username + ". Type /panel in Discord.");
-      if (!gate.up) server.woke(env, after === "crash" ? "The server stopped by itself for a moment and is running again. Nothing was lost." : after.includes(" ") ? after : "").catch((problem) => console.error("Discord: " + (problem.say || problem.message || problem)));
+      const news = lastRenew(), grown = !!news && news.state === "new" && news.to === server.version && news.tries < 2 ? news : null;
+      if (!gate.up) server.woke(env, after === "crash" ? "The server stopped by itself for a moment and is running again. Nothing was lost." : after.includes(" ") ? after : "", grown).catch((problem) => console.error("Discord: " + (problem.say || problem.message || problem)));
       gate.up = true;
       after = "";
     }
@@ -669,6 +832,7 @@ web.once("listening", async () => {
   server.host(gate);
   restart();
   console.log(`Nyx server ${server.version} is running on port ${port}.`);
+  if (process.connected) process.send("up", () => {});
   if (await server.token(env).catch(() => null)) console.log("Everything is set up already. You don't have to open anything in a browser.");
   else console.log("Open " + (address || "the address your host shows for this server") + " in a browser to set it up. The password is in settings.json.");
 });
@@ -679,22 +843,29 @@ setInterval(() => {
   server.scheduled({}, env, ctx).catch((problem) => console.error(problem));
 }, 900000);
 setInterval(() => server.minute(env).catch((problem) => console.error(problem)), 60000);
+// only when somebody turned it on, and never the same version again after it didn't start here
+async function byItself() {
+  if (renewal.can || renewal.busy || !(await server.renews(env))) return;
+  const { fresh, bad, node } = await renewal.look();
+  if (fresh && !bad && !node) await renewal.go();
+}
+setInterval(() => byItself().catch((problem) => console.error(problem.say || problem)), Number(process.env.NYX_LOOKS) || 14400000 + randomInt(3600000));
 
-function leave() {
+function leave(code = 0) {
   gate.turn++;
   try {
     if (gate.socket) gate.socket.close(1000);
     web.close();
     DB.close();
   } catch {}
-  process.exit(0);
+  process.exit(code);
 }
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, leave);
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => leave());
 
 if (inner) {
   const beat = () => process.connected && process.send("here", () => {});
   process.on("message", (word) => word === "stop" && leave());
-  process.on("disconnect", leave);
+  process.on("disconnect", () => leave());
   setInterval(beat, 5000);
   beat();
 }

@@ -9,12 +9,12 @@ const HEADS = {
   older: "What happens to old copies", bare: "Copies without a version", counts: "What counts", shape: "How it looks", value: "Numbers", names: "Names", many: "How many", skip: "Leave out", same: "An event with the same name", entry: "What each entry says", masked: "How keys look",
   "git:what": "What gets posted", "git:which": "Which commits", "git:show": "What it says", "git:channel": "Channel", "git:ping": "Who gets pinged", "git:role": "Which role", "git:extra": "Extras",
 };
-const ICONS = { keys: "key", look: "palette", logos: "smile", stats: "bar-chart-3", used: "star", report: "calendar", feed: "activity", lines: "align-left", words: "pencil", release: "history", log: "list", panel: "layout-grid", say: "megaphone", github: "git-branch", places: "hash" };
+const ICONS = { keys: "key", look: "palette", logos: "smile", stats: "bar-chart-3", used: "star", report: "calendar", feed: "activity", lines: "align-left", words: "pencil", release: "history", log: "list", panel: "layout-grid", say: "megaphone", github: "git-branch", places: "hash", errors: "bug", club: "user-check", menu: "message-circle", share: "share-2", renew: "refresh-cw" };
 const LOOKS = { look: "see:lines", feed: "see:feed", lines: "see:lines", logos: "see:lines", stats: "see:stats", used: "see:used", report: "see:report", github: "see:github" };
 
-export function talk({ ask, room, written, spoken, sheet, shut, toast, sure, doing, line, news, old }) {
+export function talk({ where, ask, room, written, spoken, sheet, shut, toast, sure, doing, line, news, old }) {
   let box = null, place = "feed", lists = null, turn = 0, colors = {}, fresh = null;
-  const { strip, inside, said, drawn, form, act, control } = cards({ what: "settings", prefix: "set|nyx|", ask, heads: (id) => HEADS[id], lists: () => lists || { channels: [], roles: [] }, colors: () => colors, opens: (id) => id === "write", spoken, written, sheet, shut, toast, doing, line, show });
+  const { strip, inside, said, drawn, form, act, control } = cards({ where, what: "settings", prefix: "set|nyx|", ask, heads: (id) => HEADS[id], lists: () => lists || { channels: [], roles: [] }, colors: () => colors, opens: (id) => id === "write", spoken, written, sheet, shut, toast, doing, line, show });
 
   // everything back to how it was, and still on the same page
   async function again(e, was) {

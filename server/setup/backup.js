@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { POSTS, canManage, chosen, plugOf, value } from "./services.js";
 
-const TABLES = ["keys", "blocks", "trials", "posts", "days", "devices", "players", "uses", "passes", "holders", "tickets"], LONGEST = 80000;
+const TABLES = ["keys", "blocks", "trials", "posts", "days", "devices", "players", "uses", "passes", "holders", "tickets", "club", "gifts", "entries", "errors", "hurt", "shared"], LONGEST = 80000;
 const wrong = (back) => !!back && back.message === "Wrong password.";
 
 async function answers(far, address, passwords) {
@@ -60,7 +60,7 @@ export async function backup({ database, copy, far, discord }, { address, passwo
             i += n;
           }
           from += back.rows.length;
-          if (back.rows.length === 0 || back.rows.length % 500 !== 0) break;
+          if (back.rows.length === 0 || !(back.more ?? back.rows.length % 500 === 0)) break;
         }
       }
       // the server builder's own pictures are big, so they come one by one. A server from before it has none

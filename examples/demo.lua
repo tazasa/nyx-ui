@@ -10,6 +10,7 @@ local Window = Nyx:CreateWindow({
 	ToggleKey = Enum.KeyCode.RightShift,
 	ToggleButton = "Auto",
 	Performance = "Both",
+	Language = "Auto",
 	Theme = "Ember",
 
 	KeySystem = {
@@ -58,14 +59,15 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.51",
+		Version = "2.54",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Keybinds work while you hold other keys",
-			"Turn anything in the top bar on or off",
-			"A frame around your key's time left",
-			"Shorter settings: rows that fold open",
+			"The menu speaks 11 languages: pick one in Settings",
+			"Share your config with a code",
+			"Script owners see what breaks, and for how many people",
+			"Script owners can switch a feature off for everyone",
+			"Themes, pages and long lists are much smoother",
 		},
 	},
 })

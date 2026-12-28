@@ -7,6 +7,7 @@ local Window = Nyx:CreateWindow({
 	ToggleKey = "RightShift",
 	Watermark = true,
 	KeybindList = true,
+	Language = "Auto",
 })
 
 --// Main

@@ -1,4 +1,4 @@
-import { POSTS, SERVICES, GROUPS, blank, chosen, keysOf, needsServer, serves, running, cards, PLACES, ICONS, TONES, keepOf, canManage, lister, offered, value, linked, fieldsOf, names, wrong, tidy, asksAddress, addressWrong, passwordWrong, tokenWrong, toCheck, mark as marked, isChecked, problems, notes, lines, script, find as serviceOf } from "./services.js";
+import { POSTS, SERVICES, STARTS, GROUPS, blank, chosen, keysOf, needsServer, serves, running, cards, PLACES, ICONS, TONES, keepOf, canManage, lister, offered, value, linked, fieldsOf, names, wrong, tidy, asksAddress, addressWrong, passwordWrong, tokenWrong, toCheck, mark as marked, isChecked, problems, notes, lines, script, find as serviceOf } from "./services.js";
 import { LOGO, LOGOS, h, mark, pic, svg } from "./art.js";
 import { SHAPES, badge, keyButton, smiley, glyph, styleOf } from "./badge.js";
 import { chooser } from "./chooser.js";
@@ -119,7 +119,7 @@ function foot() {
     return;
   }
   const picks = chosen(S), some = picks.slice(0, 7);
-  const why = step === "keys" || step === "extras" ? (picks.length > 0 ? (step === "extras" && left.length > 0 ? left[0].text : "") : step === "keys" ? (S.use.trial ? left[0].text : "No keys? Just press Next.") : "Pick at least one thing, here or under Keys.") : left.length > 0 ? `${left.length} still to do here.` : "";
+  const why = step === "keys" || step === "extras" ? (picks.length > 0 ? (step === "extras" && left.length > 0 ? left[0].text : "") : step === "keys" ? (S.use.trial ? left[0].text : "No keys? Just press Next.") : "Nothing you need? Press Next for just the menu.") : left.length > 0 ? `${left.length} still to do here.` : "";
   const bag = !why && (step === "keys" || step === "extras") && h("div.bag", { role: "img", "aria-label": "Picked: " + names(picks), title: names(picks) }, some.map((x) => mark(x.id, "tiny")), picks.length > 7 && h("span.mark.tiny.plus", {}, "+" + (picks.length - 7)), h("span", {}, `${picks.length} picked`));
   const same = at.dataset.bag === names(picks) && bag;
   at.dataset.bag = names(picks);
@@ -483,7 +483,7 @@ const tile = (id, name, about, more, tall) => h("button.tile" + (tall ? ".tall" 
 
 const pages = {
   keys: () => [
-    title("Where do your keys come from?"), lead("Pick one, or several to use together. Not sure? Junkie and Panda are quick to start with."), carryOn(),
+    title("Where do your keys come from?"), lead("New to this? Take a quick start. Or pick where your keys come from below, one or several together."), carryOn(), starts(),
     ...GROUPS.filter((g) => g.step === "keys").map((g) => h("section.kind", {}, h("h2", {}, g.name, h("span", {}, g.about)), choices(g.id))),
     h("p.owners", {}, "The logos belong to these companies. Nyx isn't connected to any of them."),
   ],
@@ -519,7 +519,7 @@ const pages = {
   fill: () => {
     const all = cards(S), rest = chosen(S).filter((x) => !all.includes(x) && x.id !== "stats");
     return [
-      title("Fill it in"), lead(all.length ? "Paste what each one asks for. Check asks the real service if it's right." : "Nothing to fill in for what you picked."),
+      title("Fill it in"), lead(all.length ? "Paste what each one asks for. Check asks the real service if it's right." : rest.length ? "Nothing to fill in for what you picked." : "Nothing to fill in. Your menu's name, theme and language are next to this."),
       ...all.map((x) => (x.id === "bot" ? discord(x) : service(x))),
       rest.length > 0 && lead(`${names(rest)}: nothing to fill in.`),
     ];
@@ -529,7 +529,7 @@ const pages = {
     title(problems(S).length ? "Almost there" : "Ready"), lead(problems(S).length ? "Fix what's red, then you can finish." : needsServer(S) ? (running(S) ? "Everything goes to your server when you press the button." : "You get one file to upload to your host. The bot, keys and channels are already set up in it.") : "You get your script, ready to paste."),
     taken(),
     h("div.list", {}, [
-      needsServer(S) && ["server", { cloudflare: "Cloudflare server", host: "Server on a bot host", vps: "Server on your own machine" }[S.where] || "Your server", "where"], chosen(S).length === 0 && ["", "Nothing picked", "keys"], ...chosen(S).map((x) => [x.id, x.name, problems(S).find((p) => p.id === x.id && p.step !== "fill")?.step || "fill"]), cards(S).some((x) => x.id === "card") && ["card", "Key window", "fill"],
+      needsServer(S) && ["server", { cloudflare: "Cloudflare server", host: "Server on a bot host", vps: "Server on your own machine" }[S.where] || "Your server", "where"], chosen(S).length === 0 && ["home", "Only the menu, without keys or a server", "keys"], ...chosen(S).map((x) => [x.id, x.name, problems(S).find((p) => p.id === x.id && p.step !== "fill")?.step || "fill"]), cards(S).some((x) => x.id === "card") && ["card", "Key window", "fill"],
     ].filter(Boolean).map(([id, name, at]) => {
       const left = problems(S).filter((p) => p.id === id);
       return h("div.item" + (left.length ? ".bad" : ""), {}, id ? mark(id === "server" ? S.where || "server" : id, "small") : "", h("div", {}, h("b", {}, name), left.length > 0 && h("small", {}, left.map(told).join(" "))), left.length > 0 ? h("button.go.calm.small", { type: "button", onclick: () => { for (const p of left) seen.add(p.id); to(at); for (const f of document.querySelectorAll("#page .fold")) if ($(".field.bad", f)) unfold(f, true); $(`#page [data-card="${id}"]`)?.scrollIntoView({ block: "start" }); } }, "Fix") : h("span.sign.good", { html: CHECK }));
@@ -540,6 +540,20 @@ const pages = {
     })(),
   ]),
 };
+
+// the picks of a quick start replace what's picked; what was typed in stays
+function starts() {
+  const all = STARTS.map((q) => tile(q.mark, q.name, q.about, { "aria-pressed": "false", "data-start": q.id, onclick: () => {
+    S.use = Object.fromEntries(q.use.map((id) => [id, true]));
+    show.free();
+    if (q.use.length === 0) return to("done");
+    show.look(S.use.bot ? "discord" : "game");
+    for (const t of $("#page").querySelectorAll(".tile[data-id]")) t.setAttribute("aria-pressed", String(!!S.use[t.dataset.id]));
+    paint();
+  } }));
+  paints.push(() => { const now = chosen(S).map((x) => x.id).sort().join(); STARTS.forEach((q, i) => all[i].setAttribute("aria-pressed", String(q.use.length > 0 && now === [...q.use].sort().join()))); });
+  return h("section.kind", {}, h("h2", {}, "Quick start", h("span", {}, "You can change all of it afterwards")), h("div.tiles", {}, all));
+}
 
 function choices(group) {
   return h("div.tiles", {}, SERVICES.filter((x) => x.group === group && (!x.old || S.use[x.id])).map((x) => tile(x.id, x.name, x.about, { "aria-pressed": String(!!S.use[x.id]), "data-id": x.id, onclick: () => {
@@ -745,7 +759,7 @@ function missing(box) {
 function boxed(box) {
   const redo = (text) => h("button.go.small.calm", { type: "button", onclick: () => { const { id, about, was } = result; [result, step] = was; renew(id, false, about); } }, text);
   if (!box) return h("div.item.taken", {}, glyph("shield-alert", 20), h("div", {}, h("b", {}, "There's no backup in this file"), h("small", {}, "This app doesn't know your server yet. The update still works, just don't delete anything on your host. To get a backup with it, connect your server first and press Update there.")), h("button.go.small", { type: "button", onclick: () => goto("home") }, "Connect it"));
-  const { has, lacks } = box, many = (n, one, more) => n > 0 && `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`, names = { keys: "some keys", blocks: "some blocked people", trials: "some free trials", posts: "some announcements", days: "some statistics", devices: "some devices", players: "some players", uses: "some statistics", passes: "some open ad links", holders: "who uses some of the keys", tickets: "some tickets", pictures: "some pictures for your Discord server", look: "how your messages look" };
+  const { has, lacks } = box, many = (n, one, more) => n > 0 && `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`, names = { keys: "some keys", blocks: "some blocked people", trials: "some free trials", posts: "some announcements", days: "some statistics", devices: "some devices", players: "some players", uses: "some statistics", passes: "some open ad links", holders: "who uses some of the keys", tickets: "some tickets", club: "some customers", gifts: "some giveaways", entries: "who joined some giveaways", errors: "some errors", hurt: "some errors", shared: "some shared configs", pictures: "some pictures for your Discord server", look: "how your messages look" };
   const inside = ["Password and settings", has.bot && `The bot ${has.bot}`, many(has.keys, "key", "keys"), many(has.players, "player", "players"), many(has.blocks, "blocked person", "blocked people")].filter(Boolean), gone = [...new Set(lacks.filter((x) => x !== "bot").map((x) => names[x] || x))], paste = lacks.includes("bot") && missing(box);
   if (result.rebuilt) return h("section.box.inside", {}, h("header", {}, mark("backup"), h("h3", {}, "What's inside")), h("ul.packed", {}, inside.map((x) => h("li", {}, glyph("check", 16), x))),
     !has.live && h("p.say", {}, h("b", {}, "Keys and players aren't in it, "), S.address.trim() ? "because your server didn't answer. On a host that has them, they stay." : "because this app doesn't know your server's address. On a host that has them, they stay."),
@@ -838,16 +852,16 @@ function located() {
 }
 function finished() {
   if (result.renewed) return renewed();
-  const { window: inside, icons } = lines(S), fresh = !!result.file, any = inside || icons, tab = (id, name) => h("button", { type: "button", role: "tab", "aria-selected": String(kind === id), onclick: () => { kind = id; draw(); } }, name);
+  const { window: inside, icons } = lines(S), fresh = !!result.file, any = inside || icons || chosen(S).length === 0, tab = (id, name) => h("button", { type: "button", role: "tab", "aria-selected": String(kind === id), onclick: () => { kind = id; draw(); } }, name);
   const name = fresh ? result.file.split(/[\\/]/).pop() : "", folder = fresh ? result.file.split(/[\\/]/).slice(-2, -1)[0] : "";
   const ask = S.where !== "cloudflare" && S.fresh && needsServer(S) && asksAddress(S) && (fresh || result.when);
   const parts = () => {
     const { window: inside, icons, picker } = lines(S);
-    return h("div.codes", {}, any && kind === "new" && [lead("A whole script to start with. Paste it into your executor and add your own features."), code(script(S))],
+    return h("div.codes", {}, any && (kind === "new" || !inside && !icons) && [lead("A whole script to start with. Paste it into your executor and add your own features."), code(script(S))],
       any && kind === "mine" && [inside && [lead("Put this inside ", h("code", {}, "Nyx:CreateWindow({ ... })"), "."), code(inside)], icons && [lead("And this below the line that loads Nyx."), code(icons)], picker && [lead("And this in one of your sections, so people can pick their icon."), code(`Section:${picker}`)]]);
   };
   // the name, the theme and the address can still change here: the script and the history follow
-  const like = () => JSON.stringify([S.name, S.theme, S.address.trim()]);
+  const like = () => JSON.stringify([S.name, S.theme, S.lang, S.address.trim()]);
   let codes = parts(), was = like();
   paints.push(() => {
     if (like() === was || (S.address.trim() && addressWrong(S))) return;
@@ -870,7 +884,7 @@ function finished() {
     dashboard(),
     needsServer(S) && (fresh || result.when) && doorway(),
     running(S) && S.use.bot && lead("Type ", h("b", {}, "/panel"), " in Discord to start, and ", h("b", {}, "/settings"), " to choose where new keys come from and how the bot looks."),
-    any && h("div.tabs", { role: "tablist", "aria-label": "Your script" }, tab("new", "A new script"), tab("mine", "I have a script")),
+    (inside || icons) && h("div.tabs", { role: "tablist", "aria-label": "Your script" }, tab("new", "A new script"), tab("mine", "I have a script")),
     codes,
     h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => change("keys") }, "Change something")),
   ];
@@ -919,6 +933,7 @@ async function reopen(id) {
   been = new Set(STEPS.map(([name]) => name));
   wear(S.theme || "Ember");
   $("#hub").value = S.name;
+  $("#tongue").value = S.lang || "";
   step = back.done ? "done" : "fill";
   goto("setup");
   draw(true, 1);
@@ -1062,15 +1077,26 @@ const pictures = ["isle.webp", ...LOGOS.map((name) => `logos/${name}.webp`)].map
 const pictured = Promise.all(pictures.map((i) => i.decode().catch(() => {})));
 if (asked.has("big")) document.documentElement.classList.add("big");
 wear("Ember");
+// the graphics card takes up to half a second for an effect it has never drawn. That happens here, before anybody sees the window
+async function steady() {
+  const until = performance.now() + (calm ? 300 : 1200);
+  let last = performance.now(), good = 0;
+  while (good < 3 && last < until) { const now = await new Promise((done) => { requestAnimationFrame(() => done(performance.now())); setTimeout(() => done(performance.now()), 400); }); good = now - last < 40 ? good + 1 : 0; last = now; }
+}
+// the empty one: a strip of the window can cut a button in half, and a half without words is drawn in another way
+const unseen = h("div", { id: "unseen", "aria-hidden": "true" }, [tile("bot", "Nyx", "Nyx", { "aria-pressed": "true" }), h("button.go", {}, "Next", h("span", { html: ARROW })), h("button.go", { disabled: true }, "Next", h("span", { html: ARROW })), h("button.go", { disabled: true })].map((e) => h("span", {}, e)), show.all());
+document.body.append(unseen);
 tell("ready");
 if (document.hidden) await new Promise((done) => { document.addEventListener("visibilitychange", () => { if (!document.hidden) done(); }); });
 await Promise.race([Promise.all([document.fonts.load("800 20px Anybody"), document.fonts.load("400 16px Figtree"), document.fonts.load("500 13px Roboto Mono"), !updated && pictured]), sleep(updated ? 600 : 1500)]);
 if (shell && !again) {
   const shown = new Promise((done) => { shell.addEventListener("message", (e) => { if (e.data === "show") done(); }); });
-  await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
+  await steady();
   tell("painted");
   await Promise.race([shown, sleep(2000)]);
 }
+await steady();
+unseen.remove();
 document.documentElement.classList.add("begun");
 awake();
 const hello = await post("/hello");

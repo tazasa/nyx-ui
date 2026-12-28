@@ -1,5 +1,5 @@
 import { h, mark, pic, LOGO } from "./art.js";
-import { keepOf, keysOf, linkOf, linked, manages, names, needsServer, noteOf, trialButton, trialFrom, value } from "./services.js";
+import { TONGUES, keepOf, keysOf, linkOf, linked, manages, names, needsServer, noteOf, trialButton, trialFrom, value } from "./services.js";
 import { badge, keyButton } from "./badge.js";
 import { themes } from "./themes.js";
 
@@ -32,8 +32,9 @@ export function preview(S, facts, changed) {
   const box = h("input", { id: "hub", type: "text", maxlength: "40", placeholder: "My Script", autocomplete: "off", spellcheck: "false" });
   const tones = h("div.tones", { role: "radiogroup", "aria-label": "Theme" }), called = h("span.called");
   for (const [name, t] of Object.entries(themes)) tones.append(h("button", { type: "button", role: "radio", "data-name": name, title: name, "aria-label": name, style: `--ta:#${t.a};--tm:#${t.m};--tb:#${t.b}`, onclick: () => { S.theme = name; wear(name); if (view !== "game") view = "game"; held = true; changed(); } }));
+  const tongue = h("select", { id: "tongue", onchange: () => { S.lang = tongue.value; changed(); } }, TONGUES.map(([id, name]) => h("option", { value: id }, name)));
   box.addEventListener("input", () => { S.name = box.value; changed(); });
-  const el = h("aside.side", { "aria-label": "Preview" }, h("div.yours", {}, h("div.line", {}, h("label", { for: "hub" }, "Script name"), box), h("div.line", {}, h("span", {}, "Theme"), called), tones), tabs, stage);
+  const el = h("aside.side", { "aria-label": "Preview" }, h("div.yours", {}, h("div.line", {}, h("label", { for: "hub" }, "Script name"), box), h("div.line", {}, h("span", {}, "Theme"), called), tones, h("div.line.spoken", {}, h("label", { for: "tongue", title: "Buttons, key window and notifications of the menu itself. Your own texts stay as you write them." }, "Menu language"), tongue)), tabs, stage);
 
   function card() {
     const s = S, trial = trialButton(s), time = long(value(s, "trial", "Time")), link = linked(s).length > 0 || linkOf(s);
@@ -60,7 +61,7 @@ export function preview(S, facts, changed) {
     if (keys.length > 0) lines.push(`Your script asks ${keys.length > 3 ? "each service" : names(keys)} if a key is right.`);
     if (mine) lines.push(`Your server ${[own.length > 0 && "checks its own keys", (S.use.players || S.use.stats) && "remembers who plays", S.use.trial && keepOf(S) === "" && "times the free trials", S.use.icons && "shares the icons"].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1") || "is where the bot lives"}.`);
     if (S.use.bot) lines.push("The bot shows it all in Discord and makes keys there.");
-    if (lines.length === 0) lines.push("Pick something, and this shows how it fits together.");
+    if (lines.length === 0) lines.push("Just your script: it needs nothing else. Pick keys or a bot, and this shows how it all fits together.");
     const wide = keys.length > 0 && mine;
     return h("div.plan", {}, h("div.map" + (wide ? ".wide" : ""), {}, spot("top", "nyx", hub(), "Your script"),
       keys.length > 0 && h("div.wire.w1"), keys.length > 0 && h("div.spot.many", { "data-at": "keys" }, h("div.marks", {}, some.map((x) => mark(x.id)), keys.length > 3 && h("span.mark.plus", {}, "+" + (keys.length - 3))), h("b", {}, keys.length === 1 ? keys[0].name : "Key services"), h("small", {}, "Checks keys")),
@@ -95,6 +96,8 @@ export function preview(S, facts, changed) {
   }
   return {
     el, draw,
+    // every picture once, for the graphics card
+    all: () => [icons(), discord(), card(), menu()].map((e) => h("div.show", {}, e)),
     look(id) {
       if (id === "menu" || id === "card") { view = "game"; open = id === "menu"; } else if (!held || id === "discord" || (id === "icons" && S.use.icons)) view = id;
       draw();

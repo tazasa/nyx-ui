@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.53.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.54.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -21,6 +21,8 @@ Version 2.53.0. This file lists every option, method and field the library has, 
 | Put a picture in the menu | [Image](#image) |
 | Change the search box and the bell at the top | [Top bar](#top-bar) |
 | Save people's settings | [Flags](#flags), then [Config manager](#config-manager) |
+| Let people send each other their settings | [Sharing configs](#sharing-configs) |
+| Show the menu in the player's language | [Languages](#languages) |
 | Change the colors, font or animations | [Themes](#themes), [Nyx:Configure](#nyxconfigure) |
 | Color any text, or put a gradient over it | [Text colors](#text-colors) |
 | Use my own logo | [Your own icon](#your-own-icon) |
@@ -31,8 +33,16 @@ Version 2.53.0. This file lists every option, method and field the library has, 
 | Only allow certain games | [Supported games](#supported-games) |
 | See who runs your script, or block someone | [Player log](#player-log) |
 | Stop people from running old copies of my script | [Stop old versions](#stop-old-versions) |
+| Find out what breaks for my players | [Error reports](#error-reports) |
+| Turn a broken feature off for everyone, without an update | [Switching features off](#switching-features-off) |
+| Tell everyone who's playing something | [Messages in the menu](#messages-in-the-menu) |
+| Make my own server for keys, stats and the bot | [Making your server](#making-your-server) |
+| Update my server | [Updating your server](#updating-your-server) |
 | Make keys and block people from Discord | [Discord bot](#discord-bot) |
+| Let a bot build my Discord server | [The server builder](#the-server-builder) |
 | Get stats, reports and activity in a Discord channel | [Analytics](#analytics) |
+| Give people with a key a role in Discord | [Customers](#customers) |
+| Give keys away in Discord | [Giveaways](#giveaways) |
 | Stop people whose executor can't run it | [Blocking unsupported executors](#blocking-unsupported-executors) |
 | Show names, health or tools over players | [Billboards](#billboards) |
 | Give people an icon over their head that others see | [User icons](#user-icons) |
@@ -64,6 +74,7 @@ Version 2.53.0. This file lists every option, method and field the library has, 
 - [Configs](#configs)
 - [Where things are saved](#where-things-are-saved)
 - [Config manager](#config-manager)
+- [Sharing configs](#sharing-configs)
 
 **Menu extras**
 - [Settings section](#settings-section)
@@ -91,7 +102,7 @@ Version 2.53.0. This file lists every option, method and field the library has, 
 **Who can use what**
 - [Locks](#locks)
 - [Key system](#key-system): [key services](#key-services), [Linkvertise and LootLabs](#linkvertise-and-lootlabs), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [the key button](#the-key-button), [showing how long a key lasts](#showing-how-long-a-key-lasts), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [when keys can't be checked](#when-keys-cant-be-checked), [logging out](#logging-out)
-- [Your own server](#your-own-server): one free server for icons, a player log, analytics, keys and a Discord bot: [making it](#making-your-server), [on another host](#on-another-host), [times](#times), [player log](#player-log), [analytics](#analytics), [Discord bot](#discord-bot), [when your script gets busy](#when-your-script-gets-busy), [when something goes down](#when-something-goes-down), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
+- [Your own server](#your-own-server): one free server for icons, a player log, analytics, keys and a Discord bot: [making it](#making-your-server), [updating it](#updating-your-server), [on another host](#on-another-host), [times](#times), [player log](#player-log), [analytics](#analytics), [error reports](#error-reports), [switching features off](#switching-features-off), [messages in the menu](#messages-in-the-menu), [Discord bot](#discord-bot), [when your script gets busy](#when-your-script-gets-busy), [when something goes down](#when-something-goes-down), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
 - [Plans](#plans)
 - [Supported games](#supported-games)
 - [Executor support](#executor-support): [what your script needs](#script-requirements), [vital features](#vital-features), [blocking unsupported executors](#blocking-unsupported-executors)
@@ -100,6 +111,7 @@ Version 2.53.0. This file lists every option, method and field the library has, 
 - [Nyx:Configure](#nyxconfigure)
 - [Themes](#themes)
 - [Text colors](#text-colors): [what a color can be](#what-a-color-can-be), [one thing](#coloring-one-thing), [everything at once](#coloring-everything-at-once), [your own labels](#coloring-your-own-labels)
+- [Languages](#languages)
 - [Fonts](#fonts)
 - [Animation](#animation)
 - [Effects](#effects)
@@ -248,6 +260,7 @@ local Window = Nyx:CreateWindow({
 | `Subtitle` | string | the game's name | Small text under the title. |
 | `Icon` | string or number | the Nyx logo | Your script's logo: an [icon name](#icons), an `"rbxassetid://..."` image, or an image id number. See [Your own icon](#your-own-icon). |
 | `Size` | `Vector2` or `UDim2` | `720 x 480` | The window size in pixels. A `UDim2` uses only its offsets. If either side is under 200, the default is used. The window shrinks by itself on small screens. |
+| `Sidebar` | string or number | `"Auto"` | The list of tabs on the left. `"Auto"` shows icons and names, and only icons when the window is narrow. `"Names"` always shows names, `"Icons"` only icons, a number like `200` sets the width (`110` to `280`, at most 40% of the window). |
 | `ScreenFill` | number or table | `0.9` on PC, `{ 0.8, 0.82 }` on phones | The most of the screen the window may cover, from `0.3` to `1`. A number sets both width and height. `{ X = 0.6, Y = 0.9 }` (or `{ 0.6, 0.9 }`) sets them apart. Also limits the key card and the unsupported-game card. |
 
 **Opening and closing**
@@ -276,6 +289,7 @@ local Window = Nyx:CreateWindow({
 | `SharedKeys` | boolean | `true` | `false` makes keybinds ignore a key while the game uses it itself. See [Keybind](#keybind). |
 | `SliderTyping` | boolean | `false` | `true` lets people click the number on any slider and type a new one. See [Typing a number](#typing-a-number). |
 | `DropdownSearch` | boolean or number | `8` | Which dropdowns get a search box: `true` for all, `false` for none, a number for lists with at least that many choices. See [Searching a dropdown](#searching-a-dropdown). |
+| `DropdownRows` | number | `5` | How many choices an open dropdown shows before it scrolls, `1` to `12`. A dropdown's own `ShowRows` wins. |
 | `DropdownKeepOpen` | boolean | `false` | `true` leaves every dropdown open after someone picks something. See [Keeping a dropdown open](#keeping-a-dropdown-open). |
 | `Watermark` | boolean or table | off | `true` or a table of options turns on the [watermark](#watermark). |
 | `KeybindList` | boolean or table | off | `true` or a table of options turns on the [keybind list](#keybind-list). |
@@ -285,6 +299,7 @@ local Window = Nyx:CreateWindow({
 | `Requires` | table | - | The executor functions your script needs. See [Executor support](#executor-support). |
 | `BlockUnsupported` | boolean or table | `false` | `true` stops your script on executors that can't run it. See [Blocking unsupported executors](#blocking-unsupported-executors). |
 | `PlayerLog` | boolean, string or table | off | Logs who runs your script on your own server, where you can block people. See [Player log](#player-log). |
+| `Language` | string or table | English | `"Auto"` shows the menu's own words in the player's language. See [Languages](#languages). |
 | `ExecutorSupport` | table or function | worked out by itself | Decide the executor colour yourself. See [Executor support](#deciding-the-colour-yourself). |
 | `Version` | string | - | Your script's version, like `"1.5"`. Goes to your server with each start, so you can [stop old versions](#stop-old-versions). It also shows next to the title. |
 | `VersionGate` | table | off | Stops old copies of your script, or loads the newest one instead. See [Stop old versions](#stop-old-versions). |
@@ -488,6 +503,7 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `LockReason` | string | - | The reason shown for `Locked = true` or `Premium = true`. |
 | `Search` | boolean | `true` | `false` keeps it out of [search](#search) results. |
 | `Track` | boolean or string | `true` | `false` keeps it out of your [analytics](#analytics). A string is the name it has there. Without analytics it does nothing. |
+| `Share` | boolean | `true`, textboxes `false` | If its value goes along when someone [shares a config](#sharing-configs). Needs a `Flag`. |
 | `Tooltip` | string | - | A short explanation shown when the element is hovered, or held on a phone. See [Tooltips](#tooltips). |
 | `TextColor` | [a text color](#text-colors) | the theme's | The color of its name. Can be a gradient. |
 | `ValueColor` | [a text color](#text-colors) | the theme's | The color of the value on the right: a slider's number, a dropdown's choice, a keybind's key and so on. |
@@ -878,6 +894,7 @@ Short form: `AddDropdown(name, options, default, callback)`.
 | `Multi` | boolean | `false` | `true` lets people choose several. |
 | `KeepOpen` | boolean | `true` with `Multi`, else the window's `DropdownKeepOpen` | `true` leaves the list open after a pick, `false` closes it. See [Keeping a dropdown open](#keeping-a-dropdown-open). |
 | `Searchable` | boolean or number | the window's `DropdownSearch` | `true` gives it a search box, `false` doesn't, a number does from that many choices on. See [Searching a dropdown](#searching-a-dropdown). |
+| `ShowRows` | number | the window's `DropdownRows` (`5`) | How many choices the open list shows before it scrolls, `1` to `12`. |
 | `SearchText` | string | `"Search"` | The grey text in the empty search box. |
 | `OptionColors` | table or function | - | [Text colors](#text-colors) for single choices: `{ Rare = "Ocean", Legendary = "Solar" }`. The chosen one keeps its color on the closed dropdown. A function gets the choice and returns a color or `nil`. |
 
@@ -1484,6 +1501,7 @@ Nyx:LoadConfig("Legit")       -- set every flagged element back, running callbac
 | `Nyx:DeleteConfig(name)` | `true`, or `false, reason` | Deletes a config. If it was the autoload config, autoload is turned off. |
 | `Nyx:SetAutoload(name)` | `true`, or `false, reason` | Marks a config to load when the script starts (with the [config manager](#config-manager)). `nil` turns autoload off. |
 | `Nyx:GetAutoload()` | string or nil | The autoload config's name, or `nil`. |
+| `Nyx:ShareConfig(name)`, `Nyx:LoadShared(code)` | - | [Sharing configs](#sharing-configs). |
 
 The `reason` strings, so you can tell people what went wrong:
 
@@ -1531,6 +1549,8 @@ local Window = Nyx:CreateWindow({
 | `<folder>/autoload.txt` | The autoload config's name. |
 | `<folder>/key.key` | A saved key, from the [key system](#key-system). The name comes from `SaveAs`. |
 | `<folder>/performance.txt` | `High` or `Low`, once someone [picked one](#high-and-low-performance). |
+| `<folder>/language.txt` | The [language](#languages) someone picked. |
+| `<folder>/messages.txt` | Which [messages](#messages-in-the-menu) they've seen. |
 | `<folder>/version.txt` | The last [update notice](#update-notice) shown. The name comes from `SaveAs`. |
 
 - `Nyx.ConfigFolder` holds the folder in use, like `"NyxUI/yourname-myhub"`. It's worked out in `CreateWindow`, so save and load after that line.
@@ -1550,7 +1570,7 @@ local Settings = Window:AddTab({ Name = "Settings", Icon = "settings" })
 Settings:AddConfigManager()
 ```
 
-`Tab:AddConfigManager(options)` (or `Tab:AddConfigManager("Profiles")` to set only the heading) adds a section with a name box, a Save button and a list of saved configs. Each config in the list has buttons to load it, delete it and star it (make it the autoload config).
+`Tab:AddConfigManager(options)` (or `Tab:AddConfigManager("Profiles")` to set only the heading) adds a section with a name box, a Save button and a list of saved configs. Each config in the list has buttons to load it, [share it](#sharing-configs), delete it and star it (make it the autoload config).
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
@@ -1558,6 +1578,7 @@ Settings:AddConfigManager()
 | `Icon` | string | `"folder"` | The section icon. |
 | `Side` | string | the next column | `"Left"` or `"Right"`. |
 | `AutoLoad` | boolean | `true` | Load the starred config when the script starts. `false` turns that off. |
+| `Share` | boolean | `true` | `false` takes out the share button and codes. See [Sharing configs](#sharing-configs). |
 
 How it behaves:
 
@@ -1569,6 +1590,43 @@ How it behaves:
 - On executors without file functions, the section says saving isn't available instead of breaking.
 
 Returns `{ Section = <the section>, Refresh = <function> }`. Call `:Refresh()` on it after you save or delete configs from your own code, so the list updates. You can add your own elements to `.Section`.
+
+### Sharing configs
+
+People can send each other their settings. Each config in the [config manager](#config-manager) has a **share** button that copies a code. Whoever puts that code where the config name goes and presses **Load** gets the same settings, saved as a new config in their list.
+
+You don't have to turn anything on. What the code looks like depends on your script:
+
+| Your script has | The code | Good to know |
+|---|---|---|
+| [Your own server](#your-own-server), from version 2.54 on | Short, like `K7QM-3XW` | The settings are on your server. A code stops working when nobody used it for 60 days. |
+| No server | Long, starts with `NYX1:` | Everything is in the code itself, so it never stops working. Send all of it. |
+
+If the server can't be reached, people get the long code instead.
+
+**What's in it:** every flag with its value, except textboxes, because people may have typed something private there, and Nyx's own settings like the theme. For a single element you decide yourself:
+
+```lua
+Section:AddTextbox({ Name = "Target", Flag = "Target", Share = true })     -- goes along anyway
+Section:AddToggle({ Name = "Streamer mode", Flag = "Streamer", Share = false })   -- never goes along
+```
+
+**A code from another script does nothing.** Only flags that your script has are loaded, and [locked](#locks) elements get their value once they're unlocked.
+
+**In your own code:**
+
+| Function | Returns | What it does |
+|---|---|---|
+| `Nyx:ShareConfig(name)` | code, or `nil, reason` | Makes a code for a saved config. Without a name, for the settings as they are right now. |
+| `Nyx:LoadShared(code)` | `true, name`, or `false, reason` | Loads what's behind a code. It isn't saved until you call `Nyx:SaveConfig`. |
+
+Both may wait for your server, so call them from a button or in `task.spawn`.
+
+**To change it:**
+
+- `Settings:AddConfigManager({ Share = false })` takes the button out.
+- `Nyx:Configure({ ConfigServer = false })` always makes long codes, and an address uses that server. Without it, Nyx takes the one from `PlayerLog` or your keys.
+- In `/settings` of your [Discord bot](#discord-bot), **Shared configs** says how long codes work (a week to forever), how many each player can have (3, 10 or 25), turns it off, or deletes all codes. [The Nyx app](#the-dashboard) has the same under **Messages**.
 
 ---
 
@@ -1596,6 +1654,7 @@ SettingsTab:AddSettings()
 | **Top bar > Key time** | [The frame](#the-frame-around-the-time) around the time left, or Hidden. Only if the menu shows a time. | `TopBar` | `NyxKeyTime` |
 | **Keybind list** | Only if the window has a [keybind list](#keybind-list). | `Interface` | `NyxKeybindList` |
 | **Watermark** | Only if the window has a [watermark](#watermark). Follows its "who can hide it" rules. | `Interface` | `NyxWatermark` |
+| **Language** | The menu's [language](#languages). Only if your script has `Language`. It's kept in its own file, so loading a config never changes it. | `Language` | - |
 | **Notifications > Where** | Which corner notifications appear in. Shows a sample notification when changed. | `Notifications` | `NyxNotifications` |
 | **Notifications > Look** | [How they look](#notification-looks). Shows a sample when changed. | `NotificationLook` | `NyxNotificationLook` |
 | **Notifications > Time left** | How the time left shows. | `NotificationLook` | `NyxNotificationTimer` |
@@ -1611,7 +1670,7 @@ SettingsTab:AddSettings()
 | `Flags` | boolean | `true` | Gives each row the flag in the table above, so the [config manager](#config-manager) saves them. `false` gives no flags. |
 | `KeepOpen` | boolean | `true` | The **Theme** list stays open after a pick, so people can click through the themes. `false` closes it. |
 | `Fold` | boolean | `true` | `false` shows every row right away, without folding. |
-| `Theme`, `Accent`, `MenuKey`, `Interface`, `TopBar`, `Notifications`, `NotificationLook`, `Performance`, `Motion`, `Effects` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
+| `Theme`, `Accent`, `MenuKey`, `Interface`, `TopBar`, `Notifications`, `NotificationLook`, `Performance`, `Motion`, `Effects`, `Language` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
 
 ```lua
 SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false })
@@ -1619,7 +1678,7 @@ SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false
 
 - One more flag, `NyxBase`, remembers which theme's background goes with an own accent colour. It has no row.
 - Each row starts at the current value, so call `AddSettings` after your `Configure` and theme settings.
-- It returns `{ Section, Folds, Theme, Accent, MenuKey, Search, TopBar, Executor, KeyTime, KeybindList, Watermark, Notifications, NotificationLook, NotificationTimer, Performance, Motion, Effects }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`. `.Folds` is a list of the folding rows.
+- It returns `{ Section, Folds, Theme, Accent, MenuKey, Search, TopBar, Executor, KeyTime, KeybindList, Watermark, Notifications, NotificationLook, NotificationTimer, Performance, Motion, Effects, Language }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`. `.Folds` is a list of the folding rows.
 
 ## Dashboard page
 
@@ -3721,7 +3780,7 @@ KeySystem = {
 },
 ```
 
-First [make your server](#making-your-server), or [update the one you have](#making-your-server). It has to be version 2.34 or newer. Then open its page, type your password and go to **Ad links**.
+First [make your server](#making-your-server), or [update the one you have](#updating-your-server). It has to be version 2.34 or newer. Then open its page, type your password and go to **Ad links**.
 
 **Linkvertise:**
 
@@ -4006,7 +4065,7 @@ Trial = { Time = "1h", Keep = "Device" },
 
 ##### On your own server
 
-It works next to every [key service](#key-services): the server only keeps the trial, and your keys stay where they are. It has to be version 2.23 or newer. [Update yours](#making-your-server) if you already have one.
+It works next to every [key service](#key-services): the server only keeps the trial, and your keys stay where they are. It has to be version 2.23 or newer. [Update yours](#updating-your-server) if you already have one.
 
 Your server's page has a **Free trials** part with who started one, when, and who had a real key. **Give a new trial** lets a device start again: see [Giving someone a new trial](#giving-someone-a-new-trial). With the [player log](#player-log) on, you also see names. People you blocked there don't get a trial.
 
@@ -4578,7 +4637,7 @@ Once a key works, the key card has a **Forget key** button. `ForgetButton = fals
 
 ## Your own server
 
-One small server that does six things for your script. It runs for free on Cloudflare, or [on another host](#on-another-host). Use what you need.
+One small server that does all of this for your script. It runs for free on Cloudflare, or [on another host](#on-another-host). Use what you need.
 
 **Already have a key service?** Keep using it for keys and bans. This server is for what it doesn't do: icons, the player log, free trials, and a second place to check keys. If you have none, it can do your keys too.
 
@@ -4586,6 +4645,8 @@ One small server that does six things for your script. It runs for free on Cloud
 |---|---|---|
 | **Icons** | People who use your script see each other's icons. | [`Nyx:AddUserIcons`](#user-icons) |
 | **Players** | You see who runs your script and when, and you can block people. | [`PlayerLog`](#player-log) |
+| **Errors, switches, messages** | You see [what breaks](#error-reports), [turn features off](#switching-features-off) and [write to everyone](#messages-in-the-menu) who's playing. | [`PlayerLog`](#player-log) |
+| **Configs** | Players send each other their settings with a [short code](#sharing-configs). | nothing |
 | **Keys** | You make keys on a web page, and it checks them. Each key works for one Roblox account. | [`KeySystem`](#key-system) with `Service = { Name = "Nyx" }` |
 | **Ad links** | People finish your Linkvertise or LootLabs link and get a key by themselves. | [`KeySystem`](#key-system) with [`Service = { Name = "Linkvertise" }`](#linkvertise-and-lootlabs) |
 | **Trials** | It remembers which devices had a [free trial](#free-trial), and when it ends. | `Trial` in [`KeySystem`](#key-system) |
@@ -4593,7 +4654,19 @@ One small server that does six things for your script. It runs for free on Cloud
 
 ### Making your server
 
-This is the easiest way, and you get a safe `https://` address. You need a free Cloudflare account and a GitHub or GitLab account. You don't write any code. Rather use Wispbyte or another host? See [On another host](#on-another-host).
+Which way is yours? All of them make the same server, and you can [move everything to another one](#moving-to-another-server) later.
+
+| You want to... | Use |
+|---|---|
+| Be led through it step by step, with a Discord bot if you like | **[The Nyx app](#setting-up-a-bot-with-the-app).** The easiest way. It checks everything you type in and makes your script too. |
+| Do it in the browser, for free, with a safe `https://` address | **[The Cloudflare button](#with-the-cloudflare-button)** |
+| Run it on Wispbyte, another bot host or your own machine | **[On another host](#on-another-host)** |
+
+Only want a menu, without keys, icons or stats? Then you don't need a server at all.
+
+#### With the Cloudflare button
+
+You need a free Cloudflare account and a GitHub or GitLab account. You don't write any code.
 
 1. Press this button, sign in and follow the page. You can keep every name it fills in. For `ADMIN_PASSWORD`, make up a password of at least 12 characters that you don't use anywhere else.
 
@@ -4625,7 +4698,11 @@ local Icons = Nyx:AddUserIcons({
 
 [`server/README.md`](server/README.md) explains the page and what to do when something is wrong. [`examples/keys.lua`](examples/keys.lua) and [`examples/icons.lua`](examples/icons.lua) are full scripts.
 
-**To update a server [on another host](#on-another-host),** open **History** in [the Nyx app](#the-nyx-app) and press **Update**, or **Get the update file** if your server isn't in the list. You get a file like `update-this-2.44.1.zip`. The number is the version inside. Stop your server, unpack the file over the old ones and start it again. **Don't delete anything there first.** Your keys, players and settings stay, because the update never replaces `settings.json` or `data`.
+#### Updating your server
+
+**To update a server [on another host](#on-another-host),** press **Update now** in [the Nyx app](#the-nyx-app). From version 2.54 on your server [gets the new version by itself](#updates-with-one-click).
+
+**With an older server, or if yours can't do that,** you get a file. Open **History** in [the Nyx app](#the-nyx-app) and press **Update**, or **Get the update file** if your server isn't in the list. You get a file like `update-this-2.44.1.zip`. The number is the version inside. Stop your server, unpack the file over the old ones and start it again. **Don't delete anything there first.** Your keys, players and settings stay, because the update never replaces `settings.json` or `data`.
 
 **Every update has a backup in it.** While the app makes the file, it asks your server for everything and puts it in the folder `backup`: your password and settings, keys, every player with everything on their page, bans, trials, all statistics, announcements, and the bot with its key services and message settings. The update page lists what's inside. When your server starts, it takes what's missing on your host from there, for example when `settings.json` or `data` got deleted. If everything is there, the backup isn't used. Then it deletes the backup.
 
@@ -4668,14 +4745,15 @@ Connect as many as you like, and switch between them with the name at the top le
 |---|---|
 | **Overview** | Who's online, players, starts, keys and blocks. A chart of the last 7, 30 or 90 days, also as a table. The most used features, executors and games. Each key service with its own numbers. |
 | **Keys** | Every key from every service, with a search and filters. Make new ones, add time, change the note, turn them off, free them from their device or delete them. |
-| **Players** | Who ran your script, who's playing and who has a free trial. Open one to see their keys, their [Nyx ID and their HWID](#nyx-id-or-hwid), and to block them. |
+| **Players** | Who ran your script, who's playing and who has a free trial. Open one to see their keys, their [Nyx ID and their HWID](#nyx-id-or-hwid), and to block them. **Customers** are the people who [redeemed a key](#customers) in Discord. |
 | **Blocked** | Everyone who's blocked, on your server and at your key services. |
-| **Announce** | Write an [announcement](#announcements) with a preview next to it, post it now or later, and change or delete old ones. Needs your [Discord bot](#discord-bot). |
+| **Script** | [What broke](#error-reports) and for how many people, [features you switch off](#switching-features-off), and [messages in the menu](#messages-in-the-menu). You don't need a bot for these. |
+| **Announce** | Write an [announcement](#announcements) with a preview next to it, post it now or later, and change or delete old ones. Or start a [giveaway](#giveaways). Needs your [Discord bot](#discord-bot). |
 | **Messages** | [What your bot posts and how it looks](#changing-how-the-bot-looks): what, how often, how long, which words, logos and colors, with the bot's real message next to it. Needs your Discord bot too. |
 | **Builder** | [Builds your Discord server](#the-server-builder) from a template, with a preview next to it. Drag channels around, drop your own pictures in, watch it being built, and undo it if you don't like it. Needs your Discord bot too. |
 
 - **The stats need [`Analytics`](#analytics),** and the players need the [player log](#player-log), both in your script.
-- **Your server has to be version 2.42 or newer,** 2.43 for **Messages** and 2.48 for **Builder**. With an older one the app says so and gives you the [update file](#history).
+- **Your server has to be version 2.42 or newer,** 2.43 for **Messages**, 2.48 for **Builder** and 2.54 for **Script**, **Giveaways** and **Customers**. With an older one the app says so and gives you the [update file](#history).
 - **Your server's numbers on Overview** are always the latest ones.
 
 **Something changed while you had it open?** The app keeps looking, also at the services you connected, and shows a number on the refresh button: how many things are different since you last looked. Hold the mouse over it to see what, like "2 new keys, 3 starts". A dot on **Keys**, **Players** or **Blocked** shows where it was. Press refresh, and what's new lights up. The number is in the name of the window too, so you see it in the taskbar.
@@ -4684,7 +4762,7 @@ The small arrow next to it has the choices:
 
 | Choice | What it does |
 |---|---|
-| **Show me a number** | The normal one. Lists only change when you press refresh, so nothing moves while you read. You pick what counts: players and starts, keys, blocked people, announcements. |
+| **Show me a number** | The normal one. Lists only change when you press refresh, so nothing moves while you read. You pick what counts: players and starts, keys, blocked people, announcements, errors. |
 | **Refresh by itself** | New things show up right away and light up for a moment. While you're writing something or have a key or player open, it waits and shows the number instead. |
 | **Do nothing** | It only asks when you press refresh. |
 
@@ -4725,8 +4803,8 @@ A new token doesn't help with any of these.
 
 Update your server, and the app shows you what it can do now:
 
-1. Press **Update**. The page says what you get.
-2. Put the file on your host and start your server again. The app notices when it's back.
+1. Press **Update now** and wait about a minute. With a server older than 2.54, press **Update**, put the file on your host and start your server again.
+2. The app notices when it's back.
 3. The dashboard opens with a list of the new things. **Show me** opens the right page and lights up the new choice. **Show me all** leads you through them one after the other.
 
 Some things belong in your script instead. For those, **Get the line** shows the line to copy and where it goes.
@@ -4739,13 +4817,13 @@ Press **Set up a bot** at the top. You pick what you use, paste your keys, and t
 
 | Step | What you do |
 |---|---|
-| **Keys** | Pick where your keys come from: any of the [15 services](#key-services), or several together. No keys? Press **Next**. |
+| **Keys** | Take a **Quick start**: keys and a Discord bot, only keys, or only the menu. Or pick where your keys come from: any of the [15 services](#key-services), or several together. No keys? Press **Next**. |
 | **Extras** | The Discord bot, stats, player log, a free trial, icons, or your own API. |
 | **Server** | Cloudflare, a bot host, or your own machine, like a VPS. Skipped if nothing you picked needs a server. |
 | **Details** | Paste your IDs and tokens. **More options** has the rest, like tiers, premium keys or how the key button looks. Long lists have a search bar on top. **Check** asks the real service. |
 | **Finish** | Shows what's still missing. You can only finish when there's nothing left. |
 
-On the right you see what it will look like: the key window and the menu in your game, the bot in Discord, and how the parts work together. The name and the [theme](#themes) you pick there go into your script, and you can still change them on the last page. A theme other than Ember colors your new bot too.
+On the right you see what it will look like: the key window and the menu in your game, the bot in Discord, and how the parts work together. The name, the [theme](#themes) and the [menu's language](#languages) you pick there go into your script, and you can still change them on the last page. A theme other than Ember colors your new bot too.
 
 **Icons over heads:** pick from all 812 icons, or paste the ID of a Roblox image, with every look, shape, color, glow and animation from [How icons look](#how-icons-look). Once your bot is connected, its emojis and the ones of your Discord server are in the list too. You also choose who picks: you for everyone, or each person in your menu. **Over heads** on the right shows it while you change things. Only options that are functions, like `Filter` and `Each`, have to be added to the script yourself.
 
@@ -4826,13 +4904,32 @@ From version 2.41 on it takes care of that by itself, so you don't have to do an
 
 - **It starts again** when it crashed, ran out of memory or got stuck. That takes a few seconds. If it keeps crashing, it waits longer each time, up to a minute. The bot writes it in your staff log.
 - **It keeps copies of your data** in `data/copies`, one for each of the last 7 days. Today's is renewed every hour. When there's a lot of data, it keeps fewer days.
-- **If your data is damaged or gone,** it puts the newest good copy back and tells you from when it is. Keys you made after that are gone, so make those again. The damaged file stays as `data/damaged.db`.
+- **If your data is damaged or gone,** it puts the newest good copy back and tells you from when it is. Keys you made after that are gone, so make those again. The damaged file stays as `data/damaged.db`. If there's no copy yet, it keeps going with what it can still read. If nothing can be read anymore, it starts empty and says so, and you upload a new file from the Nyx app.
 - **If the disk is full,** it deletes older copies to make room. People with a key still get in.
 - **If your port is still taken,** it tries again for half a minute. Then it stops and says so in your host's console.
 
 **To go back to an older day,** stop the server, copy that day's file from `data/copies` to `data`, name it `new.db` and start the server. Everything in it is like on that day again, and keys and players that came later stay. What you had before is kept as `data/copies/replaced.db`.
 
 Only the host itself can't be fixed from inside. If it's off, your server is off, and [your scripts go on without it](#when-something-goes-down).
+
+#### Updates with one click
+
+From version 2.54 on, your server can get new versions by itself. There's no file to unpack anymore:
+
+- **In [the Nyx app](#the-dashboard):** press **Update now** when it says there's an update, or open **Updates** in the menu under your server's name.
+- **In Discord:** `/settings`, **Updates**.
+- **On your server's own page:** under **Backup**.
+
+It gets the new files from [Nyx's repo](https://github.com/tazasa/nyx-ui/tree/main/server), checks that they're exactly the ones listed there, copies your data and starts again. That takes about a minute. Your keys, players, bot and settings aren't touched.
+
+**If the new version doesn't start,** the one from before comes back by itself, and it tells you. The same happens when it crashes within the first minute. The old files are in `data/before` until the next update.
+
+**Without asking:** tick **Get new versions without asking**. Then it looks every few hours. It's off by default. A version that didn't start on your host isn't tried again by itself.
+
+- **The first time you still need the file,** because older servers don't know how to do this. [Update to 2.54](#history) once.
+- **On Cloudflare it doesn't work,** because a server there can't change its own code. If you used the button, sync your copy on GitHub instead.
+- **It has to run as `index.js` with its [second program](#when-it-crashes),** which puts the old version back. With too little memory for both, or without the right to change its files, the app says so and makes a file for you.
+- **Did you change something in `server.js` yourself?** An update replaces it, so write your changes down.
 
 #### A safe address
 
@@ -4962,6 +5059,11 @@ Roblox can't open links, so the button copies it. The link is also written on th
 | `OnBlocked` | function | - | `function(reason, deviceId)`, called when someone is blocked. |
 | `Online` | boolean | `false` | Also sees who's on right now, and blocks people while they play. See [who's online](#whos-online). Turned on by itself with [`Recheck`](#checking-again-while-they-play). |
 | `Analytics` | boolean | `false` | Counts features, executors and games for your Discord bot, and turns on `Online`. See [Analytics](#analytics). |
+| `Errors` | boolean | the same as `Analytics` | Tells your server [what breaks](#error-reports) in your script. |
+| `Switches` | boolean | `true` | `false` ignores [features you switch off](#switching-features-off). `true` written out also turns on `Online`. |
+| `Messages` | boolean | `true` | `false` never shows [messages in the menu](#messages-in-the-menu). `true` written out also turns on `Online`. |
+| `OnSwitch` | function | - | `function(name, off, reason)`, called when a feature is switched off or on again. |
+| `OnMessage` | function | - | `function(note)`, called for each message. Return `true` to show it yourself. |
 
 `PlayerLog` can also be just the address, as text.
 
@@ -5027,7 +5129,7 @@ Nyx then tells your server every 5 minutes that they're still there, and stops w
 
 #### What it saves
 
-The Roblox name and user ID, the Nyx ID, the first and last run, the number of runs, refused keys, the start of their key, and whether they have a key or a free trial, with its plan and how long it lasts. With a connected key service also [which of its keys they use](#keeping-the-time-up-to-date). With [`Analytics`](#analytics) also the executor, phone or PC, and the game. Nothing else.
+The Roblox name and user ID, the Nyx ID, the first and last run, the number of runs, refused keys, the start of their key, and whether they have a key or a free trial, with its plan and how long it lasts. With a connected key service also [which of its keys they use](#keeping-the-time-up-to-date). With [`Analytics`](#analytics) also the executor, phone or PC, and the game. With [error reports](#error-reports) also which errors they had. Configs they [share](#sharing-configs) are kept with their user ID, so that everyone only has a few. Nothing else.
 
 - **The real hardware ID never leaves the player's computer.** Nyx scrambles it first, and your server turns that into the short [Nyx ID](#nyx-id-or-hwid).
 - **Players are told,** unless you [turn that off](#telling-players).
@@ -5214,6 +5316,120 @@ A webhook's link has to be in your script. Anyone who finds it can post in your 
 - **On busy days it counts a sample,** on Cloudflare. Cloudflare's free database allows 100,000 changes a day. From 2,000 starts a day on, your server only counts some of the features and events and multiplies them, so those numbers are close but not exact.
 - **Stats and reports run on a timer** that the **Deploy** button sets up, and [another host](#on-another-host) has by itself. On a Cloudflare server you made by hand, or made before 2.35, they only change while people use your script. To add the timer, open your Worker in Cloudflare, then **Settings**, **Trigger Events**, and add a **Cron Trigger** with `*/15 * * * *`.
 
+### Error reports
+
+Something in your script broke for a player? Your server tells you what, on which executor, in which version, and for how many people. You don't need a report from anybody.
+
+```lua
+PlayerLog = {
+	Server = "https://your-worker.your-name.workers.dev",
+	Errors = true,
+},
+```
+
+With [`Analytics`](#analytics) it's on already, and `Errors = false` turns it off. You need [your own server](#making-your-server) from version 2.54 or newer.
+
+**What gets reported by itself:** every error in a callback of an element, a panel, a list or an action bar button. For everything else in your script, wrap it:
+
+```lua
+Nyx:Try("Auto farm", function()
+	farm()
+end)
+
+RunService.Heartbeat:Connect(Nyx:Wrap("Farm loop", function()
+	step()
+end))
+```
+
+| Function | Returns | What it does |
+|---|---|---|
+| `Nyx:Try(name, fn, ...)` | `ok, results...` | Runs `fn` like `pcall`, and reports it when it breaks. |
+| `Nyx:Wrap(name, fn)` | function | The same function, but errors in it are caught and reported. For events and loops. |
+| `Nyx:ReportError(name, err)` | - | Reports something you noticed yourself. |
+
+They also work without a server. Then the error is only in the console, like [every other one](#errors-and-debugging).
+
+**Where you see them:**
+
+- **In Discord,** the bot posts each error once, in your staff log or a channel of its own. When more people have it, the number in that message goes up. The buttons are **It's fixed**, **Ignore it** and [**Switch it off**](#switching-features-off). `/errors` lists them all.
+- **In [the Nyx app](#the-dashboard)** under **Script**, and as a line on **Overview** while something is open. This works without a bot.
+
+**It's fixed** closes it. If you use [`Version`](#window-options), you only hear about it again when a newer version has the same error. Without a version, when it comes back a day later.
+
+In `/settings`, **Errors** you pick the channel, from how many people on it's posted, how many an hour at most, if it shows where in the script it happened, and who gets pinged.
+
+- **What is sent:** the error, the name of the element, a few lines of where it happened, the executor, your version and the game. Before it leaves the player's computer, names of players, links, long codes and Windows user names are taken out.
+- **It's never the same error twice** from one run, and at most 10 different ones.
+- **Errors nobody has had for 30 days** are deleted.
+- **Players are told,** unless you [turned that off](#telling-players): the line about what's saved then also says "what breaks".
+
+### Switching features off
+
+A game update broke your teleport? Switch it off for everyone, without giving out a new version. It's locked in the menu with your reason, and works again when you switch it back on.
+
+- **In Discord:** `/switch off`, pick the feature, and write what players see, like "Broken after the game's update". `/switch on` brings it back, `/switch list` shows what's off.
+- **In [the Nyx app](#the-dashboard):** open **Script**, then **Features**, and pick it from the list.
+
+You can also switch off a whole section or a tab, by its name. **How long** switches it on again by itself, and **Only in versions older than** leaves the version with your fix alone, if your script has a [`Version`](#window-options).
+
+It needs the [player log](#player-log) with `Online` or `Analytics`, and your server at version 2.54 or newer:
+
+```lua
+PlayerLog = {
+	Server = "https://your-worker.your-name.workers.dev",
+	Online = true,
+},
+```
+
+- **How fast it is:** at the start of your script right away. Menus that are open get it within about 5 minutes. On [another host](#on-another-host) you can make that every 2 minutes or every minute, in `/settings`, **In the menu**.
+- **A toggle that's on** is switched off first, so its callback gets `false`. When you switch the feature on again, the toggle comes back the way it was.
+- **The name** is the section and the element, like `Visuals: Full bright`. With `Track = "ESP"` on the element, that name works too. Big and small letters don't matter.
+- **Your own code** can ask, for things that aren't an element:
+
+```lua
+if Nyx:IsOff("Auto farm") then return end
+```
+
+`Nyx:IsOff(name)` returns `true` and the reason. `OnSwitch` in `PlayerLog` tells you when something changes:
+
+```lua
+PlayerLog = {
+	Server = "https://your-worker.your-name.workers.dev",
+	Online = true,
+	OnSwitch = function(name, off, reason)
+		print(name, off and "is off:" or "works again", reason or "")
+	end,
+},
+```
+
+`Switches = false` in `PlayerLog` ignores all of it. It isn't a way to stop someone who edits your script: they can take it out.
+
+### Messages in the menu
+
+Tell everyone who's playing something, like "Update in 10 minutes". They see it in your menu, as a notification or as a card they have to close.
+
+- **In Discord:** `/announce menu`.
+- **In [the Nyx app](#the-dashboard):** open **Script**, then **Messages in the menu**. It shows how it will look.
+
+You pick what it's about (news, good news, careful, not working), how it shows up, how long it's there (10 minutes to a week, or until you take it down), and if it's only for versions older than yours. Before it goes out, you see it once and press **Send it**.
+
+It needs the same as [switching features off](#switching-features-off), and is just as fast. Everybody sees a message once, also people who start your script while it's still up. The bot says how many have seen it.
+
+To show it your own way, use `OnMessage` and return `true`:
+
+```lua
+PlayerLog = {
+	Server = "https://your-worker.your-name.workers.dev",
+	Online = true,
+	OnMessage = function(note)
+		print(note.Title, note.Text, note.Type)
+		return true
+	end,
+},
+```
+
+`note` has `Id`, `Title`, `Text`, `Type` (`"info"`, `"success"`, `"warning"` or `"error"`) and `Card`, which is `true` when it should be in the middle. Without `return true`, Nyx shows it too. `Messages = false` never shows any.
+
 ### Discord bot
 
 Your own Discord bot for making keys, blocking people and seeing how your script is doing. It has your name and picture, runs inside [your server](#making-your-server), and needs nothing else to host. Your server has to be version 2.35 or newer.
@@ -5246,6 +5462,11 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 | `/online` | Who's using your script right now. See [who's online](#whos-online). |
 | `/ban`, `/unban`, `/bans` | Blocks people by Roblox name, user ID, [Nyx ID or HWID](#nyx-id-or-hwid), with a time and a reason, and lets them back in. With Junkie, their devices are banned there too. |
 | `/announce` | Posts [announcements](#announcements) in one of your channels, now or later. |
+| `/announce menu` | Shows [a message in your menu](#messages-in-the-menu) to everyone who's playing. |
+| `/switch` | [Switches a feature off](#switching-features-off) for everyone, and on again. |
+| `/errors` | [What broke](#error-reports) in your script, and for how many people. |
+| `/giveaway` | [Gives keys away](#giveaways) to people who press a button. |
+| `/redeem` | For everyone: turns a key into [the customer role](#customers). |
 | `/settings`, **Old versions** | Stops [old copies of your script](#stop-old-versions). |
 | `/trial` | Gives a device a [new free trial](#giving-someone-a-new-trial). |
 | `/settings` | Changes [how the bot looks and what it says](#changing-how-the-bot-looks). Only for admins. |
@@ -5306,8 +5527,13 @@ Type `/settings`. Everything there is a menu or a button, it's saved right away,
 | **Announcements** | Which channel, ping and kind an [announcement](#announcements) starts with, and who can post them. |
 | **GitHub** | [Posts what's new in your repo](#updates-from-github): which repos, what counts, what it says, where it goes and who gets pinged. |
 | **Old versions** | The [oldest version of your script](#stop-old-versions) that still works, what happens to older ones, and who runs what. |
+| **Errors** | [What breaks](#error-reports): which channel, from how many people on, how many an hour, and who gets pinged. |
+| **Customers** | [The role for people with a key](#customers), what happens when the key ends, and which services count. |
+| **In the menu** | How often your script asks for [switched off features](#switching-features-off) and [messages](#messages-in-the-menu), with a button to both. |
+| **Shared configs** | [How long codes work](#sharing-configs), how many each player can have, or none at all. |
 | **Staff log** | What gets written down: keys, blocks, new free trials, announcements and settings. [What each entry says](#the-staff-log), and how much of a key it shows. |
 | **Channels and staff** | Where the bot posts, and who can use it. |
+| **Updates** | Which version your server runs, and [a button to update it](#updates-with-one-click). |
 
 The same start, in each length:
 
@@ -5338,6 +5564,7 @@ In your own words, names in curly brackets are filled in for you. The bot shows 
 | `{key}`, `{count}`, `{service}` | The start of the key, the number of wrong keys, and Linkvertise or LootLabs. |
 | `{event}`, `{detail}` | For [your own events](#your-own-events). |
 | `{bot}`, `{keys}`, `{time}` | Your bot's name, and how many keys you sent and how long they last. |
+| `{winners}`, `{prize}`, `{server}` | Who won a [giveaway](#giveaways) and what, and your Discord server's name. |
 
 Write `-` to leave a title or a line out, and a name like `:potassium:` or `:fire:` for one of your bot's emojis.
 
@@ -5366,6 +5593,37 @@ News, updates, giveaways or "it's down right now", posted by your bot in the sam
 To post what's new on GitHub without writing it again, [connect your repo](#updates-from-github).
 
 This posts in Discord. To tell people inside your script, use a [notification](#notifications) or the changelog.
+
+#### Customers
+
+Give people with a key a role, without doing anything yourself. They type `/redeem` with the key they use in your script, and the bot checks it and gives them the role.
+
+1. Type `/settings` and open **Customers**. In [the Nyx app](#the-dashboard) it's under **Messages**.
+2. Pick the role people get. In **Server Settings**, **Roles**, the bot's own role has to be above it. If you let the bot [build your server](#the-server-builder), it uses the customer role from there.
+
+- **It works with every service your bot can look keys up at,** and with your own keys. You can leave some out.
+- **One key works for one Discord account,** and one account has one key at a time. Someone with a new key can type `/redeem` again.
+- **When the key ends,** is turned off or gets deleted, the role goes away and they get a message with how to go on. Both can be turned off, and the message is in `/settings`, **Words**. The bot looks about once an hour. If a service can't be reached, nobody loses their role.
+- **`/redeem` is the only command everybody can use.** Only they see the answer. You can turn it off.
+- **All customers** are in `/settings`, **Customers**, and in the app under **Players**. There you can take the role away or look somebody up by their Discord ID.
+
+The bot needs the right **Manage Roles**. If it can't give someone the role, it writes in the staff log what to change.
+
+#### Giveaways
+
+`/giveaway new` hands out keys. In [the Nyx app](#the-dashboard) it's under **Announce**.
+
+1. Fill in how long the key works, how many winners there are (up to 25) and when it ends.
+2. Pick the channel, and what else you want: only for people with a certain role, only for Discord accounts older than a week up to a year, who gets pinged, and which service makes the keys.
+3. You see how it looks. **Start it** posts it.
+
+People press **Join**. When the time is up, the bot draws the winners, makes a key for each of them and names them in the channel. They get their key in a private message, and with **Get my key** below the giveaway, where only they see it.
+
+- **The draw is fair:** everyone who joined has the same chance. Who left your Discord server can't win.
+- **What it says is yours to change:** the title, text and picture when you make it. The **Join** button, the message with the winners and the one they get in private are in `/settings`, **Words**.
+- **`/giveaway list`** has the ones that are running and the ones before. You can end one earlier, change it or call it off. After the draw you can pick somebody else for a winner who isn't there.
+- **The keys are made when it ends,** not before. If your key service can't be reached then, the winners are drawn anyway, and the staff log tells you to press **Make the keys**.
+- **On Cloudflare** it can end up to 15 minutes later, because the server only wakes up that often. On [another host](#on-another-host) it's within a minute.
 
 #### Updates from GitHub
 
@@ -5717,7 +5975,8 @@ Cloudflare's free plan allows 100,000 requests a day, for your whole account. [O
 - **Keys** use one each time someone starts your script. The [player log](#player-log) goes along with it, or uses one by itself if you don't have keys here. Someone without a saved key uses one more.
 - **[A key's time](#keeping-the-time-up-to-date)** uses one at the start for keys of another service, and up to 12 an hour for each person while your script shows the time.
 - **[Free trials](#free-trial)** use one each time someone without a key starts your script, and one for pressing the button. With `Count = "Playing"` they also use one every few minutes: 30 an hour for each person on a 1 hour trial.
-- **[Who's online](#whos-online)** uses up to 12 an hour for each person, if you turn it on. [Analytics](#analytics) adds one or two each time someone runs your script.
+- **[Who's online](#whos-online)** uses up to 12 an hour for each person, if you turn it on. [Analytics](#analytics) adds one or two each time someone runs your script. [Switched off features](#switching-features-off) and [messages](#messages-in-the-menu) come with the same requests, so they cost nothing extra.
+- **[Error reports](#error-reports)** use one for up to 3 errors, and only when something breaks. **[Sharing a config](#sharing-configs)** uses one, and loading one too.
 - **The [Discord bot](#discord-bot)** uses one for each command or button.
 - **Icons** use 60 to 120 an hour for each person, with the default `Update`.
 
@@ -5739,6 +5998,8 @@ Your own icon still changes right away for you. The others see it at their next 
 2. **Move your icons to [another host](#on-another-host).** `Service` and `AddUserIcons` each have their own `Server`, so they don't have to be the same one. Icons can also go to [a web server you made yourself](#sharing-icons-another-way), or keys can use another [key service](#key-services).
 3. **Get Cloudflare's paid plan.** It costs $5 a month and includes 10 million requests a month. Then raise `ICONS_PER_DAY` in the [server settings](#server-settings), to `250000` for example.
 4. **Turn icons off.** Leave `Server` out of `AddUserIcons`, and people only see their own.
+
+**The database has a limit too:** Cloudflare counts how many entries your server reads in a day. With more than 500 keys or players it remembers how many there are for a while, instead of counting them all each time somebody opens `/panel` or the dashboard. New players and keys are still in there right away.
 
 **What doesn't help:**
 
@@ -6127,6 +6388,7 @@ Nyx:Configure({
 | `AnimationSpeed` | number | `1` | `2` is twice as fast, `0.5` half speed. Kept between `0.1` and `10`. | at once |
 | `ReduceMotion` | boolean | `false` | `true`: movement finishes almost at once and the background stops drifting. Fades still play. | at once |
 | `ServerErrors` | boolean | `false` | `true` also reports it when a server can't be reached, for testing. Otherwise players never see that. See [Errors and debugging](#errors-and-debugging). | at once |
+| `ConfigServer` | string or `false` | the one in `PlayerLog` or your keys | Where short codes for [shared configs](#sharing-configs) are kept. `false` always makes long codes. | at once |
 | `Quality` | string | `"Auto"` | `"Auto"`, `"High"` or `"Low"`. See [Phones and tablets](#phones-and-tablets). | on things made after |
 | `Effects` | table or `false` | all on | Turn decorations on and off. See [Effects](#effects). | at once |
 | `Notifications` | table | bottom right, 4.5 seconds, 5 at once | Corner, time and [limits](#notification-limits). | at once |
@@ -6338,6 +6600,99 @@ A color set on one thing always wins over `TextColors`.
 Nyx:ColorText(myLabel, "Theme")
 Nyx:ColorText(myLabel, { Color = "Rainbow", Moving = true })
 ```
+
+---
+
+## Languages
+
+The menu's own words can be in the player's language: the key window, the settings, "Loading", the close question and everything else Nyx writes. One line turns it on:
+
+```lua
+local Window = Nyx:CreateWindow({
+	Title = "My Hub",
+	Credit = "Both",
+	Language = "Auto",
+})
+```
+
+`"Auto"` goes by the language someone's Roblox is set to. If Nyx doesn't have it, the menu is in English. There are eleven: English, Español, Português, Français, Deutsch, Italiano, Polski, Türkçe, Русский, Bahasa Indonesia and Tiếng Việt.
+
+Players can also pick one themselves: with `Language` in your script, [`AddSettings`](#settings-section) has a **Language** row. The menu changes right away, and the choice is kept for the next time.
+
+**Without this line nothing changes.** The menu stays in English, and there's no row for it.
+
+#### Language options
+
+`Language` takes one word or a table:
+
+```lua
+Language = "es"        -- always start in Spanish
+Language = {
+	Use = "Auto",
+	Pick = true,
+	OnChange = function(code) print("Now in", code) end,
+},
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Use` | string | `"Auto"` | The language to start with: `"Auto"`, a code like `"es"`, or its name in English or in itself, like `"Spanish"` or `"Español"`. |
+| `Words` | table | - | [Your own words](#translating-your-own-texts) for each language. |
+| `Pick` | boolean | `true` | `false` takes the row out of the settings, so everybody gets what you picked. |
+| `Save` | boolean | `true` | Remembers what someone picked, in `language.txt` in [your script's folder](#where-things-are-saved). |
+| `OnChange` | function | - | `function(code)`, runs at the start and each time the language changes. |
+
+The codes are `en`, `es`, `pt`, `fr`, `de`, `it`, `pl`, `tr`, `ru`, `id` and `vi`.
+
+#### Translating your own texts
+
+Your tabs, buttons and descriptions stay the way you write them until you give Nyx the words for them. On the left is exactly what your script says, on the right what people see instead:
+
+```lua
+Language = {
+	Use = "Auto",
+	Words = {
+		es = {
+			["Auto farm"] = "Granja automática",
+			["Walk speed"] = "Velocidad",
+			["Collects coins for you."] = "Recoge monedas por ti.",
+		},
+		de = {
+			["Auto farm"] = "Automatisch farmen",
+		},
+	},
+},
+```
+
+- **Everything with that text changes,** wherever it shows up. [Search](#search) finds both the translation and what you wrote.
+- **Your code doesn't notice.** Flags, configs, callbacks and dropdown values stay in your own words.
+- **Your words win** over Nyx's own. `Settings = "Ajustes"` changes Nyx's word for it, and `Accent = false` keeps that one in English.
+- **Numbers and names in a text** are `{1}`, `{2}` and so on. In your own code, `Nyx:Translate("Killed {1} times", 5)` puts them in. In the words it's `["Killed {1} times"] = "{1} bajas"`.
+- **A language Nyx doesn't have** works too. Give it a code, a `_name` for the list and the words you want:
+
+```lua
+Nyx:AddWords("nl", { _name = "Nederlands", Settings = "Instellingen", ["Auto farm"] = "Automatisch farmen" })
+```
+
+Every text Nyx has is a line in [`lang/es.json`](https://tazasa.github.io/nyx-ui/lang/es.json), next to its translation, so you can copy the ones you need.
+
+#### Languages in your own code
+
+| Function | Returns | What it does |
+|---|---|---|
+| `Nyx:SetLanguage(language)` | boolean | Changes the language right away and remembers it. `"Auto"` goes back to the player's own. `false` if Nyx doesn't know it. |
+| `Nyx:GetLanguage()` | code, name | The one in use, like `"es", "Español"`. |
+| `Nyx:GetLanguages()` | list | All of them, as `{ Code, Name }`, with yours at the end. |
+| `Nyx:AddWords(language, words)` | boolean | Adds words, also later. |
+| `Nyx:Translate(text, ...)` | string | A text in the language in use. Without a translation it comes back as it is. |
+| `Section:AddLanguage(options)` | dropdown | The language list in a section of yours. Takes `Name`, `Callback` (gets the code and the name) and `KeepOpen`. |
+
+#### Good to know about languages
+
+- **Each language is a small file on Nyx's website,** about 20 KB. It's loaded once and kept on the player's computer. Until it's there, up to 1.5 seconds the first time, the menu waits. If it can't be loaded, the menu is in English.
+- **"Created by Nyx" and the Nyx Library credit** stay as they are in every language.
+- **What your [Discord bot](#discord-bot) and [your server](#your-own-server) write** is in English, except the reasons you type yourself.
+- **The translations weren't written by native speakers.** If something sounds wrong, [say so on GitHub](https://github.com/tazasa/nyx-ui/issues), or fix it for your own script with `Words`.
 
 ---
 
@@ -6651,6 +7006,7 @@ Performance = {
 - **Errors inside your callbacks** are caught the same way and name the element they came from.
 - If something fails while the menu is being built, a red **NYX** pill appears at the top of the screen with the reason. Tap it to close it.
 - `Nyx.Report(where, message)` prints your own message the same way.
+- **`Nyx:Try(name, fn)` and `Nyx:Wrap(name, fn)`** catch errors in the rest of your script, and `Nyx:ReportError(name, err)` reports one yourself. With your own server you [see all of them](#error-reports), from every player.
 - `Nyx.MountedIn` says where the UI was put: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. If the executor's hidden container isn't actually drawn, Nyx notices and moves.
 
 ---
@@ -6955,6 +7311,17 @@ Every public function and value. Links go to the full description.
 | `Nyx:GetAutoload()` | string or nil | [Configs](#configs) |
 | `Nyx:GetNotifications()` | list | [Top bar](#top-bar) |
 | `Nyx:ClearNotifications()` | - | [Top bar](#top-bar) |
+| `Nyx:ShareConfig(name)` | code, or `nil, reason` | [Sharing configs](#sharing-configs) |
+| `Nyx:LoadShared(code)` | `true, name`, or `false, reason` | [Sharing configs](#sharing-configs) |
+| `Nyx:Try(name, fn, ...)` | `ok, results...` | [Error reports](#error-reports) |
+| `Nyx:Wrap(name, fn)` | function | [Error reports](#error-reports) |
+| `Nyx:ReportError(name, err)` | - | [Error reports](#error-reports) |
+| `Nyx:IsOff(name)` | `off, reason` | [Switching features off](#switching-features-off) |
+| `Nyx:SetLanguage(language)` | boolean | [Languages](#languages-in-your-own-code) |
+| `Nyx:GetLanguage()` | code, name | [Languages](#languages-in-your-own-code) |
+| `Nyx:GetLanguages()` | list | [Languages](#languages-in-your-own-code) |
+| `Nyx:AddWords(language, words)` | boolean | [Languages](#translating-your-own-texts) |
+| `Nyx:Translate(text, ...)` | string | [Languages](#languages-in-your-own-code) |
 | `Nyx:CheckFeatures(list)` | `ok, missing, rows` | [Script requirements](#script-requirements) |
 | `Nyx:Unload()` | - | Removes every window, billboard, panel, list, action bar, notification and connection. |
 | `Nyx.Spring(object, props, preset, done)` | - | [Animation](#animation) |
@@ -6980,7 +7347,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.53.0"`. |
+| `Nyx.Version` | string | `"2.54.0"`. |
 
 ### Window
 
@@ -7012,7 +7379,7 @@ Every public function and value. Links go to the full description.
 | `AddImage` | `(image)` |
 | `AddFold` | `(name)` |
 | `AddDivider` | `()` |
-| `AddSearchToggle`, `AddWatermarkToggle`, `AddKeybindListToggle`, `AddPerformance` | `(name)` |
+| `AddSearchToggle`, `AddWatermarkToggle`, `AddKeybindListToggle`, `AddPerformance`, `AddLanguage` | `(name)` |
 | `Lock`, `Unlock`, `IsLocked`, `SetVisible`, `SetShowIf`, `SetTextColor` | |
 
 Field: `Visible`.

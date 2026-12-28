@@ -1,21 +1,29 @@
 # Nyx server
 
-One small server for your script that does six things:
+One small server for your script. Use what you need, the rest does nothing:
 
 - **Icons:** people who use your script see [each other's icons](../DOCS.md#user-icons) over their heads.
 - **Players:** you see [who runs your script](../DOCS.md#player-log), on which device and when, and you can block people.
 - **Keys:** it can check the keys for your [key system](../DOCS.md#key-system). You make them on a web page, and each key works for one Roblox account.
 - **Ad links:** people finish your [Linkvertise or LootLabs link](../DOCS.md#linkvertise-and-lootlabs) and get a key by themselves.
+- **Errors, switches and messages:** you see [what breaks](../DOCS.md#error-reports) for your players, [turn a broken feature off](../DOCS.md#switching-features-off) for everyone, and [write to everybody who's playing](../DOCS.md#messages-in-the-menu).
+- **Configs:** players send each other their settings with a [short code](../DOCS.md#sharing-configs).
 - **Trials:** it remembers who had a [free trial](../DOCS.md#free-trial), so nobody gets a second one by deleting a file or logging out of a key.
-- **Discord bot:** your own [Discord bot](../DOCS.md#discord-bot) makes keys, blocks people and posts [analytics](../DOCS.md#analytics) in your channels, so you don't need webhooks. It can [build your whole Discord server](../DOCS.md#the-server-builder) too, with channels, roles, tickets and banners.
+- **Discord bot:** your own [Discord bot](../DOCS.md#discord-bot) makes keys, blocks people and posts [analytics](../DOCS.md#analytics) in your channels, so you don't need webhooks. It can [build your whole Discord server](../DOCS.md#the-server-builder) too, with channels, roles, tickets and banners, run [giveaways](../DOCS.md#giveaways) and give [people with a key a role](../DOCS.md#customers).
 
 **Already use Luarmor, Junkie, KeyAuth or another [key service](../DOCS.md#key-services)?** Keep it for your keys and bans. It's always asked first, and this server is only the fallback.
 
-Use what you need. What you don't use does nothing. Every script maker runs their own server. It's free to start, and you don't have to write any code. This page is about Cloudflare, the easiest way. It also runs [on another host](../DOCS.md#on-another-host), like the ones for Discord bots: [download it here](https://tazasa.github.io/nyx-ui/nyx-server.zip).
-
-**The easiest way is [the Nyx app](https://tazasa.github.io/nyx-ui/bot.html#start),** a program for Windows that asks for your keys, checks them and sets everything up for you. Afterwards it shows your players, keys and stats. [It works on a Mac and Linux too](../DOCS.md#the-nyx-app).
+Every script maker runs their own server. It's free to start, and you don't have to write any code.
 
 ## Set it up
+
+| You want to... | Use |
+|---|---|
+| Be led through it step by step, with a Discord bot if you like | **[The Nyx app](https://tazasa.github.io/nyx-ui/bot.html#start).** The easiest way. It asks for what it needs, checks it and sets everything up. Afterwards it shows your players, keys and stats. For Windows, and [for Mac and Linux too](../DOCS.md#the-nyx-app). |
+| Do it in the browser, for free, with a safe `https://` address | **The Cloudflare button** below |
+| Run it on a bot host or your own machine | [nyx-server.zip](https://tazasa.github.io/nyx-ui/nyx-server.zip), and [these steps](../DOCS.md#on-another-host) |
+
+### With the Cloudflare button
 
 You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a GitHub or GitLab account.
 
@@ -30,6 +38,8 @@ You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a 
 **4. Type your password and copy the code from that page into your script.** **Keys**, **Players**, **Free trials** and **Icons** in its menu each have their own piece. [`examples/keys.lua`](../examples/keys.lua) and [`examples/icons.lua`](../examples/icons.lua) are full scripts.
 
 Setting it up without the button is explained [in the documentation](../DOCS.md#setting-it-up-by-hand).
+
+To get a new version later, see [Updating your server](../DOCS.md#updating-your-server).
 
 **Did you already make a separate key server or icon server?** They keep working, and you don't have to change anything. To move your icons here, put the new address in your script. To move keys, update the old server first, then use [**Move to another server**](../DOCS.md#moving-to-another-server) on its page.
 
@@ -152,10 +162,10 @@ The documentation explains [what it saves, what players are told and what it can
 | People see "Couldn't check the key right now" | Check the address in your script, and open it in a browser to see if it works. |
 | "The server stopped. It starts again in ..." | Nothing, it does that by itself. If you see it all the time, your host may not have enough memory. |
 | "data/nyx.db was damaged" | The newest copy of your data is in place already. Keys you made after that copy are gone, so make those again. |
-| The free trial says "Couldn't start the free trial right now" | Check the address. If it's right, your server is older than 2.23: [update it](../DOCS.md#making-your-server). |
+| The free trial says "Couldn't start the free trial right now" | Check the address. If it's right, your server is older than 2.23: [update it](../DOCS.md#updating-your-server). |
 | "Something is missing" after a Linkvertise link | Turn on **Anti-Bypassing** in your Linkvertise settings, and check that your link's target ends in `/done/linkvertise`. |
 | "This link doesn't work right now" | Linkvertise or LootLabs doesn't accept your token anymore. Copy it again and save it under **Ad links**. |
-| **Get key** opens a page that says "Nothing here" | Your server is older than 2.34, so [update it](../DOCS.md#making-your-server). If it says the owner doesn't use this link, save it under **Ad links** first. |
+| **Get key** opens a page that says "Nothing here" | Your server is older than 2.34, so [update it](../DOCS.md#updating-your-server). If it says the owner doesn't use this link, save it under **Ad links** first. |
 | The bot says "The application did not respond" | Open your server's address and see if it works. If you changed `ADMIN_PASSWORD`, connect the bot again. |
 | The bot's commands don't show up | Press **Save** under **Discord bot** again, and restart Discord. |
 | `/online` shows nobody, or the stats miss features and executors | Put `Analytics = true` in [`PlayerLog`](../DOCS.md#analytics). |

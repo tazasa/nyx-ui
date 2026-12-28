@@ -93,14 +93,14 @@ textarea { width: 100%; min-height: 128px; padding: 12px 14px; border: 0; border
 
 @media (min-width: 941px) { .at-home .top { column-gap: 10px; } }
 /* the tabs get tighter in steps, a little earlier in the program's own window, because its buttons are up there too */
-@media (max-width: 1320px) { .own #tabs button { gap: 7px; padding: 0 9px; } }
-@media (max-width: 1280px) { .own #tabs { gap: 1px; } .own #tabs button { gap: 6px; padding: 0 7px; } }
+@media (max-width: 1440px) { .own #tabs button { gap: 7px; padding: 0 9px; } }
+@media (max-width: 1400px) { .own #tabs { gap: 1px; } .own #tabs button { gap: 6px; padding: 0 7px; } }
 @media (max-width: 1235px) { .own .n-switch span:not(.glyph, .pic) { display: none; } .own .ends .n-switch { width: 36px; padding: 0; justify-content: center; margin-right: 8px; } }
 @media (max-width: 1195px) { .n-switch span:not(.glyph, .pic) { display: none; } .ends .n-switch { width: 36px; padding: 0; justify-content: center; margin-right: 8px; } }
-@media (min-width: 1016px) and (max-width: 1140px) { .own #tabs button { padding: 0 10px; } .own #tabs button > :is(.glyph, .pic) { display: none; } }
-@media (min-width: 941px) and (max-width: 1105px) { #tabs button { padding: 0 11px; } #tabs button > :is(.glyph, .pic) { display: none; } }
-@media (max-width: 1015px) { .own #tabs button { padding: 0 11px; } .own #tabs button > :is(.glyph, .pic) { display: grid; } .own #tabs button:not([aria-current]) > span:last-of-type { display: none; } }
-@media (max-width: 940px) { #tabs button { padding: 0 11px; } #tabs button:not([aria-current]) > span:last-of-type { display: none; } }
+@media (min-width: 1111px) and (max-width: 1370px) { .own #tabs button { padding: 0 10px; } .own #tabs button > :is(.glyph, .pic) { display: none; } }
+@media (min-width: 1041px) and (max-width: 1290px) { #tabs button { padding: 0 11px; } #tabs button > :is(.glyph, .pic) { display: none; } }
+@media (max-width: 1110px) { .own #tabs button { padding: 0 11px; } .own #tabs button > :is(.glyph, .pic) { display: grid; } .own #tabs button:not([aria-current]) > span:last-of-type { display: none; } }
+@media (max-width: 1040px) { #tabs button { padding: 0 11px; } #tabs button:not([aria-current]) > span:last-of-type { display: none; } }
 @media (max-width: 1080px) { .n-write { grid-template-columns: minmax(0, 1fr); } .n-peek { position: static; grid-row: 2; } }
 .n-bar { grid-row: 1; } .n-view { grid-row: 3; } .n-guide { grid-row: 2; display: flex; align-items: center; gap: 14px; margin: 0 26px 12px; padding: 10px 12px 10px 16px; border-radius: 16px; background: color-mix(in srgb, var(--a) 13%, var(--raised)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 55%, transparent); animation: slide .4s var(--out) both; } .n-guide[hidden] { display: none; } .n-calm .n-guide { animation: none; }
 .n-guide > div { flex: 1; min-width: 0; } .n-guide b { display: block; font-weight: 650; } .n-guide small { display: block; color: var(--soft); font-size: 14px; line-height: 1.4; } .n-guide > :is(.go, .pill, .n-of, .n-icon) { flex: none; } .n-of { color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -156,3 +156,10 @@ textarea { width: 100%; min-height: 128px; padding: 12px 14px; border: 0; border
 @media (max-width: 860px) { .n-make { grid-template-columns: minmax(0, 1fr); } .n-make .n-peek { position: static; } .n-guild, .n-peek:has(> .n-under) .n-guild { height: 560px; } }
 @media (max-width: 700px) { .n-dress { grid-template-columns: 1fr 1fr; } .n-dress .n-shot:first-child { grid-column: 1 / -1; } }
 .item.n-hub { margin-top: 26px; }
+/* Script, Giveaways and Customers */
+.row.n-steer { gap: 8px 10px; margin: 2px 0 12px; min-height: 40px; } .n-steer .n-push { flex: 1; } .n-thing2 { grid-template-columns: 10px minmax(0, 1.9fr) minmax(0, .75fr) minmax(0, .95fr) 14px; } .n-thing2 b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .n-thing2 b .pill { margin-left: 9px; } .n-thing2 small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n-lamp { width: 9px; height: 9px; border-radius: 50%; background: var(--sub); opacity: .6; } .n-on .n-lamp { background: var(--good); opacity: 1; box-shadow: 0 0 9px color-mix(in srgb, var(--good) 60%, transparent); } .n-on .n-lamp.n-bad { background: var(--bad); box-shadow: 0 0 9px color-mix(in srgb, var(--bad) 60%, transparent); }
+.link.n-back { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 10px; } .link.n-back svg { transform: rotate(180deg); width: 15px; height: 15px; } .item.n-alert { margin-bottom: 14px; } .n-gap.n-card { margin-top: 14px; } .n-gap.n-talk > .n-ask:first-child { margin-top: 0; } p.say.n-gap { margin-top: 14px; } p.say .n-text { display: inline; } .n-talk .n-text + .n-text { margin-top: 10px; }
+.n-ingame { display: flex; align-items: flex-end; justify-content: flex-end; min-height: 210px; padding: 16px; border-radius: 15px; background: linear-gradient(150deg, color-mix(in srgb, var(--a) 70%, #223), color-mix(in srgb, var(--b) 60%, #112)), url("isle.webp") center / cover; background-blend-mode: multiply; box-shadow: inset 0 0 0 1px var(--line); } .n-inlay { display: flex; gap: 12px; width: min(100%, 300px); padding: 13px 15px; border-radius: 14px; background: color-mix(in srgb, var(--bg) 93%, transparent); box-shadow: inset 0 0 0 1px var(--line), 0 14px 34px -14px #000; } .n-inlay b, .n-inlay small { display: block; overflow-wrap: anywhere; } .n-inlay small { margin-top: 2px; font-size: 14px; line-height: 1.4; color: var(--soft); white-space: pre-line; } .n-inlay .n-round { flex: none; } .n-ingame:has(.n-inmid) { align-items: center; justify-content: center; } .n-inmid { flex-direction: column; align-items: center; text-align: center; padding: 20px; }
+@media (max-width: 830px) { .own #tabs { gap: 0; } .own #tabs button { padding: 0 8px; } } @media (max-width: 600px) { .at-home .top nav { min-width: 0; } #tabs { gap: 0; overflow-x: auto; scrollbar-width: none; } #tabs::-webkit-scrollbar { display: none; } #tabs li { flex: none; } .at-home #brand > :not(svg) { display: none; } }
+@media (max-width: 860px) { .n-thing2 { grid-template-columns: 10px minmax(0, 1fr) auto 14px; } .n-thing2 .n-far:nth-of-type(2) { display: none; } }

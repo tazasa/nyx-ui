@@ -18,6 +18,13 @@ const isNumber = (v) => /^\d{1,15}$/.test(v) || "This is only a number.";
 const isNumbers = (v) => /^\d{1,15}(\s*,\s*\d{1,15})*$/.test(v) || "Only numbers, with commas between them.";
 const isLong = (v) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v) || "It looks like 1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f.";
 
+// one click for people who start with nothing. use: what it picks
+export const STARTS = [
+  { id: "both", mark: "bot", name: "Keys and a bot", about: "On Discord, with stats and who plays", use: ["nyx", "bot", "stats", "players"] },
+  { id: "keys", mark: "nyx", name: "Only keys", about: "You make them, on your own page", use: ["nyx"] },
+  { id: "menu", mark: "home", name: "Only the menu", about: "No keys, no server, just the script", use: [] },
+];
+
 export const GROUPS = [
   { id: "systems", step: "keys", name: "Key systems", about: "They make and check your keys" },
   { id: "ads", step: "keys", name: "Ad links", about: "People open your link and get a free key" },
@@ -86,7 +93,7 @@ export const SERVICES = [
 
   { id: "bot", group: "more", name: "Discord bot", about: "Make keys and block people from Discord", server: true, live: true },
   { id: "stats", group: "more", name: "Stats and activity", about: "Who plays and what they use", server: true, with: "bot", docs: "stats" },
-  { id: "players", group: "more", name: "Player log", about: "See and block who runs your script", server: true, docs: "log", script: [{ id: "Online", label: "Also show who's playing right now", more: true, tick: true }, { id: "Notice", label: "What players are told about it", hint: "A short line is there already", more: true }, { id: "JobId", label: "Don't save which server people are in (JobId)", more: true, tick: "false" }, { id: "Quiet", as: "Notice", label: "Don't show players what's saved", more: true, tick: "false" }] },
+  { id: "players", group: "more", name: "Player log", about: "See and block who runs your script", server: true, docs: "log", script: [{ id: "Online", label: "Also show who's playing right now", more: true, tick: true }, { id: "Errors", label: "Tell me when something in my script breaks", more: true, tick: true }, { id: "Notice", label: "What players are told about it", hint: "A short line is there already", more: true }, { id: "JobId", label: "Don't save which server people are in (JobId)", more: true, tick: "false" }, { id: "Quiet", as: "Notice", label: "Don't show players what's saved", more: true, tick: "false" }] },
   { id: "trial", group: "more", name: "Free trial", about: "Let people try it before they need a key", server: true, docs: "trial", script: [{ id: "Time", label: "How long", hint: "1h", need: true, test: isTime }, { id: "Count", label: "What counts", more: true, pick: [["", "All the time that passes"], ["Playing", "Only the time they play"]] }, { id: "Auto", label: "Start it by itself, without a key card", more: true, tick: true }, { id: "Premium", label: "Keep Premium things locked during it", more: true, tick: "false" }, { id: "AfterKey", label: "Also for people who had a real key", more: true, tick: true }] },
   { id: "icons", group: "more", name: "Icons over heads", about: "Your users see each other's icons", server: true, docs: "icons", script: [{ id: "Id", label: "Your script's name", hint: "my-script", need: true, test: (v) => /^[\w .-]{1,60}$/.test(v) || "Only letters, numbers, spaces, dots and lines." }, ...ICON_FIELDS] },
   { id: "custom", group: "more", name: "My own API", about: "Let the bot use your own database", server: true, with: "bot", docs: "api", bot: [{ id: "link", label: "Address", hint: "https://", need: true, test: isLink }, { id: "token", label: "Password it expects", secret: true, need: true }] },
@@ -125,7 +132,9 @@ const CARD = { id: "card", name: "Key window", docs: "card", script: [
 ] };
 export const find = (id) => (id === "card" ? CARD : SERVICES.find((s) => s.id === id));
 
-export const blank = () => ({ name: "", theme: "", use: {}, v: {}, checked: {}, where: "", fresh: true, address: "", password: "", place: { guild: "", roles: [], log: "", stats: "", feed: "", posts: "normal", report: true }, sure: false, emojis: true });
+// the menu's own words. By itself it goes by what the player's Roblox is set to
+export const TONGUES = [["", "The player's own"], ["off", "Only English"], ["es", "Espa\u{f1}ol"], ["pt", "Portugu\u{ea}s"], ["fr", "Fran\u{e7}ais"], ["de", "Deutsch"], ["it", "Italiano"], ["pl", "Polski"], ["tr", "T\u{fc}rk\u{e7}e"], ["ru", "\u{420}\u{443}\u{441}\u{441}\u{43a}\u{438}\u{439}"], ["id", "Bahasa Indonesia"], ["vi", "Ti\u{1ebf}ng Vi\u{1ec7}t"]];
+export const blank = () => ({ name: "", theme: "", lang: "", use: {}, v: {}, checked: {}, where: "", fresh: true, address: "", password: "", place: { guild: "", roles: [], log: "", stats: "", feed: "", posts: "normal", report: true }, sure: false, emojis: true });
 
 export const isKeys = (x) => GROUPS.some((g) => g.id === x.group && g.step === "keys");
 export const chosen = (s) => SERVICES.filter((x) => s.use[x.id]);
@@ -171,7 +180,7 @@ function times(s, f) {
 
 export function fieldsOf(s, x) {
   const part = (name, list) => (list || []).filter((f) => !f.from).map((f) => ({ ...(f.id === "WhenDown" ? times(s, f) : f), part: name }));
-  const script = part("script", x.script).filter((f) => !(x.id === "card" && f.id === "Link" && linked(s).length > 0) && !(x.id === "card" && f.id === "Action" && value(s, "card", "Recheck") === "off") && !(x.id === "card" && f.id === "TimeSync" && !(needsServer(s) && keysOf(s).some((k) => k.server || manages(s, k)))) && !(x.id === "players" && (f.id === "Online" && s.use.stats || f.id === "Notice" && value(s, "players", "Quiet") !== "")) && (!f.when || f.when.split(" ").includes(value(s, x.id, "Who"))));
+  const script = part("script", x.script).filter((f) => !(x.id === "card" && f.id === "Link" && linked(s).length > 0) && !(x.id === "card" && f.id === "Action" && value(s, "card", "Recheck") === "off") && !(x.id === "card" && f.id === "TimeSync" && !(needsServer(s) && keysOf(s).some((k) => k.server || manages(s, k)))) && !(x.id === "players" && (["Online", "Errors"].includes(f.id) && s.use.stats || f.id === "Notice" && value(s, "players", "Quiet") !== "")) && (!f.when || f.when.split(" ").includes(value(s, x.id, "Who"))));
   if (isKeys(x) && keysOf(s).length > 1) script.push({ ...BACKUP, part: "script" });
   if (x.id === "trial" && keepOf(s) === "Service") script.splice(0, script.length, ...script.filter((f) => f.id !== "Count" && f.id !== "Auto").flatMap((f) => (f.id === "Time" ? [f, ...part("script", trialFields(s))] : [f])));
   return [...part("own", x.own), ...script, ...(s.use.bot && canManage(s, x) ? part("bot", x.bot) : [])];
@@ -220,7 +229,6 @@ export const isChecked = (s, id) => s.checked[id] === mark(s, id);
 
 export function problems(s) {
   const out = [], add = (step, id, text) => out.push({ step, id, text });
-  if (chosen(s).length === 0) add("extras", "", "Pick at least one thing, here or under Keys.");
   if (s.use.trial && keysOf(s).length === 0) add("keys", "trial", "A free trial needs keys for when it's over. Pick where they come from.");
   if (s.use.trial && keepOf(s) === "Service" && keysOf(s).length > 0 && !trialFrom(s)) add("extras", "trial", `${names(keysOf(s))} can't keep trial keys apart from real ones. Pick another place for the free trial.`);
   for (const x of chosen(s)) if (x.with && !s.use[x.with]) add("extras", x.id, `${x.name} needs the ${find(x.with).name}.`);
@@ -308,7 +316,7 @@ export function lines(s) {
     return parts.join(", ").length < 64 ? `{ ${parts.join(", ")} }` : ["{", ...parts.map((p) => `\t${p},`), "}"].join("\n");
   };
   const push = (out, text, tabs) => out.push(...text.split("\n").map((l) => "\t".repeat(tabs) + l));
-  const out = s.theme && s.theme !== "Ember" ? [`Theme = ${quote(s.theme)},`] : [], card = (id) => (fieldsOf(s, CARD).some((f) => f.id === id) ? value(s, "card", id) : ""), appeal = card("Appeal") && `Appeal = { ${isDiscord(card("Appeal")) ? "Discord" : "Web"} = ${quote(card("Appeal"))} },`;
+  const out = [...(s.theme && s.theme !== "Ember" ? [`Theme = ${quote(s.theme)},`] : []), ...(s.lang === "off" ? [] : [`Language = ${quote(s.lang || "Auto")},`])], card = (id) => (fieldsOf(s, CARD).some((f) => f.id === id) ? value(s, "card", id) : ""), appeal = card("Appeal") && `Appeal = { ${isDiscord(card("Appeal")) ? "Discord" : "Web"} = ${quote(card("Appeal"))} },`;
   if (keys.length > 0 || s.use.trial) {
     out.push("KeySystem = {");
     if (keys.length === 1) push(out, `Service = ${one(keys[0])},`, 1);

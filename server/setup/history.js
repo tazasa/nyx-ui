@@ -62,9 +62,9 @@ export function history(at, now) {
       const one = read(id);
       return !!one && this.save(id, one.state, { ...one, ...now, before: one.before || one.version });
     },
-    touched(id, { name, theme, address }) {
+    touched(id, { name, theme, lang, address }) {
       const one = read(id);
-      return !!one && this.save(id, { ...one.state, name, theme, address }, one);
+      return !!one && this.save(id, { ...one.state, name, theme, lang: lang || "", address }, one);
     },
     clear() {
       for (const id of ids()) drop(id);
