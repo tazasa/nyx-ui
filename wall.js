@@ -12,36 +12,59 @@ const field = $('.field'), input = $('.find input'), out = $('.find output'), no
 
 // ---------------------------------------------------------------- the wall
 
-const cells = names.map((n) => { const b = el('button', 'one', `<i></i><span>${n}</span>`); b.type = 'button'; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', 'false'); b.tabIndex = -1; b.name = n; b.l = b.to = 0; return b; });
+// 64 icons share a picture (build.mjs draws them), 28 pixels each
+const mould = document.createElement('template');
+mould.innerHTML = names.map((n, i) => `<button class="one" type="button" role="option" aria-selected="false" tabindex="-1" name="${n}"><i style="-webkit-mask-image:url(wall/${i >> 6}.png);-webkit-mask-position:${-28 * (i & 7)}px ${-28 * ((i >> 3) & 7)}px"></i><span>${n}</span></button>`).join('');
+const cells = [...mould.content.children];
+for (const b of cells) b.l = b.to = 0;
 const at = new Map(cells.map((b) => [b.name, b]));
-let shown = cells, mine = null;
-field.append(...cells);
-cells[0].tabIndex = 0;
-// pictures are made as they come into sight
-iconsReady.then(() => {
-  const see = new IntersectionObserver((l) => { for (const x of l) if (x.isIntersecting) { see.unobserve(x.target); x.target.style.setProperty('--p', `url(${iconNamed(x.target.name)})`); } }, { rootMargin: '500px 0px' });
-  cells.forEach((b) => see.observe(b));
-});
+let shown = cells, mine = null, cols = 0, stop = cells[0];
+stop.tabIndex = 0;
+// a few rows share a block, and the browser leaves out the blocks nobody sees: 812 single ones were too many for a phone
+const blocks = [], tops = [], four = matchMedia('(max-width:560px)'), long = (b) => b.name.length > 26 && b.name.split('-').length > 3;
+const across = () => (four.matches ? 4 : Math.max(1, Math.floor(field.clientWidth / 98)));
+function lay() {
+  cols = across();
+  const each = cols * Math.max(1, Math.round(8 / cols)), need = Math.ceil(shown.length / each), tall = parseFloat(getComputedStyle(field).getPropertyValue('--tall'));
+  let top = tops.length = 0;
+  for (let i = 0; i < need; i++) {
+    const part = shown.slice(i * each, (i + 1) * each), b = (blocks[i] ||= el('div', 'some'));
+    // the longest names take a fourth line on a phone
+    const rows = Math.ceil(part.length / cols), high = tall + (four.matches && part.some(long) ? 15 : 0);
+    b.style.cssText = `--rows:${rows};--tall:${high}px`;
+    for (let j = 0; j < rows; j++, top += high) tops.push(top);
+    if (b.childElementCount !== part.length || part.some((c, j) => b.children[j] !== c)) b.replaceChildren(...part);
+  }
+  field.style.setProperty('--cols', cols);
+  field.replaceChildren(...blocks.slice(0, need));
+}
+lay();
+new ResizeObserver(() => { if (across() !== cols) lay(); }).observe(field);
+// the rest of the pictures come once the page has nothing else to do
+const rest = () => { if (!navigator.connection || !navigator.connection.saveData) for (let i = 0; i <= (names.length - 1) >> 6; i++) new Image().src = new URL(`wall/${i}.png`, import.meta.url).href; };
+addEventListener('load', () => (window.requestIdleCallback ? requestIdleCallback(rest, { timeout: 4000 }) : setTimeout(rest, 1500)));
 const come = (list, step) => {
   if (calm) return;
-  const cols = Math.max(1, Math.round(field.clientWidth / (list[0] ? list[0].offsetWidth || 100 : 100)));
-  list.slice(0, cols * 9).forEach((b, i) => { b.style.setProperty('--n', ((i % cols) + Math.floor(i / cols)) * step); b.classList.remove('come'); void b.offsetWidth; b.classList.add('come'); });
+  const some = list.slice(0, cols * 9);
+  some.forEach((b, i) => { b.style.setProperty('--n', ((i % cols) + Math.floor(i / cols)) * step); b.classList.remove('come'); });
+  void field.offsetWidth;
+  for (const b of some) b.classList.add('come');
 };
-field.addEventListener('animationend', (e) => e.target.classList.remove('come'));
+field.addEventListener('animationend', (e) => { if (e.animationName === 'come') e.target.classList.remove('come'); });
 come(cells, 34);
 
 // they swell under the pointer like a dock
 const moving = new Set();
 let spot = null, going = false;
 function swell() {
-  const r = field.getBoundingClientRect(), w = shown[0] ? shown[0].offsetWidth : 98, h = shown[0] ? shown[0].offsetHeight : 110, cols = Math.max(1, Math.round(r.width / w));
+  const r = field.getBoundingClientRect(), w = r.width / cols, h = shown[0] ? shown[0].offsetHeight : 110;
   for (const b of moving) b.to = 0;
   if (spot) {
-    const x = spot[0] - r.left, y = spot[1] - r.top, c = Math.floor(x / w), q = Math.floor(y / h);
+    const x = spot[0] - r.left, y = spot[1] - r.top, c = Math.floor(x / w), q = tops.findLastIndex((t) => t <= y);
     for (let j = q - 2; j <= q + 2; j++) for (let i = c - 2; i <= c + 2; i++) {
-      const b = i >= 0 && i < cols && j >= 0 ? shown[j * cols + i] : null;
+      const b = i >= 0 && i < cols && j >= 0 && j < tops.length ? shown[j * cols + i] : null;
       if (!b) continue;
-      const near = Math.max(0, 1 - Math.hypot((i + 0.5) * w - x, (j + 0.42) * h - y) / (w * 2.1));
+      const near = Math.max(0, 1 - Math.hypot((i + 0.5) * w - x, tops[j] + 0.42 * h - y) / (w * 2.1));
       if (near > 0.02) { b.to = near * near * 1.12; if (!moving.has(b)) { moving.add(b); b.classList.add('near'); } }
     }
   }
@@ -55,20 +78,20 @@ function swell() {
 const wake = () => { if (!going && !calm) { going = true; requestAnimationFrame(swell); } };
 field.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; spot = [e.clientX, e.clientY]; wake(); });
 field.addEventListener('pointerleave', () => { spot = null; });
-addEventListener('scroll', () => { seek.classList.toggle('stuck', seek.getBoundingClientRect().top <= 66); }, { passive: true });
+new IntersectionObserver(([x]) => seek.classList.toggle('stuck', x.intersectionRatio < 1 && x.boundingClientRect.top <= 66.5), { rootMargin: '-67px 0px 0px', threshold: [0.98, 1] }).observe(seek);
 
 // ---------------------------------------------------------------- searching
 
+// the Tab key only stops at one of them
+const reach = (b) => { stop.tabIndex = -1; stop = b; b.tabIndex = 0; };
 function filter(text) {
-  const l = iconsLike(text), on = l && new Set(l);
+  const l = iconsLike(text);
   shown = l ? l.map((n) => at.get(n)) : cells;
-  for (const b of cells) b.hidden = !!on && !on.has(b.name);
-  shown.forEach((b, i) => { b.style.order = l ? i : ''; });
+  lay();
   out.textContent = l ? `${l.length} found` : '';
   none.hidden = shown.length > 0;
   if (!shown.length) none.innerHTML = 'Nothing here fits that. Try a simpler word, or <button type="button">see all of them</button>.';
-  for (const b of cells) b.tabIndex = -1;
-  if (shown[0]) (shown.includes(mine) ? mine : shown[0]).tabIndex = 0;
+  if (shown[0]) reach(shown.includes(mine) ? mine : shown[0]);
   for (const b of ideas.children) b.setAttribute('aria-pressed', String(b.textContent === text.trim().toLowerCase()));
   come(shown, 16);
   // what was found is always in sight
@@ -82,11 +105,11 @@ addEventListener('keydown', (e) => { if (e.key === '/' && document.activeElement
 for (const n of ['money', 'fight', 'night', 'player', 'speed', 'farm', 'magic', 'weather', 'time']) { const b = el('button', '', n); b.type = 'button'; b.setAttribute('aria-pressed', 'false'); b.onclick = () => { const again = b.getAttribute('aria-pressed') === 'true'; input.value = again ? '' : n; filter(input.value); }; ideas.append(b); }
 
 field.addEventListener('keydown', (e) => {
-  const i = shown.indexOf(document.activeElement), cols = Math.max(1, Math.round(field.clientWidth / (shown[0] ? shown[0].offsetWidth : 98))), step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
+  const i = shown.indexOf(document.activeElement), step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
   if (i < 0 || !step) return;
   e.preventDefault();
   const to = shown[i + step];
-  if (to) { shown[i].tabIndex = -1; to.tabIndex = 0; to.focus(); } else if (step < 0) input.focus();
+  if (to) { reach(to); to.focus(); } else if (step < 0) input.focus();
 });
 
 // ---------------------------------------------------------------- trying one on
@@ -149,10 +172,12 @@ const show = () => {
 };
 const dress = () => { show(); if (up) lab.menu.call('dress', made.look, made.shape); };
 function pick(b, quiet) {
-  if (mine) mine.setAttribute('aria-selected', 'false');
+  // a timer, because the browser plays nothing on icons that are out of sight
+  if (mine) { const old = mine; old.setAttribute('aria-selected', 'false'); if (old !== b && !calm) { old.classList.add('was'); setTimeout(() => old.classList.remove('was'), 230); } }
+  b.classList.remove('was');
   mine = b; b.setAttribute('aria-selected', 'true');
   made.name = b.name;
-  for (const c of cells) c.tabIndex = c === b ? 0 : -1;
+  reach(b);
   show();
   if (up) lab.menu.call('icon', made.name);
   if (quiet) return;

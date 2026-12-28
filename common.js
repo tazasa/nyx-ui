@@ -101,8 +101,11 @@ export function start(page) {
   const bar = $('.bar');
   if (bar) {
     for (const a of $$('a[data-page]', bar)) if (a.dataset.page === page) a.setAttribute('aria-current', 'page');
-    const roll = () => { bar.classList.toggle('low', scrollY > 24); const h = document.documentElement.scrollHeight - innerHeight; bar.style.setProperty('--read', h > 0 ? Math.min(1, scrollY / h) : 0); };
-    addEventListener('scroll', roll, { passive: true }); addEventListener('resize', roll); roll();
+    // asking for the page's height on every scroll would lay it all out again
+    const line = bar.appendChild(el('i', 'read')); let far = 0;
+    const roll = () => { bar.classList.toggle('low', scrollY > 24); line.style.transform = `scaleX(${far > 0 ? Math.min(1, scrollY / far) : 0})`; };
+    new ResizeObserver(() => { far = document.documentElement.scrollHeight - innerHeight; roll(); }).observe(document.body);
+    addEventListener('scroll', roll, { passive: true }); addEventListener('resize', () => { far = document.documentElement.scrollHeight - innerHeight; roll(); });
   }
   unfold();
 }

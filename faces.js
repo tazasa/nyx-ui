@@ -10,7 +10,7 @@ const LOOKS = {
 const mix = (c, to, k) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), a = p(c), b = p(to); return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k))})`; };
 
 export function face(name, size = 150) {
-  const L = LOOKS[name] || LOOKS.Selene, c = document.createElement('canvas'), g = c.getContext('2d');
+  const L = LOOKS[name] || LOOKS.Selene, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
   c.width = c.height = size;
   g.scale(size / 150, size / 150);
   const box = (x, y, w, h, r, fill, turn = 0) => {

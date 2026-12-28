@@ -7,6 +7,11 @@ export const engine = () => parts || (parts = Promise.all([import('./stage.js'),
   return { Stage: s.Stage, library: l.default, version: l.version, ...i };
 }));
 
+// getting a menu ready is the heaviest thing a page does: while somebody scrolls it waits a moment
+let rolled = -1e4;
+if (typeof addEventListener === 'function') addEventListener('scroll', () => { rolled = performance.now(); }, { passive: true, capture: true });
+const settled = async (most) => { const t = performance.now(); while (performance.now() - rolled < 170 && performance.now() - t < most) await paint(); };
+
 const rgb = (h) => `Color3.fromRGB(${[0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(', ')})`;
 export const themeCall = (name, own) => (own ? `SetTheme({ Accent = ${rgb(own.a)}, Accent2 = ${rgb(own.b)} })` : `SetTheme("${name}")`);
 const errorText = (e) => String((e && e.message) || e);
@@ -39,6 +44,8 @@ export class Live {
     const old = this.front, keep = o.keep && skip && old;
     if (this.stage && this.stage !== old) this.stage.destroy();
     if (old) { old.stop(); if (!keep) { old.destroy(); this.front = null; } }
+    await settled(500);
+    if (n !== this.n) return null;
     const world = o.world || null;
     const s = (this.stage = new Stage(this.host, {
       library, image: iconUrl, world, guard: o.guard, region: o.region, touch: o.touch === undefined ? finger : o.touch, files: { 'NyxUI/performance.txt': 'High', ...(o.files || {}) },
@@ -47,15 +54,26 @@ export class Live {
       onFrame: (dt) => { this.watch(); if (o.frame) o.frame(dt, s); },
     }));
     s.layer.style.opacity = 0;
+    // the stage, the library and the script are three long steps, so the page gets a picture in between
+    await paint();
+    if (n !== this.n) return null;
+    s.library();
+    await paint();
+    if (n !== this.n) return null;
     if (o.setup) o.setup(s);
     const ok = s.run(typeof script === 'function' ? script(s) : script, o.name || 'Script');
     // a script that picks its own theme keeps it, and the page follows
     if (o.decides && o.decides(script)) this.last = undefined; else this.look();
     const more = typeof skip === 'function' ? () => skip(s) : () => s.vm.now < (skip || 0);
+    let left = 4000;
     while (more()) {
       const t = performance.now();
-      while (performance.now() - t < 11 && more()) s.frame(1 / 24);
+      let did = 0;
+      while (performance.now() - t < 11 && more()) { s.frame(1 / 24); did++; }
+      const now = performance.now(), slow = (now - t) / did > 8;
       await paint();
+      // on a slow phone one step takes longer than a picture may
+      if (slow && left > 0) { await settled(left); left -= performance.now() - now; }
       if (n !== this.n) return null;
     }
     s.frame(1 / 60);

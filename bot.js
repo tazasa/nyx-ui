@@ -20,7 +20,7 @@ else {
 
 // ---------------------------------------------------------------- the bot answers
 
-const LINES = { panel: '/panel', make: '/key make time:30d count:3 note:Giveaway winners', find: '/key find key:StarryNoob', stats: '/stats', player: '/players find:vortexq', ban: '/ban who:vortexq time:3d reason:Sharing keys', online: '/online', trial: '/trial who:blox_fan22', server: '/server build', announce: '/announce new channel:announcements kind:Update', settings: '/settings' };
+const LINES = { panel: '/panel', make: '/key make time:30d count:3 note:Giveaway winners', find: '/key find key:StarryNoob', stats: '/stats', player: '/players find:vortexq', ban: '/ban who:vortexq time:3d reason:Sharing keys', online: '/online', trial: '/trial who:blox_fan22', server: '/server build', announce: '/announce new channel:announcements kind:Update', errors: '/errors', switch: "/switch off feature:Visuals: Full bright why:Broken after the game's update time:1d", giveaway: '/giveaway new', redeem: '/redeem key:MOON-****-****-****', settings: '/settings' };
 const ROOMS = { bot: ['Where your staff types commands', null], stats: ['One message that stays up to date', 'board'], activity: ['What people do with your script, as it happens', 'activity'], logs: ['What your staff does with the bot', 'log'], announcements: ['News for everyone, posted by your bot', 'news'] };
 const chat = $('#try'), feed = $('.feed', chat), typed = $('.type span', chat), type = $('.type', chat), says = $$('.says button', chat), rooms = $$('.rooms button', chat);
 let turn = 0, room = 'bot', last = 'panel';
@@ -42,7 +42,7 @@ async function say(name) {
   last = name;
   if (room !== 'bot') { enter('bot'); feed.replaceChildren(); }
   press(says, says.find((b) => b.dataset.say === name));
-  const ask = `<p class="ask"><i class="face you"></i><b>you</b> used <code>${esc(line.split(' ').slice(0, /^\/(key|server)/.test(line) ? 2 : 1).join(' '))}</code></p>`;
+  const ask = `<p class="ask"><i class="face you"></i><b>you</b> used <code>${esc(line.split(' ').slice(0, /^\/(key|server|switch|giveaway)/.test(line) ? 2 : 1).join(' '))}</code></p>`;
   if (!calm) {
     type.classList.add('busy');
     for (let i = 1; i <= line.length; i += 1) { typed.textContent = line.slice(0, i); await wait(Math.max(9, 420 / line.length)); if (me !== turn) return; }

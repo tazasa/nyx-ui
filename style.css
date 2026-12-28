@@ -83,8 +83,8 @@ h3{font-size:1.22rem;font-weight:700;line-height:1.3}
 .bar.low::before,.bar.day::before{opacity:1}
 .bar.day:not(.low)::before{background:linear-gradient(color-mix(in srgb,var(--bg) 82%,transparent),transparent);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;height:104px;bottom:auto}
 .bar.day a:not(:hover,.get){color:var(--text)}
-.bar::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--grad);transform:scaleX(var(--read,0));transform-origin:0 0;opacity:0;transition:opacity .35s}
-.bar.low::after{opacity:1}
+.bar .read{position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--grad);transform:scaleX(0);transform-origin:0 0;opacity:0;transition:opacity .35s}
+.bar.low .read{opacity:1}
 .bar a{text-decoration:none;color:var(--soft);padding:9px 2px;transition:color .2s}
 .bar a:hover,.bar a[aria-current]{color:var(--text)}
 .bar .home{display:flex;align-items:center;gap:11px;margin-right:auto;color:var(--text);font:800 1.24rem/1 Anybody,sans-serif;font-stretch:112%}

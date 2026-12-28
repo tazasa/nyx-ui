@@ -17,7 +17,7 @@ export function island() {
   if (calm) world.sway = 0;
   if (touch) { world.quality = 1; world.scale = 0.72; }
   onTheme((n, from, now) => world.setTheme(current(), now));
-  setTimeout(() => world.canvas.classList.add('on'), 60);
+  world.onFirst = () => world.canvas.classList.add('on');
   world.onLost = () => world.canvas.classList.remove('on');
   return world;
 }

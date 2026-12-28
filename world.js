@@ -120,7 +120,8 @@ export function scene(host, o = {}) {
   return s;
 }
 
-export const available = () => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } };
+// only whether the browser knows it: opening a drawing just to ask costs as much as the island's own
+export const available = () => typeof WebGL2RenderingContext !== 'undefined';
 
 export class World {
   constructor() {
@@ -137,8 +138,13 @@ export class World {
     this.scale = 1;
     this.laps = []; this.span = 0; this.tried = null; this.fixed = false;
     this.time = 0;
-    this.prog = {};
-    this.make();
+    // the drawing programs get ready next to each other while the page goes on, nobody waits for them
+    this.prog = {}; this.begun = {}; this.side = gl.getExtension('KHR_parallel_shader_compile');
+    for (const name in SHADERS) this.begin(name);
+    // so does the island, or a phone would stand still for a third of a second. A quick computer does many pieces in one go
+    this.work = this.make(); this.built = false;
+    const go = () => { const t = performance.now(); while (performance.now() - t < 25) if (this.lost || !this.step()) return; setTimeout(go); };
+    setTimeout(go);
     this.theme = null;
     this.setTheme('Ember', true);
     this.stage = null;
@@ -158,11 +164,18 @@ export class World {
 
   // ---- building
 
+  begin(name) {
+    const gl = this.gl, [v, f] = SHADERS[name], p = gl.createProgram(), parts = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([t, s]) => { const o = gl.createShader(t); gl.shaderSource(o, HEAD + s); gl.compileShader(o); gl.attachShader(p, o); return o; });
+    gl.linkProgram(p);
+    return (this.begun[name] = { p, parts });
+  }
+  // the next piece of the island; false when it's all there
+  step() { if (!this.built && this.work.next().done) this.built = true; return !this.built; }
+  get ready() { return this.built && (this.whole ||= !this.side || Object.values(this.begun).every((x) => this.gl.getProgramParameter(x.p, this.side.COMPLETION_STATUS_KHR))); }
   program(name) {
     if (this.prog[name]) return this.prog[name];
-    const gl = this.gl, [v, f] = SHADERS[name], p = gl.createProgram();
-    for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, HEAD + s); gl.compileShader(o); gl.attachShader(p, o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getShaderInfoLog(o)}`); }
-    gl.linkProgram(p);
+    const gl = this.gl, { p, parts } = this.begun[name];
+    for (const o of parts) if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getShaderInfoLog(o)}`);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getProgramInfoLog(p)}`);
     const at = {};
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const u = gl.getActiveUniform(p, i), n = u.name.replace('[0]', ''); at[n] = { l: gl.getUniformLocation(p, u.name), t: u.type, many: u.size > 1 }; }
@@ -198,18 +211,22 @@ export class World {
     gl.bindVertexArray(null);
     return { vao, b, verts: this.shape[shape].n, n: dynamic ? 0 : data.length / FLOATS, kind: { box: 0, tube: 1, blob: 2 }[shape] };
   }
-  make() {
+  *make() {
     const gl = this.gl, s = shapes();
     this.shape = {};
     for (const k in s) this.shape[k] = { b: this.buffer(new Float32Array(s[k])), n: s[k].length / 9 };
+    yield;
     const f = furnish();
+    yield;
     this.still = ['box', 'tube', 'blob'].map((k) => this.mesh(k, f[k].d));
     this.moving = { box: this.mesh('box', 420, true), tube: this.mesh('tube', 8, true) };
     this.live = { box: new Batch(), tube: new Batch() };
     // land
     {
       const N = 150, pos = [], idx = [], at = (i) => (i / N - 0.5) * SIZE;
-      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const x = at(i), z = at(j), e = 0.35, n = norm([ground(x - e, z) - ground(x + e, z), 2 * e, ground(x, z - e) - ground(x, z + e)]); pos.push(x, ground(x, z), z, ...n); }
+      yield;
+      for (let j = 0; j <= N; j++) { if (j % 25 === 24) yield; for (let i = 0; i <= N; i++) { const x = at(i), z = at(j), e = 0.35, n = norm([ground(x - e, z) - ground(x + e, z), 2 * e, ground(x, z - e) - ground(x, z + e)]); pos.push(x, ground(x, z), z, ...n); } }
+      yield;
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1; if (Math.max(pos[a * 6 + 1], pos[b * 6 + 1], pos[c * 6 + 1], pos[d * 6 + 1]) > -3.4) idx.push(a, c, b, b, c, d); }
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
@@ -219,7 +236,8 @@ export class World {
       gl.bindVertexArray(null);
       this.land = { vao, n: idx.length };
       const H = 256, h = new Uint8Array(H * H);
-      for (let j = 0; j < H; j++) for (let i = 0; i < H; i++) h[j * H + i] = clamp(((ground(((i + 0.5) / H - 0.5) * SIZE, ((j + 0.5) / H - 0.5) * SIZE) + 8) / 16) * 255, 0, 255);
+      for (let j = 0; j < H; j++) { if (j % 64 === 0) yield; for (let i = 0; i < H; i++) h[j * H + i] = clamp(((ground(((i + 0.5) / H - 0.5) * SIZE, ((j + 0.5) / H - 0.5) * SIZE) + 8) / 16) * 255, 0, 255); }
+      yield;
       this.height = this.texture(gl.R8, H, H, gl.RED, gl.UNSIGNED_BYTE, h, gl.LINEAR);
       this.paint = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, this.paint);
@@ -229,6 +247,7 @@ export class World {
       const an = gl.getExtension('EXT_texture_filter_anisotropic');
       if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     }
+    yield;
     // grass: three thin leaves
     {
       const l = [];
@@ -521,13 +540,14 @@ export class World {
   }
   draw() {
     const s = this.stage;
-    if (this.lost || !s || !s.W || !this.eye || this.canvas.parentNode === null) return;
+    if (this.lost || !s || !s.W || !this.eye || this.canvas.parentNode === null || !this.ready) return;
     const W = s.VW || s.W, H = this.tall || s.VH || s.H;
     if (this.w !== W || this.h !== H || this.scaled !== this.scale) { this.resize(W, H); this.scaled = this.scale; }
     const l = s.lighting.p;
     this.clock = turn((this.clock / 24) * 6.283185, (l.ClockTime / 24) * 6.283185, 0.12) / 6.283185 * 24;
     const bright = clamp(l.Brightness / 1.2, 0.05, 4) ** 0.55 * (1 + clamp(l.ExposureCompensation, -3, 3) * 0.3);
     this.render({ w: this.canvas.width, h: this.canvas.height, k: this.canvas.width / W, view: { cx: s.view.cx + (s.ox || 0), cy: s.view.cy + (s.oy || 0), k: s.view.k }, eye: this.eye, look: this.look1, clock: ((this.clock % 24) + 24) % 24, bright, fogEnd: clamp(l.FogEnd, 20, 100000), shadows: l.GlobalShadows !== false, slot: 'main' });
+    if (this.onFirst) { this.onFirst(); this.onFirst = null; }
   }
   render({ w, h, k, view, eye, look, clock, bright = 1, fogEnd = 5000, shadows = true, slot }) {
     const gl = this.gl, T = this.target(w, h, slot), { E, F, R, U } = eye, K = view.k * k, cx = view.cx * k, cy = view.cy * k;
@@ -578,6 +598,7 @@ export class World {
   // a still picture into a 2D canvas, for the theme cards
   postcard(canvas, theme, o = {}) {
     if (this.lost) return;
+    while (this.step());
     const w = canvas.width, h = canvas.height, cv = this.canvas, was = [cv.width, cv.height], yaw = o.yaw === undefined ? 0.1 : o.yaw, pitch = o.pitch === undefined ? 0.15 : o.pitch, k = h * (o.k || 1.4), d = (k * 80) / (w * (o.fill || 0.95));
     if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); this.w = 0; }
     const cp = Math.cos(pitch), F = [-Math.sin(yaw) * cp, -Math.sin(pitch), -Math.cos(yaw) * cp], R = [Math.cos(yaw), 0, -Math.sin(yaw)], U = cross(R, F), E = [-F[0] * d, 5 - F[1] * d, -F[2] * d], old = this.eye, st = this.stage;

@@ -322,7 +322,7 @@ export class Stage {
   build() {
     const g = (this.game = new Instance(this, classes.get('DataModel'), 'Game'));
     this.services = new Map();
-    for (const n of ['Workspace', 'Players', 'Lighting', 'RunService', 'UserInputService', 'TweenService', 'TextService', 'HttpService', 'CoreGui', 'GuiService', 'MarketplaceService', 'RbxAnalyticsService', 'Stats', 'StarterGui', 'ReplicatedStorage', 'Teams', 'TeleportService', 'SoundService', 'ContextActionService']) this.services.set(n, this.make(n, n, g));
+    for (const n of ['Workspace', 'Players', 'Lighting', 'RunService', 'UserInputService', 'TweenService', 'TextService', 'HttpService', 'CoreGui', 'GuiService', 'MarketplaceService', 'RbxAnalyticsService', 'Stats', 'StarterGui', 'ReplicatedStorage', 'Teams', 'TeleportService', 'SoundService', 'ContextActionService', 'LocalizationService']) this.services.set(n, this.make(n, n, g));
     this.workspace = this.services.get('Workspace');
     this.lighting = this.services.get('Lighting');
     this.run_ = this.services.get('RunService');
@@ -1108,6 +1108,14 @@ const fontFace = (e) => fontFromEnum(e);
 
 // the text HttpGet gives back for the library's address; loadstring turns it into the real thing
 const LIBRARY = '--[[ Nyx_Library.lua ]]';
+// the menu's words in another language are files next to this page
+const words = function* (vm, code) {
+  let got = null, bad = false;
+  fetch(new URL(`lang/${code}.json`, import.meta.url)).then((r) => (r.ok ? r.text() : Promise.reject(r.status))).then((t) => { got = t; }, () => { bad = true; });
+  while (got === null && !bad) { vm.later(vm.now, vm.cur); yield []; }
+  return bad ? fail('HTTP 404 (Not Found)') : toBytes(got);
+};
+const spoken = (typeof navigator === 'object' && navigator.language || 'en-us').toLowerCase();
 
 // ---------------------------------------------------------------- services
 
@@ -1115,10 +1123,11 @@ def('DataModel', 'Instance', { PlaceId: 1, GameId: 1, JobId: 'browser', PlaceVer
   make: false, events: ['Loaded'],
   methods: {
     GetService: (o, n) => o.stage.services.get(n) || fail(`'${tostr(n)}' is not a valid Service name`), FindService: (o, n) => o.stage.services.get(n), IsLoaded: () => true, BindToClose: () => undefined,
-    HttpGet: (o, url) => (/Nyx_Library\.lua/i.test(url) || (o.stage.o.home && String(url).startsWith(o.stage.o.home)) ? LIBRARY : fail('HttpGet only knows the address of Nyx on this page')),
+    HttpGet: (o, url) => (/Nyx_Library\.lua/i.test(url) || (o.stage.o.home && String(url).startsWith(o.stage.o.home)) ? LIBRARY : /\/nyx-ui\/lang\/[a-z]+\.json/.test(url) ? words(o.stage.vm, /lang\/([a-z]+)/.exec(url)[1]) : fail('HttpGet only knows the address of Nyx on this page')),
   },
 });
 classes.get('DataModel').methods.HttpGetAsync = classes.get('DataModel').methods.HttpGet;
+def('LocalizationService', 'Instance', { RobloxLocaleId: spoken, SystemLocaleId: spoken }, { make: false });
 def('Players', 'Instance', { LocalPlayer: nil('Instance'), MaxPlayers: 12 }, {
   make: false, events: ['PlayerAdded', 'PlayerRemoving'],
   methods: {
