@@ -59,13 +59,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.55",
+		Version = "2.56",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"An upgrade animation when someone gets a better plan or key",
-			"A small one for added time, or when the menu is closed",
-			"See them all in Settings, under Access",
+			"Keys you turn off or delete lock the menu while people play",
+			"So does moving a key from premium to standard, or back up",
+			"Banned people see the reason that was typed for them",
 		},
 	},
 })

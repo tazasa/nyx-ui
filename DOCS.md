@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.55.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.56.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -3595,12 +3595,11 @@ local Window = Nyx:CreateWindow({
 		Service = { Name = "Luarmor", ScriptId = "your script id" },
 		Note = "Get a key in our Discord.",
 		Link = "https://discord.gg/yourserver",
-		Recheck = true,
 	},
 })
 ```
 
-**Turn on [`Recheck`](#checking-again-while-they-play).** Without it a key is only checked when someone starts your script, so a key you cancel or a person you ban goes on until they start it again. With it the script asks again every few minutes. It works with every key service.
+**Changes count while people play.** Turn a key off, delete it, ban someone or move a key from premium to standard, and the menu follows within about 5 minutes, without a restart. That's built in and on by default. [`Recheck`](#checking-again-while-they-play) changes how often, or turns it off.
 
 **What a key system can't do.** Your script runs on other people's computers, so someone who edits it can take the check out. Checking keys on a server stops shared, expired and guessed keys, not that. Keep your script obfuscated, and keep passwords and secret API keys out of it.
 
@@ -3859,7 +3858,7 @@ end,
 | `Trial` | boolean | It's a [free trial](#free-trial), not a key. |
 | `Down` | boolean | Nobody could check the key right now. They got in because it [worked before](#when-keys-cant-be-checked). |
 
-To give each kind of key its own [plan](#plans), use a table for `KeyPlan`: `KeyPlan = { Premium = "Pro", Default = "Premium" }`.
+To give each kind of key its own [plan](#plans), use a table for `KeyPlan`: `KeyPlan = { Premium = "Pro", Default = "Premium" }`. When a key changes while someone plays, [their plan changes too](#plans-that-follow-the-key).
 
 `CreateWindow` can be done before the key is accepted, so read `Window.KeyInfo` in `OnSuccess` or later.
 
@@ -4244,12 +4243,13 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `TimeSync` | boolean, string or table | on with your own server | [Keeps the time up to date](#keeping-the-time-up-to-date), so time you add to a key shows up. |
 | `Button` | string, table or `false` | glows without a key, green dot with one | [The key button](#the-key-button) at the top right. |
 | `Appeal` | table or string | - | Where [banned players](#banned-players) can appeal: `{ Discord = link }` or `{ Web = link }`. |
-| `BanReason` | string | a line that says to ask you | The reason [banned players](#banned-players) see when your service doesn't send one. |
+| `BanReason` | string | a line that says to ask you | The reason [banned players](#banned-players) see when nobody typed one. |
 | `BanScreen` | boolean | `true` | `false` shows a ban as a line of text on the key card, like any other key that doesn't work. |
+| `BanLookup` | boolean | `true` | Asks your own server [why someone is banned](#the-reason-you-typed) when the key service doesn't say. `false` never asks. |
 | `OnBanned` | function | - | `function(reason, key)`, called when the service says someone is banned. |
 | `Limit` | table or `false` | `{ Tries = 3, Within = 30, Wait = 30 }` | [The wait after wrong keys](#too-many-wrong-keys). `false` turns it off. |
 | `WhenDown` | string or boolean | one day, only for [your own server](#your-own-server) | How long people can still get in [when their key can't be checked](#when-keys-cant-be-checked). |
-| `Recheck` | boolean, string or table | `false` | Recommended: `true`. [Asks again while they play](#checking-again-while-they-play), so a cancelled key or a ban counts within minutes. |
+| `Recheck` | boolean, string or table | every 5 minutes, for most services | [Asks again while they play](#checking-again-while-they-play), so a cancelled key, another plan or a ban counts within minutes. `true` turns it on for every service, `false` turns it off. |
 | `Save` | boolean | `true` | Remembers a working key on this device, so people don't type it every time. Only this script can see it ([its own folder](#where-things-are-saved)). `false` asks every time. |
 | `SaveAs` | string | `"key"` | The saved key's file name: `<ConfigFolder>/<SaveAs>.key`. |
 | `OnSuccess` | function | - | `function(key, info)`, called when a key is accepted. `info` is [what the key is worth](#what-a-key-tells-you). |
@@ -4474,13 +4474,25 @@ KeySystem = {
 
 | Service | When the screen shows | Reason and time |
 |---|---|---|
-| Luarmor | the key is blacklisted | It doesn't tell scripts, so people see your `BanReason`. |
+| Luarmor | the key is blacklisted | [What you typed](#the-reason-you-typed), with your own server. Without one it's your `BanReason`, because Luarmor doesn't tell scripts. |
 | Junkie | the device is banned | The same. |
 | KeyAuth | the license or user is banned, or the device or connection is blacklisted | The reason, if you put `{reason}` in the "banned" messages in your KeyAuth app's settings. Keep the word "banned" in the license and user messages, because that's how Nyx knows. |
 | Panda | the device is blacklisted, if Panda's answer has that word in it | What Panda says. Its docs don't show the exact answer. |
 | Keygen | the user is banned | Your `BanReason`. |
 | `"Web"`, or your own `Check` | [you say so](#any-other-server) | Whatever you send. |
 | Your own Nyx server | you blocked them | Both. |
+
+#### The reason you typed
+
+Junkie and Luarmor only tell a script that someone is banned, not why. Your [own server](#your-own-server) knows: connect the service there, and the script asks it. So the reason and the time you type in [the Nyx app](#the-nyx-app), in Discord or on the service's own page are on the player's screen.
+
+- **It works by itself** when the script knows your server's address, from the [player log](#player-log), a `Nyx` key service or [`TimeSync`](#keeping-the-time-up-to-date). It needs version 2.56 on your server and in your script.
+- **Which one they see:** what the service says, then what you typed, then `BanReason`, then a line that says to ask you.
+- **Someone you only blocked** under **Blocked** gets that reason too.
+- **200 letters** at most. When your server can't be reached they still get the screen, with your `BanReason`.
+- `BanLookup = false` never asks. With `TimeSync = false` it asks without sending the key, and goes by the device and the name.
+
+#### Good to know about bans
 
 - **The others don't have bans, or don't say so.** If one answers with "banned" or "blacklisted" in its message, that counts too. A key that's only turned off, expired or refunded isn't a ban: it says so on the key card.
 - **The card shows the start of their key,** and **Copy** copies all of it, so you can find them in your service.
@@ -4544,27 +4556,26 @@ What else happens when your server is gone is under [When something goes down](#
 
 ### Checking again while they play
 
-A key is checked when someone starts your script. If you cancel it, ban them or refund them an hour later, they'd go on playing until they start it again. `Recheck` closes that gap:
-
-```lua
-KeySystem = {
-	Service = { Name = "Junkie", ServiceId = "my-hub", UserId = "1234" },
-	Recheck = true,
-},
-```
-
-Now the script asks the service that accepted the key again every 5 minutes. What happens then:
+A key is checked when someone starts your script. If you cancel it, ban them or refund them an hour later, that has to count too. So the script asks the service that accepted the key again every 5 minutes, by itself. What happens then:
 
 | The service says | What the player sees |
 |---|---|
 | The key still works | Nothing. |
+| It's a premium key now, or not anymore | [Their plan changes](#plans-that-follow-the-key) and a notification says so. Nothing locks as long as the key works. |
 | The key was turned off, deleted, refunded, moved to another device or it's over | The menu locks with the reason and asks for a new key. Everything that's on is turned off. |
 | They're banned or blocked | The [blocked screen](#banned-players), and nothing of your script. |
 | Nothing, because it's down | Nothing. Nobody loses their key over an outage, and the script asks less often until the service is back. |
 
 **Nobody gets locked out by accident.** After a no it waits 10 seconds and asks a second time. Only two in a row count. With several services in `Service`, all of them have to say no.
 
-To change how it works, use a table:
+**When you have to write it out.** Without `Recheck` in your script, these aren't asked again, because looking could use up a key or surprise you:
+
+- [`Check`](#checking-keys-yourself) and [any other server](#any-other-server): only you know if asking twice is fine there.
+- Work.ink: its keys end after 5 minutes if you didn't change that, so people would be thrown out.
+
+`Recheck = true` turns it on for those too. It also turns on `Online` in the [player log](#player-log), so blocks count while people play. `Recheck = false` turns all of it off, and a key is only checked at the start.
+
+To change how it works, use a time like `Recheck = "1m"`, or a table:
 
 ```lua
 Recheck = {
@@ -4588,7 +4599,7 @@ Recheck = {
 | `OnFail` | function | - | `function(reason, key)`, before anything happens. Return `false` to leave them in. |
 | `OnCheck` | function | - | `function(state, info)`, after every check. `state` is `"Good"`, `"Bad"`, `"Banned"` or `"Down"`. |
 
-`Window:RecheckKey()` asks right now and returns the same words, or `"None"` if there's no key to ask about. It works without `Recheck` too, for example before someone buys something in your script:
+`Window:RecheckKey()` asks right now and returns the same words, or `"None"` if there's no key to ask about. It works with `Recheck = false` too, for example before someone buys something in your script:
 
 ```lua
 if Window:RecheckKey() == "Good" then
@@ -4610,9 +4621,9 @@ end
 | [`Keys`](#keys-inside-your-script) | Nothing: they're written in your script, so there's nobody to ask |
 
 - **It never uses up a key or a device.** It only looks. If Junkie says a one-time key was used already, that was this player, so it still counts.
-- **A new plan counts too.** When the service says the key has another tier or more time, the [plan](#plans), [`Window.KeyInfo`](#what-a-key-tells-you) and the time that's left change while they play.
+- **A new plan counts too.** When the service says the key has another tier or more time, the [plan](#plans-that-follow-the-key), [`Window.KeyInfo`](#what-a-key-tells-you) and the time that's left change while they play.
 - **[Free trials](#free-trial)** are looked at as well, when they're kept on your server or are a trial key from a service.
-- **Blocking people who use another service's keys:** add the [player log](#player-log) with your own server. With `Recheck` on it also looks for blocks while people play, unless you set `Online = false`.
+- **Blocking people who use another service's keys:** add the [player log](#player-log) with your own server. With `Recheck = true` written out it also looks for blocks while people play, unless you set `Online = false`.
 - **How much it asks:** 12 times an hour for each player. If your keys and your player log are on the same Nyx server, both go in one question. That server also tells scripts to ask less often when a lot of people are playing. For it to answer the light way, [update it](#history) to 2.44. Older ones work too.
 - **What it can't do:** it runs on the player's computer, like everything in your script. Someone who can take the key check out can take this out as well.
 
@@ -5061,7 +5072,7 @@ Roblox can't open links, so the button copies it. The link is also written on th
 | `JobId` | boolean | `true` | Saves [which server people are in](#which-server-people-are-in). `false` never sends it. |
 | `Appeal` | table or string | the one in `KeySystem` | `{ Discord = link }` or `{ Web = link }`. See [the appeal link](#the-appeal-link). |
 | `OnBlocked` | function | - | `function(reason, deviceId)`, called when someone is blocked. |
-| `Online` | boolean | `false` | Also sees who's on right now, and blocks people while they play. See [who's online](#whos-online). Turned on by itself with [`Recheck`](#checking-again-while-they-play). |
+| `Online` | boolean | `false` | Also sees who's on right now, and blocks people while they play. See [who's online](#whos-online). Turned on by itself with [`Recheck = true`](#checking-again-while-they-play). |
 | `Analytics` | boolean | `false` | Counts features, executors and games for your Discord bot, and turns on `Online`. See [Analytics](#analytics). |
 | `Errors` | boolean | the same as `Analytics` | Tells your server [what breaks](#error-reports) in your script. |
 | `Switches` | boolean | `true` | `false` ignores [features you switch off](#switching-features-off). `true` written out also turns on `Online`. |
@@ -6126,6 +6137,8 @@ Plan = {
 | `UpgradeLink` | string | - | The link Upgrade copies. A plan's own `Link` is used instead when it has one. |
 | `OnUpgrade` | function | - | `function(from, to)`, called when Upgrade is pressed, with the plan names. |
 | `KeyPlan` | string, table or function | - | A working key moves the user up to this plan. A table picks by [the key's tier](#what-a-key-tells-you): `{ Elite = "Ultra", Premium = "Pro", Default = "Premium" }`. A function gets `info` and returns a plan name, or `nil` for no change. |
+| `OnChange` | function | - | `function(plan, old)`, called when the plan changes, up or down. |
+| `Notify` | boolean | `true` | `false` leaves out the notification when a key moves someone to another plan. |
 | `Note` | string | - | Text under the pop-up's heading. |
 
 - **Money, Robux or both.** `Price` is shown as you write it, like `"$4.99"`. `Robux` is a number, shown with the Robux symbol and commas. Give a plan one of them, or both to show them under each other. Text in `Robux` that isn't a number, like `"R$ 499"`, is shown as you write it.
@@ -6134,6 +6147,27 @@ Plan = {
 - Without `UpgradeLink`, a plan `Link` or `OnUpgrade`, the pop-up only lists the plans, with no Upgrade button.
 - `Window:SetPlan("Pro")` changes the plan at any time (say, after your server confirms a purchase). `Window.Plan` holds the current one. Going up plays the [upgrade animation](#the-upgrade-animation).
 - Plans don't lock anything by themselves. Check `Window.Plan` in your own code, use [`Premium`](#locks) with `KeyPlan`, or use the [watermark's](#watermark) `AlwaysOn`.
+
+### Plans that follow the key
+
+Make a key premium or standard in the Nyx app, in Discord or with your key service, and the plan changes in the menu of whoever uses it, within about 5 minutes and without a restart:
+
+```lua
+Plan = {
+	Current = "Free",
+	Plans = { "Free", "Standard", "Premium" },
+	KeyPlan = { Premium = "Premium", Default = "Standard" },
+	OnChange = function(plan, old)
+		print("From", old, "to", plan)
+	end,
+},
+```
+
+- **`KeyPlan` has to be a table or a function.** With one name, like `KeyPlan = "Premium"`, every working key gets that plan, so there's nothing to change.
+- **Up** plays the [upgrade animation](#the-upgrade-animation). **Down** changes the pill and shows a small notification.
+- **Switch your own features off in `OnChange`.** Things marked [`Premium`](#locks) stay open for every working key, also a standard one.
+- **To let only premium keys in,** put `Premium = true` into the service. A key that's made standard then locks the menu, like one that was turned off.
+- **The service has to say it.** Junkie and Panda say if a key is premium, some services have [tiers](#what-a-key-tells-you). With a service that says neither, every key is a `Default` one.
 
 ### The upgrade animation
 
@@ -7464,7 +7498,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.55.0"`. |
+| `Nyx.Version` | string | `"2.56.0"`. |
 
 ### Window
 

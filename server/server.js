@@ -32,7 +32,7 @@ const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
 const SHAPE = 42;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.55.0";
+const VERSION = "2.56.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -1566,6 +1566,30 @@ async function clock(request, db, ask, secret) {
   return say(null, wait);
 }
 
+// why somebody is banned, for scripts whose key service only says that they are (POST /reason)
+const OFF_WORDS = "Turned off on Discord";
+async function whyBanned(request, db, ask, secret) {
+  const who = visitor(ask), key = typeof ask.key === "string" && ask.key.trim().length >= 4 && ask.key.length <= 200 ? ask.key.trim() : "";
+  if (!who) return answer({ ok: false, message: "Bad request." }, 400);
+  const now = Math.floor(Date.now() / 1000), say = (reason, until) => answer({ ok: true, found: true, reason: [NO_REASON, OFF_WORDS].includes(reason) ? "" : String(reason || "").trim().slice(0, 200), left: until === null ? 0 : Math.max(1, until - now) });
+  const row = await db.prepare("SELECT reason, until FROM blocks WHERE what IN (?, ?) AND (until IS NULL OR until > ?) ORDER BY reason = '', until IS NULL DESC, until DESC LIMIT 1").bind("u" + who.user, "d" + who.device, now).first();
+  if (row && row.reason) return say(row.reason, row.until);
+  const name = typeof ask.service === "string" ? ask.service.toLowerCase().replace(/[^a-z]/g, "") : "", bot = await loadBot(db);
+  for (const id of plugged(bot).filter((x) => x !== "nyx" && (!Object.hasOwn(SERVICES, name) || x === name))) {
+    try {
+      const api = await opened(db, request, bot, secret, id, true);
+      if (!api.why) continue;
+      if (!(await myTurn(db))) return answer({ ok: true, found: false, busy: true });
+      const back = await api.why({ key, ...who });
+      if (back) return say(back.reason, back.until);
+    } catch (problem) {
+      if (!problem.say) console.error(problem);
+      return answer({ ok: true, found: false, busy: true });
+    }
+  }
+  return row ? say("", row.until) : answer({ ok: true, found: false });
+}
+
 // Junkie allows 60 questions a minute, and the bot needs some of them too
 async function myTurn(db) {
   const minute = Math.floor(Date.now() / 60000) * 1000;
@@ -2570,6 +2594,16 @@ const SERVICES = {
         },
         banHwid: (hwid, more) => banAll([hwid], more),
         bans,
+        why: async ({ key, device, user, name }) => {
+          const all = await bans(), pick = (fits) => all.filter(fits).sort((a, b) => (b.reason !== "") - (a.reason !== ""))[0];
+          if (all.length === 0) return null;
+          const marks = device ? await Promise.all(all.map((b) => hash("nyx-device|" + b.hwid))) : [], mine = pick((b) => marks[all.indexOf(b)] === device && device);
+          if (mine) return mine;
+          const one = key ? await get(key) : null, tied = one && one.title === key ? pick((b) => one.devices.some((d) => same(d, b.hwid))) : null;
+          if (tied) return tied;
+          const theirs = (await known()).filter((k) => (user && k.user === user) || (name && same(k.name, name))).flatMap((k) => k.devices);
+          return pick((b) => theirs.some((d) => same(d, b.hwid))) || null;
+        },
         unban: (id) => go("DELETE", "/hwid-bans/" + encodeURIComponent(id)),
         online: async () => {
           const { all, total, full } = await live(), folk = new Map();
@@ -2657,7 +2691,7 @@ const SERVICES = {
           const keys = ((await go("fetchallkeys")) || {}).keys || [];
           return { keys: keys.slice(from, from + 10).map((k) => shape(typeof k === "string" ? { key: k } : k)), total: keys.length };
         },
-        off: (id) => go("ban", { key: id, reason: "Turned off on Discord", userToo: "true" }),
+        off: (id) => go("ban", { key: id, reason: OFF_WORDS, userToo: "true" }),
         on: (id) => go("unban", { key: id }),
         free: async (id) => {
           const key = await get(id);
@@ -2696,7 +2730,7 @@ const SERVICES = {
         const now = Math.floor(Date.now() / 1000), until = u.auth_expire > 0 ? u.auth_expire : null, device = !!u.identifier, off = Number(u.banned) > 0;
         return {
           id: u.user_key, title: u.user_key, note: u.note || "", who: u.discord_id ? [`<@${String(u.discord_id).replace(/\D/g, "")}>`] : device ? "One device" : "", lasts: "",
-          left: until !== null ? sayLeft(until, now) : device ? "Lifetime" : "Not used yet", off, tied: device && u.status !== "reset", devices: device ? [String(u.identifier)] : [], until, used: device, unban: u.unban_token,
+          left: until !== null ? sayLeft(until, now) : device ? "Lifetime" : "Not used yet", off, tied: device && u.status !== "reset", devices: device ? [String(u.identifier)] : [], until, used: device, unban: u.unban_token, why: off ? { reason: String(u.ban_reason || ""), until: u.ban_expire > now ? u.ban_expire : null } : null,
           extra: [["Runs", u.total_executions ? String(u.total_executions) : ""], ["Reason", off ? u.ban_reason : ""]],
         };
       };
@@ -2721,7 +2755,7 @@ const SERVICES = {
           const some = await ask({ from, until: from + 11 });
           return { keys: some.slice(0, 10), next: some.length > 10 };
         },
-        off: (id) => ban(id, "Turned off on Discord", 0),
+        off: (id) => ban(id, OFF_WORDS, 0),
         on: async (id) => {
           const key = await get(id);
           if (!key || !key.unban) throw trouble("This key isn't banned.");
@@ -2736,6 +2770,7 @@ const SERVICES = {
           return go("PATCH", users(), { user_key: id, auth_expire: Math.max(key.until, Math.floor(Date.now() / 1000)) + seconds });
         },
         ban: (id, { reason, lasts }) => ban(id, reason || NO_REASON, lasts),
+        why: async ({ key }) => ((key && (await get(key))) || { why: null }).why,
       };
     },
   },
@@ -9259,7 +9294,7 @@ export default {
 
     const icons = path === "/";
     const no = (message, status) => answer(icons ? { error: message } : { ok: false, message }, status);
-    if (!icons && path !== "/check" && path !== "/player" && path !== "/trial" && path !== "/version" && path !== "/time" && path !== "/config" && path !== "/admin") return no("Nothing here.", 404);
+    if (!icons && path !== "/check" && path !== "/player" && path !== "/trial" && path !== "/version" && path !== "/time" && path !== "/reason" && path !== "/config" && path !== "/admin") return no("Nothing here.", 404);
 
     try {
       const fast = icons || path === "/admin" ? await tooFast(request, env.ICON_LIMIT, ICONS_PER_MINUTE, path) : await tooFast(request, env.LIMIT, TRIES_PER_MINUTE, path);
@@ -9287,6 +9322,7 @@ export default {
       }
       if (path === "/config") return await config(env.DB, ask);
       if (path === "/time") return await clock(request, env.DB, ask, secret);
+      if (path === "/reason") return await whyBanned(request, env.DB, ask, secret);
       const back = await (path === "/player" ? visit : path === "/trial" ? trial : check)(env.DB, ask);
       behind(env.DB, ctx, secret);
       return back;
