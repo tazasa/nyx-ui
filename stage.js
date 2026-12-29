@@ -1031,7 +1031,7 @@ export class Stage {
   dressInput(o) {
     const p = o.p, m = mods(o), [pl, pt, pr, pb] = pads(m, o.lw, o.lh), st = o.input.style, b = text.faceOf(p.FontFace), S = o.S;
     st.padding = [pt, pr, pb, pl].map((v) => r2(v * S) + 'px').join(' ');
-    st.font = `${b.weight} ${r2(p.TextSize * b.k * S)}px ${b.css}`;
+    st.font = `${b.weight} ${r2(p.TextSize * b.k * S)}px${p.MultiLine ? `/${r2(p.TextSize * p.LineHeight * S)}px` : ''} ${b.css}`;
     st.color = rgba(p.TextColor3, 1);
     st.textAlign = p.TextXAlignment.n.toLowerCase();
     st.opacity = r2(1 - p.TextTransparency);
@@ -1085,10 +1085,12 @@ export class Stage {
     on(window, 'keydown', (e) => {
       if (!(this.active || inside) || !this.running || (e.target.closest && e.target.closest('input,textarea,[contenteditable]') && !this.host.contains(e.target))) return;
       const k = code(e);
-      if (!k || e.ctrlKey || e.metaKey) return;
+      if (!k || e.metaKey) return;
       if (e.repeat) { if (this.o.grab && this.o.grab(k) && !this.focused) e.preventDefault(); return; }
+      this.asked = false;
       this.key(k, true);
-      if (this.o.grab && this.o.grab(k) && !this.focused) e.preventDefault();
+      // somebody looked for a held Ctrl, so the menu has a combo with this key: then it isn't the browser's
+      if (((this.o.grab && this.o.grab(k)) || (e.ctrlKey && this.asked)) && !this.focused) e.preventDefault();
     });
     on(window, 'keyup', (e) => { const k = code(e); if (k && this.held.has('k' + k)) this.key(k, false); });
     on(window, 'blur', () => { for (const k of [...this.held]) if (k[0] === 'k') this.key(k.slice(1), false); });
@@ -1141,7 +1143,7 @@ def('UserInputService', 'Instance', { TouchEnabled: false, KeyboardEnabled: true
   make: false, events: ['InputBegan', 'InputChanged', 'InputEnded', 'TextBoxFocused', 'TextBoxFocusReleased', 'TouchStarted', 'TouchMoved', 'TouchEnded', 'TouchTap', 'JumpRequest', 'WindowFocused', 'WindowFocusReleased', 'LastInputTypeChanged'],
   methods: {
     GetFocusedTextBox: (o) => o.stage.focused || undefined, GetMouseLocation: (o) => new Vector2(o.stage.mouseAt[0], o.stage.mouseAt[1]), GetPlatform: () => E('Platform', 'Windows'), GetLastInputType: (o) => E('UserInputType', o.stage.touch ? 'Touch' : 'MouseMovement'),
-    IsMouseButtonPressed: (o, b) => o.stage.held.has(b.n), IsKeyDown: (o, k) => o.stage.held.has('k' + k.n), GetKeysPressed: () => table([]), GetStringForKeyCode: (o, k) => k.n, IsGamepadButtonDown: () => false,
+    IsMouseButtonPressed: (o, b) => o.stage.held.has(b.n), IsKeyDown: (o, k) => { if (/Control/.test(k.n)) o.stage.asked = true; return o.stage.held.has('k' + k.n); }, GetKeysPressed: () => table([]), GetStringForKeyCode: (o, k) => k.n, IsGamepadButtonDown: () => false,
   },
 });
 def('TextService', 'Instance', {}, {
@@ -1171,7 +1173,9 @@ def('HttpService', 'Instance', { HttpEnabled: false }, {
   },
 });
 for (const n of ['CoreGui', 'StarterGui', 'ReplicatedStorage', 'Teams', 'TeleportService', 'SoundService', 'ContextActionService']) def(n, 'Instance', {}, { make: false, methods: { SetCore: () => undefined, GetTeams: () => table([]) } });
-def('GuiService', 'Instance', { MenuIsOpen: false }, { make: false, events: ['MenuOpened', 'MenuClosed'], methods: { GetGuiInset: () => [new Vector2(0, 0), new Vector2(0, 0)], IsTenFootInterface: () => false } });
+// the browser's own wish for less movement counts like Roblox's
+const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+def('GuiService', 'Instance', { MenuIsOpen: false, ReducedMotionEnabled: still, PreferredTransparency: 1, PreferredTextSize: E('PreferredTextSize', 'Medium') }, { make: false, events: ['MenuOpened', 'MenuClosed'], methods: { GetGuiInset: () => [new Vector2(0, 0), new Vector2(0, 0)], IsTenFootInterface: () => false } });
 def('MarketplaceService', 'Instance', {}, { make: false, methods: { GetProductInfo: (o) => fromObject({ Name: o.stage.o.place || 'Nyx Island', Description: '' }), UserOwnsGamePassAsync: () => false, PromptGamePassPurchase: () => undefined } });
 def('RbxAnalyticsService', 'Instance', {}, { make: false, methods: { GetClientId: () => 'BROWSER0-0000-4000-8000-000000000001' } });
 const pingItem = (stage) => ({ $type: 'Instance', $index: (k) => (k === 'GetValue' ? () => stage.ping + Math.sin(stage.vm.now * 0.7) * 3 : k === 'GetValueString' ? () => `${stage.ping} ms` : undefined) });
