@@ -126,6 +126,7 @@ const CARD = { id: "card", name: "Key window", docs: "card", script: [
   { id: "WhenDown", label: "When keys can't be checked", about: "How long people still get in when a server is down. Only with a key that worked before.", more: true, pick: [["", "1 day"], ["off", "Not at all"], ["12h", "12 hours"], ["1d", "1 day"], ["3d", "3 days"], ["7d", "7 days"]] },
   { id: "Recheck", label: "Check again while they play", about: "So a key you cancel or a person you ban is out within minutes, not at the next start.", pick: [["", "Every 5 minutes"], ["1m", "Every minute"], ["15m", "Every 15 minutes"], ["1h", "Every hour"], ["off", "Only at the start"]] },
   { id: "Action", label: "When a key stops working", about: "Banned people always get the blocked screen.", more: true, pick: [["", "The key window comes back"], ["Close", "The script closes"], ["Notify", "They only get told"]] },
+  { id: "Upgrade", label: "Upgrade animation", about: "When someone gets a better plan, a real key after a trial, or more time.", more: true, pick: [["", "Big, in the middle"], ["Small", "Small, at the top"], ["off", "None"]] },
   { id: "ShowTime", label: "Show how long a key lasts", more: true, tick: true },
   { id: "TimeSync", label: "Keep that time up to date", about: "So time you add to a key shows up while they play, and this app knows who uses it.", more: true, pick: [["", "Every 5 minutes"], ["1m", "Every minute"], ["15m", "Every 15 minutes"], ["1h", "Every hour"], ["off", "Not at all"]] },
   { id: "Skip", label: "People can skip it, only Premium things stay locked", more: true, tick: true },
@@ -340,6 +341,7 @@ export function lines(s) {
     if (card("Skip")) out.push("\tRequired = false,");
     if (appeal) out.push("\t" + appeal);
     out.push("},");
+    if (card("Upgrade")) out.push(card("Upgrade") === "off" ? "Upgrade = false," : `Upgrade = ${quote(card("Upgrade"))},`);
   }
   if (s.use.players || s.use.stats) out.push('Version = "1.0",', "PlayerLog = {", `\tServer = ${quote(at)},`, ...(s.use.stats ? ["\tAnalytics = true,"] : []), ...(s.use.players ? of(find("players")).map((l) => `\t${l},`) : []), "},");
   const icons = s.use.icons ? ["local Icons = Nyx:AddUserIcons({", `\tServer = ${quote(at)},`, ...of(find("icons")).map((l) => `\t${l},`), ...(value(s, "icons", "Icon") ? [] : ['\tIcon = "star",']), "})"].join("\n") : "";

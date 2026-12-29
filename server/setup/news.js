@@ -1,6 +1,7 @@
 // What came with which version, and where it is in this app. The newest is first. Every update adds its lines here.
 // page: a page of the dashboard. spot: a page of Messages or Builder, part: one of Script, Announce or Players, light: the choices on it. code: a line for the script. for: what has to be there
 export const NEWS = [
+  { since: "2.55.0", id: "upgrade", icon: "trophy", name: "An animation for upgrades", words: "A better plan, a key after a trial or more time: the menu celebrates it.", code: 'Upgrade = "Small",', put: "CreateWindow({ ... })", about: "The big one is on by itself, so you only need this line for the small one at the top of the screen. Upgrade = false turns it off." },
   { since: "2.54.0", id: "errors", icon: "bug", name: "See what breaks in your script", words: "Every error once, and how many people have it. Your bot can tell you too.", page: "script", part: "err", light: [".n-steer"] },
   { since: "2.54.0", id: "offs", icon: "toggle-left", name: "Switch a feature off for everyone", words: "A game update broke it? It's locked in every menu within minutes, until you switch it on.", page: "script", part: "sw", light: [".n-steer"] },
   { since: "2.54.0", id: "notes", icon: "message-circle", name: "Write a message into everyone's menu", words: "An update is coming? Everyone who plays right now sees it.", page: "script", part: "mn", light: [".n-steer"] },

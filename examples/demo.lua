@@ -59,15 +59,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.54",
+		Version = "2.55",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"The menu speaks 11 languages: pick one in Settings",
-			"Share your config with a code",
-			"Script owners see what breaks, and for how many people",
-			"Script owners can switch a feature off for everyone",
-			"Themes, pages and long lists are much smoother",
+			"An upgrade animation when someone gets a better plan or key",
+			"A small one for added time, or when the menu is closed",
+			"See them all in Settings, under Access",
 		},
 	},
 })
@@ -688,6 +686,28 @@ Access:AddButton({
 Access:AddDropdown({
 	Name = "Preview a plan", Options = { "Free", "Premium", "Pro", "Ultra" }, Default = "Free",
 	Callback = function(plan) Window:SetPlan(plan) end,
+})
+local party = "New plan"
+Access:AddDropdown({
+	Name = "Upgrade animation", Options = { "New plan", "Key unlocked", "Lifetime key", "Added time", "My own" }, Default = party,
+	Tooltip = "Pick one and press the button below.",
+	Callback = function(pick) party = pick end,
+})
+Access:AddButton({
+	Name = "Play the upgrade", Tooltip = "Only a preview: your plan and your key stay as they are. A click skips it.",
+	Callback = function()
+		local all = {
+			["New plan"] = "Ultra",
+			["Key unlocked"] = { Kind = "Key", Trial = true },
+			["Lifetime key"] = { Kind = "Lifetime" },
+			["Added time"] = { Kind = "Time", Added = "30d" },
+			["My own"] = {
+				To = "Season Pass", Title = "You got the", Icon = "trophy", Shape = "Star", Perks = { "12 skins", "Double XP" },
+				Colors = { Color3.fromRGB(120, 220, 255), Color3.fromRGB(130, 90, 255) },
+			},
+		}
+		Window:PlayUpgrade(all[party])
+	end,
 })
 Access:AddToggle({
 	Name = "Lock the Visuals tab", Default = false,

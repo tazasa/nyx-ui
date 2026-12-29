@@ -32,7 +32,7 @@ const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
 const SHAPE = 42;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.54.0";
+const VERSION = "2.55.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],

@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.54.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.55.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -295,6 +295,7 @@ local Window = Nyx:CreateWindow({
 | `KeybindList` | boolean or table | off | `true` or a table of options turns on the [keybind list](#keybind-list). |
 | `KeySystem` | table | off | Turns on the [key system](#key-system). |
 | `Plan` | string or table | off | Turns on [plans](#plans). |
+| `Upgrade` | string, table or `false` | on | The [animation](#the-upgrade-animation) when someone gets a better plan or key, or more time. `"Small"` is a small one, `false` turns it off. |
 | `Games` | table | every game | The games your script supports. See [Supported games](#supported-games). |
 | `Requires` | table | - | The executor functions your script needs. See [Executor support](#executor-support). |
 | `BlockUnsupported` | boolean or table | `false` | `true` stops your script on executors that can't run it. See [Blocking unsupported executors](#blocking-unsupported-executors). |
@@ -341,7 +342,9 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:SyncKeyTime()` | number or nil | Asks for the key's [real time](#keeping-the-time-up-to-date) right now, then returns the same as `GetKeyTime`. |
 | `Window:SetKeyButton(options)` | boolean | Changes [the key button](#the-key-button). Returns `false` if there is none, or the options aren't text or a table. |
 | `Window:ResetTrial()` | `ok, reason` | Lets this device start its [free trial](#giving-someone-a-new-trial) again. Not for trials kept on your server, and only if you choose to call it. |
-| `Window:SetPlan(name)` | boolean | Changes the user's [plan](#plans). The name isn't case sensitive. Returns `false` (and prints a warning) if there's no plan with that name, or no plans at all. |
+| `Window:SetPlan(name, animate)` | boolean | Changes the user's [plan](#plans). The name isn't case sensitive. `animate`: `true` always plays the [upgrade animation](#the-upgrade-animation), `false` never. Returns `false` (and prints a warning) if there's no plan with that name, or no plans at all. |
+| `Window:PlayUpgrade(options)` | boolean | Plays the [upgrade animation](#the-upgrade-animation) without changing anything. Takes a plan's name or a table. |
+| `Window:SkipUpgrade()` | boolean | Ends the upgrade animation that's playing. `false` if there is none. |
 | `Window:SetUpgradeLink(url)` | - | Changes the link the Upgrade button copies. |
 | `Window:OpenPlans()` | - | Opens the plans pop-up. Only with [plans](#plans). |
 | `Window:OpenExecutorInfo()` | - | Opens the executor support pop-up. |
@@ -1549,6 +1552,7 @@ local Window = Nyx:CreateWindow({
 | `<folder>/autoload.txt` | The autoload config's name. |
 | `<folder>/key.key` | A saved key, from the [key system](#key-system). The name comes from `SaveAs`. |
 | `<folder>/performance.txt` | `High` or `Low`, once someone [picked one](#high-and-low-performance). |
+| `<folder>/upgrade.txt` | The last plan, and the key only scrambled, so the [upgrade animation](#the-upgrade-animation) knows what's new. |
 | `<folder>/language.txt` | The [language](#languages) someone picked. |
 | `<folder>/messages.txt` | Which [messages](#messages-in-the-menu) they've seen. |
 | `<folder>/version.txt` | The last [update notice](#update-notice) shown. The name comes from `SaveAs`. |
@@ -6128,8 +6132,121 @@ Plan = {
 - Prices are only text. Nyx doesn't sell anything itself: use `Link` or `OnUpgrade` to send people to your shop or game pass.
 - Free, Premium, Pro and Ultra have their own icon and colour. Other names get one by their place in the list. `Icon` and `Color` override them.
 - Without `UpgradeLink`, a plan `Link` or `OnUpgrade`, the pop-up only lists the plans, with no Upgrade button.
-- `Window:SetPlan("Pro")` changes the plan at any time (say, after your server confirms a purchase). `Window.Plan` holds the current one.
+- `Window:SetPlan("Pro")` changes the plan at any time (say, after your server confirms a purchase). `Window.Plan` holds the current one. Going up plays the [upgrade animation](#the-upgrade-animation).
 - Plans don't lock anything by themselves. Check `Window.Plan` in your own code, use [`Premium`](#locks) with `KeyPlan`, or use the [watermark's](#watermark) `AlwaysOn`.
+
+### The upgrade animation
+
+When someone gets something better, Nyx celebrates it: their old badge charges up and bursts, the new one appears with its name and perks, then it flies into the plan's pill. It's built in and on by default, so there's nothing to set up. It takes about five seconds, and a click skips it.
+
+It plays by itself when:
+
+| What happened | `Kind` | What it shows |
+|---|---|---|
+| The [plan](#plans) goes up, by `SetPlan` or by a key | `"Plan"` | The new plan with its icon, colour and perks |
+| Someone without a key, or on a [free trial](#free-trial), gets a real key | `"Key"` | "Unlocked" and the plan's or tier's name |
+| Their key becomes a lifetime key | `"Lifetime"` | "Lifetime" |
+| Their key gets more time | `"Time"` | "+30 days" in a small bar at the top of the screen |
+
+It never plays for the same thing twice: the next launch with the same plan or key is quiet. It's also quiet for the very first key typed in at a locked start, for starting a free trial, and when a plan goes down.
+
+```lua
+Upgrade = false,      -- never
+Upgrade = "Small",    -- always the small bar, never the big one
+```
+
+For more, use a table. Everything in it is optional:
+
+```lua
+local Window = Nyx:CreateWindow({
+	Title = "My Hub",
+	Credit = "Both",
+	Plan = "Free",
+	Upgrade = {
+		Colors = { Color3.fromRGB(120, 220, 255), Color3.fromRGB(110, 90, 255) },
+		Shape = "Hexagon",
+		Title = "Welcome to",
+		Time = false,
+		WhenClosed = "Wait",
+		Plans = {
+			Ultra = { Icon = "gem", Glitter = 2, Hold = 4 },
+		},
+		OnDone = function(info) print("now on", info.To) end,
+	},
+})
+```
+
+**When it plays**
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Style` | string | - | `"Full"` or `"Small"` for everything at once. The four options below win over it. |
+| `Plan`, `Key`, `Lifetime` | string or `false` | `"Full"` | How each kind looks: `"Full"`, `"Small"` or `false` for never. |
+| `Time` | string or `false` | `"Small"` | The same for added time. |
+| `Least` | number or string | `"1h"` | Added time only counts from this much on. Seconds, or text like `"1d"`. |
+| `WhenClosed` | string or `false` | `"Small"` | What happens while the menu is hidden: `"Small"`, `"Full"`, `"Wait"` (it plays once the menu opens) or `false`. Nothing blocks the game then. |
+| `Remember` | boolean | `true` | Keeps the last plan and key in a small file (the key only scrambled), so an upgrade bought between two launches is noticed. `false` keeps nothing. |
+| `OnPlay` | function | - | `function(info)`, called before it plays. Return `false` to stop it. |
+| `OnDone` | function | - | `function(info)`, called when it's over, also after a skip. |
+
+**What it says**
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Title` | string, function or `false` | "Upgraded", "Unlocked" or "Time added" | The small line. `false` leaves it out. |
+| `Name` | string or function | the plan's name | The big word. |
+| `Perks` | list, function or `false` | the plan's `Perks` | The little cards below, six at most. `false` shows none. |
+
+The functions get the same `info` as `OnPlay`: `Kind`, `From` and `To` (names), `Plan` (the new plan's table), `Tier`, `Added` (seconds), `Expires` (a date in seconds) and `Trial` (`true` if they were on a free trial). What doesn't apply is `nil`.
+
+**How it looks**
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Colors` | list of two colours | the plan's colour | The two colours everything is made of. `Color` takes one. Theme colours like `"Accent"` work too. |
+| `Icon` | string | the plan's icon | The [icon](#icons) on the new badge. |
+| `Shape` | string | by the plan's place in the list | The badge's [shape](#how-icons-look), like `"Shield"`, `"Star"` or `"Heart"`. |
+| `Look` | string | a metal look in your colours | One of the [looks](#how-icons-look) for icons over heads, like `"Neon"`. |
+| `From` | table | the old plan | The old badge: `{ Icon = "user", Color = Color3.new(1, 1, 1), Name = "Guest" }`. |
+| `Rays` | boolean | `true` | The turning beams of light. |
+| `Sparks` | boolean or number | `true` | The sparks. A number is how many: `0.5` is half, `3` is the most. |
+| `Glitter` | boolean or number | `true` | The falling glitter, the same way. |
+| `Shake` | boolean | `true` | The shaking before and at the burst. |
+| `Flash` | boolean | `true` | The flash at the burst. |
+| `Dim` | number | `0.55` | How dark the screen gets, from `0` to `1`. |
+| `Size` | number | `1` | How big it is, from `0.4` to `2`. It already fits itself to the screen. |
+| `Hold` | number | about `3` | Seconds it stays after the burst. |
+| `Skip` | boolean | `true` | `false`: a click doesn't skip it. |
+| `Fly` | boolean | `true` | `false`: the badge fades instead of flying into the plan's pill. |
+| `Top` | number | `16` | How far the small bar is from the top of the screen, in pixels. |
+| `Sound` | number or string | - | A sound for the burst, by its asset ID. No sound without it. |
+| `Volume` | number | `0.5` | How loud the sound is. |
+| `Plans` | table | - | Any of the options in the last two tables for one plan only, by its name. |
+
+To play it yourself, for a preview or for something Nyx can't know about:
+
+```lua
+Window:PlayUpgrade("Ultra")
+```
+
+```lua
+Window:PlayUpgrade({
+	To = "Season Pass",
+	Title = "You got the",
+	Icon = "trophy",
+	Shape = "Star",
+	Colors = { Color3.fromRGB(255, 214, 110), Color3.fromRGB(255, 96, 120) },
+	Perks = { "12 skins", "Double XP" },
+})
+```
+
+`PlayUpgrade` takes a plan's name, or a table with `To`, `From`, `Kind`, `Style`, `Added` (like `"30d"`), `Expires` and any option above. It only shows the animation: it doesn't change the plan or the key. It works with `Upgrade = false` too, and waits for the startup or the key card if they're still open. `Window:SkipUpgrade()` ends one that's playing.
+
+- `Window:SetPlan("Pro", true)` always plays it, `Window:SetPlan("Pro", false)` never does. Without the second value, Nyx decides. **If your script calls `SetPlan` at every launch, leave it out**, or people see the animation every time.
+- A second upgrade while one is playing waits for its turn. Two that come right after each other are shown as one.
+- With **Reduce motion** or [Low performance](#high-and-low-performance), it's always the small bar, and it only fades.
+- While it plays, "Key accepted" isn't shown as a notification too.
+- On the very first launch, Nyx waits six seconds before it takes the plan and the key as the starting point, so a `SetPlan` at the start of your script doesn't count as an upgrade.
 
 ---
 
@@ -7347,11 +7464,11 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.54.0"`. |
+| `Nyx.Version` | string | `"2.55.0"`. |
 
 ### Window
 
-`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetTag`, `SetTopBar`, `GetTopBar`, `OpenNotifications`, `CloseNotifications`, `SetPerformance`, `GetPerformance`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `GetKeyTime`, `SetKeyTime`, `SyncKeyTime`, `SetKeyButton`, `SetPlan`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
+`AddTab`, `SelectTab`, `SetVisible`, `Toggle`, `SetToggleKey`, `SetTitle`, `SetIcon`, `SetTag`, `SetTopBar`, `GetTopBar`, `OpenNotifications`, `CloseNotifications`, `SetPerformance`, `GetPerformance`, `SetSearch`, `SetWatermark`, `SetKeybindList`, `Dialog`, `OpenKey`, `CloseKey`, `ForgetKey`, `GetTrial`, `ResetTrial`, `GetKeyTime`, `SetKeyTime`, `SyncKeyTime`, `SetKeyButton`, `SetPlan`, `PlayUpgrade`, `SkipUpgrade`, `SetUpgradeLink`, `OpenPlans`, `OpenExecutorInfo`, `ClosePopup`, `Destroy`. See [Window methods](#window-methods) and [Window fields](#window-fields).
 
 ### Tab
 

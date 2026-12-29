@@ -1,4 +1,4 @@
---[[ Nyx UI v2.54.0
+--[[ Nyx UI v2.55.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -31,7 +31,7 @@ do
 end
 
 local Library = {
-	Version = "2.54.0",
+	Version = "2.55.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -14335,6 +14335,1093 @@ function Extra.ShowBlocked(gui, win, log, closed)
 	end)
 end
 
+Extra.UpgradeShapes = { "Circle", "Hexagon", "Shield", "Star" }
+function Extra.UpgradePair(list, color)
+	local picked = {}
+	for _, c in ipairs(typeof(list) == "Color3" and { list } or type(list) == "table" and list or {}) do
+		c = resolveColor(c)
+		if typeof(c) == "Color3" then picked[#picked + 1] = c end
+	end
+	if #picked > 0 then return picked[1], picked[#picked] end
+	if color == "Accent" then return Theme.Accent, Theme.Accent2 end
+	local base = resolveColor(color)
+	if typeof(base) ~= "Color3" then return Theme.Accent, Theme.Accent2 end
+	local h, s, v = base:ToHSV()
+	return base:Lerp(WHITE, 0.12), Color3.fromHSV((h - 0.07) % 1, math.min(s * 1.12, 1), v)
+end
+
+function Extra.UpgradeBadge(parent, look, z)
+	local b = { Core = nil, Px = 0, Heat = -1, Layers = {}, Stops = {}, Turns = {}, Glyph = nil }
+	local style = Extra.Style({ look.Style or {} }, look.Color, look.Look or "Medal")
+	local shape = Extra.ShapeOf(look.Shape, "Upgrade Shape")
+	local core = New("Frame", {
+		Name = "UpgradeBadge", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(), BackgroundTransparency = 1, ZIndex = z or 1, Parent = parent,
+	})
+	NonInteract(core)
+	b.Core = core
+	local function pick(v)
+		if v == "Icon" then return look.Color end
+		local c = resolveColor(v)
+		return typeof(c) == "Color3" and c or look.Color
+	end
+	local function layer(v, turn, order)
+		if not v then return nil end
+		local l = Extra.ShapeLayer(core, shape, order)
+		b.Layers[#b.Layers + 1], b.Stops[#b.Stops + 1], b.Turns[#b.Turns + 1] = l, Extra.Stops(v, pick), turn
+		return l
+	end
+	local rim = layer(style.Outline, tonumber(style.OutlineRotation) or 60, 2)
+	local ring = layer(style.Ring, 90, 3)
+	local face = layer(style.Background or { "Surface", "Background" }, tonumber(style.GradientRotation) or 90, 4)
+	b.Stops[#b.Stops] = Extra.Lit(b.Stops[#b.Stops], style.Shine)
+	local glyph = DrawIcon(core, look.Icon, 20, WHITE)
+	glyph.Holder.AnchorPoint, glyph.Holder.Position, glyph.Holder.ZIndex = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, shape.Y), 6
+	local inkStops = Extra.Stops(style.IconColor or WHITE, pick)
+	local ink = New("UIGradient", { Rotation = 90, Parent = glyph.Holder })
+	b.Glyph = glyph.Holder
+	function b.Fit(px, most) return math.min(px, most * shape.R * 2) end
+	function b.Size(px)
+		px = math.max(px, 0)
+		b.Px = px
+		local full = px / (shape.R * 2)
+		local thick = rim and px * 0.055 or 0
+		core.Size = UDim2.fromOffset(full, full)
+		if rim then rim.Size(full) end
+		if ring then ring.Size(full, thick) end
+		face.Size(full, thick + (ring and px * 0.018 or 0))
+		local icon = px * 0.46
+		b.Glyph.Size = UDim2.fromOffset(icon, icon)
+	end
+	function b.Paint(heat, tone)
+		heat = math.floor(math.clamp(heat, 0, 1) * 24 + 0.5) / 24
+		if heat == b.Heat then return end
+		b.Heat = heat
+		local function hot(stops)
+			if heat == 0 then return stops end
+			local out = {}
+			for i, q in ipairs(stops) do out[i] = { q[1], q[2]:Lerp(tone or WHITE, heat) } end
+			return out
+		end
+		for i, l in ipairs(b.Layers) do l.Paint(hot(b.Stops[i]), b.Turns[i]) end
+		ink.Color = Extra.Blend(hot(inkStops), 0, 1)
+	end
+	b.Paint(0)
+	b.Size(0)
+	return b
+end
+
+function Extra.UpgradeWide(text, px, heavy)
+	return TextService:GetTextSize(text, px, heavy and Enum.Font.GothamBlack or Enum.Font.GothamBold, Vector2.new(10000, 1000)).X * Settings.TextScale
+end
+
+function Extra.UpgradeWord(parent, text, px, room, gap, a, b, z)
+	local w = { Holder = nil, Letters = {}, Px = px, Width = 0 }
+	local n = math.max(utf8.len(text) or #text, 1)
+	local wide = Extra.UpgradeWide(text, px, true) + gap * (n - 1)
+	if wide > room then
+		px = math.max(math.floor(px * room / wide), 14)
+		wide = Extra.UpgradeWide(text, px, true) + gap * (n - 1)
+	end
+	w.Px, w.Width = px, math.min(wide, room)
+	local holder = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(room, px + 14), BackgroundTransparency = 1, ZIndex = z, Parent = parent,
+	})
+	NonInteract(holder)
+	w.Holder = holder
+	local row = List(holder, gap, true)
+	row.HorizontalAlignment, row.VerticalAlignment = Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center
+	local split = utf8.len(text) ~= nil and not text:find("[\214-\255]") and wide <= room and n <= 28
+	local list = {}
+	if split then for ch in text:gmatch("[%z\1-\127\194-\213][\128-\191]*") do list[#list + 1] = ch end else list[1] = text end
+	for i, ch in ipairs(list) do
+		local slot = New("TextLabel", {
+			Text = ch, FontFace = Fonts.Heavy, TextSize = px, TextTransparency = 1, TextColor3 = WHITE, AutomaticSize = split and Enum.AutomaticSize.X or Enum.AutomaticSize.None,
+			Size = split and UDim2.fromOffset(ch == " " and math.floor(px * 0.3) or 0, px + 12) or UDim2.fromOffset(room, px + 12), LayoutOrder = i, Parent = holder,
+		})
+		local at = #list > 1 and (i - 1) / (#list - 1) or 0.5
+		local tone = a:Lerp(b, at)
+		local l = New("TextLabel", {
+			Text = ch, FontFace = Fonts.Heavy, TextSize = px, TextTransparency = 1, TextColor3 = split and tone or WHITE, Size = UDim2.fromScale(1, 1), Parent = slot,
+			TextTruncate = split and Enum.TextTruncate.None or Enum.TextTruncate.AtEnd,
+		})
+		if not split then New("UIGradient", { Color = ColorSequence.new(a, b), Parent = l }) end
+		w.Letters[i] = { L = l, Tone = split and tone or WHITE, At = at, Blank = ch == " " }
+	end
+	return w
+end
+
+function Extra.UpgradeRing(parent, tone, thick, z)
+	local r = { F = nil, Line = nil }
+	r.F = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(), BackgroundTransparency = 1, ZIndex = z, Parent = parent,
+	})
+	NonInteract(r.F)
+	Corner(r.F, "full")
+	r.Line = New("UIStroke", { Thickness = thick, Transparency = 1, Color = tone, Parent = r.F })
+	return r
+end
+
+function Extra.UpgradeSparks(parent, count, z)
+	local s = { List = {}, Next = 1 }
+	for i = 1, count do
+		local f = New("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(4, 2), BackgroundTransparency = 1, BackgroundColor3 = WHITE, Visible = false, ZIndex = z, Parent = parent,
+		})
+		NonInteract(f)
+		Corner(f, "full")
+		s.List[i] = { F = f, X = 0, Y = 0, Vx = 0, Vy = 0, Age = 1, Life = 1, Long = 1, Fat = 2, Fall = 0, Drag = 2, Spin = 0, Turn = 0, Flake = false }
+	end
+	function s.Throw(x, y, vx, vy, o)
+		local p = s.List[s.Next]
+		if not p then return end
+		s.Next = s.Next % #s.List + 1
+		p.X, p.Y, p.Vx, p.Vy, p.Age = x, y, vx, vy, 0
+		p.Life, p.Long, p.Fat, p.Fall, p.Drag, p.Flake = o.Life or 0.8, o.Long or 1, o.Fat or 2, o.Fall or 0, o.Drag or 2.4, o.Flake == true
+		p.Spin, p.Turn = o.Spin or 0, math.random() * 360
+		p.F.BackgroundColor3, p.F.Visible = o.Color or WHITE, true
+	end
+	function s.Step(dt)
+		for _, p in ipairs(s.List) do
+			if p.Age < p.Life then
+				p.Age = p.Age + dt
+				local slow = math.exp(-p.Drag * dt)
+				p.Vx, p.Vy = p.Vx * slow, p.Vy * slow + p.Fall * dt
+				p.X, p.Y = p.X + p.Vx * dt, p.Y + p.Vy * dt
+				local left = math.clamp(1 - p.Age / p.Life, 0, 1)
+				p.F.Position = UDim2.new(0.5, p.X, 0.5, p.Y)
+				if left <= 0 then
+					p.F.Visible, p.F.BackgroundTransparency = false, 1
+				elseif p.Flake then
+					p.Turn = p.Turn + p.Spin * dt
+					p.F.Rotation = p.Turn
+					p.F.Size = UDim2.fromOffset(p.Fat * (0.25 + 0.75 * math.abs(math.cos(p.Turn * 0.035))), p.Fat)
+					p.F.BackgroundTransparency = 1 - math.min(left * 2.2, 1) * math.min(p.Age * 6, 1) * 0.95
+				else
+					local fast = math.sqrt(p.Vx * p.Vx + p.Vy * p.Vy)
+					p.F.Rotation = math.deg(math.atan2(p.Vy, p.Vx))
+					p.F.Size = UDim2.fromOffset(math.max(p.Fat, math.min(fast * 0.05 * p.Long, 60) * (0.35 + 0.65 * left)), p.Fat)
+					p.F.BackgroundTransparency = 1 - math.min(left * 1.6, 1)
+				end
+			end
+		end
+	end
+	return s
+end
+
+function Extra.UpgradeSound(o, parent)
+	if o.Sound == nil or o.Sound == false then return end
+	pcall(function()
+		local id = tostring(type(o.Sound) == "number" and string.format("%.0f", o.Sound) or o.Sound)
+		local s = Instance.new("Sound")
+		s.SoundId = id:find("^%d+$") and "rbxassetid://" .. id or id
+		s.Volume = math.clamp(tonumber(o.Volume) or 0.5, 0, 10)
+		s.Parent = parent
+		s:Play()
+	end)
+end
+
+function Extra.UpgradeRest()
+	if coroutine.isyieldable() then RunService.Heartbeat:Wait() end
+end
+
+function Extra.UpgradeFull(gui, win, o, info, done)
+	local lite = Lite()
+	local speed = math.clamp(tonumber(Settings.AnimationSpeed) or 1, 0.1, 2)
+	local z = gui.AbsoluteSize
+	if z.X < 10 then z = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720) end
+	local K = math.clamp(math.min(z.X / 640, z.Y / 620), 0.5, 1.3) * math.clamp(tonumber(o.Size) or 1, 0.4, 2)
+	local A, B = info.A, info.B
+	local function many(v, usual)
+		if v == false then return 0 end
+		return math.floor(usual * math.clamp(v == nil and 1 or v == true and 1 or tonumber(v) or 1, 0, 3) * (lite and 0.5 or 1) + 0.5)
+	end
+	local mid = UDim2.fromScale(0.5, 0.5)
+	local over, leaving, burst = false, false, false
+	local leave
+
+	local veil = New(win.Visible and "TextButton" or "Frame", {
+		Name = "UpgradeVeil", Position = UDim2.fromOffset(0, -80), Size = UDim2.new(1, 0, 1, 160), BackgroundColor3 = BLACK, BackgroundTransparency = 1, ZIndex = 69, Parent = gui,
+	})
+	if win.Visible then veil.Text = "" else NonInteract(veil) end
+	local stage = New("Frame", {
+		Name = "Upgrade", AnchorPoint = Vector2.new(0.5, 0.5), Position = mid, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 70, Parent = gui,
+	})
+	NonInteract(stage)
+	local Y0 = -46 * K
+	local hub = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, Y0), Size = UDim2.new(), BackgroundTransparency = 1, ZIndex = 3, Parent = stage })
+	NonInteract(hub)
+	local function spot(order)
+		local f = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = mid, Size = UDim2.new(), BackgroundTransparency = 1, ZIndex = order, Parent = hub })
+		NonInteract(f)
+		return f
+	end
+
+	local _, dusk = Glow(spot(1), math.floor(900 * K), function() return BLACK end, 0.55, 20)
+	dusk.A = 1
+	local _, aura = Glow(spot(2), math.floor(620 * K), function() return A:Lerp(B, 0.4) end, 0.42, 22)
+	aura.A = 1
+	Extra.UpgradeRest()
+	local rays = {}
+	local beams = o.Rays == false and 0 or lite and 5 or 8
+	local rayBox = spot(3)
+	local softly = lite and { { 1, 0.88 }, { 0.42, 0.82 } } or { { 1.15, 0.965 }, { 0.9, 0.955 }, { 0.66, 0.945 }, { 0.44, 0.93 }, { 0.24, 0.9 } }
+	for i = 1, beams do
+		local wide, long = (22 + (i * 7 % 5) * 9) * K, (560 + (i * 3 % 4) * 120) * K
+		local r = { Fs = {}, Wide = wide, Long = long, Turn = (i - 1) * 180 / beams + (i % 2) * 7, Pace = (i % 2 == 0 and 1 or -0.7) * (7 + i % 3 * 3) }
+		for k, q in ipairs(softly) do
+			local f = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = mid, Size = UDim2.new(), BackgroundColor3 = i % 2 == 0 and A:Lerp(WHITE, 0.25) or B:Lerp(WHITE, 0.2), BackgroundTransparency = q[2], Parent = rayBox })
+			NonInteract(f)
+			New("UIGradient", { Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.22, 0.72), nkp(0.42, 0), nkp(0.58, 0), nkp(0.78, 0.72), nkp(1, 1) }), Parent = f })
+			r.Fs[k] = { f, q[1] }
+		end
+		rays[i] = r
+		if i % 3 == 0 then Extra.UpgradeRest() end
+	end
+	local ray = Proxy({ G = 0 }, function() end)
+
+	local orbits = {}
+	for i = 1, 2 do
+		local r = Extra.UpgradeRing(spot(5), WHITE, i == 1 and 2.5 or 1.5, 1)
+		local g = New("UIGradient", {
+			Color = ColorSequence.new(WHITE, i == 1 and B or A), Transparency = NumberSequence.new({ nkp(0, 0), nkp(0.3, 0.55), nkp(0.62, 1), nkp(1, 1) }), Parent = r.Line,
+		})
+		orbits[i] = { R = r, G = g, Turn = i * 140, Far = (i == 1 and 108 or 82) * K, Way = i == 1 and 1 or -1 }
+	end
+	local waves = {}
+	Extra.UpgradeRest()
+	for i = 1, 3 do waves[i] = Extra.UpgradeRing(spot(6), (i == 2 and B or A):Lerp(WHITE, 0.35), ({ 5, 3, 1.5 })[i], 1) end
+
+	local streaks = {}
+	for i = 1, many(o.Sparks, 34) do
+		local f = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(2, 2), BackgroundTransparency = 1, BackgroundColor3 = info.From.Color:Lerp(A, math.random()):Lerp(WHITE, math.random() * 0.5), ZIndex = 4, Parent = hub })
+		NonInteract(f)
+		Corner(f, "full")
+		streaks[i] = { F = f, Turn = math.random() * math.pi * 2, Far = (190 + math.random() * 230) * K, At = 0.18 + (i - 1) / 34 * 0.62 + math.random() * 0.05, Life = 0.42 + math.random() * 0.2, Bend = 0.5 + math.random() * 0.5 }
+	end
+	Extra.UpgradeRest()
+	local sparks = Extra.UpgradeSparks(hub, many(o.Sparks, 58) + 14, 7)
+	Extra.UpgradeRest()
+	local flakes = Extra.UpgradeSparks(hub, many(o.Glitter, 34), 4)
+
+	Extra.UpgradeRest()
+	local old = Extra.UpgradeBadge(spot(8), info.From)
+	local new = Extra.UpgradeBadge(spot(8), info.To)
+	local size = Proxy({ O = 0, N = 0 }, function(v)
+		old.Size(v.O)
+		new.Size(v.N)
+	end)
+	local tilt = Proxy({ R = -70 }, function(v) new.Core.Rotation = v.R end)
+	local BIG = 116 * K
+	local _, flash = Glow(spot(9), math.floor(520 * K), function() return WHITE end, 0.85, 20)
+	flash.A = 1
+	Extra.UpgradeRest()
+
+	local function words(px, y, order)
+		local f = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, Y0 + y), Size = UDim2.new(1, 0, 0, px + 12), BackgroundTransparency = 1, ZIndex = order, Parent = stage })
+		NonInteract(f)
+		return f
+	end
+	local roomX = z.X - 40
+	local was = New("TextLabel", {
+		Text = info.From.Name or "", FontFace = Fonts.Bold, TextSize = math.max(math.floor(17 * K), 12), TextColor3 = info.From.Color:Lerp(WHITE, 0.35), TextTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, Y0 + 74 * K), Size = UDim2.new(1, -40, 0, 24), ZIndex = 4, Parent = stage,
+	})
+	NonInteract(was)
+	local overY, wordY = 88 * K, 88 * K + 14 + 26 * K
+	local overPx = math.max(math.floor(14 * K), 11)
+	local overBox = words(overPx, overY, 5)
+	local head = Extra.UpgradeWord(overBox, info.Over, overPx, roomX * 0.6, math.max(3 * K, 2), A:Lerp(WHITE, 0.55), B:Lerp(WHITE, 0.55), 1)
+	local lines = {}
+	for i = 1, 2 do
+		local side = i == 1 and -1 or 1
+		local f = New("Frame", {
+			AnchorPoint = Vector2.new(i == 1 and 1 or 0, 0.5), Position = UDim2.new(0.5, side * (head.Width / 2 + 14), 0.5, 0), Size = UDim2.fromOffset(0, 1.5), BackgroundColor3 = i == 1 and A or B, Parent = overBox,
+		})
+		New("UIGradient", { Transparency = NumberSequence.new(i == 1 and 1 or 0, i == 1 and 0 or 1), Parent = f })
+		lines[i] = f
+	end
+	local wordPx = math.max(math.floor(50 * K), 24)
+	local wordBox = words(wordPx, wordY, 5)
+	local word = Extra.UpgradeWord(wordBox, info.Big, wordPx, roomX, math.max(1.5 * K, 1), A:Lerp(WHITE, 0.3), B:Lerp(WHITE, 0.18), 1)
+	for _, L in ipairs(word.Letters) do L.L.Position = UDim2.fromOffset(0, 26 * K) end
+	for _, L in ipairs(head.Letters) do L.L.Position = UDim2.fromOffset(0, 8) end
+
+	Extra.UpgradeRest()
+	local chips, chipY = {}, wordY + word.Px / 2 + 26 * K + 6
+	do
+		local px = math.max(math.floor(13.5 * K), 12)
+		local tall, row, rows = px + 15, nil, {}
+		for i, text in ipairs(info.Perks) do
+			if i > 6 then break end
+			local w = math.min(Extra.UpgradeWide(text, px) + tall + 14, math.min(roomX, 420 * K))
+			if not row or row.W + w + 8 > math.min(roomX, 520 * K) then
+				row = { W = -8, List = {} }
+				rows[#rows + 1] = row
+			end
+			row.W = row.W + w + 8
+			row.List[#row.List + 1] = { Text = text, W = w }
+		end
+		for r, one in ipairs(rows) do
+			local x = -one.W / 2
+			for _, c in ipairs(one.List) do
+				local f = New("Frame", {
+					AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x + c.W / 2, 0.5, Y0 + chipY + (r - 1) * (tall + 7) + 14), Size = UDim2.fromOffset(c.W, tall),
+					BackgroundColor3 = Theme.Surface:Lerp(A, 0.1), BackgroundTransparency = 0.12, ZIndex = 5, Parent = stage,
+				})
+				NonInteract(f)
+				Corner(f, "full")
+				local line = New("UIStroke", { Thickness = 1, Color = WHITE, Transparency = 0.35, Parent = f })
+				New("UIGradient", { Color = ColorSequence.new(A, B), Parent = line })
+				local tick = DrawIcon(f, info.Tick or "check", px + 1, A:Lerp(WHITE, 0.3))
+				tick.Holder.AnchorPoint, tick.Holder.Position = Vector2.new(0.5, 0.5), UDim2.new(0, tall / 2 + 3, 0.5, 0)
+				New("TextLabel", {
+					Text = c.Text, FontFace = Fonts.Bold, TextSize = px, TextColor3 = Theme.Text, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+					Position = UDim2.fromOffset(tall + 1, 0), Size = UDim2.new(1, -tall - 8, 1, 0), Parent = f,
+				})
+				local fade = GroupFade({ f })
+				fade.A = 1
+				chips[#chips + 1] = { F = f, Fade = fade, Home = UDim2.new(0.5, x + c.W / 2, 0.5, Y0 + chipY + (r - 1) * (tall + 7)) }
+				x = x + c.W + 8
+			end
+		end
+	end
+
+	Extra.UpgradeRest()
+	if not stage.Parent or win.Destroyed then
+		Spawn(done)
+		return nil
+	end
+
+	local T, charge, shine, fly, float = 0, 0, nil, nil, 0
+	local BURST = 1.12
+	local HOLD = math.max(tonumber(o.Hold) or 2.6 + #chips * 0.18, 0.4)
+	local cues, nextCue = {}, 1
+	local function cue(t, fn) cues[#cues + 1] = { t, fn } end
+	local function finish()
+		if over then return end
+		over = true
+		Spawn(done)
+	end
+	local function shake(px)
+		if o.Shake == false then return end
+		Snap(stage, { Position = UDim2.new(0.5, 0, 0.5, px * K) })
+		Spring(stage, { Position = mid }, { 30, 0.28 })
+	end
+	local function tone()
+		local n = math.random()
+		return n < 0.25 and WHITE or A:Lerp(B, math.random()):Lerp(WHITE, math.random() * 0.35)
+	end
+
+	local function explode()
+		if burst then return end
+		burst = true
+		Extra.UpgradeSound(o, gui)
+		Snap(size, { O = 0 })
+		for _, r in ipairs(orbits) do
+			Snap(r.R.Line, { Transparency = 1 })
+			r.R.F.Visible = false
+		end
+		for _, s in ipairs(streaks) do s.F.Visible = false end
+		Spring(was, { TextTransparency = 1 }, Presets.Fast)
+		Snap(size, { N = BIG * 0.34 })
+		Spring(size, { N = BIG }, { 15, 0.46 })
+		Spring(tilt, { R = 0 }, { 12, 0.5 })
+		if o.Flash ~= false then
+			Snap(flash, { A = 0 })
+			Spring(flash, { A = 1 }, { 8, 1 })
+			Snap(veil, { BackgroundColor3 = A:Lerp(B, 0.5):Lerp(BLACK, 0.45) })
+			Spring(veil, { BackgroundColor3 = BLACK }, { 7, 1 })
+		end
+		Spring(aura, { A = 0 }, Presets.Snappy)
+		Spring(ray, { G = 1 }, { 6, 0.8 })
+		shake(9)
+		for i, w in ipairs(waves) do
+			Delay((i - 1) * 0.08 / speed, function()
+				if not w.F.Parent then return end
+				local to = ({ 640, 430, 270 })[i] * K
+				Snap(w.F, { Size = UDim2.fromOffset(BIG * 0.6, BIG * 0.6) })
+				Snap(w.Line, { Transparency = 0.05 })
+				Spring(w.F, { Size = UDim2.fromOffset(to, to) }, { 6.5, 1 })
+				Spring(w.Line, { Transparency = 1, Thickness = 0.5 }, { 5, 1 })
+			end)
+		end
+		for _ = 1, many(o.Sparks, 58) do
+			local turn, fast = math.random() * math.pi * 2, (260 + math.random() ^ 1.6 * 1050) * K
+			sparks.Throw(math.cos(turn) * BIG * 0.3, math.sin(turn) * BIG * 0.3, math.cos(turn) * fast, math.sin(turn) * fast, {
+				Life = 0.5 + math.random() * 0.75, Long = 0.8 + math.random() * 0.8, Fat = 1.5 + math.random() * 1.8, Fall = 300 * K, Drag = 2.6, Color = tone(),
+			})
+		end
+		for _ = 1, #flakes.List do
+			local turn, fast = math.random() * math.pi * 2, (160 + math.random() * 620) * K
+			flakes.Throw(0, 0, math.cos(turn) * fast, math.sin(turn) * fast - 120 * K, {
+				Life = 1.8 + math.random() * 1.7, Fat = (4 + math.random() * 5) * math.max(K, 0.7), Fall = 105 * K, Drag = 1.9, Spin = 120 + math.random() * 260, Flake = true, Color = tone(),
+			})
+		end
+	end
+
+	cue(0, function()
+		Spring(veil, { BackgroundTransparency = 1 - math.clamp(tonumber(o.Dim) or 0.55, 0, 1) }, Presets.Smooth)
+		Spring(dusk, { A = 1 - math.clamp((tonumber(o.Dim) or 0.55) / 0.55, 0, 1) }, Presets.Gentle)
+		Spring(size, { O = 84 * K }, { 14, 0.6 })
+		Spring(was, { TextTransparency = 0.15 }, Presets.Smooth)
+	end)
+	cue(0.2, function()
+		for _, r in ipairs(orbits) do Spring(r.R.Line, { Transparency = 0 }, Presets.Gentle) end
+		Spring(aura, { A = 0.1 }, { 4.6, 1 })
+	end)
+	cue(0.72, function() Spring(was, { TextTransparency = 1, Position = was.Position + UDim2.fromOffset(0, 10) }, Presets.Smooth) end)
+	cue(BURST - 0.13, function() Spring(size, { O = 50 * K }, { 26, 1 }) end)
+	cue(BURST, explode)
+	cue(BURST + 0.16, function()
+		for i, L in ipairs(head.Letters) do
+			Delay(math.abs(L.At - 0.5) * 0.3 / speed, function() Spring(L.L, { TextTransparency = 0, Position = UDim2.new() }, i % 2 == 0 and Presets.Smooth or Presets.Glide) end)
+		end
+		for _, f in ipairs(lines) do Spring(f, { Size = UDim2.fromOffset(math.min(92 * K, (roomX - head.Width) / 2 - 14), 1.5) }, Presets.Gentle) end
+	end)
+	cue(BURST + 0.24, function()
+		for i, L in ipairs(word.Letters) do
+			Delay((i - 1) * math.min(0.05, 0.5 / #word.Letters) / speed, function()
+				if leaving then return end
+				Spring(L.L, { Position = UDim2.new() }, { 15, 0.58 })
+				Spring(L.L, { TextTransparency = 0 }, Presets.Glide)
+			end)
+		end
+	end)
+	cue(BURST + 0.62, function()
+		for i, c in ipairs(chips) do
+			Delay((i - 1) * 0.09 / speed, function()
+				if leaving then return end
+				Spring(c.F, { Position = c.Home }, Presets.Fluid)
+				Spring(c.Fade, { A = 0 }, Presets.Smooth)
+			end)
+		end
+	end)
+	cue(BURST + 0.95, function() shine = -0.3 end)
+	cue(BURST + HOLD, function() leave() end)
+
+	local function centre()
+		local p, s, g = stage.AbsolutePosition, stage.AbsoluteSize, hub.AbsolutePosition
+		return Vector2.new(g.X - p.X - s.X / 2, g.Y - p.Y - s.Y / 2)
+	end
+	local function target()
+		local t = o.Fly ~= false and win.Visible and not win.Destroyed and win._upgradeSpot and win:_upgradeSpot(info) or nil
+		if not t then return nil end
+		local p, s, a, b = t.AbsolutePosition, t.AbsoluteSize, stage.AbsolutePosition, stage.AbsoluteSize
+		if s.X < 2 then return nil end
+		return Vector2.new(p.X + s.X / 2 - a.X - b.X / 2, p.Y + s.Y / 2 - a.Y - b.Y / 2), s
+	end
+	local function land(at, box)
+		Extra.UpgradePaint(win._upgrade)
+		Snap(size, { N = 0 })
+		hub.Position = UDim2.new(0.5, at.X, 0.5, at.Y)
+		for i = 1, 2 do
+			local w = waves[i]
+			Snap(w.F, { Size = UDim2.fromOffset(box.X * 0.5, box.Y) })
+			Snap(w.Line, { Transparency = 0.1, Thickness = i == 1 and 2 or 1 })
+			Spring(w.F, { Size = UDim2.fromOffset(box.X + 46 * i, box.Y + 46 * i) }, { 8, 1 })
+			Spring(w.Line, { Transparency = 1 }, { 6, 1 })
+		end
+		for _ = 1, 14 do
+			local turn, fast = math.random() * math.pi * 2, 90 + math.random() * 240
+			sparks.Throw(math.cos(turn) * box.X * 0.4, math.sin(turn) * box.Y * 0.4, math.cos(turn) * fast, math.sin(turn) * fast, { Life = 0.3 + math.random() * 0.35, Fat = 1.6, Fall = 120, Color = tone() })
+		end
+		if win._upgradeGlow then win:_upgradeGlow(A, B) end
+	end
+	function leave()
+		if leaving then return end
+		leaving = true
+		local early = not burst
+		if early then
+			burst = true
+			Snap(size, { O = 0, N = 60 * K })
+			Snap(tilt, { R = 0 })
+			for _, r in ipairs(orbits) do Spring(r.R.Line, { Transparency = 1 }, Presets.Snappy) end
+			for _, s in ipairs(streaks) do s.F.Visible = false end
+			Spring(was, { TextTransparency = 1 }, Presets.Fast)
+		end
+		new.Paint(0)
+		for i, L in ipairs(word.Letters) do
+			Delay((i - 1) * 0.018 / speed, function() Spring(L.L, { TextTransparency = 1, Position = UDim2.fromOffset(0, -12 * K) }, Presets.Snappy) end)
+		end
+		for _, L in ipairs(head.Letters) do Spring(L.L, { TextTransparency = 1, Position = UDim2.fromOffset(0, -6) }, Presets.Snappy) end
+		for _, f in ipairs(lines) do Spring(f, { Size = UDim2.fromOffset(0, 1.5) }, Presets.Smooth) end
+		for i, c in ipairs(chips) do
+			Delay((i - 1) * 0.03 / speed, function()
+				Spring(c.Fade, { A = 1 }, Presets.Snappy)
+				Spring(c.F, { Position = c.Home + UDim2.fromOffset(0, -8) }, Presets.Smooth)
+			end)
+		end
+		Spring(veil, { BackgroundTransparency = 1 }, { 5.5, 1 })
+		Spring(dusk, { A = 1 }, Presets.Smooth)
+		Spring(aura, { A = 1 }, Presets.Smooth)
+		Spring(ray, { G = 0 }, { 9, 1 })
+		local at = centre()
+		fly = { T = 0, Time = 0.66, X = at.X, Y = at.Y, From = size.N, Trail = 0, Goal = nil, Box = nil }
+		if veil:IsA("TextButton") then veil.Visible = false end
+	end
+	if veil:IsA("TextButton") and o.Skip ~= false then
+		veil.MouseButton1Click:Connect(Tap(Guard(function() if T > 0.35 then leave() end end)))
+	end
+
+	local function frame(dt)
+		dt = math.min(dt * speed, 0.05)
+		T = T + dt
+		while cues[nextCue] and cues[nextCue][1] <= T do
+			nextCue = nextCue + 1
+			if not leaving then cues[nextCue - 1][2]() end
+		end
+		if not burst then
+			charge = math.clamp((T - 0.2) / (BURST - 0.2), 0, 1)
+			old.Paint(charge ^ 2.4 * 0.92, A:Lerp(WHITE, 0.65))
+			local wild = charge ^ 2 * 4.5 * K
+			if o.Shake ~= false then old.Core.Position = UDim2.new(0.5, (math.random() - 0.5) * wild, 0.5, (math.random() - 0.5) * wild) end
+			for _, r in ipairs(orbits) do
+				r.Turn = (r.Turn + dt * (150 + 1250 * charge ^ 2) * r.Way) % 360
+				r.G.Rotation = r.Turn
+				local px = 2 * r.Far * (1.18 - 0.62 * charge ^ 1.7)
+				r.R.F.Size = UDim2.fromOffset(px, px)
+			end
+			for _, s in ipairs(streaks) do
+				local t = (T - s.At) / s.Life
+				if t > 0 and t < 1 then
+					local far = s.Far * (1 - t ^ 2.1) + 26 * K
+					local turn = s.Turn + s.Bend * t ^ 2
+					local long = (5 + 40 * t ^ 1.5) * K
+					s.F.Position = UDim2.new(0.5, math.cos(turn) * far, 0.5, math.sin(turn) * far)
+					s.F.Rotation = math.deg(turn) - math.deg(math.atan(s.Bend * 2 * t * 0.35))
+					s.F.Size = UDim2.fromOffset(long, 1.4 + 1.2 * t)
+					s.F.BackgroundTransparency = 1 - math.min(t * 3.5, 1) * math.clamp((1 - t) * 6, 0, 1)
+				elseif t >= 1 then
+					s.F.BackgroundTransparency = 1
+				end
+			end
+		elseif not leaving then
+			local since = T - BURST
+			new.Paint(math.clamp(1 - since * 3.2, 0, 1), WHITE)
+			float = float + dt
+			new.Core.Position = UDim2.new(0.5, 0, 0.5, math.sin(float * 2.1) * 3.5 * K * math.min(since, 1))
+		end
+		if ray.G > 0.002 then
+			for _, r in ipairs(rays) do
+				r.Turn = (r.Turn + r.Pace * dt * (1 + 2 * math.max(1.2 - T + BURST, 0))) % 360
+				local breathe = 0.9 + 0.1 * math.sin(T * 2.3 + r.Turn * 0.05)
+				for _, q in ipairs(r.Fs) do
+					q[1].Rotation = r.Turn
+					q[1].Size = UDim2.fromOffset(r.Long * ray.G * breathe, r.Wide * q[2] * math.min(ray.G * 1.4, 1))
+				end
+			end
+		elseif leaving and rayBox.Visible then
+			rayBox.Visible = false
+		end
+		sparks.Step(dt)
+		flakes.Step(dt)
+		if shine then
+			shine = shine + dt * 1.55
+			for _, L in ipairs(word.Letters) do
+				local near = math.clamp(1 - math.abs(L.At - shine) / 0.2, 0, 1)
+				L.L.TextColor3 = L.Tone:Lerp(WHITE, near * 0.9)
+			end
+			new.Paint(math.clamp(0.4 - math.abs(shine - 0.5) * 1.2, 0, 1), WHITE)
+			if shine > 1.4 then shine = nil end
+		end
+		if fly then
+			fly.T = math.min(fly.T + dt / fly.Time, 1)
+			local goal, box = target()
+			fly.Goal, fly.Box = goal or fly.Goal, box or fly.Box
+			local t = fly.T
+			local e = t < 0.5 and 4 * t * t * t or 1 - (-2 * t + 2) ^ 3 / 2
+			if fly.Goal then
+				local gx, gy = fly.Goal.X, fly.Goal.Y
+				local cx, cy = (fly.X + gx) / 2 + (gx < fly.X and 1 or -1) * 40 * K, math.min(fly.Y, gy) - 70 * K
+				local x = (1 - e) ^ 2 * fly.X + 2 * (1 - e) * e * cx + e * e * gx
+				local y = (1 - e) ^ 2 * fly.Y + 2 * (1 - e) * e * cy + e * e * gy
+				hub.Position = UDim2.new(0.5, x, 0.5, y)
+				Snap(size, { N = fly.From + (18 - fly.From) * e })
+				new.Core.Rotation = 360 * e
+				fly.Trail = fly.Trail + dt
+				if fly.Trail > 0.022 and e > 0.02 and #sparks.List > 14 then
+					fly.Trail = 0
+					sparks.Throw((math.random() - 0.5) * size.N * 0.5, (math.random() - 0.5) * size.N * 0.5, (math.random() - 0.5) * 60, 20 + math.random() * 50, { Life = 0.35 + math.random() * 0.3, Fat = 2.2, Drag = 1, Color = tone() })
+				end
+			else
+				hub.Position = UDim2.new(0.5, fly.X, 0.5, fly.Y - 26 * K * e)
+				Snap(size, { N = fly.From * (1 - e) })
+			end
+			if t >= 1 then
+				local at, size1 = fly.Goal, fly.Box
+				fly = nil
+				if at then land(at, size1) else Snap(size, { N = 0 }) end
+				finish()
+				Delay(0.95 / speed, function()
+					if stage.Parent then stage:Destroy() end
+					if veil.Parent then veil:Destroy() end
+				end)
+			end
+		end
+	end
+	local ticker
+	ticker = function(dt)
+		if not stage.Parent or win.Destroyed then
+			Tickers[ticker] = nil
+			finish()
+			return
+		end
+		local ok, err = pcall(frame, dt)
+		if ok then return end
+		Report("upgrade animation", err)
+		Tickers[ticker] = nil
+		stage:Destroy()
+		veil:Destroy()
+		finish()
+	end
+	Tickers[ticker] = true
+	return leave
+end
+
+function Extra.UpgradeSmall(gui, win, o, info, done)
+	local calm = Settings.ReduceMotion or Settings.Performance == "Low"
+	local lite = Lite()
+	local speed = math.clamp(tonumber(Settings.AnimationSpeed) or 1, 0.1, 2)
+	local z = gui.AbsoluteSize
+	if z.X < 10 then z = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720) end
+	local K = math.clamp(tonumber(o.Size) or 1, 0.7, 1.6)
+	local A, B = info.A, info.B
+	local mid = UDim2.fromScale(0.5, 0.5)
+	local H, over, T = math.floor(56 * K / 2 + 0.5) * 2, false, 0
+	local namePx, overPx = math.floor(18 * K + 0.5), math.floor(11.5 * K + 0.5)
+	local room = math.min(z.X - 32, 440 * K) - H - 22 * K
+	local text = math.min(math.max(Extra.UpgradeWide(info.Word, namePx, true), Extra.UpgradeWide(info.Line, overPx)) * 1.04 + 6, room)
+	local W = math.floor((H + text + 14 * K) / 2 + 0.5) * 2
+	local TOP = math.max(tonumber(o.Top) or 16, 0)
+
+	local stage = New("Frame", {
+		Name = "Upgrade", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, calm and TOP or -H - 60), Size = UDim2.fromOffset(calm and W or H, H), BackgroundTransparency = 1, ZIndex = 72, Parent = gui,
+	})
+	NonInteract(stage)
+	local pill = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, ClipsDescendants = true, ZIndex = 3, Parent = stage })
+	Corner(pill, "full")
+	New("UIGradient", { Rotation = 90, Color = ColorSequence.new(Theme.Surface:Lerp(A, 0.08), Theme.Background:Lerp(BLACK, 0.25)), Parent = pill })
+	local rim = New("UIStroke", { Thickness = 1.5, Color = WHITE, Transparency = calm and 0.2 or 0.55, Parent = pill })
+	local rimG = New("UIGradient", { Color = ColorSequence.new(A, B), Rotation = 20, Parent = rim })
+	local spot = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, H / 2, 0.5, 0), Size = UDim2.new(), BackgroundTransparency = 1, ZIndex = 5, Parent = stage })
+	NonInteract(spot)
+	local back = New("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = mid, Size = UDim2.new(), BackgroundTransparency = 1, ZIndex = 1, Parent = stage })
+	NonInteract(back)
+	local _, glow = Glow(back, math.floor(200 * K), function() return A:Lerp(B, 0.4) end, 0.4, 16)
+	glow.A = 1
+	local texts = New("Frame", { Position = UDim2.fromOffset(H - 2, 0), Size = UDim2.new(0, text + 4, 1, 0), BackgroundTransparency = 1, Parent = pill })
+	local function label(words, px, y, heavy)
+		return New("TextLabel", {
+			Text = words, FontFace = heavy and Fonts.Heavy or Fonts.Bold, TextSize = px, TextColor3 = heavy and WHITE or Theme.SubText:Lerp(WHITE, 0.25), TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd, TextTransparency = 1, Position = UDim2.new(0, 0, 0, y), Size = UDim2.new(1, 0, 0, px + 6), Parent = texts,
+		})
+	end
+	local gap = math.floor((H - overPx - namePx - 12) / 2 + 0.5)
+	local small = label(info.Line, overPx, gap, false)
+	local big = label(info.Word, namePx, gap + overPx + 5, true)
+	New("UIGradient", { Color = ColorSequence.new(A:Lerp(WHITE, 0.35), B:Lerp(WHITE, 0.25)), Parent = big })
+	local band = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, ZIndex = 4, Visible = false, Parent = pill })
+	Corner(band, "full")
+	local bandG = New("UIGradient", { Rotation = 12, Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.36, 1), nkp(0.5, 0.74), nkp(0.64, 1), nkp(1, 1) }), Parent = band })
+	local sweep = Proxy({ X = -1 }, function(v) bandG.Offset = Vector2.new(v.X, 0) end)
+
+	local PX = 38 * K
+	local function finish()
+		if over then return end
+		over = true
+		Extra.UpgradePaint(win._upgrade)
+		Spawn(done)
+	end
+	local HOLD = math.max(tonumber(o.Hold) or 3, 0.4)
+	if calm then
+		local new = Extra.UpgradeBadge(spot, info.To)
+		new.Size(new.Fit(PX, H - 12 * K))
+		small.TextTransparency, big.TextTransparency = 0, 0
+		local fade = GroupFade({ pill, new.Core })
+		fade.A = 1
+		Extra.UpgradeSound(o, gui)
+		Extra.UpgradePaint(win._upgrade)
+		Spring(fade, { A = 0 }, Presets.Smooth)
+		local gone = false
+		local function leave()
+			if gone then return end
+			gone = true
+			Spring(fade, { A = 1 }, Presets.Smooth, function() stage:Destroy() end)
+			finish()
+		end
+		Delay((HOLD + 0.6) / speed, leave)
+		return leave
+	end
+
+	local old = Extra.UpgradeBadge(spot, info.From)
+	local new = Extra.UpgradeBadge(spot, info.To)
+	local before, after = old.Fit(PX, H - 12 * K), new.Fit(PX, H - 12 * K)
+	local size = Proxy({ O = before, N = 0 }, function(v)
+		old.Size(v.O)
+		new.Size(v.N)
+	end)
+	local tilt = Proxy({ R = -80 }, function(v) new.Core.Rotation = v.R end)
+	local orbit = Extra.UpgradeRing(spot, WHITE, 2, 8)
+	orbit.F.Size = UDim2.fromOffset(H - 5, H - 5)
+	local orbitG = New("UIGradient", { Color = ColorSequence.new(WHITE, B), Transparency = NumberSequence.new({ nkp(0, 0), nkp(0.35, 0.6), nkp(0.65, 1), nkp(1, 1) }), Parent = orbit.Line })
+	local wave = Extra.UpgradeRing(back, A:Lerp(WHITE, 0.3), 2.5, 2)
+	local sparks = Extra.UpgradeSparks(back, o.Sparks == false and 0 or lite and 12 or 26, 3)
+	local burst, leaving, spin, BURST = false, false, 0, 1.0
+	local cues, nextCue = {}, 1
+	local function cue(t, fn) cues[#cues + 1] = { t, fn } end
+	local function leave()
+		if leaving then return end
+		leaving = true
+		Spring(small, { TextTransparency = 1 }, Presets.Fast)
+		Spring(big, { TextTransparency = 1 }, Presets.Fast)
+		Delay(0.1 / speed, function()
+			if not stage.Parent then return end
+			Spring(stage, { Size = UDim2.fromOffset(H, H) }, Presets.Glide)
+			Spring(glow, { A = 1 }, Presets.Smooth)
+		end)
+		Delay(0.42 / speed, function()
+			if not stage.Parent then return end
+			Spring(stage, { Position = UDim2.new(0.5, 0, 0, -H - 60) }, Presets.Smooth, function() stage:Destroy() end)
+			finish()
+		end)
+	end
+	cue(0, function() Spring(stage, { Position = UDim2.new(0.5, 0, 0, TOP) }, { 11, 0.72 }) end)
+	cue(0.35, function() Spring(orbit.Line, { Transparency = 0 }, Presets.Smooth) end)
+	cue(BURST - 0.1, function() Spring(size, { O = before * 0.6 }, { 28, 1 }) end)
+	cue(BURST, function()
+		burst = true
+		Extra.UpgradeSound(o, gui)
+		Extra.UpgradePaint(win._upgrade)
+		Snap(size, { O = 0, N = after * 0.35 })
+		Spring(size, { N = after }, { 17, 0.46 })
+		Spring(tilt, { R = 0 }, { 13, 0.5 })
+		Spring(orbit.Line, { Transparency = 1 }, Presets.Fast)
+		Spring(glow, { A = 0 }, Presets.Snappy)
+		Spring(rim, { Transparency = 0.05 }, Presets.Smooth)
+		Snap(wave.F, { Size = UDim2.fromOffset(H, H) })
+		Snap(wave.Line, { Transparency = 0.1 })
+		Spring(wave.F, { Size = UDim2.fromOffset(H * 3.4, H * 3.4) }, { 6.5, 1 })
+		Spring(wave.Line, { Transparency = 1, Thickness = 0.5 }, { 5.5, 1 })
+		for _ = 1, #sparks.List do
+			local turn, fast = math.random() * math.pi * 2, (120 + math.random() * 460) * K
+			sparks.Throw(math.cos(turn) * H * 0.35, math.sin(turn) * H * 0.35, math.cos(turn) * fast, math.sin(turn) * fast, {
+				Life = 0.4 + math.random() * 0.5, Fat = 1.4 + math.random() * 1.2, Fall = 260, Drag = 2.8, Color = math.random() < 0.3 and WHITE or A:Lerp(B, math.random()),
+			})
+		end
+	end)
+	cue(BURST + 0.14, function() Spring(stage, { Size = UDim2.fromOffset(W, H) }, { 13, 0.74 }) end)
+	cue(BURST + 0.28, function()
+		Snap(small, { Position = small.Position + UDim2.fromOffset(-12, 0) })
+		Snap(big, { Position = big.Position + UDim2.fromOffset(-16, 0) })
+		Spring(small, { TextTransparency = 0, Position = small.Position + UDim2.fromOffset(12, 0) }, Presets.Smooth)
+		Spring(big, { TextTransparency = 0, Position = big.Position + UDim2.fromOffset(16, 0) }, Presets.Smooth)
+	end)
+	cue(BURST + 0.7, function()
+		band.Visible = true
+		Spring(sweep, { X = 1 }, { 4.2, 1 }, function() band.Visible = false end)
+	end)
+	cue(BURST + HOLD, leave)
+	local function frame(dt)
+		dt = math.min(dt * speed, 0.05)
+		T = T + dt
+		while cues[nextCue] and cues[nextCue][1] <= T do
+			nextCue = nextCue + 1
+			if not leaving then cues[nextCue - 1][2]() end
+		end
+		rimG.Rotation = (rimG.Rotation + dt * 60) % 360
+		if not burst then
+			local charge = math.clamp((T - 0.35) / (BURST - 0.35), 0, 1)
+			spin = (spin + dt * (180 + 1100 * charge ^ 2)) % 360
+			orbitG.Rotation = spin
+			old.Paint(charge ^ 2.2 * 0.9, A:Lerp(WHITE, 0.65))
+		else
+			new.Paint(math.clamp(1 - (T - BURST) * 3, 0, 1), WHITE)
+		end
+		sparks.Step(dt)
+	end
+	local ticker
+	ticker = function(dt)
+		if not stage.Parent or win.Destroyed then
+			Tickers[ticker] = nil
+			finish()
+			return
+		end
+		local ok, err = pcall(frame, dt)
+		if ok then return end
+		Report("upgrade animation", err)
+		Tickers[ticker] = nil
+		stage:Destroy()
+		finish()
+	end
+	Tickers[ticker] = true
+	return leave
+end
+
+Extra.UpgradeKinds = { "Plan", "Key", "Lifetime", "Time" }
+function Extra.UpgradeStyle(v, usual, where)
+	if v == nil or v == true then return usual end
+	if v == false then return false end
+	local word = string.lower(tostring(v))
+	if word == "full" then return "Full" elseif word == "small" then return "Small" elseif word == "none" or word == "off" then return false end
+	Report("Upgrade", where .. " should be \"Full\", \"Small\" or false, not " .. tostring(v))
+	return usual
+end
+function Extra.UpgradeSetup(v)
+	if v == false then return nil end
+	local o = type(v) == "string" and { Style = v } or type(v) == "table" and v or {}
+	local all = Extra.UpgradeStyle(o.Style, nil, "Style")
+	if all == false then return nil end
+	local out = {
+		Options = o, Styles = {}, Closed = "Small", Least = 3600, Base = nil, Turn = 0, Waiting = false, Playing = false, Later = nil, Skip = nil, Queue = {}, Path = nil, Wrote = nil,
+	}
+	for _, kind in ipairs(Extra.UpgradeKinds) do
+		out.Styles[kind] = Extra.UpgradeStyle(o[kind], all or (kind == "Time" and "Small" or "Full"), kind)
+	end
+	if o.WhenClosed ~= nil and string.lower(tostring(o.WhenClosed)) == "wait" then
+		out.Closed = "Wait"
+	else
+		out.Closed = Extra.UpgradeStyle(o.WhenClosed, "Small", "WhenClosed")
+	end
+	if o.Least ~= nil then out.Least = math.max(type(o.Least) == "number" and o.Least or Extra.ReadTime(o.Least), 1) end
+	if o.Remember ~= false and type(readfile) == "function" and type(writefile) == "function" and type(isfile) == "function" then
+		out.Path = Library.ConfigFolder .. "/upgrade.txt"
+		local ok, raw = pcall(function() return isfile(out.Path) and readfile(out.Path) or "" end)
+		local plan, level, key, ends = tostring(ok and raw or ""):match("^plan=([^\n]*)\nlevel=(%d)\nkey=(%d*)\nends=(%w*)")
+		if level then
+			out.Base = { Plan = plan ~= "" and plan or nil, Level = tonumber(level), Key = tonumber(key), Ends = tonumber(ends), Life = ends == "never", Known = ends ~= "" }
+		end
+	end
+	return out
+end
+function Extra.UpgradeState(win)
+	local ks, info = win.KeySystem, win.KeyInfo
+	local past = win._past
+	if win._gated or win.Banned or win.KeyFree or info and info.Down or past and not win.KeyValid and (past.Wait or past.Key) then return nil end
+	local s = { Plan = win._plans and win.Plan or nil, Level = 0, Key = nil, Ends = nil, Life = false, Known = false }
+	if win._trial then
+		s.Level = 1
+	elseif win.KeyValid and win.Key then
+		s.Level, s.Key = info and info.Premium and 3 or 2, Extra.Tally(tostring(win.Key))
+		if info and (ks.Expires == nil or type(ks.Expires) == "function" or Extra.KeyTimes[ks] ~= nil) then
+			s.Ends, s.Life = info.Expires, info.Lifetime == true
+			s.Known = s.Ends ~= nil or s.Life
+		end
+	end
+	return s
+end
+function Extra.UpgradeKind(win, o, was, now)
+	if not was or not now then return nil end
+	local kind = nil
+	if now.Plan and was.Plan and now.Level ~= 1 then
+		local a, b = Extra.FindPlan(win._plans, was.Plan), Extra.FindPlan(win._plans, now.Plan)
+		if a and b and b > a then kind = "Plan" end
+	end
+	if not kind and now.Level >= 2 and now.Level > was.Level then kind = "Key" end
+	if not kind and now.Key and now.Key == was.Key and was.Ends then
+		if now.Life then kind = "Lifetime" elseif now.Ends and now.Ends - was.Ends >= o.Least then kind = "Time" end
+	end
+	return kind and o.Styles[kind] and kind or nil
+end
+function Extra.UpgradeKeep(win, o, now)
+	local was = o.Base
+	if was and now.Key and now.Key == was.Key and not now.Known then now.Ends, now.Life, now.Known = was.Ends, was.Life, was.Known end
+	o.Base = now
+	if not o.Path then return end
+	local text = string.format("plan=%s\nlevel=%d\nkey=%s\nends=%s\n", (tostring(now.Plan or ""):gsub("\n", " ")), now.Level, now.Key and string.format("%.0f", now.Key) or "", now.Life and "never" or now.Ends and string.format("%.0f", now.Ends) or "")
+	if o.Wrote == text then return end
+	o.Wrote = text
+	pcall(function()
+		Extra.MakeFolder()
+		writefile(o.Path, text)
+	end)
+end
+function Extra.UpgradePaint(o)
+	local fn = o and o.Later
+	if not fn then return end
+	o.Later = nil
+	fn()
+end
+function Extra.UpgradeHold(win)
+	local o = win._upgrade
+	local now = o and Extra.UpgradeState(win) or nil
+	if now and (not o.Base or now.Level < o.Base.Level) then o.Base = now end
+end
+function Extra.UpgradeLook(win)
+	local o = win._upgrade
+	if not o or win.Destroyed then return nil end
+	o.Turn = o.Turn + 1
+	local turn, now = o.Turn, Extra.UpgradeState(win)
+	if not now then return nil end
+	if o.Base and Extra.UpgradeKind(win, o, o.Base, now) then
+		if not o.Waiting then
+			o.Waiting = true
+			Spawn(Extra.UpgradeTurn, win, o)
+		end
+		return true
+	end
+	Delay(o.Base and 20 or 6, function()
+		if o.Turn ~= turn or o.Waiting or win.Destroyed or Extra.Stopped then return end
+		local later = Extra.UpgradeState(win)
+		if later and not Extra.UpgradeKind(win, o, o.Base, later) then Extra.UpgradeKeep(win, o, later) end
+	end)
+	return nil
+end
+function Extra.UpgradeTurn(win, o)
+	task.wait(0.15)
+	while not win.Destroyed and not Extra.Stopped do
+		local ready = win._introDone and not win._intro and not win:_busy() and not win._gated and not o.Playing
+		if ready and (win.Visible or o.Closed ~= "Wait") and os.clock() - (win._shownAt or 0) > 1 then break end
+		task.wait(0.15)
+	end
+	o.Waiting = false
+	if win.Destroyed or Extra.Stopped then return end
+	local was, now = o.Base, Extra.UpgradeState(win)
+	local kind = Extra.UpgradeKind(win, o, was, now)
+	if not kind then
+		Extra.UpgradePaint(o)
+		Extra.UpgradeLook(win)
+		return
+	end
+	Extra.UpgradeKeep(win, o, now)
+	local style = o.Styles[kind]
+	if not win.Visible then style = o.Closed and (style == "Small" and "Small" or o.Closed) end
+	if not style then
+		Extra.UpgradePaint(o)
+		return
+	end
+	Extra.UpgradePlay(win, o, Extra.UpgradeInfo(win, kind, was, now, o.Options), style, o.Options)
+end
+
+function Extra.UpgradeInfo(win, kind, was, now, o)
+	local info = {
+		Kind = kind, From = nil, To = nil, Added = nil, Expires = now.Ends, Tier = win.KeyInfo and win.KeyInfo.Tier or nil, Trial = was.Level == 1, Plan = nil,
+	}
+	local plans = win._plans
+	local a, b = plans and was.Plan and Extra.FindPlan(plans, was.Plan) or nil, plans and now.Plan and Extra.FindPlan(plans, now.Plan) or nil
+	if kind == "Plan" then
+		info.From, info.To, info.Plan = plans[a].Name, plans[b].Name, plans[b]
+	elseif kind == "Key" then
+		info.Plan = b and b > 1 and plans[b] or nil
+		info.To = info.Plan and info.Plan.Name or info.Tier
+	elseif kind == "Time" then
+		info.Added = now.Ends - was.Ends
+	end
+	return info
+end
+function Extra.UpgradeLooks(win, info, o)
+	local own = {}
+	for k, v in pairs(o) do own[k] = v end
+	for name, more in pairs(type(o.Plans) == "table" and o.Plans or {}) do
+		if info.To and tostring(name):lower() == tostring(info.To):lower() and type(more) == "table" then
+			for k, v in pairs(more) do own[k] = v end
+		end
+	end
+	local function say(v)
+		if type(v) == "function" then
+			local ok, out = pcall(v, info)
+			if not ok then Report("Upgrade", out) end
+			return ok and out or nil
+		end
+		return v
+	end
+	local plans, kind = win._plans, info.Kind
+	local a, b = plans and info.From and Extra.FindPlan(plans, info.From) or nil, plans and info.To and Extra.FindPlan(plans, info.To) or nil
+	local quiet = Theme.SubText
+	local from = { Icon = "lock", Color = quiet, Name = "", Shape = "Circle" }
+	local to = { Icon = "key", Color = "Accent", Shape = "Shield" }
+	local over, word, perks = nil, nil, {}
+	local left = info.Expires and math.max(info.Expires - Extra.Now(), 0) or nil
+	if a then from.Icon, from.Color, from.Name, from.Shape = plans[a].Icon, resolveColor(plans[a].Color), plans[a].Name, Extra.UpgradeShapes[math.min(a, 4)] end
+	if b then
+		to.Icon, to.Color, to.Shape = plans[b].Icon, plans[b].Color, Extra.UpgradeShapes[math.min(b, 4)]
+		for _, p in ipairs(plans[b].Perks) do perks[#perks + 1] = tostring(p) end
+	end
+	if kind == "Time" or kind == "Lifetime" then
+		from.Icon, from.Name, from.Shape = "timer", "", "Circle"
+		from.Color = Theme.Accent
+		to.Icon, to.Shape = kind == "Time" and "timer" or "infinity", kind == "Time" and "Circle" or "Star"
+		to.Color = kind == "Time" and "Success" or "Warning"
+		over = Extra.Say(kind == "Time" and "Time added" or "Upgraded")
+		word = kind == "Time" and "+" .. Extra.TimeText(info.Added or 0) or Extra.Say("Lifetime")
+		perks = { kind == "Time" and left and Extra.Say("{1} left", Extra.TimeText(left)) or kind == "Lifetime" and Extra.Say("Never ends") or nil }
+	else
+		if kind == "Key" and not a then
+			from.Icon = info.Trial and "timer" or "lock"
+			from.Name = info.Trial and Extra.Say("Free trial") or ""
+		end
+		over = Extra.Say(kind == "Key" and "Unlocked" or "Upgraded")
+		word = info.To or Extra.Say("Premium")
+	end
+	if own.From ~= nil and type(own.From) == "table" then for k, v in pairs(own.From) do from[k] = v end end
+	from.Color = resolveColor(from.Color)
+	if typeof(from.Color) ~= "Color3" then from.Color = quiet end
+	if own.Icon ~= nil then to.Icon = own.Icon end
+	for _, look in ipairs({ from, to }) do
+		if type(look.Icon) ~= "string" or not IconData[look.Icon] then
+			Report("Upgrade", "\"" .. tostring(look.Icon) .. "\" isn't an icon name (Nyx.Icons lists them)")
+			look.Icon = "key"
+		end
+	end
+	local A, B = Extra.UpgradePair(own.Colors or own.Color, to.Color)
+	to.Color, to.Shape, to.Look = A:Lerp(B, 0.25), own.Shape or to.Shape, own.Look
+	if own.Look == nil then
+		to.Style = {
+			Outline = { A:Lerp(WHITE, 0.8), A:Lerp(WHITE, 0.15), B:Lerp(Extra.Ink, 0.25), A:Lerp(WHITE, 0.55), B:Lerp(Extra.Ink, 0.1) }, Ring = B:Lerp(Extra.Ink, 0.82),
+			Background = { A:Lerp(Extra.Ink, 0.12), B:Lerp(Extra.Ink, 0.62) }, IconColor = { WHITE, A:Lerp(WHITE, 0.62) }, Shine = 0.18,
+		}
+	end
+	local title, name, list = say(own.Title), say(own.Name), say(own.Perks)
+	if title ~= nil then over = title == false and "" or Extra.Say(tostring(title)) end
+	if name ~= nil and name ~= false then word = Extra.Say(tostring(name)) end
+	if list == false then
+		perks = {}
+	elseif list ~= nil then
+		perks = {}
+		for _, p in ipairs(type(list) == "table" and list or { list }) do perks[#perks + 1] = tostring(p) end
+	end
+	for i, p in ipairs(perks) do perks[i] = Extra.Say(p) end
+	return {
+		A = A, B = B, From = from, To = to, Over = Extra.Upper(over), Line = over, Word = tostring(word), Big = Extra.Upper(tostring(word)), Perks = perks,
+		Tick = kind == "Time" and "timer" or kind == "Lifetime" and "infinity" or "check",
+	}, own
+end
+function Extra.UpgradePlay(win, o, info, style, opts)
+	if o.Playing then
+		table.insert(o.Queue, { info, style, opts })
+		return
+	end
+	if type(opts.OnPlay) == "function" then
+		local ok, keep = pcall(opts.OnPlay, info)
+		if not ok then Report("Upgrade.OnPlay", keep) end
+		if ok and keep == false or win.Destroyed then
+			Extra.UpgradePaint(o)
+			return
+		end
+	end
+	o.Playing = true
+	local function done()
+		if not o.Playing then return end
+		o.Playing, o.Skip = false, nil
+		Extra.UpgradePaint(o)
+		if type(opts.OnDone) == "function" then Spawn(opts.OnDone, info) end
+		local wait = table.remove(o.Queue, 1)
+		if wait and not win.Destroyed then Delay(0.4, function() Extra.UpgradePlay(win, o, wait[1], wait[2], wait[3]) end) end
+	end
+	Spawn(function()
+		local ok, err = pcall(function()
+			local looks, own = Extra.UpgradeLooks(win, info, opts)
+			local calm = Settings.ReduceMotion or Settings.Performance == "Low"
+			o.Skip = (style == "Full" and not calm and Extra.UpgradeFull or Extra.UpgradeSmall)(win.Gui, win, own, looks, done)
+		end)
+		if ok then return end
+		Report("upgrade animation", err)
+		for _, f in ipairs(win.Gui and win.Gui:GetChildren() or {}) do
+			if f.Name == "Upgrade" or f.Name == "UpgradeVeil" then f:Destroy() end
+		end
+		done()
+	end)
+end
+
 Extra.Site = "https://tazasa.github.io/nyx-ui/"
 Extra.Maker = "Nyx Library"
 Extra.Signs = {}
@@ -18472,6 +19559,7 @@ function Library:CreateWindow(o)
 	win._keyTime, win._keyTimeLoop, win._keyOver = ks and Extra.KeyTimeSetup(ks.ShowTime) or nil, nil, nil
 	win._sync, win._syncLoop, win._syncing, win._timeRow = ks and Extra.KeySyncs[ks] or nil, nil, false, false
 	win._recheck, win._pollLoop, win._pollNow, win._pollTold, win._polling, win._keyFrom = ks and Extra.KeyPollSetup(ks.Recheck) or nil, nil, false, nil, false, nil
+	win._upgrade, win._upgradeOwn, win._shownAt = Extra.UpgradeSetup(o.Upgrade), nil, nil
 	win._skippable = ks ~= nil and ks.Required == false
 	win._gated = gated
 	local games = type(o.Games) == "table" and o.Games or nil
@@ -19870,7 +20958,8 @@ function Library:CreateWindow(o)
 		end)
 		Delay(0.12, function() Spring(titleReveal, { At = 1 }, Presets.Gentle) end)
 		Delay(0.3, function()
-			introDone, win._introDone = true, true
+			introDone, win._introDone, win._shownAt = true, true, os.clock()
+			Extra.UpgradeLook(win)
 			Spring(subLbl, { TextTransparency = 0 }, Presets.Gentle)
 			Spring(pillFade, { A = 0 }, Presets.Gentle)
 			if win.Current then win:_cascade(win.Current, 0.1) end
@@ -19921,6 +21010,8 @@ function Library:CreateWindow(o)
 		end
 		win:SetVisible(true)
 		if fabAlways then setFab(true) end
+		win._shownAt = os.clock()
+		Extra.UpgradeLook(win)
 	end
 
 	local gatePanel, modal
@@ -19954,7 +21045,7 @@ function Library:CreateWindow(o)
 		if modal and (kind == nil or modal.kind == kind) then modal.close() end
 	end
 
-	function win:SetPlan(name)
+	function win:SetPlan(name, show)
 		if not self._plans then return false end
 		local i = findPlan(self._plans, name)
 		if not i then
@@ -19963,15 +21054,116 @@ function Library:CreateWindow(o)
 		end
 		local p = self._plans[i]
 		if p.Name ~= self.Plan then
+			local up, old = self._upgrade, self.Plan
 			self.Plan = p.Name
-			planIcon.Holder.Image = "rbxassetid://" .. IconData[p.Icon]
-			planText.Text = string.upper(p.Name)
-			paintPlan()
+			if up and show == true and not self._gated then
+				local was = Extra.UpgradeState(self)
+				if was then
+					was.Plan = old
+					up.Base = was
+				end
+			elseif up and show == false then
+				local now = Extra.UpgradeState(self)
+				if now then Extra.UpgradeKeep(self, up, now) end
+			end
+			local function paint()
+				if self.Destroyed then return end
+				local q = self._plans[findPlan(self._plans, self.Plan) or 1]
+				planIcon.Holder.Image = "rbxassetid://" .. IconData[q.Icon]
+				planText.Text = string.upper(q.Name)
+				paintPlan()
+				Snap(planPill, { BackgroundTransparency = 0.45 })
+				Spring(planPill, { BackgroundTransparency = 0.84 }, Presets.Gentle)
+			end
+			if show ~= false and Extra.UpgradeLook(self) then
+				up.Later = paint
+			else
+				if up then up.Later = nil end
+				paint()
+			end
 			for _, f in ipairs(self._planHooks) do pcall(f) end
-			Snap(planPill, { BackgroundTransparency = 0.45 })
-			Spring(planPill, { BackgroundTransparency = 0.84 }, Presets.Gentle)
 			closeModal("plan")
 		end
+		return true
+	end
+	function win:_upgradeSpot(info)
+		if planPill and planPill.Visible and win._introDone then return planPill end
+		if keyBtn and keyBtn.Button and keyBtn.Button.Visible then return keyBtn.Button end
+		return logoHolder
+	end
+	function win:_upgradeGlow(a, b)
+		if Settings.Performance == "Low" or Settings.ReduceMotion then return end
+		for i = 1, 2 do
+			local f = New("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 7, Parent = root,
+			})
+			NonInteract(f)
+			local round = Corner(f, 16)
+			local line = New("UIStroke", { Thickness = i == 1 and 2 or 1.25, Color = WHITE, Transparency = 0.1, Parent = f })
+			New("UIGradient", { Color = ColorSequence.new(a, b), Rotation = 25, Parent = line })
+			if i == 1 then
+				Spring(line, { Transparency = 1 }, { 3, 1 }, function() f:Destroy() end)
+			else
+				Spring(f, { Size = UDim2.new(1, 44, 1, 44) }, { 6, 1 })
+				Spring(round, { CornerRadius = UDim.new(0, 38) }, { 6, 1 })
+				Spring(line, { Transparency = 1 }, { 5, 1 }, function() f:Destroy() end)
+			end
+		end
+	end
+	function win:PlayUpgrade(p)
+		if self.Destroyed or self.Banned or Extra.Stopped then return false end
+		p = type(p) == "string" and { To = p } or type(p) == "table" and p or {}
+		local up = self._upgrade or self._upgradeOwn or Extra.UpgradeSetup({ Remember = false })
+		self._upgradeOwn = up
+		local opts = {}
+		for k, v in pairs(up.Options) do opts[k] = v end
+		for k, v in pairs(p) do if k ~= "To" and k ~= "From" and k ~= "Kind" then opts[k] = v end end
+		if type(p.From) == "table" then opts.From = p.From end
+		local kind = "Plan"
+		if p.Kind ~= nil then
+			local found = nil
+			for _, k in ipairs(Extra.UpgradeKinds) do
+				if k:lower() == tostring(p.Kind):lower() then found = k end
+			end
+			if not found then
+				Report("PlayUpgrade", "Kind should be \"Plan\", \"Key\", \"Lifetime\" or \"Time\", not " .. tostring(p.Kind))
+				return false
+			end
+			kind = found
+		end
+		local plans, to, from = self._plans, p.To, type(p.From) == "string" and p.From or nil
+		if plans and kind == "Plan" then
+			local i = findPlan(plans, to) or to == nil and (findPlan(plans, self.Plan) or 1) or nil
+			if to == nil then
+				if i == 1 then i = #plans end
+				to = plans[i].Name
+			end
+			if from == nil and i and i > 1 then from = plans[i - 1].Name end
+		end
+		local info = {
+			Kind = kind, From = from, To = to and tostring(to) or nil, Added = kind == "Time" and (type(p.Added) == "number" and p.Added or p.Added and Extra.ReadTime(p.Added) or 2592000) or nil,
+			Expires = p.Expires and Extra.When(p.Expires) or nil, Tier = nil, Trial = p.Trial == true, Plan = plans and to and plans[findPlan(plans, tostring(to)) or 0] or nil,
+		}
+		local style = Extra.UpgradeStyle(p.Style, up.Styles[kind] or "Full", "Style") or "Full"
+		local function go()
+			Extra.UpgradePlay(self, up, info, not self.Visible and p.Style == nil and "Small" or style, opts)
+		end
+		local function ready() return self._introDone and not self._intro and not self._gated and not self._choosing and not self._blocked end
+		if ready() then
+			go()
+			return true
+		end
+		Spawn(function()
+			while not ready() and not self.Destroyed and not Extra.Stopped do task.wait(0.15) end
+			task.wait(0.8)
+			if not self.Destroyed and not Extra.Stopped then go() end
+		end)
+		return true
+	end
+	function win:SkipUpgrade()
+		local up = self._upgrade or self._upgradeOwn
+		if not up or not up.Skip then return false end
+		up.Skip()
 		return true
 	end
 	function win:SetUpgradeLink(link)
@@ -20006,6 +21198,7 @@ function Library:CreateWindow(o)
 	end
 	function win:_acceptKey(key, quiet, trial)
 		if not ks or self.Destroyed or self.KeyValid and not self._trial or trial and self._trial then return end
+		if not quiet or self._trial then Extra.UpgradeHold(self) end
 		local info, from = nil, nil
 		if not trial then
 			info = Extra.KeyFacts[ks] and Extra.KeyFacts[ks].Info or Extra.KeyFact()
@@ -20055,9 +21248,12 @@ function Library:CreateWindow(o)
 				if p then p:Close() end
 				Delay(p and 0.2 or 0, reveal)
 			end)
-		elseif not quiet then
+			return
+		end
+		local better = Extra.UpgradeLook(self)
+		if not quiet then
 			Delay(0.8, function() closeModal("key") end)
-			if trial then return end
+			if trial or better then return end
 			Library:Notify({ Title = "Key accepted", Content = "Premium features are unlocked.", Type = "success", Icon = "key", Duration = 4 })
 		end
 	end
@@ -20065,6 +21261,7 @@ function Library:CreateWindow(o)
 	function win:_keyNews(info)
 		local old = self.KeyInfo or {}
 		self.KeyInfo = info
+		Extra.UpgradeLook(self)
 		if old.Tier == info.Tier and old.Premium == info.Premium then return end
 		local plan = po and Extra.KeyPlan(po.KeyPlan, info, false) or nil
 		if plan ~= self._keyPlan then
@@ -20075,6 +21272,7 @@ function Library:CreateWindow(o)
 			end
 		end
 		if keyBtn then keyBtn.Refresh() end
+		Extra.UpgradeLook(self)
 	end
 	function win:RecheckKey()
 		if not ks then
@@ -20372,6 +21570,7 @@ function Library:CreateWindow(o)
 		end
 		self:_planBack()
 		if keyBtn then keyBtn.Refresh() end
+		if self._upgrade then Extra.UpgradePaint(self._upgrade) end
 		if not over and type(ks.OnForget) == "function" then Spawn(ks.OnForget) end
 
 		closeModal()
