@@ -1,5 +1,5 @@
 {
-"v": "2.55.0",
+"v": "2.56.0",
 "w": {
 "Key required": "Key required",
 "Your key": "Your key",
@@ -387,6 +387,7 @@
 "what breaks": "what breaks",
 "NAVIGATION": "NAVIGATION",
 "Upgraded": "Upgraded",
-"Time added": "Time added"
+"Time added": "Time added",
+"Your plan is now {1}.": "Your plan is now {1}."
 }
 }

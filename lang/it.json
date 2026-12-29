@@ -1,5 +1,5 @@
 {
-"v": "2.55.0",
+"v": "2.56.0",
 "w": {
 "Key required": "Serve una chiave",
 "Your key": "La tua chiave",
@@ -383,6 +383,7 @@
 "what breaks": "cosa si rompe",
 "NAVIGATION": "MENU",
 "Upgraded": "Migliorato",
-"Time added": "Tempo aggiunto"
+"Time added": "Tempo aggiunto",
+"Your plan is now {1}.": "Il tuo piano ora è {1}."
 }
 }

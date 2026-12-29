@@ -1,5 +1,5 @@
 {
-"v": "2.55.0",
+"v": "2.56.0",
 "w": {
 "Key required": "Anahtar gerekli",
 "Your key": "Anahtarın",
@@ -382,6 +382,7 @@
 "what breaks": "neyin bozulduğunu",
 "NAVIGATION": "MENÜ",
 "Upgraded": "Yükseltildi",
-"Time added": "Süre eklendi"
+"Time added": "Süre eklendi",
+"Your plan is now {1}.": "Planın artık {1}."
 }
 }

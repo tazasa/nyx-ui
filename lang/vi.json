@@ -1,5 +1,5 @@
 {
-"v": "2.55.0",
+"v": "2.56.0",
 "w": {
 "Key required": "Cần có key",
 "Your key": "Key của bạn",
@@ -382,6 +382,7 @@
 "what breaks": "những gì bị lỗi",
 "NAVIGATION": "MENU",
 "Upgraded": "Đã nâng cấp",
-"Time added": "Đã thêm thời gian"
+"Time added": "Đã thêm thời gian",
+"Your plan is now {1}.": "Gói của bạn giờ là {1}."
 }
 }

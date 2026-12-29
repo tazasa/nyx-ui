@@ -1,5 +1,5 @@
 {
-"v": "2.55.0",
+"v": "2.56.0",
 "w": {
 "Key required": "Butuh kunci",
 "Your key": "Kuncimu",
@@ -371,6 +371,7 @@
 "what breaks": "yang error",
 "NAVIGATION": "MENU",
 "Upgraded": "Ditingkatkan",
-"Time added": "Waktu ditambahkan"
+"Time added": "Waktu ditambahkan",
+"Your plan is now {1}.": "Paketmu sekarang {1}."
 }
 }
