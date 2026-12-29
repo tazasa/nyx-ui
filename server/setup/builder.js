@@ -16,10 +16,10 @@ const SHAPES = { icon: [1, 512], banner: [16 / 9, 1920], splash: [16 / 9, 1920] 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const some = (n, one, more = one + "s") => `${n} ${n === 1 ? one : more}`;
 
-export function builder({ where, ask, post, sheet, side, shut, sure, toast, doing, line, spoken, written, calm, old, settings }) {
+export function builder({ where, ask, post, sheet, side, shut, sure, toast, doing, line, spoken, written, calm, old, settings, quit }) {
   let box = null, foot = null, v = null, now = null, bot = "", place = "home", want = "", late = "", open = "", turn = 0, writing = null, steps = [], looked = 0, card = null, back0 = { said: "" }, left = null, right = null, drag = "", fresh = null;
   const own = new Map(), sent = new Map();
-  const { strip, inside, said, drawn, form, act, many, control, smile } = cards({ where, what: "server", prefix: "srv|nyx|", ask, post, heads: (id) => HEADS[id] || HEADS[id.split(":")[0]], lists: () => (v ? { channels: v.channels, roles: v.ranked } : { channels: [], roles: [] }), colors: () => (v ? v.tones : {}), opens: (id) => /^(form:|open$|go:pic$|rooms$)/.test(id), faces: true, spoken: (t) => spoken(t.replaceAll("<@0>", "@them")), written, sheet, shut, toast, doing, line, show, mark: () => turn });
+  const { strip, inside, said, drawn, form, act, many, control, smile } = cards({ where, quit, what: "server", prefix: "srv|nyx|", ask, post, heads: (id) => HEADS[id] || HEADS[id.split(":")[0]], lists: () => (v ? { channels: v.channels, roles: v.ranked } : { channels: [], roles: [] }), colors: () => (v ? v.tones : {}), opens: (id) => /^(form:|open$|go:pic$|rooms$)/.test(id), faces: true, spoken: (t) => spoken(t.replaceAll("<@0>", "@them")), written, sheet, shut, toast, doing, line, show, mark: () => turn });
   // a file that misses its spot would open in the window instead of the app
   for (const kind of ["dragover", "drop"]) document.addEventListener(kind, (e) => { if ([...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
   const plain = (text) => String(text).replace(/^#+ |<a?:\w+:\d+> ?|\*\*/g, "").replace(/^[^\p{L}\p{N}]+/u, ""), rooms = () => v.groups.flatMap((g) => g.rooms), find = (id) => rooms().find((r) => r.id === id);
@@ -451,6 +451,7 @@ export function builder({ where, ask, post, sheet, side, shut, sure, toast, doin
     for (const e of right.querySelectorAll("[data-room]")) { const made = now.ids.includes(e.dataset.room); e.classList.toggle("n-made", made && !now.back); e.classList.toggle("n-soon", !made && !now.back); }
   }
   async function load0(key) {
+    quit();
     const mine = ++turn, back = await ask("server", { key });
     if (mine !== turn || back.late || !box.isConnected) return;
     late = "";

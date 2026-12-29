@@ -39,7 +39,7 @@ export function desks({ at, database, copy, far, kept }) {
     was?.DB.close?.();
     for (const end of ["", "-wal", "-shm"]) rmSync(spot(id) + end, { force: true });
   };
-  const send = async (one, ask) => (one.address ? far(one.address, { password: one.password, ...ask }, 2) : (await own(one))(ask));
+  const send = async (one, ask, signal) => (one.address ? far(one.address, { password: one.password, ...ask }, signal ? 5 : 2, signal) : (await own(one))(ask));
   const add = (one) => {
     const all = load(), same = one.address && all.list.find((x) => plain(x.address) === plain(one.address)), id = same ? same.id : one.id || randomBytes(8).toString("hex");
     const older = same && same.password !== one.password ? [same.password, ...(same.older || [])].slice(0, 3) : (same && same.older) || [];
@@ -154,16 +154,16 @@ export function desks({ at, database, copy, far, kept }) {
       save({ ...all, list, last: list.length > 0 ? list.at(-1).id : "", tokens: (all.tokens || []).filter((x) => !one.address || plain(x.address) !== plain(one.address)) });
       if (!one.address) await shut(one.id);
     },
-    async ask(id, body) {
+    async ask(id, body, signal = null) {
       const all = load(), one = all.list.find((x) => x.id === id);
       if (!one) throw trouble("This connection is gone.");
       if (!one.address && !existsSync(spot(one.id))) throw trouble("Its data on this computer is gone. Connect it again.");
       if (all.last !== id) save({ ...all, last: id });
-      let back = await send(one, body);
+      let back = await send(one, body, signal);
       const home = body.do === "desk" && body.what === "home";
       if (back.message === "Wrong password." && one.address) {
         const found = await unlock(one);
-        if (found) back = await send(found, body);
+        if (found) back = await send(found, body, signal);
       }
       // what's typed in here goes in the backup of the next update too, because a server never hands it out
       if (back.ok && one.address && body.do === "desk" && ["plug", "unplug"].includes(body.what) && typeof body.id === "string") {

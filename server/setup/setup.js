@@ -77,16 +77,18 @@ async function copy(DB, password) {
   return send;
 }
 
-async function far(address, ask, turns = 5) {
+async function far(address, ask, turns = 5, signal = null) {
   for (let turn = 0; turn < turns; turn++) {
     let back;
+    if (signal && signal.aborted) throw trouble("Nobody waits for this anymore.");
     try {
-      back = await fetch(address + "/admin", { method: "POST", body: JSON.stringify(ask), redirect: "manual", signal: AbortSignal.timeout(20000) });
+      const most = AbortSignal.timeout(20000);
+      back = await fetch(address + "/admin", { method: "POST", body: JSON.stringify(ask), redirect: "manual", signal: signal ? AbortSignal.any([most, signal]) : most });
     } catch {
       throw trouble("Nothing answers at this address. Open it in your browser to see if it works.");
     }
     if (back.status === 429) {
-      if (turn < turns - 1) await wait(15000);
+      if (turn < turns - 1) await Promise.race([wait(15000), new Promise((done) => signal && signal.addEventListener("abort", done, { once: true }))]);
       continue;
     }
     if (back.status >= 300 && back.status < 400) throw trouble("This address leads somewhere else. Use the one that starts with https://");
@@ -557,7 +559,10 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
         if (ask.do === "drop") return all(await board.drop(String(ask.id)));
         if (ask.do === "ask") {
           const { password, ...body } = ask.body || {};
-          return say(200, await board.ask(String(ask.id), body));
+          // a page that was left doesn't wait for its answer, so nobody asks the server for it any longer
+          const left = ask.leave === true ? new AbortController() : null;
+          if (left) response.on("close", () => !response.writableFinished && left.abort());
+          return say(200, await board.ask(String(ask.id), body, left && left.signal));
         }
         return say(400, { ok: false });
       }

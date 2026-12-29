@@ -58,3 +58,15 @@ export function mark(id, size = "") {
   const [from, to] = MARKS[id] || [330, 350];
   return h("span.mark" + kind, { style: `--h1:${from};--h2:${to}`, "aria-hidden": "true" }, pic(AS[id] || id, 2.2));
 }
+
+// the light under the picked button. It's only ever moved and stretched: animating its width would lay out the whole window for every picture,
+// 240 times a second on some screens, and then nothing else gets a turn while somebody clicks around
+export function glideTo(e, x, wide, calm) {
+  const there = `translateX(${x}px)`;
+  if (e.style.transform === there && e.style.width === wide + "px") return;
+  const was = e.getBoundingClientRect(), row = e.offsetParent, from = row ? was.left - row.getBoundingClientRect().left - row.clientLeft + row.scrollLeft - e.offsetLeft : 0;
+  e.getAnimations().forEach((a) => a.cancel());
+  e.style.width = wide + "px";
+  e.style.transform = there;
+  if (!calm && row && wide > 0 && was.width > 0) e.animate([{ transform: `translateX(${from}px) scaleX(${was.width / wide})` }, { transform: there + " scaleX(1)" }], { duration: 550, easing: "cubic-bezier(.2, .8, .2, 1)" });
+}

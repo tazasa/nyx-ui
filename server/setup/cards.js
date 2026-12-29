@@ -30,7 +30,7 @@ export function named(text, faces) {
   }))).join("");
 }
 
-export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({}), opens = () => false, faces = false, spoken, written, sheet, shut, toast, doing, line, show, mark = () => 0, where = () => 0 }) {
+export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({}), opens = () => false, faces = false, spoken, written, sheet, shut, toast, doing, line, show, mark = () => 0, where = () => 0, quit = null }) {
   const strip = (id) => (String(id).startsWith(prefix) ? String(id).slice(prefix.length) : String(id));
   const inside = (card) => (card[0] && card[0].type === 17 ? card[0].components : card);
   // Discord's own way to write text: escapes, times, channels, roles and emojis
@@ -94,14 +94,17 @@ export function cards({ what, prefix, ask, post, heads, lists, colors = () => ({
   }
   // changes go out one after the other, because the server works each one into what it has. Only the last answer
   // is shown: an older one would take back what was clicked since. stale: more was clicked, so it isn't the last
-  let before = Promise.resolve(), waiting = 0, held = null;
+  let before = Promise.resolve(), waiting = 0, held = null, trips = 0;
   async function act(button, key, values, stale) {
-    const at = mark(), from = where(), turn = before;
+    // only looking at another page: the newest click wins, the ones before it are called off
+    const trip = /^go:(?!undo)/.test(key) && Object.keys(values || {}).length === 0;
+    if (trip && quit) quit();
+    const at = mark(), from = where(), turn = before, mine = trip ? ++trips : 0;
     let free, back = null;
     before = new Promise((done) => { free = done; });
     waiting++;
     try {
-      back = await doing(button, async () => { await turn; return where() === from ? ask(what, { key, values }) : { ok: false, late: true }; });
+      back = await doing(button, async () => { await turn; return where() === from && (!trip || mine === trips) ? ask(what, { key, values }) : { ok: false, late: true }; });
     } finally {
       waiting--;
       turn.then(free);

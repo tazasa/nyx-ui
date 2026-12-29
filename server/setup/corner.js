@@ -20,7 +20,7 @@ const ASKS = {
 const KINDS = { good: "check", warn: "alert-triangle", bad: "circle-x" };
 
 export function corner({ where, ask, room, spoken, written, sheet, shut, toast, doing, line, sure, settings, loaded, bot }) {
-  let box = null, name = "err", lists = null, turn = 0, spot = "";
+  let box = null, name = "err", lists = null, turn = 0, spot = "", last = {};
   const spelled = (id) => { const [who, , ...rest] = String(id).split("|"), [what, arg] = rest.join("|").split(":"); return { who, what, arg, head: HEADS[`${who}:${what}:${arg}`] || HEADS[`${who}:${what}`] }; };
   const { inside, said, drawn, form, act, control } = cards({ where, what: "card", prefix: "", ask, heads: (id) => spelled(id).head, lists: () => lists || { channels: [], roles: [] }, spoken, written, sheet, shut, toast, doing, line, show });
 
@@ -46,6 +46,7 @@ export function corner({ where, ask, room, spoken, written, sheet, shut, toast, 
 
   function show(back, changed) {
     if (!box.isConnected) return;
+    if (changed) last = {};
     // Discord shows a name for an ID, here it comes with the answer
     if (back.names) for (const part of ["card", "peek"]) back[part] = JSON.parse(JSON.stringify(back[part]).replace(/<@(\d+)>/g, (all, id) => (back.names[id] ? JSON.stringify("@" + back.names[id].replace(/([*_~`|])/g, "\\$1")).slice(1, -1) : all)));
     const mine = ++turn, at = PLACES[name], all = inside(back.card), texts = all.filter((c) => c.type === 10).slice(0, -1).map((c) => c.content), rows = all.filter((c) => c.type === 1), { list } = back;
@@ -72,9 +73,14 @@ export function corner({ where, ask, room, spoken, written, sheet, shut, toast, 
 
   async function load(into, which) {
     [box, name] = [into, which];
-    const mine = ++turn, [back, there] = await Promise.all([ask("card", { key: which + "|nyx|list" }), bot() ? room() : {}]);
+    const old = box.isConnected && last[where() + which];
+    if (old) { lists = old.lists; show(old.back); }
+    const mine = old ? turn : ++turn, [back, there] = await Promise.all([ask("card", { key: which + "|nyx|list" }), bot() ? room() : {}]);
     if (mine !== turn || back.late || !box.isConnected) return;
-    lists = { channels: there.channels || [], roles: there.roles || [] };
+    const next = { channels: there.channels || [], roles: there.roles || [] };
+    if (old && back.ok && (JSON.stringify([back, next]) === old.same || box.querySelector(".busy") || box.contains(document.activeElement) && document.activeElement.matches("input, textarea, select"))) return;
+    lists = next;
+    if (back.ok) last[where() + which] = { lists, back, same: JSON.stringify([back, next]) };
     if (!back.ok) return void box.replaceChildren(h("p.nothing", {}, back.message));
     show(back);
   }

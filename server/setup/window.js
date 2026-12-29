@@ -1,5 +1,5 @@
 import { POSTS, SERVICES, STARTS, GROUPS, blank, chosen, keysOf, needsServer, serves, running, cards, PLACES, ICONS, TONES, keepOf, canManage, lister, offered, value, linked, fieldsOf, names, wrong, tidy, asksAddress, addressWrong, passwordWrong, tokenWrong, toCheck, mark as marked, isChecked, problems, notes, lines, script, find as serviceOf } from "./services.js";
-import { LOGO, LOGOS, h, mark, pic, svg } from "./art.js";
+import { LOGO, LOGOS, glideTo, h, mark, pic, svg } from "./art.js";
 import { SHAPES, badge, keyButton, smiley, glyph, styleOf } from "./badge.js";
 import { chooser } from "./chooser.js";
 import { also, emoji, names as GLYPHS } from "./icons.js";
@@ -15,10 +15,11 @@ const $ = (q, at = document) => at.querySelector(q), pass = location.hash.slice(
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || asked.has("calm"), testing = asked.has("test");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), shell = window.chrome?.webview;
 const tell = (what) => shell?.postMessage(what);
-const post = async (path, body = {}) => {
+const post = async (path, body = {}, signal) => {
   try {
-    return await (await fetch(path, { method: "POST", headers: { "x-pass": pass }, body: JSON.stringify(body) })).json();
+    return await (await fetch(path, { method: "POST", headers: { "x-pass": pass }, body: JSON.stringify(body), signal })).json();
   } catch {
+    if (signal && signal.aborted) return { ok: false, late: true };
     return { ok: false, message: "The Nyx app isn't running anymore. Close this window and open it again." };
   }
 };
@@ -101,9 +102,8 @@ function rail() {
     if (step === s.id) s.e.setAttribute("aria-current", "step"); else s.e.removeAttribute("aria-current");
     s.e.parentNode.classList.toggle("past", s.i <= at);
   }
-  const now = spots[at].e, glide = $("#glide");
-  glide.style.width = now.offsetWidth + "px";
-  glide.style.transform = `translateX(${now.parentNode.offsetLeft}px)`;
+  const now = spots[at].e;
+  glideTo($("#glide"), now.parentNode.offsetLeft, now.offsetWidth, calm);
 }
 addEventListener("resize", () => rail());
 
