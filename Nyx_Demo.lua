@@ -1,4 +1,4 @@
--- Nyx UI v2.56.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.57.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.56.0
+--[[ Nyx UI v2.57.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.56.0",
+	Version = "2.57.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -2724,6 +2724,7 @@ local function register(o, obj, value)
 		Library.Flags[o.Flag] = value
 		Library.Options[o.Flag] = obj
 		Extra.Kept[o.Flag] = nil
+		Extra.AutoAdd(o.Flag, o._nyxFrom and o._nyxFrom.Window or nil)
 	end
 	if Library._flagged then Library._flagged() end
 end
@@ -2739,6 +2740,7 @@ function Extra.Removable(flag, obj)
 	obj._flag, obj._gone = flag, false
 	function obj:Destroy()
 		if obj._gone then return end
+		Extra.AutoKeep(flag, obj)
 		obj._gone = true
 		if obj._off then obj:_off() end
 		if flag ~= nil and Library.Options[flag] == obj then
@@ -2763,16 +2765,21 @@ Extra.Ending, Extra.Ended = 0, nil
 
 function Extra.TurnOff(o, ...)
 	Extra.Ended = os.clock()
-	if type(o.Callback) ~= "function" then return end
-	Extra.Ending = Extra.Ending + 1
+	local list = {}
+	if type(o.Callback) == "function" then list[1] = o.Callback end
+	for _, f in ipairs(o._hears or {}) do list[#list + 1] = f end
+	if #list == 0 then return end
 	local where = "callback of '" .. tostring(o.Name or o.Text or o.Flag or "element") .. "'"
 	Extra.Blame[where] = Extra.UsedName(o)
-	local run = Guard(o.Callback, where)
-	task.spawn(function(...)
-		run(...)
-		Extra.Ending = Extra.Ending - 1
-		Extra.Ended = os.clock()
-	end, ...)
+	for _, f in ipairs(list) do
+		Extra.Ending = Extra.Ending + 1
+		local run = Guard(f, where)
+		task.spawn(function(...)
+			run(...)
+			Extra.Ending = Extra.Ending - 1
+			Extra.Ended = os.clock()
+		end, ...)
+	end
 end
 
 function Library:_busy()
@@ -2800,7 +2807,7 @@ end
 
 function Extra.UsedName(o)
 	if o._nyxOwn or o.Track == false then return nil end
-	local from, name = o._nyxFrom, o.Name or o.Flag or o.Text
+	local from, name = o._nyxFrom, o._named or o.Name or o.Flag or o.Text
 	if from and from._nyxOwn then return nil end
 	if type(o.Track) == "string" and o.Track:find("%S") then return Extra.Cut(o.Track, 60) end
 	if type(name) ~= "string" or not name:find("%S") then return nil end
@@ -2871,6 +2878,12 @@ function Extra.UsedOn()
 	Extra.SeeBars()
 end
 
+function Extra.Hear(o, key, ...)
+	local list = rawget(o, key)
+	if not list then return end
+	for _, f in ipairs({ table.unpack(list) }) do Extra.Run(o, f, ...) end
+end
+
 function Extra.Cut(text, most)
 	if #text <= most then return text end
 	local after = text:byte(most + 1)
@@ -2895,6 +2908,7 @@ local function fire(o, ...)
 	if blocked and blocked() then return end
 	Extra.Used(o, ...)
 	if o.Callback then Extra.Run(o, o.Callback, ...) end
+	Extra.Hear(o, "_hears", ...)
 end
 
 local RIM_IDLE = 0.55
@@ -3145,11 +3159,68 @@ function SectionAPI:_typeBox(parent, min, max, fmt, commit, tight)
 	end))
 
 	local box = { Frame = pill, Width = w, Text = tb }
+	function box.Fit(lo, hi)
+		min, max = lo, hi
+		w = math.clamp(math.ceil(math.max(wide(fmt(min)), wide(fmt(max)))) + (tight and 10 or 16), tight and 28 or 34, 110)
+		box.Width, pill.Size = w, UDim2.fromOffset(w, 20)
+	end
 	function box.Show(text)
 		shown = text
 		if not typing then tb.Text = text end
 	end
 	return box
+end
+
+function Extra.Decimals(inc)
+	local frac = string.format("%.10g", inc):match("%.(%d+)")
+	return frac and #frac or 0
+end
+
+function Extra.WithUnits(o, v, decimals)
+	local before, text = tostring(o.Prefix or ""), string.format("%." .. decimals .. "f", v)
+	if before ~= "" and text:sub(1, 1) == "-" then before, text = "-" .. before, text:sub(2) end
+	return before .. text .. tostring(o.Suffix or "")
+end
+
+function Extra.Limits(obj, o, fixed, read, write, inc)
+	local function change(a, b, silent)
+		if fixed then
+			Report("'" .. tostring(o.Name) .. "'", "its steps are fixed, so the limits can't change")
+			return obj
+		end
+		if b < a then a, b = b, a end
+		o.Min, o.Max = a, b
+		write(a, b, inc, silent == true)
+		return obj
+	end
+	function obj:GetRange() return read() end
+	function obj:SetRange(a, b, silent)
+		local min, max = read()
+		return change(tonumber(a) or min, tonumber(b) or max, silent)
+	end
+	function obj:SetMin(v, silent)
+		local min, max = read()
+		v = tonumber(v) or min
+		return change(v, math.max(max, v), silent)
+	end
+	function obj:SetMax(v, silent)
+		local min, max = read()
+		v = tonumber(v) or max
+		return change(math.min(min, v), v, silent)
+	end
+	function obj:SetIncrement(v, silent)
+		v = tonumber(v)
+		if v and v > 0 then inc = v end
+		local min, max = read()
+		return change(min, max, silent)
+	end
+	for _, part in ipairs({ "Prefix", "Suffix" }) do
+		obj["Set" .. part] = function(_, text)
+			o[part] = text
+			local min, max = read()
+			return change(min, max, true)
+		end
+	end
 end
 
 function SectionAPI:AddSlider(o)
@@ -3169,13 +3240,8 @@ function SectionAPI:AddSlider(o)
 		end
 		return found
 	end
-	local suffix = o.Suffix or ""
-	local decimals = 0
-	do
-		local frac = string.format("%.10g", inc):match("%.(%d+)")
-		decimals = frac and #frac or 0
-	end
-	local function fmt(v) return steps and stepAt(v).Name or string.format("%." .. decimals .. "f", v) .. suffix end
+	local decimals = Extra.Decimals(inc)
+	local function fmt(v) return steps and stepAt(v).Name or Extra.WithUnits(o, v, decimals) end
 	local function snapValue(v)
 		v = math.floor((v - min) / inc + 0.5) * inc + min
 		v = math.clamp(v, min, max)
@@ -3197,13 +3263,17 @@ function SectionAPI:AddSlider(o)
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
 	})
 	Extra.Words(nameLbl, "Names", "Text", o.TextColor)
-	local typed, show, stepLbl, stepInk
+	local typed, show, stepLbl, stepInk, widen
 	if not steps and self:_types(o) then
 		local box = self:_typeBox(row, min, max, fmt, function(v) typed(v) end)
 		Extra.Words(box.Text, "Values", "Value", o.ValueColor)
 		box.Frame.AnchorPoint = Vector2.new(1, 0)
 		box.Frame.Position = UDim2.new(1, -14, 0, 7)
-		nameLbl.Size = UDim2.new(1, -box.Width - 36, 0, 18)
+		widen = function()
+			box.Fit(min, max)
+			nameLbl.Size = UDim2.new(1, -box.Width - 22 - nameLbl.Position.X.Offset, 0, 18)
+		end
+		widen()
 		show = box.Show
 	else
 		local valLbl = New("TextLabel", {
@@ -3323,6 +3393,18 @@ function SectionAPI:AddSlider(o)
 		notes.Set(text)
 		return self
 	end
+	Extra.Limits(obj, o, steps ~= nil, function() return min, max end, function(a, b, by, silent)
+		min, max, inc = a, b, by
+		decimals = Extra.Decimals(inc)
+		if widen then widen() end
+		local nv = snapValue(value)
+		local changed = nv ~= value
+		value, obj.Value = nv, nv
+		setFlag(o, value)
+		visual()
+		Snap(counter, { V = value })
+		if changed and not silent then tell() end
+	end, inc)
 	function obj:Set(v, silent)
 		local nv = snapValue(read(v) or value)
 		local changed = nv ~= value
@@ -3432,14 +3514,489 @@ function Extra.RowCount(n, name)
 	return math.clamp(math.floor(n + 0.5), 1, 12)
 end
 
+function Extra.Pair(v, where, name)
+	if v == nil then return nil end
+	local kind = typeof(v)
+	if kind == "Vector2" then return v end
+	if kind == "UDim2" then return Vector2.new(v.X.Offset, v.Y.Offset) end
+	local x, y = nil, nil
+	if kind == "table" then x, y = tonumber(v[1] or v.X or v.Width), tonumber(v[2] or v.Y or v.Height) end
+	if x and y and x == x and y == y then return Vector2.new(x, y) end
+	Report(where, name .. " needs two numbers, like { 720, 480 }")
+	return nil
+end
+
+function Extra.SpotOf(v, s, w, h, where)
+	local kind = typeof(v)
+	if kind == "UDim2" then return s.X * v.X.Scale + v.X.Offset, s.Y * v.Y.Scale + v.Y.Offset end
+	if kind == "Vector2" then return v.X + w / 2, v.Y + h / 2 end
+	if type(v) == "string" then
+		local word = string.lower(v)
+		local rest = word
+		for _, part in ipairs({ "top", "bottom", "left", "right", "center", "middle" }) do rest = rest:gsub(part, "") end
+		if rest:gsub("[%s%-_]", "") == "" then
+			local x, y = s.X / 2, s.Y / 2
+			if word:find("left") then x = w / 2 + 12 elseif word:find("right") then x = s.X - w / 2 - 12 end
+			if word:find("top") then y = h / 2 + 12 elseif word:find("bottom") then y = s.Y - h / 2 - 12 end
+			return x, y
+		end
+	end
+	if v ~= nil then Report(where, "\"" .. tostring(v) .. "\" isn't a place like \"Center\", \"TopLeft\" or \"Right\", a Vector2 or a UDim2") end
+	return s.X / 2, s.Y / 2
+end
+
+function Extra.SizeSetup(o, size, hand, screen)
+	local fill = o.ScreenFill
+	if type(fill) == "number" then fill = { fill, fill } end
+	if type(fill) == "table" then
+		fill = { math.clamp(tonumber(fill.X or fill[1]) or 0.9, 0.3, 1), math.clamp(tonumber(fill.Y or fill[2] or fill[1]) or 0.9, 0.3, 1) }
+	else
+		fill = hand and { 0.8, 0.82 } or { 0.9, 0.9 }
+	end
+	local rule = type(o.Resizable) == "table" and o.Resizable or {}
+	local keep = o.RememberWindow
+	local word = type(keep) == "string" and string.lower(keep) or nil
+	if word and word ~= "size" and word ~= "place" and word ~= "both" then
+		Report("RememberWindow", "\"" .. keep .. "\" isn't \"Size\", \"Place\" or \"Both\"")
+		word = nil
+	end
+	local index = #Library.Windows + 1
+	local dim = {
+		Fill = fill, W = 0, H = 0, W0 = 0, H0 = 0, Rail = 0, RailTo = 0, Mini = false, Single = false, Small = false, Top = 34, Side = o.Sidebar,
+		On = o.Resizable ~= false, Edges = rule.Edges ~= false, Move = o.Draggable ~= false, Min = Extra.Pair(rule.Min, "Resizable", "Min"), Max = Extra.Pair(rule.Max, "Resizable", "Max"),
+		KeepSize = o.Resizable ~= false and keep ~= false and word ~= "place", KeepPlace = o.Draggable ~= false and keep ~= false and word ~= "size",
+		File = "window" .. (index > 1 and index or ""), Word = o.Position, Grown = Extra.EaseGrow(), Spot = nil, Want = nil, Saving = false, OnResize = o.OnResize,
+	}
+	function dim.Room()
+		local s = screen()
+		return math.min(s.X * fill[1], s.X - 12), math.min(s.Y * fill[2], s.Y - 12)
+	end
+	function dim.Usual()
+		local bx, by = dim.Room()
+		local least, grow = hand and 0.75 or 0.85, Extra.EaseGrow()
+		dim.W0 = math.floor(math.max(math.min(size.X, math.max(bx / least, 340)), math.min(size.X * grow, bx)))
+		dim.H0 = math.floor(math.max(math.min(size.Y, math.max(by / least, 260)), math.min(size.Y * grow, by)))
+	end
+	dim.Usual()
+	dim.W, dim.H = dim.W0, dim.H0
+	function dim.Base()
+		local rx, ry = dim.Room()
+		return math.min(1, rx / dim.W0, ry / dim.H0)
+	end
+	function dim.Fit(w, h)
+		local s = screen()
+		return math.max(math.min(dim.Base(), (s.X - 12) / (w or dim.W), (s.Y - 12) / (h or dim.H)), 0.05)
+	end
+	function dim.Limit(w, h)
+		local s, k = screen(), math.max(dim.Base(), 0.05)
+		local lowX, lowY = math.max(dim.Min and dim.Min.X or math.min(420, dim.W0), 300), math.max(dim.Min and dim.Min.Y or math.min(300, dim.H0), 220)
+		local topX, topY = dim.Max and dim.Max.X or math.max(1400, dim.W0), dim.Max and dim.Max.Y or math.max(1000, dim.H0)
+		topX, topY = math.min(topX, math.floor((s.X - 12) / k)), math.min(topY, math.floor((s.Y - 12) / k))
+		return math.floor(math.clamp(w, lowX, math.max(topX, lowX)) + 0.5), math.floor(math.clamp(h, lowY, math.max(topY, lowY)) + 0.5)
+	end
+	function dim.Judge()
+		dim.Mini, dim.RailTo = Extra.Rail(dim.Side, dim.Mini and dim.W - 16 or dim.W)
+		dim.Single = dim.W - dim.RailTo - 34 < (dim.Single and 490 or 470) * Extra.EaseGrow()
+		dim.Small, dim.Top = dim.W < 600, dim.Mini and 12 or 34
+	end
+	function dim.Page() return dim.W - dim.Rail - 34 end
+	function dim.Inside(x, y, w, h)
+		local s = screen()
+		if w >= s.X - 8 then x = s.X / 2 else x = math.clamp(x, w / 2 + 4, s.X - w / 2 - 4) end
+		if h >= s.Y - 8 then y = s.Y / 2 else y = math.clamp(y, h / 2 + 4, s.Y - h / 2 - 4) end
+		return x, y
+	end
+	function dim.At()
+		if dim.Spot == nil and dim.Word == nil then return UDim2.fromScale(0.5, 0.5) end
+		local s, k = screen(), dim.Fit()
+		local w, h = dim.W * k, dim.H * k
+		local x, y
+		if dim.Spot then x, y = s.X * dim.Spot.X, s.Y * dim.Spot.Y else x, y = Extra.SpotOf(dim.Word, s, w, h, "Position") end
+		x, y = dim.Inside(x, y, w, h)
+		return UDim2.new(0.5, x - s.X / 2, 0.5, y - s.Y / 2)
+	end
+
+	local saved = (dim.KeepSize or dim.KeepPlace) and Extra.AutoFile(dim.File) or nil
+	if saved then
+		local w, h, x, y = saved:match("^(%S+) (%S+) (%S+) (%S+)")
+		w, h, x, y = tonumber(w), tonumber(h), tonumber(x), tonumber(y)
+		if dim.KeepSize and w and h and w == w and h == h then
+			dim.Want = Vector2.new(w, h)
+			dim.W, dim.H = dim.Limit(w, h)
+		end
+		if dim.KeepPlace and x and y and x == x and y == y then dim.Spot = Vector2.new(math.clamp(x, 0, 1), math.clamp(y, 0, 1)) end
+	end
+	dim.Judge()
+	dim.Rail = dim.RailTo
+	if type(dim.Side) == "string" and not ({ auto = true, icons = true, names = true })[string.lower(dim.Side)] then dim.Side = nil end
+	return dim
+end
+
+function Extra.FadeText(label, on, quick)
+	if on then label.Visible = true end
+	if quick then
+		Snap(label, { TextTransparency = on and 0 or 1 })
+		label.Visible = on
+		return
+	end
+	Spring(label, { TextTransparency = on and 0 or 1 }, on and Presets.Smooth or Presets.Fast, function()
+		if not on and label.TextTransparency > 0.9 then label.Visible = false end
+	end)
+end
+
+function Extra.OnRoom(section, holder, fn)
+	local at = section
+	while at.Type == "Fold" do at = at.Section end
+	at._rooms = at._rooms or {}
+	at._rooms[#at._rooms + 1] = { holder, function() fn(Extra.Room(section)) end }
+end
+
+function Extra.Sizer(win, dim, ui)
+	local root, scale, screen = ui.Root, win._scale, ui.Screen
+	local live = { W = dim.W, H = dim.H, X = 0, Y = 0, R = dim.RailTo }
+	local goal, hold, loose, busy, held, idle, shownAt = { W = dim.W, H = dim.H }, nil, true, false, false, 0, dim.Fit()
+
+	local function still() return Settings.ReduceMotion or Settings.Performance == "Low" end
+	local function even(v, k)
+		local best, miss = v, math.huge
+		for i = -1, 1 do
+			local n = math.floor(v + 0.5) + i
+			local off = math.abs(n * k / 2 - math.floor(n * k / 2 + 0.5)) + math.abs(n - v) * 0.02
+			if off < miss then best, miss = n, off end
+		end
+		return best
+	end
+	local function middle()
+		local s, p = screen(), root.Position
+		return s.X * p.X.Scale + p.X.Offset, s.Y * p.Y.Scale + p.Y.Offset
+	end
+	local function toUDim(x, y)
+		local s = screen()
+		return UDim2.new(0.5, x - s.X / 2, 0.5, y - s.Y / 2)
+	end
+
+	local flow
+	local function place(quick)
+		local k = dim.Base()
+		local w = math.abs(live.W - goal.W) < 0.5 and goal.W or even(live.W, k)
+		local h = math.abs(live.H - goal.H) < 0.5 and goal.H or even(live.H, k)
+		local before, x0, y0 = dim.RailTo, root.Position.X.Offset, root.Position.Y.Offset
+		local moved = w ~= dim.W or h ~= dim.H
+		if moved then
+			dim.W, dim.H = w, h
+			dim.Judge()
+			root.Size = UDim2.fromOffset(w, h)
+		end
+		if dim.RailTo ~= before then
+			if quick then Snap(live, { R = dim.RailTo }) else Spring(live, { R = dim.RailTo }, Presets.Smooth) end
+		end
+		local r = math.abs(live.R - dim.RailTo) < 0.5 and dim.RailTo or math.floor(live.R + 0.5)
+		if r ~= dim.Rail then dim.Rail, moved = r, true end
+		k = dim.Fit()
+		if k ~= shownAt then
+			shownAt = k
+			if win.Visible and not quick then Spring(scale, { Scale = k }, Presets.Drag) end
+		end
+		if win.Visible and not loose then
+			local x, y
+			if hold then
+				x, y = hold.X + w * k / 2, hold.Y + h * k / 2
+			else
+				x, y = math.floor(live.X - w * k / 2 + 0.5) + w * k / 2, math.floor(live.Y - h * k / 2 + 0.5) + h * k / 2
+			end
+			Snap(root, { Position = toUDim(x, y) })
+			moved = moved or root.Position.X.Offset ~= x0 or root.Position.Y.Offset ~= y0
+		end
+		if moved then dim.Lay(quick) end
+		return moved
+	end
+	local function rest()
+		busy, loose, hold = false, true, nil
+		Tickers[flow] = nil
+	end
+	flow = function()
+		if win.Destroyed then
+			rest()
+			return
+		end
+		if place(false) then idle = 0 else idle = idle + 1 end
+		if idle > 8 and not held then rest() end
+	end
+	local function start()
+		if hold or loose then
+			local x, y = middle()
+			Snap(live, { X = x, Y = y })
+		end
+		idle, loose = 0, false
+		if busy then return end
+		busy = true
+		live.W, live.H, live.R = dim.W, dim.H, dim.Rail
+		Tickers[flow] = true
+	end
+	local function told()
+		if type(dim.OnResize) == "function" then Spawn(function() dim.OnResize(Vector2.new(goal.W, goal.H)) end) end
+	end
+
+	function dim.Go(w, h, x, y, instant)
+		local new = w ~= goal.W or h ~= goal.H
+		goal.W, goal.H = w, h
+		local s, k, at = screen(), dim.Fit(w, h), ui.Get()
+		x, y = x or s.X * at.X.Scale + at.X.Offset, y or s.Y * at.Y.Scale + at.Y.Offset
+		x, y = dim.Inside(x, y, w * k, h * k)
+		ui.Put(toUDim(x, y))
+		if instant or still() or not win.Visible or not win._introDone then
+			Snap(live, { W = w, H = h })
+			if win.Visible and win._introDone then Snap(root, { Position = ui.Get() }) end
+			local free = loose
+			loose = true
+			place(true)
+			loose = free
+			if win.Visible then Snap(scale, { Scale = dim.Fit() }) end
+		else
+			start()
+			hold = nil
+			Spring(live, { W = w, H = h, X = x, Y = y }, Presets.Glide)
+		end
+		if new then told() end
+	end
+	function dim.Goal() return goal.W, goal.H end
+	function dim.Grow()
+		if dim.Grown == Extra.EaseGrow() then return end
+		dim.Grown = Extra.EaseGrow()
+		local same, w0, h0, rail, single = goal.W == dim.W0 and goal.H == dim.H0, dim.W0, dim.H0, dim.RailTo, dim.Single
+		dim.Usual()
+		dim.Judge()
+		if dim.RailTo ~= rail or dim.Single ~= single then
+			Snap(live, { R = dim.RailTo })
+			dim.Rail = dim.RailTo
+			dim.Lay(true)
+		end
+		if same and (w0 ~= dim.W0 or h0 ~= dim.H0) then dim.Go(dim.W0, dim.H0) end
+	end
+	function dim.Free()
+		if busy then loose, hold = true, nil end
+	end
+	function dim.Stop()
+		if not busy then return end
+		Snap(live, { W = goal.W, H = goal.H, R = dim.RailTo })
+		loose, held = true, false
+		place(true)
+		Snap(live, { R = dim.RailTo })
+		place(true)
+		rest()
+	end
+	function dim.Refit()
+		if dim.Want then
+			local w, h = dim.Limit(dim.Want.X, dim.Want.Y)
+			if w ~= goal.W or h ~= goal.H then dim.Go(w, h) end
+		end
+	end
+	function dim.Write()
+		if not dim.Saving then return end
+		dim.Saving = false
+		local a, b = "- -", "- -"
+		if dim.KeepSize and dim.Want then a = string.format("%d %d", dim.Want.X, dim.Want.Y) end
+		if dim.KeepPlace and dim.Spot then b = string.format("%.4f %.4f", dim.Spot.X, dim.Spot.Y) end
+		if Extra.AutoCan() then Extra.AutoFile(dim.File, a .. b ~= "- -- -" and a .. " " .. b or false) end
+	end
+	function dim.Save(size)
+		local s, at = screen(), ui.Get()
+		if size then dim.Want = (goal.W ~= dim.W0 or goal.H ~= dim.H0) and Vector2.new(goal.W, goal.H) or nil end
+		if dim.KeepPlace then dim.Spot = Vector2.new(at.X.Scale + at.X.Offset / s.X, at.Y.Scale + at.Y.Offset / s.Y) end
+		if dim.Saving or not (dim.KeepSize or dim.KeepPlace) then return end
+		dim.Saving = true
+		Delay(0.4, dim.Write)
+	end
+
+	function win:SetSize(w, h, instant)
+		if type(w) ~= "number" then w, instant = Extra.Pair(w, "SetSize", "The size"), h else w = Extra.Pair({ w, h }, "SetSize", "The size") end
+		if not w then return self end
+		w, h = dim.Limit(w.X, w.Y)
+		dim.Go(w, h, nil, nil, instant == true)
+		return self
+	end
+	function win:GetSize() return Vector2.new(goal.W, goal.H) end
+	function win:SetPosition(v, instant)
+		local k = dim.Fit(goal.W, goal.H)
+		local x, y = Extra.SpotOf(v, screen(), goal.W * k, goal.H * k, "SetPosition")
+		dim.Go(goal.W, goal.H, x, y, instant == true)
+		return self
+	end
+	function win:GetPosition()
+		local s, k, at = screen(), dim.Fit(goal.W, goal.H), ui.Get()
+		return Vector2.new(math.floor(s.X * at.X.Scale + at.X.Offset - goal.W * k / 2 + 0.5), math.floor(s.Y * at.Y.Scale + at.Y.Offset - goal.H * k / 2 + 0.5))
+	end
+	function win:ResetSize(instant)
+		local s, k, at = screen(), dim.Fit(goal.W, goal.H), ui.Get()
+		local x, y = s.X * at.X.Scale + at.X.Offset - goal.W * k / 2, s.Y * at.Y.Scale + at.Y.Offset - goal.H * k / 2
+		k = dim.Fit(dim.W0, dim.H0)
+		dim.Go(dim.W0, dim.H0, x + dim.W0 * k / 2, y + dim.H0 * k / 2, instant == true)
+		dim.Save(true)
+		return self
+	end
+	function dim.Changed() return dim.Want ~= nil or dim.Spot ~= nil or goal.W ~= dim.W0 or goal.H ~= dim.H0 end
+	function win:Reset(instant)
+		dim.Want, dim.Spot = nil, nil
+		local s, k = screen(), dim.Fit(dim.W0, dim.H0)
+		local x, y = Extra.SpotOf(dim.Word, s, dim.W0 * k, dim.H0 * k, "Position")
+		dim.Go(dim.W0, dim.H0, x, y, instant == true)
+		dim.Saving = true
+		dim.Write()
+		return self
+	end
+	function win:SetDraggable(on)
+		dim.Move = on ~= false
+		return self
+	end
+
+	local grip = Extra.Grip(win, dim, root, {
+		Down = function()
+			if win:_busy() or not win.Visible or win._intro then return false end
+			if win._tip then win._tip.hide() end
+			if win._menu then win._menu.Close() end
+			return true
+		end,
+		Start = function()
+			local k = dim.Fit()
+			local x, y = middle()
+			hold = Vector2.new(math.floor(x - dim.W * k / 2 + 0.5), math.floor(y - dim.H * k / 2 + 0.5))
+			goal.W, goal.H = dim.W, dim.H
+			held = true
+			start()
+			return dim.W, dim.H, k
+		end,
+		Move = function(w, h)
+			w, h = dim.Limit(w, h)
+			local k = dim.Base()
+			goal.W, goal.H = even(w, k), even(h, k)
+			k = dim.Fit(goal.W, goal.H)
+			ui.Put(toUDim(hold.X + goal.W * k / 2, hold.Y + goal.H * k / 2))
+			idle = 0
+			if still() then Snap(live, { W = goal.W, H = goal.H }) else Spring(live, { W = goal.W, H = goal.H }, Presets.Drag) end
+		end,
+		Stop = function()
+			held = false
+			dim.Save(true)
+			told()
+		end,
+		Twice = function() win:ResetSize() end,
+	})
+	function win:SetResizable(on)
+		dim.On = on ~= false
+		grip.Show(dim.On)
+		return self
+	end
+	dim.Grip = grip
+end
+
+function Extra.Grip(win, dim, root, act)
+	local reach, out = IS_TOUCH and 40 or 24, IS_TOUCH and 10 or 5
+	local look = { In = 0, Corner = 0, Right = 0, Bottom = 0 }
+	local radius = math.max(math.floor(16 * Settings.Roundness + 0.5) - 6, 0)
+	local arc = New("Frame", {
+		Name = "GripArc", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -6, 1, -6), Size = UDim2.fromOffset(30, 30), BackgroundTransparency = 1, ZIndex = 8, Visible = dim.On, Parent = root,
+	})
+	NonInteract(arc)
+	New("UICorner", { CornerRadius = UDim.new(0, radius), Parent = arc })
+	local line = New("UIStroke", { Thickness = 2, Transparency = 1, Parent = arc })
+	New("UIGradient", { Rotation = 45, Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.7, 1), nkp(0.86, 0), nkp(1, 0) }), Parent = line })
+	local edges = {}
+	for _, side in ipairs({ "Right", "Bottom" }) do
+		local tall = side == "Right"
+		local bar = New("Frame", {
+			Name = "Grip" .. side .. "Line", AnchorPoint = tall and Vector2.new(1, 0) or Vector2.new(0, 1), Position = tall and UDim2.new(1, 0, 0, 30) or UDim2.new(0, 30, 1, 0),
+			Size = tall and UDim2.new(0, 2, 1, -60) or UDim2.new(1, -60, 0, 2), BackgroundTransparency = 1, ZIndex = 8, Visible = false, Bind = { BackgroundColor3 = "Accent" }, Parent = root,
+		})
+		NonInteract(bar)
+		New("UIGradient", { Rotation = tall and 90 or 0, Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.25, 0), nkp(0.75, 0), nkp(1, 1) }), Parent = bar })
+		edges[side] = bar
+	end
+	local shown = Proxy(look, function(v)
+		line.Transparency = 1 - v.In * (0.45 + 0.55 * v.Corner)
+		line.Color = Theme.SubText:Lerp(Theme.Accent, v.Corner)
+		for side, bar in pairs(edges) do
+			local a = 1 - v.In * v[side] * 0.8
+			bar.BackgroundTransparency, bar.Visible = a, a < 0.995
+		end
+	end)
+	react(arc, function() line.Color = Theme.SubText:Lerp(Theme.Accent, shown.Corner) end)
+
+	local hits, pulled, last = {}, nil, 0
+	local function hit(name, props, dx, dy)
+		props.Name, props.Text, props.BackgroundTransparency, props.ZIndex, props.Visible, props.Parent = "Grip" .. name, "", 1, 9, dim.On, root
+		local b = New("TextButton", props)
+		hits[#hits + 1] = b
+		local over, from = false, nil
+		local function glow() Spring(shown, { [name] = (over or pulled == name) and 1 or 0 }, (over or pulled == name) and Presets.Smooth or Presets.Gentle) end
+		OnHover(b, function()
+			over = true
+			glow()
+		end, function()
+			over = false
+			glow()
+		end)
+		Dragger(b, function(p, input)
+			from = nil
+			if not act.Down() then return end
+			pulled = name
+			glow()
+			from = { X = p.X, Y = p.Y, W = 0, H = 0, K = 1, Moved = false, Far = input.UserInputType == Enum.UserInputType.Touch and 7 or 3 }
+		end, function(p)
+			if not from then return end
+			local x, y = (p.X - from.X) * dx, (p.Y - from.Y) * dy
+			if not from.Moved then
+				if x * x + y * y < from.Far * from.Far then return end
+				from.Moved, from.X, from.Y = true, p.X, p.Y
+				from.W, from.H, from.K = act.Start()
+				return
+			end
+			act.Move(from.W + x / from.K, from.H + y / from.K)
+		end, function()
+			pulled = nil
+			glow()
+			if not from then return end
+			if from.Moved then
+				last = 0
+				act.Stop()
+			else
+				local now = os.clock()
+				if now - last < 0.4 then
+					last = 0
+					act.Twice()
+				else
+					last = now
+				end
+			end
+			from = nil
+		end)
+		return b
+	end
+	if not IS_TOUCH and dim.Edges then
+		hit("Right", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(1, 0, 0, 22), Size = UDim2.new(0, 9, 1, -44) }, 1, 0)
+		hit("Bottom", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 22, 1, 0), Size = UDim2.new(1, -44, 0, 9) }, 0, 1)
+	end
+	local corner = hit("Corner", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, out, 1, out), Size = UDim2.fromOffset(reach, reach) }, 1, 1)
+	if not IS_TOUCH then Extra.Tip(win, corner, "Drag to change the size. Double-click for the normal one.") end
+
+	return {
+		Fade = function(on, preset) Spring(shown, { In = on and 1 or 0 }, preset) end,
+		Show = function(on)
+			arc.Visible = on
+			for _, b in ipairs(hits) do b.Visible = on end
+			if not on then Spring(shown, { Corner = 0, Right = 0, Bottom = 0 }, Presets.Fast) end
+		end,
+	}
+end
+
 function Extra.Rail(want, width)
-	local usual = (IS_TOUCH or width < 680) and 144 or 172
+	local grow = Extra.EaseGrow()
+	local usual = math.floor(((IS_TOUCH or width < 680) and 144 or 172) * grow)
 	if type(want) == "number" and want == want then return false, math.floor(math.clamp(want, 110, math.max(110, math.min(280, width * 0.4)))) end
 	local word = type(want) == "string" and string.lower(want) or "auto"
 	if word == "icons" then return true, 60 end
 	if word == "names" then return false, usual end
 	if want ~= nil and word ~= "auto" then Report("Sidebar", "\"" .. tostring(want) .. "\" isn't Auto, Names, Icons or a width") end
-	if width < 540 then return true, 60 end
+	if width < 540 * grow then return true, 60 end
 	return false, usual
 end
 
@@ -3502,7 +4059,7 @@ function SectionAPI:AddDropdown(o)
 	})
 
 	local items, hits, finder = {}, 0, nil
-	local obj = { Type = "Dropdown", Value = nil, _reink = nil }
+	local obj = { Type = "Dropdown", Value = nil, _reink = nil, _host = head, _head = nil, _refit = nil }
 
 	local function summary()
 		if multi then
@@ -3542,14 +4099,16 @@ function SectionAPI:AddDropdown(o)
 	local function divide(text)
 		local w = head.AbsoluteSize.X / Extra.ScaleOf(head)
 		if w < 60 then return end
-		local a, b = (utf8.len(nameLbl.Text) or #nameLbl.Text) * 7.2 + 22, (utf8.len(text) or #text) * 6.8 + 42
+		local x = nameLbl.Position.X.Offset
+		local a, b = (utf8.len(nameLbl.Text) or #nameLbl.Text) * 7.2 + 8 + x, (utf8.len(text) or #text) * 6.8 + 42
 		local at = w / 2
 		if a > at then at = math.min(a, math.max(w - b, at)) elseif b > at then at = math.max(a, w - b) end
 		share = math.clamp(at / w, 0.25, 0.75)
-		nameLbl.Size, valLbl.Size = UDim2.new(share, -14, 1, 0), UDim2.new(1 - share, -40, 1, 0)
+		nameLbl.Size, valLbl.Size = UDim2.new(share, -x, 1, 0), UDim2.new(1 - share, -40, 1, 0)
 		Snap(valLbl, { Position = UDim2.new(share, 0, 0, 0) })
 	end
 	head:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(function() divide(valLbl.Text) end))
+	obj._refit = function() divide(valLbl.Text) end
 
 	local function dress(it, instant)
 		local sel = isSelected(it.opt)
@@ -3695,6 +4254,15 @@ function SectionAPI:AddDropdown(o)
 		end
 	end
 
+	function obj._head(h, instant)
+		HEAD = h
+		local go = instant and Snap or Spring
+		go(head, { Size = UDim2.new(1, -2, 0, h - 2) }, Presets.Smooth)
+		if finder then go(finder.Bar, { Position = UDim2.fromOffset(1, h + 6) }, Presets.Smooth) end
+		fit(instant)
+		if not open then Extra.Tall(holder, h, instant) end
+	end
+
 	local function wantsFinder()
 		local want = o.Searchable
 		if want == nil and win then want = win._dropSearch end
@@ -3814,9 +4382,68 @@ function SectionAPI:AddDropdown(o)
 	return obj
 end
 
+function Extra.BoxLines(o)
+	local n = o.Lines
+	if n == nil and o.MultiLine == true or n == true then n = 3 end
+	n = tonumber(n)
+	if not n or n < 2 and o.MultiLine ~= true then return nil, nil end
+	n = math.clamp(math.floor(n + 0.5), 1, 30)
+	return n, math.max(n, math.floor(tonumber(o.MaxLines) or math.max(n, 8)))
+end
+
+function Extra.Wrong(o, text)
+	local empty = not text:find("%S")
+	if empty and o.Required == true then return Extra.Say("This can't be empty") end
+	if o.Numeric and not empty then
+		local n, min, max = tonumber(text), tonumber(o.Min), tonumber(o.Max)
+		if not n then return Extra.Say("Type a number") end
+		if min and max and (n < min or n > max) then return Extra.Say("Type a number from {1} to {2}", min, max) end
+		if min and n < min then return Extra.Say("Type {1} or more", min) end
+		if max and n > max then return Extra.Say("Type {1} or less", max) end
+	end
+	local least = tonumber(o.MinLength)
+	if least and not empty and (utf8.len(text) or #text) < least then return Extra.Say("At least {1} characters", least) end
+	local usual = o.Error ~= nil and Extra.Say(tostring(o.Error)) or Extra.Say("That doesn't look right")
+	if o.Pattern ~= nil and not empty then
+		local ok, hit = pcall(string.find, text, tostring(o.Pattern))
+		if not ok then Report("Pattern of '" .. tostring(o.Name) .. "'", hit) elseif not hit then return usual end
+	end
+	if type(o.Validate) == "function" then
+		local ok, good, why = pcall(o.Validate, text)
+		if not ok then
+			Report("Validate of '" .. tostring(o.Name) .. "'", good)
+		elseif type(good) == "string" then
+			return Extra.Say(good)
+		elseif good == false then
+			return why ~= nil and Extra.Say(tostring(why)) or usual
+		end
+	end
+	return nil
+end
+
+function Extra.InSight(obj, sc, row, tall)
+	local k = Extra.ScaleOf(sc)
+	local now, view = sc.CanvasPosition.Y, sc.AbsoluteSize.Y / k
+	local top = (row.AbsolutePosition.Y - sc.AbsolutePosition.Y) / k
+	local over = math.min(top + tall + 10 - view, top)
+	if over <= 0 then return end
+	if obj._eye then
+		obj._eye.Y = now
+	else
+		obj._eye = Proxy({ Y = now }, function(v) sc.CanvasPosition = Vector2.new(0, v.Y) end)
+	end
+	Spring(obj._eye, { Y = now + over }, Presets.Glide)
+end
+
 function SectionAPI:AddTextbox(o)
 	local value = tostring(o.Default or "")
-	local row, rim = Row(self, 40)
+	local lines, limit = Extra.BoxLines(o)
+	local LINE, HEAD = 16, 33
+	local most = tonumber(o.MaxLength)
+	if most then most = math.max(math.floor(most), 1) end
+	local shown = lines
+	local function high() return HEAD + shown * LINE + 11 + 8 end
+	local row, rim = Row(self, lines and high() or 40)
 	local label = Title(row, o.Name or "Textbox", 14, 0.42)
 	Extra.Words(label, "Names", "Text", o.TextColor)
 
@@ -3826,12 +4453,25 @@ function SectionAPI:AddTextbox(o)
 	})
 	Corner(box, 7)
 	local stroke = New("UIStroke", { Thickness = 1, Transparency = 0.3, Bind = { Color = "Stroke" }, Parent = box })
+	local pane = box
+	if lines then
+		label.Position, label.Size = UDim2.fromOffset(14, 9), UDim2.new(1, -90, 0, 18)
+		box.AnchorPoint, box.Position, box.Size = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, HEAD), UDim2.new(1, -16, 0, shown * LINE + 11)
+		pane = New("ScrollingFrame", {
+			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageTransparency = 0.3, CanvasSize = UDim2.new(),
+			ScrollingDirection = Enum.ScrollingDirection.Y, Bind = { ScrollBarImageColor3 = "Accent" }, Parent = box,
+		})
+	end
 	local tb = New("TextBox", {
-		Text = value, PlaceholderText = o.Placeholder or "Type here...", ClearTextOnFocus = false,
+		Text = value, PlaceholderText = o.Placeholder or "Type here...", ClearTextOnFocus = o.ClearOnFocus == true,
 		Size = UDim2.new(1, -18, 1, 0), Position = UDim2.fromOffset(9, 0), TextSize = 13,
-		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-		Bind = { PlaceholderColor3 = "Muted" }, Parent = box,
+		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = lines and Enum.TextTruncate.None or Enum.TextTruncate.AtEnd,
+		Bind = { PlaceholderColor3 = "Muted" }, Parent = pane,
 	})
+	if lines then
+		tb.MultiLine, tb.TextWrapped, tb.TextYAlignment, tb.LineHeight = true, true, Enum.TextYAlignment.Top, 1.22
+		tb.Position, tb.Size = UDim2.fromOffset(9, 6), UDim2.new(1, -18, 0, shown * LINE)
+	end
 	Extra.Words(tb, "Values", "Value", o.ValueColor)
 	local line = New("Frame", {
 		Size = UDim2.new(0, 0, 0, 2), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0),
@@ -3839,34 +4479,183 @@ function SectionAPI:AddTextbox(o)
 	})
 	AccentGradient(line, 0)
 
-	local obj = { Type = "Textbox", Value = value }
+	local counter, wide = nil, 0
+	if most and o.Counter ~= false then
+		counter = New("TextLabel", {
+			Name = "Counter", Text = "", FontFace = Fonts.Mono, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0),
+			Position = lines and UDim2.new(1, -14, 0, 9) or UDim2.new(1, -8, 0, 0), Size = lines and UDim2.fromOffset(72, 18) or UDim2.new(0, 60, 1, 0),
+			TextTransparency = o.Counter == true and 0 or 1, Bind = { TextColor3 = "Muted" }, Parent = lines and row or box,
+		})
+		wide = lines and 0 or #tostring(most) * 13 + 8
+	end
+	local function count(on, instant)
+		if not counter then return end
+		local n = utf8.len(tb.Text) or #tb.Text
+		counter.Text = n .. "/" .. most
+		local see = on or o.Counter == true
+		local go = instant and Snap or Spring
+		go(counter, { TextTransparency = see and 0 or 1, TextColor3 = n >= most and Theme.Warning or Theme.Muted }, Presets.Smooth)
+		if not lines then go(tb, { Size = UDim2.new(1, -18 - (see and wide or 0), 1, 0) }, Presets.Smooth) end
+	end
+
+	local obj = { Type = "Textbox", Value = value, Valid = true, _field = tb, _notes = nil, _bad = nil, _under = nil, _eye = nil }
+	local typing, wrong, turn = false, nil, 0
+	local function edge(instant)
+		local go = instant and Snap or Spring
+		if wrong then
+			go(stroke, { Color = Theme.Danger, Transparency = 0.1 }, Presets.Smooth)
+		elseif typing then
+			go(stroke, { Color = Theme.Accent, Transparency = 0.25 }, Presets.Smooth)
+		else
+			go(stroke, { Color = Theme.Stroke, Transparency = 0.3 }, Presets.Gentle)
+		end
+	end
+	react(box, function() edge(true) end)
+	local function say(text, shake)
+		wrong, obj.Valid = text, text == nil
+		edge()
+		local notes = obj._notes
+		if text ~= nil then
+			if not notes then notes = Extra.Caption(obj, self, row, o, label) end
+			obj._bad = obj._bad or notes.Add("", true)
+			obj._bad.Write(text)
+			notes.Show(obj._bad)
+			notes.Fit()
+			if shake and not Settings.ReduceMotion then
+				local at = box.Position
+				local rest = lines and UDim2.new(0.5, 0, 0, HEAD) or UDim2.new(1, -8, 0.5, 0)
+				Snap(box, { Position = UDim2.new(at.X.Scale, rest.X.Offset - 5, at.Y.Scale, at.Y.Offset) })
+				Spring(box, { Position = rest }, { 34, 0.22 })
+			end
+		elseif obj._bad then
+			notes.Show(nil)
+			Delay(0.25, function()
+				if wrong or not row.Parent then return end
+				obj._bad.Write("")
+				notes.Fit()
+			end)
+		end
+	end
+	if lines then obj._under = function() return high() - 4 end end
+
+	local function grow(instant)
+		if not lines then return end
+		local k = Extra.ScaleOf(tb)
+		local tall = tb.TextBounds.Y / k
+		local n = math.max(math.ceil((tall - 3) / LINE), 1)
+		tb.Size = UDim2.new(1, -18, 0, math.max(n, shown) * LINE)
+		pane.CanvasSize = UDim2.fromOffset(0, math.max(n, 1) * LINE + 11)
+		local want = math.clamp(n, lines, limit)
+		if want ~= shown then
+			shown = want
+			local go = instant and Snap or Spring
+			go(box, { Size = UDim2.new(1, -16, 0, shown * LINE + 11) }, Presets.Glide)
+			if obj._notes then obj._notes.Move(high(), high() - 4, instant) else Extra.Tall(row, high(), instant) end
+			if typing then Extra.InSight(obj, self.Tab.Scroller, row, high()) end
+		end
+		if typing and (tonumber(tb.CursorPosition) or 0) > #tb.Text then pane.CanvasPosition = Vector2.new(0, math.max(n - shown, 0) * LINE) end
+	end
+
 	function obj:Set(v, silent)
-		value = tostring(v)
+		value = tostring(v == nil and "" or v)
+		if most then value = Extra.Letters(value, most) end
 		tb.Text = value
 		self.Value = value
+		if wrong then say(nil) end
+		count(typing)
 		setFlag(o, value)
 		if not silent then fire(o, value) end
 	end
 	function obj:Get() return value end
 	function obj:Destroy() row:Destroy() end
+	function obj:SetPlaceholder(text)
+		tb.PlaceholderText = Extra.Say(tostring(text or ""))
+		return self
+	end
+	function obj:SetError(text)
+		say(text ~= nil and text ~= false and tostring(text) or nil, true)
+		return self
+	end
+	function obj:Focus()
+		tb:CaptureFocus()
+		return self
+	end
 
-	if o.Numeric then
-		tb:GetPropertyChangedSignal("Text"):Connect(Guard(function()
-			local clean = tb.Text:gsub("[^%d%.%-]", "")
-			if clean ~= tb.Text then tb.Text = clean end
-		end))
+	local function try(text, enter)
+		turn = turn + 1
+		local mine = turn
+		local bad = Extra.Wrong(o, text)
+		if mine ~= turn then return end
+		if bad == nil then
+			if text ~= value or enter then obj:Set(text) elseif wrong then say(nil) end
+		elseif o.OnWrong == "Restore" then
+			tb.Text = value
+			say(bad, true)
+			Delay(3, function()
+				if turn == mine and wrong == bad then say(nil) end
+			end)
+		else
+			say(bad, true)
+		end
+	end
+
+	local last = value
+	tb:GetPropertyChangedSignal("Text"):Connect(Guard(function()
+		local text = tb.Text
+		if o.Numeric then
+			local clean = text:gsub("[^%d%.%-]", "")
+			if clean ~= text then
+				tb.Text = clean
+				return
+			end
+		end
+		if most and (utf8.len(text) or #text) > most then
+			tb.Text = Extra.Letters(text, most)
+			return
+		end
+		if text == last then return end
+		last = text
+		count(typing)
+		grow()
+		if not typing then return end
+		if type(o.OnType) == "function" then Extra.Run(o, o.OnType, text) end
+		if o.Live == true then
+			local bad = Extra.Wrong(o, text)
+			if tb.Text ~= text then return end
+			if bad == nil then
+				if wrong then say(nil) end
+				if text ~= value then
+					value, obj.Value = text, text
+					setFlag(o, value)
+					fire(o, value)
+				end
+			else
+				obj.Valid = false
+			end
+		elseif wrong and Extra.Wrong(o, text) == nil then
+			say(nil)
+		end
+	end))
+	if lines then
+		tb:GetPropertyChangedSignal("TextBounds"):Connect(Guard(function() grow() end))
+		grow(true)
 	end
 	tb.Focused:Connect(Guard(function()
+		typing = true
 		Spring(line, { Size = UDim2.new(1, -14, 0, 2) }, Presets.Fluid)
-		Spring(stroke, { Color = Theme.Accent, Transparency = 0.25 }, Presets.Smooth)
+		edge()
+		count(true)
 		Spring(label, { TextColor3 = Theme.Accent:Lerp(WHITE, 0.35) }, Presets.Smooth)
 	end))
 	tb.FocusLost:Connect(Guard(function(enter)
+		typing = false
 		Spring(line, { Size = UDim2.new(0, 0, 0, 2) }, Presets.Smooth)
-		Spring(stroke, { Color = Theme.Stroke, Transparency = 0.3 }, Presets.Gentle)
+		edge()
+		count(false)
 		Spring(label, { TextColor3 = Theme.Text }, Presets.Gentle)
-		if tb.Text ~= value or enter then obj:Set(tb.Text) end
+		if tb.Text ~= value or enter or wrong then try(tb.Text, enter) end
 	end))
+	count(false, true)
 	HoverRow(row, rim)
 
 	register(o, obj, value)
@@ -3885,11 +4674,108 @@ local function asKey(k)
 	name = Extra.Clicks[name] or name
 	if Extra.Mouse[name] then return Enum.UserInputType[name] end
 	if name ~= k then return k end
+	if #name == 1 then name = Extra.Digits[tonumber(name) or -1] or string.upper(name) end
 	local ok, code = pcall(function() return Enum.KeyCode[name] end)
 	return ok and code or nil
 end
 
-function Extra.KeyName(k) return Extra.Mouse[k.Name] or k.Name end
+Extra.Digits = { [0] = "Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine" }
+Extra.Mods = { "Ctrl", "Shift", "Alt" }
+Extra.ModKeys = { LeftControl = "Ctrl", RightControl = "Ctrl", LeftShift = "Shift", RightShift = "Shift", LeftAlt = "Alt", RightAlt = "Alt" }
+Extra.ModNames = { ctrl = "Ctrl", control = "Ctrl", shift = "Shift", alt = "Alt", option = "Alt" }
+Extra.Combos = setmetatable({}, { __mode = "k" })
+
+function Extra.Combo(v)
+	if type(v) ~= "string" or not v:find(".%+") then return asKey(v), {} end
+	local on, key, mods = {}, nil, {}
+	for part in v:gmatch("[^%+]+") do
+		part = part:gsub("^%s+", ""):gsub("%s+$", "")
+		local mod = Extra.ModNames[string.lower(part)] or Extra.ModKeys[part]
+		if mod then on[mod] = true elseif part ~= "" then key = part end
+	end
+	for _, m in ipairs(Extra.Mods) do
+		if on[m] then mods[#mods + 1] = m end
+	end
+	if not key then
+		local last = table.remove(mods)
+		key = last and "Left" .. (last == "Ctrl" and "Control" or last) or nil
+	end
+	return asKey(key), mods
+end
+
+function Extra.At(list, v)
+	for i, x in ipairs(list) do
+		if x == v then return i end
+	end
+	return nil
+end
+
+function Extra.HeldMods(but)
+	local out = {}
+	for _, m in ipairs(Extra.Mods) do
+		local down = false
+		for name, mod in pairs(Extra.ModKeys) do
+			if mod == m and name ~= but and not down then
+				local ok, is = pcall(function() return UserInputService:IsKeyDown(Enum.KeyCode[name]) end)
+				down = ok and is == true
+			end
+		end
+		if down then out[#out + 1] = m end
+	end
+	return out
+end
+
+function Extra.Hearing(win) return win._hearing or win._heard ~= nil and os.clock() - win._heard < 0.03 end
+
+function Extra.HasAll(list, held)
+	for _, m in ipairs(list) do
+		if not Extra.At(held, m) then return false end
+	end
+	return true
+end
+
+function Extra.KeyFits(key, mods)
+	if #mods == 0 and next(Extra.Combos) == nil then return true end
+	local held = Extra.HeldMods(key.Name)
+	if not Extra.HasAll(mods, held) then return false end
+	for _, c in pairs(Extra.Combos) do
+		if c.Key == key and #c.Mods > #mods and Extra.HasAll(c.Mods, held) then return false end
+	end
+	return true
+end
+
+function Extra.KeyText(key, mods)
+	if typeof(key) ~= "EnumItem" then return nil end
+	return (#mods > 0 and table.concat(mods, "+") .. "+" or "") .. key.Name
+end
+
+function Extra.BarKeys() return {} end
+
+function Extra.KeySet(owner, key, mods)
+	Extra.Combos[owner] = typeof(key) == "EnumItem" and #mods > 0 and { Key = key, Mods = mods } or nil
+end
+
+function Extra.KeyName(k, mods)
+	local name = Extra.Mouse[k.Name] or k.Name
+	return mods and #mods > 0 and table.concat(mods, " + ") .. " + " .. name or name
+end
+
+function Extra.KeyClash(me, key, mods)
+	if typeof(key) ~= "EnumItem" then return nil, nil end
+	local want = table.concat(mods, "+")
+	local function same(k, m) return k == key and table.concat(m or {}, "+") == want end
+	for _, win in ipairs(Library.Windows) do
+		if not me._menu and same(win.ToggleKey, win._toggleMods) then return Extra.Say("the menu"), nil end
+		for _, e in ipairs(win._binds) do
+			local obj = e.Obj
+			if obj and obj ~= me and not obj._gone and not obj._menu and same(obj:Get(), obj._mods) then return Extra.Say(tostring(e.Name)), obj end
+		end
+	end
+	for _, item in ipairs(Extra.BarKeys()) do
+		if same(item.Key, item.Mods) then return Extra.Say(tostring(item.Name)), nil end
+	end
+	return nil, nil
+end
 
 function Extra.KeyOf(input)
 	local code, kind = input.KeyCode, input.UserInputType
@@ -3941,10 +4827,26 @@ function Extra.KeyDown(input)
 	return key
 end
 
+Extra.Clashes = { warn = "Warn", block = "Block", take = "Take", off = "Off" }
+Extra.KeyModes = { press = "Press", toggle = "Toggle", hold = "Hold" }
+
+function Extra.ModeList(o, win)
+	local want = o.Modes
+	if want == nil then want = win._keyModes end
+	if want == false then return {} end
+	local out = {}
+	for _, m in ipairs(type(want) == "table" and want or { "Toggle", "Hold" }) do
+		local word = Extra.KeyModes[string.lower(tostring(m))]
+		if word then out[#out + 1] = word end
+	end
+	return out
+end
+
 function SectionAPI:AddKeybind(o)
-	local key = asKey(o.Default)
-	local listening, picked = false, false
-	local mode = o.Mode or "Press"
+	local key, mods = Extra.Combo(o.Default)
+	local listening, picked, waiting = false, false, nil
+	local mode = Extra.KeyModes[string.lower(tostring(o.Mode or "Press"))] or "Press"
+	local usual = { Key = key, Mods = mods, Mode = mode }
 	local win = self.Window
 	local entry = { Name = o.Name or "Keybind", Mode = mode, Active = false }
 	local function ping(pressed)
@@ -3952,6 +4854,10 @@ function SectionAPI:AddKeybind(o)
 		if f then f(entry, pressed) end
 	end
 	local function free() return not (win.Destroyed or win._gated or win._blocked or win._choosing) end
+	local function choices()
+		local list = Extra.ModeList(o, win)
+		return #list > 1 and Extra.At(list, mode) and list or {}
+	end
 
 	local row, rim = Row(self, 38)
 	local label = Title(row, o.Name or "Keybind", 14, 1)
@@ -3969,11 +4875,22 @@ function SectionAPI:AddKeybind(o)
 	})
 
 	Extra.Words(chipText, "Values", "Value", o.ValueColor)
-	local pulse
+	local obj = {
+		Type = "Keybind", Value = key, Mode = mode, Active = false, Combo = nil, _mods = mods, _lockTap = nil, _entry = entry, _menu = false, _notes = nil, _icon = nil, _moved = nil, _back = nil,
+	}
+	local pulse, tag
+	local function room(w)
+		if w == obj._wide then return end
+		obj._wide = w
+		label.Size = UDim2.new(1, -math.max(110, w + 32) - label.Position.X.Offset + 14, label.Size.Y.Scale, label.Size.Y.Offset)
+		if obj._notes then obj._notes.Side(label.Position.X.Offset, -label.Size.X.Offset - label.Position.X.Offset) end
+	end
 	local function paint()
-		local txt = listening and "..." or (key and Extra.KeyName(key) or Extra.Say("None"))
+		local txt = listening and (waiting and Extra.ModKeys[waiting.Name] .. " + ..." or "...") or (key and Extra.KeyName(key, mods) or Extra.Say("None"))
 		chipText.Text = txt
 		local w = math.max(TextService:GetTextSize(txt, 12, Enum.Font.RobotoMono, Vector2.new(1000, 100)).X + 22, 40)
+		room(w)
+		if tag then tag.Move(w) end
 		Spring(chip, { Size = UDim2.fromOffset(w, 24) }, Presets.Glide)
 		Spring(chipText, { TextColor3 = listening and Theme.Accent or (key and Theme.Text or Theme.Muted) }, Presets.Smooth)
 		Spring(chipStroke, { Color = listening and Theme.Accent or Theme.Stroke }, Presets.Smooth)
@@ -3995,26 +4912,109 @@ function SectionAPI:AddKeybind(o)
 	end
 	react(row, paint)
 
-	local obj = { Type = "Keybind", Value = key, Mode = mode, Active = false, _lockTap = nil }
-	function obj:Set(k, silent)
-		k = asKey(k)
-		key = k
-		self.Value = k
-		listening = false
+	local listen
+	function listen(on)
+		if on and win._unhear then win._unhear() end
+		listening, waiting = on, nil
+		win._hearing = on
+		win._unhear = nil
+		if on then
+			win._unhear = function()
+				listen(false)
+				paint()
+			end
+		else
+			win._heard = os.clock()
+		end
+	end
+	local function hold()
+		Extra.KeySet(obj, key, mods)
+		obj.Value, obj._mods, obj.Combo = key, mods, Extra.KeyText(key, mods)
+	end
+	hold()
+	local function put(k, with, silent)
+		key, mods = k, with
+		if listening then listen(false) end
+		hold()
 		setFlag(o, k)
 		paint()
 		ping()
-		if not silent and o.Changed then
-			local blocked = rawget(o, "_nyxBlocked")
-			if not (blocked and blocked()) then task.spawn(Guard(o.Changed, "Changed of '" .. tostring(o.Name or o.Flag or "keybind") .. "'"), k) end
-		end
+		local blocked = rawget(o, "_nyxBlocked")
+		if silent or blocked and blocked() then return end
+		local held = table.concat(with, "+")
+		if o.Changed then task.spawn(Guard(o.Changed, "Changed of '" .. tostring(o.Name or o.Flag or "keybind") .. "'"), k, held) end
+		Extra.Hear(o, "_keyed", k, held)
+	end
+	function obj:Set(k, silent)
+		local new, with = Extra.Combo(k)
+		put(new, with, silent)
 	end
 	function obj:Get() return key end
+	function obj:GetMode() return mode end
+	function obj:SetMode(m, silent)
+		local word = Extra.KeyModes[string.lower(tostring(m))]
+		if not word then
+			Report("SetMode of '" .. tostring(o.Name) .. "'", "\"" .. tostring(m) .. "\" isn't Press, Toggle or Hold")
+			return self
+		end
+		if word == mode then return self end
+		obj:_off()
+		mode, entry.Mode, obj.Mode = word, word, word
+		if tag then tag.Say() end
+		if win._bindPing then win._bindPing() end
+		setFlag(o, key)
+		if not silent and type(o.ModeChanged) == "function" then Extra.Run(o, o.ModeChanged, word) end
+		return self
+	end
+	function obj:_raw()
+		local on, own = typeof(key) == "EnumItem", mode ~= usual.Mode and mode or nil
+		return { __k = on and key.Name or nil, __n = not on or nil, __m = on and #mods > 0 and table.concat(mods, "+") or nil, __w = own }
+	end
+	function obj:_load(raw, silent)
+		local k, m, w = Extra.Deserialize(raw), nil, nil
+		if type(raw) == "table" then m, w = raw.__m, raw.__w end
+		local list = Extra.ModeList(o, win)
+		obj:SetMode(w and Extra.At(list, w) and w or usual.Mode, true)
+		local with = {}
+		for _, name in ipairs(Extra.Mods) do
+			if type(m) == "string" and m:find(name, 1, true) then with[#with + 1] = name end
+		end
+		if k ~= nil or key ~= nil then put(k, with, silent) end
+	end
+	function obj._moved() return key ~= usual.Key or mode ~= usual.Mode or table.concat(mods, "+") ~= table.concat(usual.Mods, "+") end
+	function obj._back(silent)
+		obj:SetMode(usual.Mode, silent)
+		put(usual.Key, usual.Mods, silent)
+	end
+	function obj._redefault(v) usual.Key, usual.Mods = Extra.Combo(v) end
+	function obj._renamed(text)
+		entry.Name = text
+		if win._bindPing then win._bindPing() end
+	end
+	function obj._choices(out)
+		for _, m in ipairs(choices()) do
+			out[#out + 1] = {
+				Text = m == "Hold" and "Hold the key" or m == "Toggle" and "Press on and off" or "Press once", Icon = m == mode and "check" or "circle", On = m == mode,
+				Go = function() obj:SetMode(m) end,
+			}
+		end
+		if key ~= nil and not obj._menu then out[#out + 1] = { Text = "Remove the key", Icon = "x", On = false, Go = function() obj:Set(nil) end } end
+	end
 	function obj:_off()
 		if not entry.Active then return end
 		entry.Active, obj.Active = false, false
 		ping()
 		if o.Callback then task.spawn(Guard(o.Callback, "callback of '" .. tostring(o.Name or o.Flag or "keybind") .. "'"), false) end
+		Extra.Hear(o, "_hears", false)
+	end
+	function obj:OnPressed(f)
+		local list = rawget(o, "_hears") or {}
+		o._hears = list
+		list[#list + 1] = f
+		return { Disconnect = function()
+			local at = Extra.At(list, f)
+			if at then table.remove(list, at) end
+		end }
 	end
 	function obj:_press(down, tapped)
 		if not down then
@@ -4028,7 +5028,7 @@ function SectionAPI:AddKeybind(o)
 			return false
 		end
 		if listening then
-			listening = false
+			listen(false)
 			paint()
 		end
 		if mode == "Hold" then
@@ -4049,7 +5049,8 @@ function SectionAPI:AddKeybind(o)
 	end
 	local conns = {}
 	function obj:Destroy()
-		listening = false
+		if listening then listen(false) end
+		Extra.Combos[obj] = nil
 		for _, c in ipairs(conns) do c:Disconnect() end
 		for i, e in ipairs(win._binds) do
 			if e == entry then
@@ -4064,9 +5065,47 @@ function SectionAPI:AddKeybind(o)
 	table.insert(win._binds, entry)
 	ping()
 
+	if not IS_TOUCH and #choices() > 1 and o.ShowMode ~= false then
+		tag = Extra.ModeTag(row, label, function() return mode end, function()
+			local list = choices()
+			local at = Extra.At(list, mode)
+			if at then obj:SetMode(list[at % #list + 1]) end
+		end, o.ShowMode == true)
+	end
+
+	local function choose(k, with)
+		local how = o.Clash
+		if how == nil then how = win._clash end
+		how = how == false and "Off" or how == true and "Warn" or Extra.Clashes[string.lower(tostring(how or "Warn"))] or "Warn"
+		local name, other = nil, nil
+		if how ~= "Off" then name, other = Extra.KeyClash(obj, k, with) end
+		if not name then
+			put(k, with)
+			return
+		end
+		local text = Extra.KeyName(k, with)
+		if how == "Block" or how == "Take" and not other then
+			listen(false)
+			paint()
+			if not Settings.ReduceMotion then
+				Snap(chip, { Position = UDim2.new(1, -14, 0.5, 0) })
+				Spring(chip, { Position = UDim2.new(1, -9, 0.5, 0) }, { 34, 0.22 })
+			end
+			Library:Notify({ Title = "Key already in use", Content = Extra.Say("`{1}` belongs to {2}. Pick another one.", text, name), Type = "warning", Icon = "keyboard", Duration = 5, Keep = false })
+			return
+		end
+		put(k, with)
+		if how == "Take" then
+			other:Set(nil)
+			Library:Notify({ Title = "Key moved", Content = Extra.Say("`{1}` was taken from {2}.", text, name), Icon = "keyboard", Duration = 5, Keep = false })
+		else
+			Library:Notify({ Title = "Key already in use", Content = Extra.Say("`{1}` is also used by {2}, so pressing it does both.", text, name), Type = "warning", Icon = "keyboard", Duration = 6, Keep = false })
+		end
+	end
+
 	chip.MouseButton1Click:Connect(Tap(Guard(function()
 		if picked then return end
-		listening = not listening
+		listen(not listening)
 		paint()
 	end)))
 
@@ -4075,36 +5114,78 @@ function SectionAPI:AddKeybind(o)
 			local kind = input.UserInputType
 			local left = kind == Enum.UserInputType.MouseButton1
 			if kind == Enum.UserInputType.Keyboard then
-				if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
-					obj:Set(nil)
+				local code = input.KeyCode
+				if code == Enum.KeyCode.Escape or code == Enum.KeyCode.Backspace then
+					put(nil, {})
+				elseif Extra.ModKeys[code.Name] and o.Combos ~= false and win._combos then
+					waiting = code
+					paint()
 				else
-					obj:Set(input.KeyCode)
+					choose(code, o.Combos ~= false and win._combos and Extra.HeldMods(code.Name) or {})
 				end
 			elseif Extra.Mouse[kind.Name] and o.Mouse ~= false and (not left or o.Mouse == "All") then
 				picked = left
-				obj:Set(kind)
+				choose(kind, o.Combos ~= false and win._combos and Extra.HeldMods(nil) or {})
 			elseif left or kind == Enum.UserInputType.Touch then
 				local a, z, x, y = chip.AbsolutePosition, chip.AbsoluteSize, input.Position.X, input.Position.Y
 				if x < a.X - 8 or x > a.X + z.X + 8 or y < a.Y - 8 or y > a.Y + z.Y + 8 then
-					listening = false
+					listen(false)
 					paint()
 				end
 			end
 			return
 		end
-		if not key or Extra.KeyDown(input) ~= key then return end
+		if not key or Extra.KeyDown(input) ~= key or Extra.Hearing(win) or not Extra.KeyFits(key, mods) then return end
 		local shared = o.Shared
 		if shared == nil then shared = win._shared end
 		if not Extra.Taken(input, processed, shared) then obj:_press(true) end
 	end)))
 	conns[2] = win:_conn(UserInputService.InputEnded:Connect(Guard(function(input)
 		if picked and input.UserInputType == Enum.UserInputType.MouseButton1 then Delay(0.1, function() picked = false end) end
-		if not listening and key and Extra.KeyOf(input) == key then obj:_press(false) end
+		local up = Extra.KeyOf(input)
+		if listening then
+			if waiting and up == waiting then choose(up, Extra.HeldMods(up.Name)) end
+			return
+		end
+		if key and up and (up == key or mode == "Hold" and Extra.ModKeys[up.Name] and Extra.At(mods, Extra.ModKeys[up.Name]) ~= nil) then obj:_press(false) end
 	end)))
 
-	HoverRow(row, rim)
+	paint()
+	HoverRow(row, rim, tag and function() tag.Show(true) end or nil, tag and function() tag.Show(false) end or nil)
 	register(o, obj, key)
 	return obj
+end
+
+function Extra.ModeTag(row, label, read, turn, always)
+	local hit = New("TextButton", {
+		Name = "Mode", Text = "", Size = UDim2.fromOffset(50, 24), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -75, 0.5, 0), BackgroundTransparency = 1, Parent = row,
+	})
+	local text = New("TextLabel", {
+		Text = "", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromScale(1, 1), TextTransparency = always and 0 or 1, Bind = { TextColor3 = "Muted" }, Parent = hit,
+	})
+	hit.Visible = always
+	local tag, on = { Wide = 0, Chip = 60 }, always
+	function tag.Say()
+		text.Text = Extra.Say(read())
+		tag.Wide = math.ceil(TextService:GetTextSize(text.Text, 11, Enum.Font.GothamMedium, Vector2.new(400, 100)).X) + 10
+		hit.Size = UDim2.fromOffset(tag.Wide, 24)
+	end
+	function tag.Move(w)
+		tag.Chip = w
+		Spring(hit, { Position = UDim2.new(1, -w - 15, 0.5, 0) }, Presets.Glide)
+	end
+	function tag.Show(want)
+		if always then return end
+		on = want
+		if want then hit.Visible = true end
+		Spring(text, { TextTransparency = want and 0 or 1 }, Presets.Smooth, function()
+			if not on then hit.Visible = false end
+		end)
+	end
+	OnHover(hit, function() Spring(text, { TextColor3 = Theme.Accent }, Presets.Smooth) end, function() Spring(text, { TextColor3 = Theme.Muted }, Presets.Gentle) end)
+	hit.MouseButton1Click:Connect(Tap(Guard(turn)))
+	tag.Say()
+	return tag
 end
 
 function SectionAPI:AddColorPicker(o)
@@ -4175,7 +5256,15 @@ function SectionAPI:AddColorPicker(o)
 	Corner(hueMark, 3)
 	New("UIStroke", { Thickness = 1.5, Color = BLACK, Transparency = 0.6, Parent = hueMark })
 
-	local obj = { Type = "ColorPicker" }
+	local obj = { Type = "ColorPicker", _host = head, _head = nil }
+	local function height() return open and (HEAD + 7 + PH + 16) or HEAD end
+	function obj._head(h, instant)
+		HEAD = h
+		local go = instant and Snap or Spring
+		go(head, { Size = UDim2.new(1, -2, 0, h - 2) }, Presets.Smooth)
+		go(panel, { Position = UDim2.fromOffset(1, h + 6) }, Presets.Smooth)
+		Extra.Tall(holder, height(), instant)
+	end
 
 	local function paint(instant)
 		local col = Color3.fromHSV(h, s, v)
@@ -4227,7 +5316,7 @@ function SectionAPI:AddColorPicker(o)
 	HoverRow(head, rim)
 	head.MouseButton1Click:Connect(Tap(Guard(function()
 		open = not open
-		Spring(holder, { Size = UDim2.new(1, 0, 0, open and (HEAD + 7 + PH + 16) or HEAD) }, open and Presets.Glide or Presets.Smooth)
+		Spring(holder, { Size = UDim2.new(1, 0, 0, height()) }, open and Presets.Glide or Presets.Smooth)
 		Spring(rim, { Color = open and Theme.Accent or WHITE }, Presets.Smooth)
 	end)))
 
@@ -4302,15 +5391,7 @@ local function lockMessage(lock)
 	return lock.premium and "This is a premium feature. Enter a key to unlock it." or "This is locked right now."
 end
 
-local RESETS = { Toggle = true, Slider = true, RangeSlider = true, Dropdown = true, ColorPicker = true }
-local function sameValue(a, b)
-	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
-	if #a ~= #b then return false end
-	for i = 1, #a do
-		if a[i] ~= b[i] then return false end
-	end
-	return true
-end
+Extra.Forgets = { Toggle = true, Slider = true, RangeSlider = true, Dropdown = true, ColorPicker = true }
 
 local function newLock(premium, reason)
 	return { premium = premium == true, reason = reason }
@@ -4395,7 +5476,7 @@ end
 local VEIL = 0
 local function Veil(root, onClick, label)
 	local veil = New("TextButton", {
-		Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 40,
+		Name = "Veil", Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 40,
 		Bind = { BackgroundColor3 = "Element" }, Parent = root,
 	})
 	Corner(veil, 9)
@@ -4440,6 +5521,7 @@ local function Veil(root, onClick, label)
 		onClick()
 	end)))
 	local v = {}
+	function v:Place(y) chip:Place(UDim2.new(1, -14, 0, y)) end
 	function v:Show(lock, withChip, instant)
 		if withChip then chip:Set(lock) end
 		local g = veil:FindFirstChildOfClass("UIGradient")
@@ -4486,7 +5568,7 @@ function Extra.TipView(win)
 	if win._tip then return win._tip end
 	local gui = win.Gui
 	local box = New("Frame", {
-		Size = UDim2.fromOffset(10, 10), Visible = false, ZIndex = 60, BackgroundTransparency = 0.03,
+		Size = UDim2.fromOffset(10, 10), Visible = false, ZIndex = 60, BackgroundTransparency = Extra.EaseClear(0.03),
 		Bind = { BackgroundColor3 = "Surface" }, Parent = gui,
 	})
 	NonInteract(box)
@@ -4514,6 +5596,7 @@ function Extra.TipView(win)
 	function view.show(root)
 		local text = Extra.Tips[root]
 		if not text or not root.Parent or not win.Visible or win.Destroyed then return end
+		text = Extra.Say(text)
 		local wrap = TextService:GetTextSize(text, 12, Enum.Font.GothamMedium, Vector2.new(220, 1000))
 		local w, h = math.ceil(wrap.X) + 24, math.ceil(wrap.Y) + 14
 		label.Text = text
@@ -4604,11 +5687,9 @@ function SectionAPI:AddRangeSlider(o)
 	if max < min then min, max = max, min end
 	local inc = tonumber(o.Increment) or 1
 	if inc <= 0 then inc = 1 end
-	local suffix = o.Suffix or ""
-	local frac = string.format("%.10g", inc):match("%.(%d+)")
-	local decimals = frac and #frac or 0
+	local decimals = Extra.Decimals(inc)
 	local gap = math.clamp(tonumber(o.MinGap) or 0, 0, max - min)
-	local function fmt(v) return string.format("%." .. decimals .. "f", v) .. suffix end
+	local function fmt(v) return Extra.WithUnits(o, v, decimals) end
 	local function snapValue(v)
 		v = math.floor((v - min) / inc + 0.5) * inc + min
 		return tonumber(string.format("%." .. decimals .. "f", math.clamp(v, min, max)))
@@ -4634,7 +5715,7 @@ function SectionAPI:AddRangeSlider(o)
 	local notes = Extra.Notes(self, row, o, 53)
 	notes.Show(nil, true)
 	notes.Fit(true)
-	local typed, show
+	local typed, show, widen
 	if self:_types(o) then
 		local low = self:_typeBox(row, min, max, fmt, function(v) typed(v, hi) end, true)
 		local high = self:_typeBox(row, min, max, fmt, function(v) typed(lo, v) end, true)
@@ -4642,12 +5723,17 @@ function SectionAPI:AddRangeSlider(o)
 		Extra.Words(high.Text, "Values", "Value", o.ValueColor)
 		low.Frame.AnchorPoint, high.Frame.AnchorPoint = Vector2.new(1, 0), Vector2.new(1, 0)
 		high.Frame.Position = UDim2.new(1, -14, 0, 7)
-		low.Frame.Position = UDim2.new(1, -24 - high.Width, 0, 7)
-		New("TextLabel", {
+		local dash = New("TextLabel", {
 			Text = "-", FontFace = Fonts.Mono, TextSize = 13, Size = UDim2.fromOffset(10, 20), AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.new(1, -14 - high.Width, 0, 7), Bind = { TextColor3 = "Muted" }, Parent = row,
 		})
-		nameLbl.Size = UDim2.new(1, -low.Width - high.Width - 44, 0, 18)
+		widen = function()
+			low.Fit(min, max)
+			high.Fit(min, max)
+			low.Frame.Position, dash.Position = UDim2.new(1, -24 - high.Width, 0, 7), UDim2.new(1, -14 - high.Width, 0, 7)
+			nameLbl.Size = UDim2.new(1, -low.Width - high.Width - 30 - nameLbl.Position.X.Offset, 0, 18)
+		end
+		widen()
 		show = function(a, b)
 			low.Show(a)
 			high.Show(b)
@@ -4755,6 +5841,13 @@ function SectionAPI:AddRangeSlider(o)
 		notes.Set(text)
 		return self
 	end
+	Extra.Limits(obj, o, false, function() return min, max end, function(a, b, by, silent)
+		min, max, inc = a, b, by
+		decimals, gap = Extra.Decimals(inc), math.clamp(tonumber(o.MinGap) or 0, 0, max - min)
+		if widen then widen() end
+		apply(lo, hi, silent)
+		Snap(counter, { L = lo, H = hi })
+	end, inc)
 	typed = function(a, b)
 		apply(a, b)
 		Snap(counter, { L = lo, H = hi })
@@ -5021,8 +6114,10 @@ function Extra.InView(section, row)
 end
 
 function Extra.Room(section)
-	local column = section.Card.Parent
-	return math.max((column and column.Size.X.Offset or 0) - 20, 140)
+	local less, at = 20, section
+	while at.Type == "Fold" do less, at = less + 11, at.Section end
+	local column = at.Card.Parent
+	return math.max((column and column.Size.X.Offset or 0) - less, 140)
 end
 
 function Extra.NiceTop(v)
@@ -5079,8 +6174,12 @@ function SectionAPI:AddGraph(o)
 	local tall = math.clamp(tonumber(o.Height) or 92, 44, 300)
 	local head = o.Description and 53 or 36
 	local PAD, TOP = 10, o.Scale ~= false and 19 or 10
-	local wide = Extra.Room(self) - 24 - 2 * PAD
-	local step = bars and wide / count or wide / (count - 1)
+	local wide, step = 0, 0
+	local function measure()
+		wide = Extra.Room(section) - 24 - 2 * PAD
+		step = bars and wide / count or wide / (count - 1)
+	end
+	measure()
 	local cuts = (bars or lite) and 1 or 2
 	local fixedLow, fixedHigh = tonumber(o.Min), tonumber(o.Max)
 	local say = Extra.Reader(o, source)
@@ -5123,12 +6222,9 @@ function SectionAPI:AddGraph(o)
 	local fills, marks = {}, {}
 	if bars then
 		lines, lineStrip = layer("Frame", 2)
-		local thick = math.max(step - math.clamp(step * 0.28, 2, 5), 2)
 		for i = 0, count do
-			marks[i + 1] = New("Frame", {
-				AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset((i - 1) * step + (step - thick) / 2, tall - PAD), Size = UDim2.fromOffset(thick, 0), Visible = false, Parent = lineStrip,
-			})
-			Corner(marks[i + 1], math.min(thick / 2, 3))
+			marks[i + 1] = New("Frame", { AnchorPoint = Vector2.new(0, 1), Visible = false, Parent = lineStrip })
+			Corner(marks[i + 1], math.min(math.max(step - math.clamp(step * 0.28, 2, 5), 2) / 2, 3))
 		end
 	else
 		if kind == "area" then
@@ -5159,7 +6255,23 @@ function SectionAPI:AddGraph(o)
 		NonInteract(goal)
 	end
 
-	local dirty, phase, acc, over = true, 0, 0, nil
+	local dirty, phase, acc, over, redraw = true, 0, 0, nil, nil
+	local function span()
+		measure()
+		lines.Size = UDim2.fromOffset(wide, tall)
+		if under then under.Size = UDim2.fromOffset(wide, tall) end
+		if bars then
+			local thick = math.max(step - math.clamp(step * 0.28, 2, 5), 2)
+			for i = 0, count do
+				marks[i + 1].Position = UDim2.fromOffset((i - 1) * step + (step - thick) / 2, tall - PAD)
+				marks[i + 1].Size = UDim2.fromOffset(thick, marks[i + 1].Size.Y.Offset)
+			end
+		end
+		dirty = true
+		if redraw then redraw() end
+	end
+	span()
+	Extra.OnRoom(section, row, span)
 	local range = Proxy({ Lo = fixedLow or 0, Hi = fixedHigh or 1 }, function() dirty = true end)
 	local function height(v)
 		return TOP + 2 + (tall - TOP - PAD - 4) * (1 - math.clamp((v - range.Lo) / math.max(range.Hi - range.Lo, 0.000001), 0, 1))
@@ -5225,6 +6337,7 @@ function SectionAPI:AddGraph(o)
 		end
 		place()
 	end
+	redraw = draw
 	Extra.Recolored(row, function()
 		for i, m in ipairs(marks) do
 			local c = hue(math.clamp((i - 1) / (#marks - 1), 0, 1))
@@ -5487,11 +6600,8 @@ end
 function SectionAPI:AddStats(o)
 	if type(o) ~= "table" then o = { o } end
 	local section, items = self, type(o.Items) == "table" and o.Items or o
-	local wide, GAP = Extra.Room(self), 7
-	local cols = math.clamp(math.floor(tonumber(o.Columns) or 2), 1, 4)
-	if wide / cols < 84 then cols = math.max(math.floor(wide / 84), 1) end
+	local GAP, want = 7, math.clamp(math.floor(tonumber(o.Columns) or 2), 1, 4)
 	local tall = math.clamp(tonumber(o.Height) or 62, 48, 120)
-	local w = math.floor((wide - GAP * (cols - 1)) / cols)
 	local holder = New("Frame", { Size = UDim2.new(1, 0, 0, 0), LayoutOrder = nextOrder(self), BackgroundTransparency = 1, Parent = self.Card })
 	local tiles, byName = {}, {}
 	local obj = { Type = "Stats", Tiles = tiles }
@@ -5504,10 +6614,7 @@ function SectionAPI:AddStats(o)
 		local unit = item.Unit ~= nil and tostring(item.Unit) or source and source.Unit or ""
 		local form = item.Format or source and source.Format
 		local hue = Extra.Hue(item.Color, "AddStats")
-		local x, y = (i - 1) % cols, math.floor((i - 1) / cols)
-		local box = New("Frame", {
-			Position = UDim2.fromOffset(x * (w + GAP), y * (tall + GAP)), Size = UDim2.fromOffset(x == cols - 1 and wide - x * (w + GAP) or w, tall), Bind = { BackgroundColor3 = "Element" }, Parent = holder,
-		})
+		local box = New("Frame", { LayoutOrder = i, Bind = { BackgroundColor3 = "Element" }, Parent = holder })
 		Corner(box, 9)
 		Shade(box, 0.16)
 		HoverRow(box, Rim(box, 0.78, 0.94, RIM_IDLE))
@@ -5537,8 +6644,9 @@ function SectionAPI:AddStats(o)
 		local trend = item.Trend
 		if trend == nil then trend = o.Trend ~= false and source ~= nil and (source == Extra.Sources.fps or source == Extra.Sources.ping or source == Extra.Sources.memory) end
 		local sticks, past = {}, {}
-		if trend and not words and w >= 128 and Settings.Performance ~= "Low" then
-			local strip = New("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -13), Size = UDim2.fromOffset(43, 18), BackgroundTransparency = 1, Parent = box })
+		local strip = nil
+		if trend and not words and Settings.Performance ~= "Low" then
+			strip = New("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -13), Size = UDim2.fromOffset(43, 18), BackgroundTransparency = 1, Parent = box })
 			NonInteract(strip)
 			for k = 1, 9 do
 				sticks[k] = New("Frame", {
@@ -5550,7 +6658,7 @@ function SectionAPI:AddStats(o)
 				for k, s in ipairs(sticks) do s.BackgroundColor3 = hue(k / #sticks) end
 			end)
 		end
-		local tile = { Name = name, Source = source, Value = nil, Words = words, Roll = nil }
+		local tile = { Name = name, Source = source, Value = nil, Words = words, Roll = nil, Box = box, Strip = strip }
 		local function write(v)
 			local text
 			if type(form) == "function" then
@@ -5588,7 +6696,19 @@ function SectionAPI:AddStats(o)
 		return tile
 	end
 	for i, item in ipairs(items) do build(item, i) end
-	holder.Size = UDim2.new(1, 0, 0, math.max(math.ceil(#tiles / cols), 1) * (tall + GAP) - GAP)
+	local function place(wide)
+		local cols = want
+		if wide / cols < 84 then cols = math.max(math.floor(wide / 84), 1) end
+		local w = math.floor((wide - GAP * (cols - 1)) / cols)
+		for i, t in ipairs(tiles) do
+			local x, y = (i - 1) % cols, math.floor((i - 1) / cols)
+			t.Box.Position, t.Box.Size = UDim2.fromOffset(x * (w + GAP), y * (tall + GAP)), UDim2.fromOffset(x == cols - 1 and wide - x * (w + GAP) or w, tall)
+			if t.Strip then t.Strip.Visible = w >= 128 end
+		end
+		holder.Size = UDim2.new(1, 0, 0, math.max(math.ceil(#tiles / cols), 1) * (tall + GAP) - GAP)
+	end
+	place(Extra.Room(self))
+	Extra.OnRoom(self, holder, place)
 
 	local acc, every = 0, math.max(tonumber(o.Every) or 1, 0.1)
 	local ticker
@@ -5787,6 +6907,13 @@ function SectionAPI:AddChart(o)
 	function obj:SetText(t) title.Text = Extra.Say(tostring(t)) end
 	function obj:Destroy() row:Destroy() end
 	obj:Set(o.Data)
+	Extra.OnRoom(self, row, function(wide)
+		local now = donut and wide - 28 - size - 16 < 130
+		if now == under then return end
+		under = now
+		build()
+		show(true)
+	end)
 	Extra.Recolored(row, function() tint() end)
 	HoverRow(row, rim)
 	return obj
@@ -5890,6 +7017,9 @@ function Extra.Hello(section, o)
 		Position = UDim2.new(0, 74, 0.5, -19), Size = UDim2.new(1, -86, 0, 19), Parent = row,
 	})
 	Extra.Words(title, "Headings", "Title", o.TitleColor)
+	if not o.Greeting then
+		Extra.OnRoom(section, row, function(wide) title.Text = Extra.Say(wide < 250 and "Hi" or hi) .. ", " .. (LocalPlayer and LocalPlayer.DisplayName or "Player") end)
+	end
 	local sub = New("TextLabel", {
 		Text = tostring(o.Message or ""), TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.new(0, 74, 0.5, 2), Size = UDim2.new(1, -86, 0, 16),
 		Bind = { TextColor3 = "SubText" }, Parent = row,
@@ -6532,27 +7662,32 @@ function Extra.Tall(root, h, instant)
 	if instant then Snap(root, to) else Spring(root, to, Presets.Smooth) end
 end
 
-function Extra.Notes(section, row, o, top)
+function Extra.Notes(section, row, o, top, how)
+	how = how or { Left = 14, Right = 14, Foot = 10, Tall = nil, Lift = nil }
 	local base, tall = row.Size.Y.Offset, row.Size.Y.Offset
 	local column = section.Card.Parent
-	local wide = math.max((column and column.Size.X.Offset or 0) - 48, 120)
-	local list, own, now = {}, nil, nil
+	local wide = math.max((column and column.Size.X.Offset or 0) - 20 - how.Left - how.Right, 100)
+	local list, own, now, lifted = {}, nil, nil, false
 	local function fit(instant)
 		local scale, most = math.max(section.Window._scale.Scale, 0.05), 0
 		for _, n in ipairs(list) do
 			local h = n.Label.AbsoluteSize.Y / scale
 			if n.Label.Text ~= "" then most = math.max(most, h > 1 and h or n.Guess) end
 		end
-		local want = most > 0 and top + math.floor(most + 0.5) + 10 or base
+		local want = most > 0 and top + math.floor(most + 0.5) + how.Foot or base
+		if how.Lift and lifted ~= (most > 0) then
+			lifted = most > 0
+			how.Lift(lifted, instant)
+		end
 		if math.abs(want - tall) < 2 then return end
 		tall = want
-		Extra.Tall(row, want, instant)
+		if how.Tall then how.Tall(want, instant) else Extra.Tall(row, want, instant) end
 	end
-	local function add(text)
+	local function add(text, red)
 		local n = { Label = nil, Guess = 0, Fresh = true }
 		n.Label = New("TextLabel", {
 			Text = "", TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, LineHeight = 1.1, TextTransparency = 1,
-			Size = UDim2.new(1, -28, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.fromOffset(14, top),
+			Size = UDim2.new(1, -how.Left - how.Right, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.fromOffset(how.Left, top),
 			Bind = { TextColor3 = "SubText" }, Parent = row,
 		})
 		function n.Write(words)
@@ -6561,7 +7696,11 @@ function Extra.Notes(section, row, o, top)
 			n.Guess = TextService:GetTextSize(words, n.Label.TextSize, Enum.Font.GothamMedium, Vector2.new(wide, 2000)).Y * 1.1
 		end
 		n.Write(text)
-		Extra.Words(n.Label, "Descriptions", "Description", o.DescriptionColor)
+		if red then
+			react(n.Label, function() Snap(n.Label, { TextColor3 = Theme.Danger:Lerp(WHITE, 0.2) }) end)
+		else
+			Extra.Words(n.Label, "Descriptions", "Description", o.DescriptionColor)
+		end
 		n.Label:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(function()
 			fit(n.Fresh)
 			n.Fresh = false
@@ -6580,11 +7719,29 @@ function Extra.Notes(section, row, o, top)
 		if instant then
 			Snap(n.Label, { TextTransparency = 0 })
 		else
-			Snap(n.Label, { Position = UDim2.fromOffset(14, top + 5) })
-			Spring(n.Label, { Position = UDim2.fromOffset(14, top), TextTransparency = 0 }, Presets.Smooth)
+			Snap(n.Label, { Position = UDim2.fromOffset(how.Left, top + 5) })
+			Spring(n.Label, { Position = UDim2.fromOffset(how.Left, top), TextTransparency = 0 }, Presets.Smooth)
 		end
 	end
 	local api = { Add = add, Show = show, Fit = fit }
+	function api.Side(left, right)
+		how.Left, how.Right = left, right
+		for _, n in ipairs(list) do
+			Snap(n.Label, { Position = UDim2.fromOffset(left, top) })
+			n.Label.Size = UDim2.new(1, -left - right, 0, 0)
+		end
+	end
+	function api.Move(height, place, instant)
+		base, top = height, place
+		for _, n in ipairs(list) do
+			if instant then
+				Snap(n.Label, { Position = UDim2.fromOffset(how.Left, top) })
+			else
+				Spring(n.Label, { Position = UDim2.fromOffset(how.Left, top) }, Presets.Smooth)
+			end
+		end
+		fit(instant)
+	end
 	function api.Set(text)
 		text = text ~= nil and tostring(text) or ""
 		if own then own.Write(text) elseif text ~= "" then own = add(text) else return end
@@ -7059,7 +8216,7 @@ function SectionAPI:AddIconPicker(o)
 	Corner(grid, 9)
 	Rim(grid, 0.84, 0.95, 0)
 
-	local obj = { Type = "IconPicker", Value = value }
+	local obj = { Type = "IconPicker", Value = value, _host = head, _head = nil, _box = nil }
 
 	local function paint(instant)
 		local look = Extra.IconLook(value, list, custom)
@@ -7093,6 +8250,14 @@ function SectionAPI:AddIconPicker(o)
 	end
 	local function openHeight()
 		return HEAD + 6 + gridHeight() + (custom and 36 or 0)
+	end
+	function obj._head(h, instant)
+		HEAD = h
+		local go = instant and Snap or Spring
+		go(head, { Size = UDim2.new(1, -2, 0, h - 2) }, Presets.Smooth)
+		go(grid, { Position = UDim2.fromOffset(0, h + 6) }, Presets.Smooth)
+		if obj._box then go(obj._box, { Position = UDim2.fromOffset(0, h + 12 + gridHeight()) }, Presets.Smooth) end
+		Extra.Tall(holder, open and openHeight() or h, instant)
 	end
 
 	local function build()
@@ -7368,7 +8533,10 @@ function Extra.Recheck()
 		end
 	end
 end
-Library._flagged = Extra.Recheck
+function Library._flagged()
+	Extra.Recheck()
+	Extra.AutoDue()
+end
 
 Extra.Starts = { Toggle = true, Slider = true, RangeSlider = true, Dropdown = true, ColorPicker = true, Textbox = true }
 
@@ -7552,7 +8720,7 @@ function Extra.OffOf(...)
 	return nil
 end
 function Extra.OffFor(o)
-	local from, name = o._nyxFrom, o.Name or o.Flag or o.Text
+	local from, name = o._nyxFrom, o._named or o.Name or o.Flag or o.Text
 	if next(Extra.Offs) == nil or o._nyxOwn or from and from._nyxOwn or type(name) ~= "string" then return nil end
 	local full = from and type(from.Name) == "string" and from.Name .. ": " .. name or name
 	return Extra.OffOf(full, Extra.Cut(full, 60), name, type(o.Track) == "string" and o.Track or "")
@@ -7562,6 +8730,338 @@ function Extra.OffQuiet(obj)
 	if obj.Type ~= "Toggle" or obj:Get() ~= true or obj._held ~= nil then return end
 	Extra.Fill("Skip", function() obj:Set(false, obj._told ~= true) end)
 	obj._held = { Raw = true, Value = true, Run = nil }
+end
+
+Extra.Stacked = { Button = true, Toggle = true, Keybind = true }
+Extra.Resets = { Toggle = true, Slider = true, RangeSlider = true, Dropdown = true, ColorPicker = true, Textbox = true, Keybind = true, IconPicker = true }
+
+function Extra.Caption(obj, section, root, o, label)
+	if obj._notes then return obj._notes end
+	local host, how = obj._host or root, { Left = 14, Right = 14, Foot = 9, Tall = nil, Lift = nil }
+	local top = host.Size.Y.Offset - (obj.Type == "Textbox" and 2 or 4)
+	if Extra.Stacked[obj.Type] then
+		top = 28
+		how.Left, how.Right = label.Position.X.Offset, -label.Size.X.Offset - label.Position.X.Offset
+		how.Lift = function(on, instant)
+			local go = instant and Snap or Spring
+			go(label, {
+				Position = UDim2.fromOffset(label.Position.X.Offset, on and 8 or 0),
+				Size = UDim2.new(1, label.Size.X.Offset, on and 0 or 1, on and 20 or 0),
+			}, Presets.Smooth)
+			obj._veil:Place(on and 26 or 19)
+		end
+	elseif obj._under then
+		top = obj._under()
+	else
+		local area = New("Frame", { Name = "Top", Size = UDim2.new(1, 0, 0, host.Size.Y.Offset), BackgroundTransparency = 1, Parent = host })
+		for _, c in ipairs(host:GetChildren()) do
+			if c ~= area and c:IsA("GuiObject") and c.Name ~= "Veil" then c.Parent = area end
+		end
+	end
+	if obj._head then how.Tall = function(h, instant) obj._head(h + 2, instant) end end
+	obj._notes = Extra.Notes(section, host, o, top, how)
+	return obj._notes
+end
+
+function Extra.RowIcon(obj, o, label, icon)
+	local on = icon ~= nil and icon ~= false and icon ~= ""
+	local st = obj._icon or { Tile = nil, On = false }
+	obj._icon = st
+	if st.Tile then
+		st.Tile:Destroy()
+		st.Tile = nil
+	end
+	if on and type(icon) == "string" and not icon:find("rbxasset") and not IconData[icon] then
+		Report("'" .. tostring(o.Name) .. "'", "unknown icon '" .. icon .. "' (Nyx.Icons lists them all)")
+		on = false
+	end
+	if on ~= st.On then
+		st.On = on
+		local by, p, s = on and 24 or -24, label.Position, label.Size
+		Snap(label, { Position = UDim2.new(p.X.Scale, p.X.Offset + by, p.Y.Scale, p.Y.Offset), Size = UDim2.new(s.X.Scale, s.X.Offset - by, s.Y.Scale, s.Y.Offset) })
+		if obj._notes and Extra.Stacked[obj.Type] then obj._notes.Side(p.X.Offset + by, -s.X.Offset - p.X.Offset) end
+		if obj._refit then obj._refit() end
+	end
+	if not on then return end
+	local high = label.Size.Y.Scale < 1 and not Extra.Stacked[obj.Type]
+	st.Tile = New("Frame", {
+		Name = "Icon", Size = UDim2.fromOffset(16, 16), AnchorPoint = Vector2.new(0, 0.5), BackgroundTransparency = 1,
+		Position = high and UDim2.fromOffset(label.Position.X.Offset - 25, label.Position.Y.Offset + 9) or UDim2.new(0, label.Position.X.Offset - 25, 0.5, 0), Parent = label.Parent,
+	})
+	NonInteract(st.Tile)
+	local paint = Extra.TabIcon(st.Tile, { _icon = icon }, 15, Theme.SubText)
+	react(st.Tile, function() paint(Extra.Tint(o.IconColor) or Theme.SubText) end)
+end
+
+function Extra.Moved(obj)
+	if not Extra.Resets[obj.Type] or obj._gone then return false end
+	if obj._moved then return obj._moved() end
+	local now, was = obj.Value, obj._default
+	if typeof(now) == "Color3" and typeof(was) == "Color3" then return now:ToHex() ~= was:ToHex() end
+	return not Extra.Same(now, was)
+end
+
+function Extra.Common(obj, section, root, o, label, entry)
+	local kind = obj.Type
+	obj._root = root
+	function obj:SetName(text)
+		text = text ~= nil and tostring(text) or ""
+		if o._named == nil then o._named = o.Name end
+		o.Name = text
+		if label then label.Text = Extra.Say(text) end
+		if entry then entry.Name = text end
+		if obj._refit then obj._refit() end
+		if obj._renamed then obj._renamed(text) end
+		return self
+	end
+	if kind == "Button" then obj.SetText = obj.SetName end
+	function obj:SetIcon(icon)
+		o.Icon = icon
+		if label then Extra.RowIcon(obj, o, label, icon) end
+		return self
+	end
+	if o.Icon ~= nil and label then Extra.RowIcon(obj, o, label, o.Icon) end
+	if not obj.SetDescription then
+		function obj:SetDescription(text)
+			if label then Extra.Caption(obj, section, root, o, label).Set(text) end
+			return self
+		end
+		if label and o.Description ~= nil and tostring(o.Description) ~= "" then
+			local notes = Extra.Caption(obj, section, root, o, label)
+			notes.Show(nil, true)
+			notes.Fit(true)
+		end
+	end
+	function obj:OnChanged(f)
+		if type(f) ~= "function" then
+			Report("OnChanged of '" .. tostring(o.Name) .. "'", "needs a function")
+			return { Disconnect = function() end }
+		end
+		local key = kind == "Keybind" and "_keyed" or "_hears"
+		local list = rawget(o, key) or {}
+		o[key] = list
+		list[#list + 1] = f
+		return {
+			Disconnect = function()
+				for i = #list, 1, -1 do
+					if list[i] == f then
+						table.remove(list, i)
+						return
+					end
+				end
+			end,
+		}
+	end
+	if not Extra.Resets[kind] then return end
+	function obj:IsDefault() return not Extra.Moved(obj) end
+	function obj:SetDefault(v)
+		if obj._redefault then obj._redefault(v) else obj._default = typeof(v) == "table" and { table.unpack(v) } or v end
+		return self
+	end
+	function obj:Reset(silent)
+		if obj:IsLocked() or not Extra.Moved(obj) then return false end
+		Extra.Fill("Skip", function()
+			if obj._back then
+				obj._back(silent == true)
+			else
+				local v = obj._default
+				obj:Set(typeof(v) == "table" and { table.unpack(v) } or v, silent == true)
+			end
+		end)
+		return true
+	end
+end
+
+function Extra.ResetAll(wins, p)
+	p = type(p) == "table" and p or {}
+	local n, own, skip = 0, p.Own ~= false, {}
+	for _, name in ipairs(type(p.Keep) == "table" and p.Keep or {}) do skip[name] = true end
+	for _, late in ipairs({ false, true }) do
+		for _, win in ipairs(wins) do
+			for _, tab in ipairs(win.Tabs) do
+				for _, sec in ipairs(tab.Sections) do
+					for _, e in ipairs({ table.unpack(sec._items) }) do
+						local o = e._spec or {}
+						local mine = o._nyxOwn or sec._nyxOwn or sec._settings
+						local fine = e.Reset and (e._late == true) == late and o.Reset ~= false and (own or not mine)
+						if fine and not skip[o.Flag or o.Name] and not skip[o.Name] and e:Reset(p.Silent) then n = n + 1 end
+					end
+				end
+			end
+		end
+	end
+	for _, win in ipairs(wins) do
+		if own and not skip.Window and win._dim.Changed() then
+			win:Reset()
+			n = n + 1
+		end
+	end
+	return n
+end
+function Library:ResetConfig(p) return Extra.ResetAll({ table.unpack(self.Windows) }, p) end
+
+function Extra.MenuView(win)
+	if win._menu then return win._menu end
+	local gui = win.Gui
+	local box = New("Frame", {
+		Name = "RowMenu", Size = UDim2.fromOffset(150, 10), Visible = false, ZIndex = 62, Active = true, Bind = { BackgroundColor3 = "Raised" }, Parent = gui,
+	})
+	Corner(box, 10)
+	Shade(box, 0.18)
+	Extra.Follow(win, box)
+	New("UIStroke", { Thickness = 1, Transparency = 0.25, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Bind = { Color = "Stroke" }, Parent = box })
+	local inner = New("Frame", { Name = "List", Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 1, -10), BackgroundTransparency = 1, Parent = box })
+	List(inner, 2)
+	local fade = GroupFade({ box })
+	fade.A = 1
+	local view = { Box = box, Owner = nil, Rows = {}, Tie = nil }
+	function view.Has(p)
+		if not view.Owner then return false end
+		local a, z = box.AbsolutePosition, box.AbsoluteSize
+		return p.X >= a.X and p.X <= a.X + z.X and p.Y >= a.Y and p.Y <= a.Y + z.Y
+	end
+	function view.Close()
+		if not view.Owner then return end
+		view.Owner = nil
+		view.Tie:Disconnect()
+		Spring(fade, { A = 1 }, Presets.Snappy, function()
+			if not view.Owner then box.Visible = false end
+		end)
+	end
+	local function row(item, i, tall)
+		local b = New("TextButton", { Name = item.Text, Text = "", Size = UDim2.new(1, 0, 0, tall), BackgroundTransparency = 1, LayoutOrder = i + 1, Bind = { BackgroundColor3 = "Hover" }, Parent = inner })
+		Corner(b, 7)
+		if item.Icon then
+			local tile = New("Frame", { Size = UDim2.fromOffset(16, 16), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), BackgroundTransparency = 1, Parent = b })
+			NonInteract(tile)
+			local paint = Extra.TabIcon(tile, { _icon = item.Icon }, 14, Theme.SubText)
+			react(tile, function() paint(item.On and Theme.Accent:Lerp(WHITE, 0.25) or Theme.SubText) end)
+		end
+		New("TextLabel", {
+			Text = item.Text, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -42, 1, 0), Bind = { TextColor3 = item.On and "Text" or "SubText" }, Parent = b,
+		})
+		OnHover(b, function() Spring(b, { BackgroundTransparency = 0 }, Presets.Fast) end, function() Spring(b, { BackgroundTransparency = 1 }, Presets.Smooth) end)
+		b.MouseButton1Click:Connect(Tap(Guard(function()
+			if not view.Owner then return end
+			view.Close()
+			item.Go()
+		end)))
+		return b
+	end
+	function view.Open(obj, p, items, heading, touch)
+		for _, c in ipairs(view.Rows) do c:Destroy() end
+		if view.Owner then view.Tie:Disconnect() end
+		view.Rows, view.Owner = {}, obj
+		local from = obj._root.AbsolutePosition
+		view.Tie = obj._root:GetPropertyChangedSignal("AbsolutePosition"):Connect(Guard(function()
+			local now = obj._root.AbsolutePosition
+			if math.abs(now.X - from.X) + math.abs(now.Y - from.Y) > 6 then view.Close() end
+		end))
+		local tall, wide, high = touch and 38 or 30, 120, 10
+		local function span(text, size, most) return TextService:GetTextSize(text, size, Enum.Font.GothamMedium, Vector2.new(most, 1000)) end
+		for _, item in ipairs(items) do
+			item.Text = Extra.Say(tostring(item.Text))
+			wide = math.max(wide, math.ceil(span(item.Text, 13, 1000).X) + 58)
+		end
+		wide = math.min(wide, 260)
+		Snap(fade, { A = 0 })
+		if heading then
+			wide = math.max(wide, 190)
+			local h = math.ceil(span(heading, 12, wide - 28).Y * 1.05) + 12
+			view.Rows[1] = New("TextLabel", {
+				Text = heading, TextSize = 12, TextWrapped = true, LineHeight = 1.05, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, h), LayoutOrder = 1,
+				Bind = { TextColor3 = "SubText" }, Parent = inner,
+			})
+			Pad(view.Rows[1], 8, 0, 8, 0)
+			high = high + h + 2
+		end
+		for i, item in ipairs(items) do
+			view.Rows[#view.Rows + 1] = row(item, i, tall)
+			high = high + tall + (i > 1 and 2 or 0)
+		end
+		box.Size, box.Visible = UDim2.fromOffset(wide, high), true
+		local k = Extra.ScaleOf(box)
+		local at, room = gui.AbsolutePosition, gui.AbsoluteSize
+		local x, y = p.X - at.X + 4, p.Y - at.Y + 4
+		if x + wide * k > room.X - 6 then x = p.X - at.X - wide * k - 4 end
+		if y + high * k > room.Y - 6 then y = p.Y - at.Y - high * k - 4 end
+		x, y = math.floor(math.max(x, 6)), math.floor(math.max(y, 6))
+		Snap(fade, { A = 1 })
+		Snap(box, { Position = UDim2.fromOffset(x, y - 5) })
+		Spring(box, { Position = UDim2.fromOffset(x, y) }, Presets.Glide)
+		Spring(fade, { A = 0 }, Presets.Smooth)
+	end
+	win._menu = view
+	return view
+end
+
+function Extra.MenuItems(obj)
+	local o, out = obj._spec or {}, {}
+	if o.Menu == false or obj._gone or obj:IsLocked() then return out end
+	for _, m in ipairs(type(o.Menu) == "table" and o.Menu or {}) do
+		if type(m) == "table" and m.Name ~= nil then
+			out[#out + 1] = { Text = tostring(m.Name), Icon = m.Icon, On = false, Go = function()
+				if type(m.Callback) == "function" then Extra.Run(o, m.Callback, obj) end
+			end }
+		end
+	end
+	if obj._choices then obj._choices(out) end
+	if o.Reset ~= false and Extra.Moved(obj) then
+		out[#out + 1] = { Text = "Reset", Icon = "rotate-ccw", On = false, Go = function() obj:Reset() end }
+	end
+	return out
+end
+
+function Extra.RowMenus(win, pages, stuck)
+	local function within(p, gui)
+		local a, z = gui.AbsolutePosition, gui.AbsoluteSize
+		return p.X >= a.X and p.X <= a.X + z.X and p.Y >= a.Y and p.Y <= a.Y + z.Y
+	end
+	local function under(p)
+		local tab = win.Current
+		if not tab or not win._covers(p) or stuck() or not within(p, pages) or win._search and win._search.on then return nil end
+		for _, sec in ipairs(tab.Sections) do
+			for _, e in ipairs(sec._items) do
+				local root = e._root
+				if root and root.Parent and within(p, root) then
+					local up = root
+					while up and up ~= pages and up.Visible do up = up.Parent end
+					if up == pages then return e end
+				end
+			end
+		end
+		return nil
+	end
+	local function open(p, touch)
+		local e = under(p)
+		local items = e and Extra.MenuItems(e) or {}
+		if #items == 0 then return false end
+		if win._tip then
+			win._tip.token = nil
+			win._tip.hide()
+		end
+		local tip = Extra.Tips[e._root]
+		Extra.MenuView(win).Open(e, p, items, touch and tip or nil, touch)
+		return true
+	end
+	win:_conn(UserInputService.InputBegan:Connect(Guard(function(input)
+		local kind, p = input.UserInputType, input.Position
+		local press = IsPointer(input) or kind == Enum.UserInputType.MouseButton2
+		if win._menu and win._menu.Owner then
+			if press and win._menu.Has(p) then return end
+			if press or input.KeyCode == Enum.KeyCode.Escape then win._menu.Close() end
+		end
+		if win._rowMenu == false or not win.Visible or win._heard and os.clock() - win._heard < 0.15 or win._hearing then return end
+		if kind == Enum.UserInputType.MouseButton2 then
+			open(p, false)
+		elseif kind == Enum.UserInputType.Touch then
+			local at = Vector2.new(p.X, p.Y)
+			Delay(0.42, function()
+				if Press.input == input and not Press.moved and ElementDrag == 0 and win.Visible and not win.Destroyed and open(at, true) then Press.moved = true end
+			end)
+		end
+	end)))
 end
 
 Extra.Plain({ "AddFold", "AddLabel", "AddParagraph", "AddDivider", "AddProgress", "AddKeyTime", "AddGraph", "AddRing", "AddStats", "AddChart", "AddImage" })
@@ -7591,7 +9091,7 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 		end
 		local nameLbl
 		for _, d in ipairs(root:GetDescendants()) do
-			if d:IsA("TextLabel") and d.Text == Extra.Say(o.Name) then
+			if d:IsA("TextLabel") and (o.Name ~= nil and d.Text == Extra.Say(tostring(o.Name)) or o.Name == nil and d.TextXAlignment == Enum.TextXAlignment.Left and d.TextSize > 12) then
 				nameLbl = d
 				break
 			end
@@ -7600,6 +9100,7 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 			local l = current()
 			if l then LockClicked(win, l) end
 		end, nameLbl)
+		obj._veil = veil
 		function obj:_applyLock(instant)
 			local l, own = current()
 			if l then
@@ -7610,7 +9111,9 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 				self._held = nil
 				if held ~= nil then
 					Spawn(held.Run or function()
-						Extra.Fill(Extra.Loaded(self, held.Raw), function() self:Set(held.Value) end)
+						Extra.Fill(Extra.Loaded(self, held.Raw), function()
+							if self._load then self:_load(held.Raw) else self:Set(held.Value) end
+						end)
 					end)
 				end
 			end
@@ -7637,7 +9140,7 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 		obj._out = out
 		if o.RunDefault == true or o.RunDefault == nil and win._runDefaults then Extra.Start(win, o, obj) end
 		obj._lock = lockFrom(o, win)
-		obj._default = type(obj.Value) == "table" and { table.unpack(obj.Value) } or obj.Value
+		obj._default = typeof(obj.Value) == "table" and { table.unpack(obj.Value) } or obj.Value
 		if o.Premium then
 			obj._keyReason = o.LockReason
 			table.insert(win._premium, obj)
@@ -7647,10 +9150,13 @@ for _, method in ipairs({ "AddButton", "AddToggle", "AddSlider", "AddRangeSlider
 		if o.Tooltip ~= nil then Extra.Tip(win, root, o.Tooltip) end
 		function obj:SetTooltip(text) Extra.Tip(win, root, text) end
 		Extra.TextParts(obj, root, o)
-		Extra.Bind(obj, root, o.ShowIf)
+		local entry = nil
 		if win._index and type(o.Name) == "string" and o.Name ~= "" and o.Search ~= false then
-			table.insert(win._index, { Name = o.Name, Type = obj.Type, Row = root, Section = section, Tab = section.Tab, Obj = obj })
+			entry = { Name = o.Name, Type = obj.Type, Row = root, Section = section, Tab = section.Tab, Obj = obj }
+			table.insert(win._index, entry)
 		end
+		Extra.Common(obj, section, root, o, nameLbl, entry)
+		Extra.Bind(obj, root, o.ShowIf)
 		return obj
 	end
 end
@@ -11643,6 +13149,12 @@ function Extra.KeyButton(win, header, ks, texts, onWidth)
 		if Extra.Hooked[b] then Extra.Tip(win, b, tip(new.Style, state, name)) end
 	end
 
+	function api.Texts(on)
+		if texts == on then return end
+		texts, version = on, version + 1
+		api.Refresh()
+	end
+
 	function api.Widest()
 		if not texts then return TALL end
 		local most = 0
@@ -13499,7 +15011,7 @@ local function toastShell(color)
 	})
 	sh.toast = New("Frame", {
 		Size = UDim2.new(1, 0, 0, 64), Position = UDim2.fromOffset(46 * notifSide(), 0), ClipsDescendants = true,
-		BackgroundTransparency = 0.04, Bind = { BackgroundColor3 = "Background" }, Parent = sh.wrap,
+		BackgroundTransparency = Extra.EaseClear(0.04), Bind = { BackgroundColor3 = "Background" }, Parent = sh.wrap,
 	})
 	sh.corners = { Corner(sh.toast, 14) }
 	Shade(sh.toast, 0.3)
@@ -14168,6 +15680,152 @@ function Extra.SetTextColors(list)
 	for label, tone in pairs(Extra.Marks) do Spring(label, { TextColor3 = tone() }, Presets.Smooth) end
 end
 
+Extra.Ease = {
+	Use = { Motion = true, Transparency = true, Text = true }, Has = false, Motion = false, Clear = 1, Size = "Medium", Text = 1,
+	Want = false, Own = false, Rows = {}, Hears = {}, Links = {}, Veils = setmetatable({}, { __mode = "k" }),
+}
+function Extra.EaseRead()
+	local e = Extra.Ease
+	local function get(name)
+		local ok, v = pcall(function() return game:GetService("GuiService")[name] end)
+		if ok then return v end
+		return nil
+	end
+	local motion, clear, size = get("ReducedMotionEnabled"), get("PreferredTransparency"), get("PreferredTextSize")
+	e.Has = type(motion) == "boolean" or type(clear) == "number" or typeof(size) == "EnumItem"
+	e.Motion = motion == true
+	e.Clear = type(clear) == "number" and clear == clear and math.clamp(clear, 0, 1) or 1
+	e.Size = typeof(size) == "EnumItem" and size.Name or "Medium"
+	e.Text = 1
+	if e.Size ~= "Medium" then
+		local ok, tall = pcall(function() return TextService:GetTextSize("Nyx", 100, Enum.Font.GothamMedium, Vector2.new(4000, 1000)).Y end)
+		if ok and type(tall) == "number" and tall == tall then e.Text = math.clamp(tall / 100, 1, 2) end
+	end
+end
+function Extra.EaseGrow()
+	local e = Extra.Ease
+	return e.Use.Text and math.min(e.Text, 1.4) or 1
+end
+function Extra.EaseClear(v)
+	local e = Extra.Ease
+	if v >= 0.97 or not e.Use.Transparency then return v end
+	return v * e.Clear
+end
+function Extra.EaseVeil(inst, base, fade)
+	local now = Extra.EaseClear(base)
+	Extra.Ease.Veils[inst] = { Base = base, Fade = fade, Now = now }
+	inst.BackgroundTransparency = now
+end
+function Extra.EaseShow()
+	local rows, on = Extra.Ease.Rows, (Extra.Wish or Settings).ReduceMotion
+	for i = #rows, 1, -1 do
+		if rows[i]._gone then table.remove(rows, i) elseif rows[i].Value ~= on then rows[i]:Set(on, true) end
+	end
+end
+function Extra.EaseMotion()
+	local e = Extra.Ease
+	local into = Extra.Wish or Settings
+	into.ReduceMotion = e.Want or e.Use.Motion and e.Motion and not e.Own
+	Extra.EaseShow()
+end
+function Extra.EaseTurn()
+	Extra.EaseMotion()
+	for inst, v in pairs(Extra.Ease.Veils) do
+		local goal = Extra.EaseClear(v.Base)
+		if goal ~= v.Now then
+			local a = v.Fade and v.Fade.A or 0
+			if a > 0.0001 then
+				v.Fade.A = 0
+				inst.BackgroundTransparency = goal
+				v.Fade.A = a
+			elseif math.abs(inst.BackgroundTransparency - v.Now) < 0.002 then
+				if math.abs(goal - v.Now) > 0.1 then Spring(inst, { BackgroundTransparency = goal }, Presets.Smooth) else Snap(inst, { BackgroundTransparency = goal }) end
+			end
+			v.Now = goal
+		end
+	end
+	for _, w in ipairs(Library.Windows) do
+		if w._dim and w._dim.Grow then w._dim.Grow() end
+	end
+	for _, f in ipairs({ table.unpack(Extra.Ease.Hears) }) do Spawn(Guard(function() f(Library:GetAccessibility()) end, "OnAccessibility")) end
+end
+function Extra.EaseUse(v)
+	local use, o = Extra.Ease.Use, type(v) == "table" and v or {}
+	local was = tostring(use.Motion) .. tostring(use.Transparency) .. tostring(use.Text)
+	use.Motion, use.Transparency, use.Text = v ~= false and o.Motion ~= false, v ~= false and o.Transparency ~= false, v ~= false and o.Text ~= false
+	if was ~= tostring(use.Motion) .. tostring(use.Transparency) .. tostring(use.Text) then Extra.EaseTurn() end
+end
+function Extra.EaseStart()
+	local e = Extra.Ease
+	Extra.EaseRead()
+	if e.Motion then Settings.ReduceMotion = true end
+	for _, name in ipairs({ "ReducedMotionEnabled", "PreferredTransparency", "PreferredTextSize" }) do
+		pcall(function()
+			e.Links[#e.Links + 1] = game:GetService("GuiService"):GetPropertyChangedSignal(name):Connect(Guard(function()
+				local was = e.Motion
+				Extra.EaseRead()
+				if e.Motion ~= was then e.Own = false end
+				Extra.EaseTurn()
+			end))
+		end)
+	end
+end
+function Extra.EaseRows(box, so, flag, out)
+	local e = Extra.Ease
+	if so.Motion ~= false then
+		local first = e.Want
+		out.Motion = box:AddToggle({
+			Name = "Reduce motion", Default = first, Flag = flag("ReduceMotion"), _nyxOwn = true,
+			Callback = function(on)
+				if not Extra.Filling then e.Own = not on and e.Use.Motion and e.Motion end
+				Library:Configure({ ReduceMotion = on })
+			end,
+		})
+		out.Motion._keeps = function() return e.Want end
+		out.Motion._moved = function() return e.Want ~= out.Motion._default or e.Own end
+		out.Motion._back = function()
+			e.Want, e.Own = out.Motion._default == true, false
+			Extra.EaseMotion()
+		end
+		e.Rows[#e.Rows + 1] = out.Motion
+		Extra.EaseShow()
+	end
+	if so.Roblox ~= false and e.Has then
+		local start = { Motion = e.Use.Motion, Transparency = e.Use.Transparency, Text = e.Use.Text }
+		local any = start.Motion or start.Transparency or start.Text
+		out.Roblox = box:AddToggle({
+			Name = "Use Roblox's settings", Description = "Reduced motion, transparency and text size, like in Roblox's own menu.", Default = any, Flag = flag("FollowRoblox"), _nyxOwn = true,
+			Callback = function(on) Library:Configure({ FollowRoblox = on and (not any or start) }) end,
+		})
+	end
+end
+function Library:GetAccessibility()
+	local e = Extra.Ease
+	return {
+		ReduceMotion = Settings.ReduceMotion, Transparency = e.Use.Transparency and e.Clear or 1, TextSize = e.Use.Text and e.Size or "Medium",
+		TextGrowth = e.Use.Text and e.Text or 1, Found = e.Has,
+	}
+end
+function Library:OnAccessibility(f)
+	local list = Extra.Ease.Hears
+	if type(f) ~= "function" then
+		Report("OnAccessibility", "needs a function")
+		return { Disconnect = function() end }
+	end
+	list[#list + 1] = f
+	return {
+		Disconnect = function()
+			for i = #list, 1, -1 do
+				if list[i] == f then
+					table.remove(list, i)
+					return
+				end
+			end
+		end,
+	}
+end
+Extra.EaseStart()
+
 function Library:Configure(c)
 	if type(c) ~= "table" then return self end
 	if c.ConfigServer ~= nil then Extra.ShareAt = c.ConfigServer end
@@ -14178,7 +15836,11 @@ function Library:Configure(c)
 	end
 	local into = Extra.Wish or Settings
 	if c.ServerErrors ~= nil then Settings.ServerErrors = c.ServerErrors == true end
-	if c.ReduceMotion ~= nil then into.ReduceMotion = c.ReduceMotion == true end
+	if c.FollowRoblox ~= nil then Extra.EaseUse(c.FollowRoblox) end
+	if c.ReduceMotion ~= nil then
+		Extra.Ease.Want = c.ReduceMotion == true
+		Extra.EaseMotion()
+	end
 	if c.Quality ~= nil then
 		local q = ({ auto = "Auto", high = "High", low = "Low" })[string.lower(tostring(c.Quality))]
 		if q then Settings.Quality = q else Report("Configure", "Quality should be Auto, High or Low") end
@@ -15636,7 +17298,7 @@ end
 function Extra.Badge(parent)
 	local badge = New("TextButton", {
 		Text = "", AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundTransparency = 0.06, Bind = { BackgroundColor3 = "Background" }, Parent = parent,
+		BackgroundTransparency = Extra.EaseClear(0.06), Bind = { BackgroundColor3 = "Background" }, Parent = parent,
 	})
 	Corner(badge, "full")
 	Pad(badge, 7, 0, 11, 0)
@@ -16473,7 +18135,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 	if calm then
 		cue(0, function()
 			Snap(size, { W = S, H = S })
-			Spring(card, { BackgroundTransparency = 0.03 }, Presets.Smooth)
+			Spring(card, { BackgroundTransparency = Extra.EaseClear(0.03) }, Presets.Smooth)
 			Spring(edge, { Transparency = 0 }, Presets.Smooth)
 			Spring(shade, { A = 0 }, Presets.Smooth)
 			Spring(aura, { A = 0 }, Presets.Smooth)
@@ -16524,7 +18186,7 @@ local function SplashScene(stage, gui, title, tagline, onDone, handoff, support,
 		cue(0.12, function()
 			boost = 1
 			Spring(size, { W = S }, Presets.Fast)
-			Spring(card, { BackgroundTransparency = 0.03 }, Presets.Smooth)
+			Spring(card, { BackgroundTransparency = Extra.EaseClear(0.03) }, Presets.Smooth)
 			Spring(edge, { Transparency = 0 }, Presets.Fast)
 		end)
 		cue(0.26, function()
@@ -16930,7 +18592,7 @@ local function OutroScene(stage, from, title, done, icon)
 	Closing[finish] = true
 
 	cue(0, function()
-		Spring(card, { BackgroundTransparency = 0.03 }, { 30, 1 })
+		Spring(card, { BackgroundTransparency = Extra.EaseClear(0.03) }, { 30, 1 })
 		Spring(edge, { Transparency = 0 }, Presets.Fast)
 	end)
 	cue(0.06, function()
@@ -17078,15 +18740,16 @@ function Extra.Clean(name)
 	return s
 end
 
-function Extra.Short(k)
+function Extra.Short(k, mods)
 	if typeof(k) ~= "EnumItem" then return "None" end
 	local n = k.Name
+	local with = mods and #mods > 0 and table.concat(mods, "+") .. "+" or ""
 	local map = {
 		LeftShift = "LShift", RightShift = "RShift", LeftControl = "LCtrl", RightControl = "RCtrl",
 		LeftAlt = "LAlt", RightAlt = "RAlt", Return = "Enter", Backquote = "`", Insert = "Ins", Delete = "Del",
 		PageUp = "PgUp", PageDown = "PgDn", CapsLock = "Caps", MouseButton1 = "LMB", MouseButton2 = "RMB", MouseButton3 = "MMB",
 	}
-	return map[n] or n
+	return with .. (map[n] or n)
 end
 
 function Extra.TabIcon(parent, tab, size, color)
@@ -17285,7 +18948,7 @@ function Extra.TopRun(win, c)
 		fits = Extra.HeadRoom(win, c)
 		win._titleMax = fits.Room
 		local spots = fits.Spots
-		if spots.Bell and not win._bell then Extra.Bell(win, c.Body, c.Width, c.Height, c.Button(-spots.Bell, "Hover", "bell")) end
+		if spots.Bell and not win._bell then Extra.Bell(win, c, c.Button(-spots.Bell, "Hover", "bell")) end
 		put(c.CloseBtn, spots.Close, quick)
 		put(c.MinBtn, spots.Minimize, quick)
 		if win._bell then
@@ -17376,7 +19039,8 @@ function Extra.Ago(at)
 	return math.floor(s / 86400) .. "d"
 end
 
-function Extra.Bell(win, body, W, H, btn, icon)
+function Extra.Bell(win, c, btn, icon)
+	local body = c.Body
 	local api = { Shown = false, Button = nil }
 	win._bell = api
 	btn.Name, api.Button = "Bell", btn
@@ -17398,7 +19062,7 @@ function Extra.Bell(win, body, W, H, btn, icon)
 	local dotFade = GroupFade({ dot })
 
 	local away = New("TextButton", { Name = "BellAway", Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 30, Parent = body })
-	local wide, most = math.min(310, W - 24), math.min(352, H - 74)
+	local wide = math.min(310, c.Width - 24)
 	local panel = New("Frame", {
 		Name = "BellPanel", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 44), Size = UDim2.fromOffset(wide, 150), Active = true, Visible = false, ZIndex = 31,
 		ClipsDescendants = true, Bind = { BackgroundColor3 = "Raised" }, Parent = body,
@@ -17483,8 +19147,15 @@ function Extra.Bell(win, body, W, H, btn, icon)
 		local h = inner.AbsoluteSize.Y / scale
 		if inner.AbsoluteSize.X < 1 then return end
 		list.CanvasSize = UDim2.fromOffset(0, math.ceil(h))
-		local tall = #Extra.Inbox.List == 0 and 150 or math.clamp(math.ceil(h) + 44, 96, most)
-		if panel.Size.Y.Offset ~= tall then Spring(panel, { Size = UDim2.fromOffset(wide, tall) }, Presets.Smooth) end
+		local tall = #Extra.Inbox.List == 0 and 150 or math.clamp(math.ceil(h) + 44, 96, math.max(math.min(352, c.Height - 74), 96))
+		local now = math.min(310, c.Width - 24)
+		if panel.Size.Y.Offset ~= tall or now ~= wide then
+			wide = now
+			Spring(panel, { Size = UDim2.fromOffset(wide, tall) }, Presets.Smooth)
+		end
+	end
+	function api.Fit()
+		if api.Shown then fit() end
 	end
 	inner:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(fit))
 	local function fill()
@@ -18229,6 +19900,8 @@ function Extra.Configs(tab, co)
 		local hex = Theme.Accent:Lerp(WHITE, 0.35):ToHex()
 		if not canSave then
 			foot.Text = Extra.Say("Configs need an executor with writefile and readfile.")
+		elseif Extra.Auto.On then
+			foot.Text = Extra.Say("What you change is saved by itself and comes back next time.")
 		elseif auto then
 			foot.Text = Extra.Say("{1} loads every time the script starts.", '<font color="#' .. hex .. '">' .. auto:gsub("&", "&amp;"):gsub("<", "&lt;") .. "</font>")
 		else
@@ -18271,6 +19944,20 @@ function Extra.Configs(tab, co)
 	end))
 	saveBtn.MouseButton1Click:Connect(Tap(Guard(save)))
 	refresh()
+	if co.AutoSave ~= false and Extra.AutoCan() then
+		local keep
+		keep = sec:AddToggle({
+			Name = co.AutoSaveText or "Remember my settings", Default = Extra.Auto.On, Track = false, Reset = false, _nyxOwn = true,
+			Tooltip = "Saves what you change and loads it again next time. No config needed.",
+			Callback = function(on) Library:SetAutoSave(on) end,
+		})
+		table.insert(Extra.Auto.Views, function()
+			if win.Destroyed or not card.Parent then return false end
+			keep:Set(Extra.Auto.On, true)
+			refresh()
+			return true
+		end)
+	end
 
 	if co.AutoLoad ~= false and not win._autoloaded then
 		win._autoloaded = true
@@ -18354,6 +20041,7 @@ function Extra.Binds(win, gui, ko)
 	Pad(card, 10, 8, 10, 10)
 	List(card, 6)
 	local fade = GroupFade({ card })
+	Extra.EaseVeil(card, 0.06, fade)
 
 	local head = New("Frame", { Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, LayoutOrder = 1, Parent = card })
 	local hic = DrawIcon(head, "keyboard", 14, Theme.Accent)
@@ -18484,7 +20172,7 @@ function Extra.Binds(win, gui, ko)
 		Pad(chip, 6, 0, 6, 0)
 		local chipLine = New("UIStroke", { Thickness = 1, Transparency = 0.45, Color = Theme.Stroke, Parent = chip })
 		local key = New("TextLabel", {
-			Text = Extra.Short(e.menu and win.ToggleKey or (e.Obj and e.Obj:Get())), FontFace = Fonts.Mono, TextSize = 10,
+			Text = e.menu and Extra.Short(win.ToggleKey, win._toggleMods) or Extra.Short(e.Obj and e.Obj:Get(), e.Obj and e.Obj._mods), FontFace = Fonts.Mono, TextSize = 10,
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), TextColor3 = Theme.SubText, Parent = chip,
 		})
 		Extra.Words(name, "Names", "Text", ko.TextColor, "Text")
@@ -18526,7 +20214,7 @@ function Extra.Binds(win, gui, ko)
 			return
 		end
 		if e and e.view and e.Obj and e.Obj:Get() ~= nil then
-			e.view.key.Text = Extra.Short(e.Obj:Get())
+			e.view.key.Text = Extra.Short(e.Obj:Get(), e.Obj._mods)
 			paint(e)
 			return
 		end
@@ -18734,6 +20422,7 @@ function Extra.Watermark(win, gui, wo, icon)
 	build(type(wo.Show) == "table" and wo.Show or { "FPS", "Ping", "Time" })
 
 	local fade = GroupFade({ bar })
+	Extra.EaseVeil(bar, 0.05, fade)
 	local function write()
 		for _, s in ipairs(segs) do
 			local ok, a, b = pcall(s.f.get)
@@ -18931,10 +20620,11 @@ function Extra.Watermark(win, gui, wo, icon)
 		Spring(fade, { A = 1 }, Presets.Fast)
 	end
 	if typeof(wo.Key) == "EnumItem" or type(wo.Key) == "string" then
-		local key = asKey(wo.Key)
+		local key, mods = Extra.Combo(wo.Key)
 		if key then
+			Extra.KeySet(api, key, mods)
 			win:_conn(UserInputService.InputBegan:Connect(Guard(function(input, processed)
-				if not live or Extra.KeyDown(input) ~= key or Extra.Taken(input, processed, win._shared) then return end
+				if not live or Extra.KeyDown(input) ~= key or not Extra.KeyFits(key, mods) or Extra.Taken(input, processed, win._shared) then return end
 				if not api:Toggle() then
 					local reason = why()
 					Library:Notify({ Title = "Watermark", Content = reason == "Upgrade to hide" and "Upgrade your plan to hide the watermark." or reason, Icon = "lock", Duration = 3 })
@@ -19186,6 +20876,7 @@ function Extra.Settings(tab, so)
 	if type(so) ~= "table" then so = { Name = so } end
 	local win = tab.Window
 	local sec = tab:AddSection({ Name = so.Name or "Settings", Icon = so.Icon or "sliders-horizontal", Side = so.Side })
+	sec._settings = true
 	local flags = so.Flags ~= false
 	local function flag(k) return flags and ("Nyx" .. k) or nil end
 	local out = { Section = sec, Folds = {} }
@@ -19255,6 +20946,37 @@ function Extra.Settings(tab, so)
 			picker._late = true
 			out.Accent = picker
 		end
+		local base = Extra.Base or { Name = Settings.Theme, Accent = Theme.Accent, Accent2 = Theme.Accent2, Word = now }
+		Extra.Base = base
+		local function off(a, b) return a:ToHex() ~= b:ToHex() end
+		local function show(word)
+			if out.Theme.Set then out.Theme:Set(word, true) end
+			if picker and picker.Set then picker:Set(Theme.Accent, true) end
+		end
+		local function start()
+			pending = nil
+			Library:SetTheme(base.Name)
+			if off(Theme.Accent, base.Accent) or off(Theme.Accent2, base.Accent2) then Library:SetTheme({ Accent = base.Accent, Accent2 = base.Accent2 }) end
+			show(base.Word)
+		end
+		function out.Theme._moved() return Settings.Theme ~= base.Name or off(Theme.Accent, base.Accent) end
+		out.Theme._back = start
+		if picker then
+			local function home()
+				local own = Library.Themes[Settings.Theme]
+				return Settings.Theme ~= base.Name and own and own.Accent or base.Accent
+			end
+			function picker._moved() return off(Theme.Accent, home()) end
+			function picker._back()
+				if Settings.Theme == base.Name then
+					start()
+					return
+				end
+				pending = nil
+				Library:SetTheme(Settings.Theme)
+				show(Settings.Theme)
+			end
+		end
 	end
 
 	if so.Language ~= false and Extra.Tongue.On and Extra.Tongue.Pick then
@@ -19267,12 +20989,12 @@ function Extra.Settings(tab, so)
 		local kb
 		kb = sec:AddKeybind({
 			Track = false,
-			Name = "Menu key", Default = win.ToggleKey, Flag = flag("MenuKey"),
+			Name = "Menu key", Default = Extra.KeyText(win.ToggleKey, win._toggleMods), Flag = flag("MenuKey"),
 			Changed = function(k)
-				if k then
-					win:SetToggleKey(k)
+				if k and kb then
+					win:SetToggleKey(kb.Combo)
 				elseif kb then
-					kb:Set(win.ToggleKey, true)
+					kb:Set(Extra.KeyText(win.ToggleKey, win._toggleMods), true)
 				end
 			end,
 		})
@@ -19329,7 +21051,7 @@ function Extra.Settings(tab, so)
 		end
 	end
 
-	local count = (so.Performance ~= false and 1 or 0) + (so.Motion ~= false and 1 or 0) + (so.Effects ~= false and 1 or 0)
+	local count = (so.Performance ~= false and 1 or 0) + (so.Motion ~= false and 1 or 0) + (so.Effects ~= false and 1 or 0) + (so.Roblox ~= false and Extra.Ease.Has and 1 or 0)
 	local tuning = so.Fold ~= false and count > 1
 	local box = tuning and fold("Performance", "gauge", so.Performance ~= false and Settings.Performance or nil) or sec
 	if so.Performance ~= false then
@@ -19337,12 +21059,7 @@ function Extra.Settings(tab, so)
 		if tuning then win._perf.Rows[#win._perf.Rows + 1] = { Set = function(_, v) box:SetText(v) end } end
 	end
 
-	if so.Motion ~= false then
-		out.Motion = box:AddToggle({
-			Name = "Reduce motion", Default = (Extra.Wish or Settings).ReduceMotion, Flag = flag("ReduceMotion"), _nyxOwn = true,
-			Callback = function(on) Library:Configure({ ReduceMotion = on }) end,
-		})
-	end
+	Extra.EaseRows(box, so, flag, out)
 
 	if so.Effects ~= false then
 		local base, any = {}, false
@@ -19360,6 +21077,31 @@ function Extra.Settings(tab, so)
 				local back = {}
 				for k, v in pairs(base) do back[k] = v or not any end
 				Library:Configure({ Effects = back })
+			end,
+		})
+	end
+
+	if so.Reset ~= false then
+		local armed = 0
+		local about = IS_TOUCH and "Hold a single row to reset only that one." or "Right-click a single row to reset only that one."
+		out.Reset = sec:AddButton({
+			Name = "Reset all settings", Icon = "rotate-ccw", Track = false, _nyxOwn = true, Tooltip = win._rowMenu ~= false and about or nil,
+			Callback = function()
+				if os.clock() - armed > 2.5 then
+					armed = os.clock()
+					out.Reset:SetName(IS_TOUCH and "Tap again to reset" or "Click again to reset")
+					Delay(2.6, function()
+						if armed ~= 0 and os.clock() - armed >= 2.5 and not out.Reset._gone then
+							armed = 0
+							out.Reset:SetName("Reset all settings")
+						end
+					end)
+					return
+				end
+				armed = 0
+				out.Reset:SetName("Reset all settings")
+				Library:ResetConfig({ Own = so.Reset ~= "Features" })
+				Library:Notify({ Title = "Settings reset", Content = "Everything is back to how it was at first.", Type = "success", Icon = "rotate-ccw", Duration = 4 })
 			end,
 		})
 	end
@@ -19685,6 +21427,7 @@ function Library:CreateWindow(o)
 	if ks then Extra.KeyEntries(ks) end
 	Extra.TongueSetup(o.Language)
 	local perf = Extra.PerfSetup(o.Performance)
+	Extra.AutoSetup(o.AutoSave)
 	local log = Extra.LogSetup(o.PlayerLog, ks)
 	if ks then Extra.TrialSetup(ks, log) end
 	if ks then Extra.KeySyncSetup(ks, log) end
@@ -19737,8 +21480,8 @@ function Library:CreateWindow(o)
 	local size = o.Size
 	if typeof(size) == "UDim2" then size = Vector2.new(size.X.Offset, size.Y.Offset) end
 	if typeof(size) ~= "Vector2" or size.X < 200 or size.Y < 200 then size = Vector2.new(720, 480) end
-	local toggleKey = asKey(o.ToggleKey)
-	if typeof(toggleKey) ~= "EnumItem" or toggleKey.Name == "MouseButton1" then toggleKey = Enum.KeyCode.RightShift end
+	local toggleKey, toggleMods = Extra.Combo(o.ToggleKey)
+	if typeof(toggleKey) ~= "EnumItem" or toggleKey.Name == "MouseButton1" then toggleKey, toggleMods = Enum.KeyCode.RightShift, {} end
 	local fabMode = o.ToggleButton or "Auto"
 	local fabAlways = fabMode == "Always" or (fabMode == "Auto" and Handheld())
 
@@ -19746,6 +21489,9 @@ function Library:CreateWindow(o)
 		Tabs = {}, Visible = false, Current = nil, _maid = {}, _spots = {}, _premium = {}, Title = title, ToggleKey = toggleKey,
 		_index = {}, _binds = {}, _overlays = {}, _planHooks = {}, _rewords = {}, _starts = {}, _loading = false,
 	}, WindowAPI)
+	win._toggleMods, win._combos, win._clash, win._keyModes, win._rowMenu = toggleMods, o.KeyCombos ~= false, o.KeyClash, o.KeyModes, o.RowMenu
+	win._hearing, win._heard, win._unhear, win._menu = false, nil, nil, nil
+	Extra.KeySet(win, toggleKey, toggleMods)
 	win.KeySystem = ks
 	win.KeyValid, win.KeyFree, win.KeyInfo = false, false, nil
 	if ks then
@@ -19790,38 +21536,16 @@ function Library:CreateWindow(o)
 		if s.X < 10 then s = camera and camera.ViewportSize or Vector2.new(1280, 720) end
 		return s
 	end
-	local hand = Handheld()
-	local fill = o.ScreenFill
-	if type(fill) == "number" then fill = { fill, fill } end
-	if type(fill) == "table" then
-		fill = { math.clamp(tonumber(fill.X or fill[1]) or 0.9, 0.3, 1), math.clamp(tonumber(fill.Y or fill[2] or fill[1]) or 0.9, 0.3, 1) }
-	else
-		fill = hand and { 0.8, 0.82 } or { 0.9, 0.9 }
-	end
-	win._fill = fill
-	local function room()
-		local s = screen()
-		return math.min(s.X * fill[1], s.X - 12), math.min(s.Y * fill[2], s.Y - 12)
-	end
-	local floor0 = hand and 0.75 or 0.85
-	local bx, by = room()
-	local W = math.floor(math.min(size.X, math.max(bx / floor0, 340)))
-	local H = math.floor(math.min(size.Y, math.max(by / floor0, 260)))
-	local mini, RAIL_W = Extra.Rail(o.Sidebar, W)
-	local PAGE_W = W - (RAIL_W + 34)
-	local single = (W - RAIL_W - 34) < 470
-	local compactHeader = W < 600
-	local function fit()
-		local rx, ry = room()
-		return math.min(1, rx / W, ry / H)
-	end
+	local dim = Extra.SizeSetup(o, size, Handheld(), screen)
+	win._fill, win._dim = dim.Fill, dim
+	local function fit() return dim.Fit() end
 
 	local root = New("Frame", {
-		Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, Visible = false, Parent = gui,
+		Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = dim.At(),
+		Size = UDim2.fromOffset(dim.W, dim.H), BackgroundTransparency = 1, Visible = false, Parent = gui,
 	})
 	local scale = New("UIScale", { Scale = fit(), Parent = root })
-	win._scale, win._fit = scale, fit
+	win._scale, win._fit = scale, dim.Base
 
 	local shadow = New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 5), Size = UDim2.new(1, 28, 1, 28),
@@ -19909,11 +21633,11 @@ function Library:CreateWindow(o)
 
 	local exName = Library.Executor.Name
 	local slideBadge = function() end
-	local keyBtn = ks and ks.Button ~= false and Extra.KeyButton(win, header, ks, not compactHeader, function(wide, quick) slideBadge(wide, quick) end) or nil
+	local keyBtn = ks and ks.Button ~= false and Extra.KeyButton(win, header, ks, not dim.Small, function(wide, quick) slideBadge(wide, quick) end) or nil
 	if keyBtn then keyBtn.Set(ks.Button) end
 	win._bars, win._barRows, win._introDone, win._subOff, win._canTime, win._keyButton = Extra.TopBar(o.TopBar, nil, o.Version), {}, false, false, false, keyBtn ~= nil
 	local top = {
-		Options = o, Width = W, Height = H, Header = header, Body = body, KeyBtn = keyBtn, Keys = ks, Plan = po, Button = nil, CloseBtn = nil, MinBtn = nil, Badge = nil, BadgeName = nil, BadgePad = nil,
+		Options = o, Width = dim.W, Height = dim.H, Header = header, Body = body, KeyBtn = keyBtn, Keys = ks, Plan = po, Button = nil, CloseBtn = nil, MinBtn = nil, Badge = nil, BadgeName = nil, BadgePad = nil,
 		TitleRow = nil, TitleLabel = nil, TitleCap = nil, Sub = nil, Tag = nil, TagText = nil, PlanPill = nil, PillFade = nil, Search = nil,
 	}
 	local fits
@@ -19925,7 +21649,7 @@ function Library:CreateWindow(o)
 	top.TitleRow = titleRow
 	List(titleRow, 8, true).VerticalAlignment = Enum.VerticalAlignment.Center
 	local titleLbl = New("TextLabel", {
-		Text = title, FontFace = Fonts.Heavy, TextSize = compactHeader and 16 or 18, TextXAlignment = Enum.TextXAlignment.Left,
+		Text = title, FontFace = Fonts.Heavy, TextSize = dim.Small and 16 or 18, TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 20),
 		LayoutOrder = 1, Parent = titleRow,
 	})
@@ -20080,26 +21804,27 @@ function Library:CreateWindow(o)
 	badge.MouseButton1Click:Connect(Tap(Guard(function() win:OpenExecutorInfo() end)))
 
 	local TAB_H, TAB_GAP = 36, 4
-	local TAB_TOP = mini and 12 or 34
 
 	local rail = New("Frame", {
-		Position = UDim2.fromOffset(12, 60), Size = UDim2.new(0, RAIL_W, 1, -72), BackgroundTransparency = 0.3,
+		Position = UDim2.fromOffset(12, 60), Size = UDim2.new(0, dim.Rail, 1, -72), BackgroundTransparency = 0.3,
 		Bind = { BackgroundColor3 = "Surface" }, Parent = body,
 	})
 	Corner(rail, 14)
 	Shade(rail, 0.25)
 	Rim(rail, 0.8, 0.95, 0)
-	Extra.Words(New("TextLabel", {
+	local names = {}
+	names[1] = New("TextLabel", {
 		Text = "NAVIGATION", FontFace = Fonts.Bold, TextSize = 10, Size = UDim2.new(1, -32, 0, 14), Position = UDim2.fromOffset(18, 12),
-		TextXAlignment = Enum.TextXAlignment.Left, Visible = not mini, Bind = { TextColor3 = "Muted" }, Parent = rail,
-	}), "Navigation", "Text")
+		TextXAlignment = Enum.TextXAlignment.Left, Visible = not dim.Mini, Bind = { TextColor3 = "Muted" }, Parent = rail,
+	})
+	Extra.Words(names[1], "Navigation", "Text")
 	local tabArea = New("ScrollingFrame", {
 		Size = UDim2.new(1, 0, 1, -70), BackgroundTransparency = 1, ScrollBarThickness = 0, CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, Parent = rail,
 	})
 
 	local pill = New("Frame", {
-		Visible = false, Position = UDim2.fromOffset(8, TAB_TOP), Size = UDim2.new(1, -16, 0, TAB_H),
+		Visible = false, Position = UDim2.fromOffset(8, dim.Top), Size = UDim2.new(1, -16, 0, TAB_H),
 		BackgroundColor3 = WHITE, BackgroundTransparency = 0.86, Parent = tabArea,
 	})
 	Corner(pill, 10)
@@ -20116,7 +21841,7 @@ function Library:CreateWindow(o)
 	Corner(notch, "full")
 	AccentGradient(notch, 90)
 
-	local pillP = Proxy({ Top = TAB_TOP, Bottom = TAB_TOP + TAB_H }, function(v)
+	local pillP = Proxy({ Top = dim.Top, Bottom = dim.Top + TAB_H }, function(v)
 		pill.Position = UDim2.fromOffset(8, v.Top)
 		pill.Size = UDim2.new(1, -16, 0, math.max(v.Bottom - v.Top, 8))
 	end)
@@ -20128,10 +21853,9 @@ function Library:CreateWindow(o)
 	Corner(chip, 12)
 	Shade(chip, 0.18)
 	Rim(chip, 0.8, 0.95, 0)
-	local AV = mini and 36 or 40
 	local avatarBack = New("Frame", {
-		Size = UDim2.fromOffset(AV, AV), AnchorPoint = Vector2.new(mini and 0.5 or 0, 0.5),
-		Position = mini and UDim2.fromScale(0.5, 0.5) or UDim2.new(0, 7, 0.5, 0), BackgroundColor3 = WHITE, Parent = chip,
+		Size = UDim2.fromOffset(dim.Mini and 36 or 40, dim.Mini and 36 or 40), AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = dim.Mini and UDim2.fromScale(0.5, 0.5) or UDim2.new(0, 27, 0.5, 0), BackgroundColor3 = WHITE, Parent = chip,
 	})
 	Corner(avatarBack, 11)
 	local backG = New("UIGradient", { Rotation = 90, Parent = avatarBack })
@@ -20152,21 +21876,21 @@ function Library:CreateWindow(o)
 	})
 	Corner(online, "full")
 	New("UIStroke", { Thickness = 2, Bind = { Color = "Element" }, Parent = online })
-	if not mini then
-		Extra.Words(New("TextLabel", {
-			Text = LocalPlayer and LocalPlayer.DisplayName or "Player", FontFace = Fonts.Bold, TextSize = 13,
-			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-			Size = UDim2.new(1, -62, 0, 16), Position = UDim2.fromOffset(AV + 16, 10), Parent = chip,
-		}), "Profile", "Text")
-		Extra.Words(New("TextLabel", {
-			Text = LocalPlayer and ("@" .. LocalPlayer.Name) or "", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -62, 0, 13), Position = UDim2.fromOffset(AV + 16, 28),
-			Bind = { TextColor3 = "SubText" }, Parent = chip,
-		}), "Profile", "Text", nil, "Text")
-	end
+	names[2] = New("TextLabel", {
+		Text = LocalPlayer and LocalPlayer.DisplayName or "Player", FontFace = Fonts.Bold, TextSize = 13, Visible = not dim.Mini,
+		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+		Size = UDim2.new(1, -62, 0, 16), Position = UDim2.fromOffset(56, 10), Parent = chip,
+	})
+	Extra.Words(names[2], "Profile", "Text")
+	names[3] = New("TextLabel", {
+		Text = LocalPlayer and ("@" .. LocalPlayer.Name) or "", TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Visible = not dim.Mini,
+		TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -62, 0, 13), Position = UDim2.fromOffset(56, 28),
+		Bind = { TextColor3 = "SubText" }, Parent = chip,
+	})
+	Extra.Words(names[3], "Profile", "Text", nil, "Text")
 
 	local content = New("Frame", {
-		Position = UDim2.fromOffset(RAIL_W + 22, 60), Size = UDim2.new(1, -(RAIL_W + 34), 1, -72), BackgroundTransparency = 0.3,
+		Position = UDim2.fromOffset(dim.Rail + 22, 60), Size = UDim2.new(1, -(dim.Rail + 34), 1, -72), BackgroundTransparency = 0.3,
 		Bind = { BackgroundColor3 = "Surface" }, Parent = body,
 	})
 	Corner(content, 14)
@@ -20219,6 +21943,7 @@ function Library:CreateWindow(o)
 		Text = "", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 46), AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = fabHiddenPos(), BackgroundTransparency = 0.04, ZIndex = 20, Bind = { BackgroundColor3 = "Background" }, Parent = gui,
 	})
+	Extra.EaseVeil(fab, 0.04)
 	Corner(fab, "full")
 	Shade(fab, 0.3)
 	local fabRim = New("UIStroke", { Thickness = 1.2, Color = WHITE, Transparency = 0.25, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = fab })
@@ -20320,6 +22045,34 @@ function Library:CreateWindow(o)
 
 	local clock, drift = 0, 0
 	local dragTarget = root.Position
+	local slim, short = dim.Mini, dim.Small
+	function dim.Lay(quick)
+		rail.Size = UDim2.new(0, dim.Rail, 1, -72)
+		content.Position, content.Size = UDim2.fromOffset(dim.Rail + 22, 60), UDim2.new(1, -(dim.Rail + 34), 1, -72)
+		if slim ~= dim.Mini then
+			slim = dim.Mini
+			local move, wide = quick and Snap or Spring, slim and 36 or 40
+			for _, label in ipairs(names) do Extra.FadeText(label, not slim, quick) end
+			move(avatarBack, { Size = UDim2.fromOffset(wide, wide), Position = slim and UDim2.fromScale(0.5, 0.5) or UDim2.new(0, 27, 0.5, 0) }, Presets.Smooth)
+			for _, tab in ipairs(win.Tabs) do tab._turn(quick) end
+			local cur = win.Current
+			if cur then move(pillP, { Top = cur.Y, Bottom = cur.Y + TAB_H }, Presets.Smooth) end
+		end
+		if short ~= dim.Small then
+			short = dim.Small
+			titleLbl.TextSize = short and 16 or 18
+			if keyBtn then keyBtn.Texts(not short) end
+		end
+		if top.Width ~= dim.W or top.Height ~= dim.H then
+			top.Width, top.Height = dim.W, dim.H
+			win._layTop(quick or not win._introDone)
+			if win._bell then win._bell.Fit() end
+		end
+		if win.Current then win.Current._flow(quick) end
+	end
+	Extra.Sizer(win, dim, {
+		Root = root, Screen = screen, Get = function() return dragTarget end, Put = function(at) dragTarget = at end,
+	})
 	local function ticker(dt)
 		clock = clock + dt
 		local c, fx, still = clock, Settings.Effects, Settings.ReduceMotion
@@ -20353,7 +22106,7 @@ function Library:CreateWindow(o)
 	end
 	function win._covers(p) return win.Visible and root.Visible and not win.Destroyed and inside(p, body) end
 	win:_conn(UserInputService.InputBegan:Connect(Guard(function(input)
-		if wdrag or not win.Visible or not IsPointer(input) then return end
+		if wdrag or not dim.Move or not win.Visible or not IsPointer(input) then return end
 		local p = input.Position
 		if not inside(p, body) then return end
 		local touch = input.UserInputType == Enum.UserInputType.Touch
@@ -20376,6 +22129,7 @@ function Library:CreateWindow(o)
 				return
 			end
 			d0.moved = true
+			dim.Free()
 		end
 		dragTarget = UDim2.new(d0.from.X.Scale, d0.from.X.Offset + d.X, d0.from.Y.Scale, d0.from.Y.Offset + d.Y)
 		Spring(root, { Position = dragTarget }, Presets.Drag)
@@ -20383,7 +22137,10 @@ function Library:CreateWindow(o)
 	win:_conn(UserInputService.InputEnded:Connect(Guard(function(i)
 		if not wdrag then return end
 		local mouseUp = i.UserInputType == Enum.UserInputType.MouseButton1 and wdrag.input.UserInputType == Enum.UserInputType.MouseButton1
-		if i == wdrag.input or mouseUp then wdrag = nil end
+		if i == wdrag.input or mouseUp then
+			if wdrag.moved then dim.Save(false) end
+			wdrag = nil
+		end
 	end)))
 
 	local sheenOn, hotSpot = false, nil
@@ -20443,6 +22200,10 @@ function Library:CreateWindow(o)
 		self.Visible = v
 		if not v and self._tip then self._tip.hide() end
 		if not v and self._bell then self._bell.Close() end
+		if self._menu then self._menu.Close() end
+		dim.Stop()
+		dim.Grip.Fade(v, v and Presets.Smooth or Presets.Snappy)
+		if not v and self._unhear then self._unhear() end
 		if self._onVisible then self._onVisible(v) end
 		if v and (Extra.Signs[gui].Hurt or Extra.Signs[gui].Seen < 0.4) then Extra.Owe(self, gui, root) end
 		if v then
@@ -20507,6 +22268,7 @@ function Library:CreateWindow(o)
 			dragTarget = UDim2.new(0.5, nx - s.X / 2, 0.5, ny - s.Y / 2)
 			if win.Visible then Spring(root, { Position = dragTarget }, Presets.Smooth) end
 		end
+		dim.Refit()
 		fabBack()
 	end)))
 	whole.Watch(win, fabBack)
@@ -20514,6 +22276,8 @@ function Library:CreateWindow(o)
 	function win:Destroy(quick)
 		if self.Destroyed then return end
 		self.Destroyed = true
+		Extra.AutoWrite()
+		dim.Write()
 		Extra.KeyStop(ks)
 		if o.OnClose then Spawn(o.OnClose) end
 		if self._log and self._log.Stats and self._log.Still and not self.Banned then Spawn(Extra.LogSend, self._log, true) end
@@ -20555,6 +22319,7 @@ function Library:CreateWindow(o)
 		Spring(shadowFade, { A = 1 }, pace)
 		if Extra.Signs[gui].Fade then Spring(Extra.Signs[gui].Fade, { A = 1 }, pace) end
 		Spring(rimStroke, { Transparency = 1 }, pace)
+		dim.Grip.Fade(false, pace)
 		Spring(cometStroke, { Transparency = 1 }, pace)
 		Spring(winFade, { A = 1 }, pace, function() root.Visible = false end)
 		Sealed[root], Sealed[fab] = true, true
@@ -20585,7 +22350,7 @@ function Library:CreateWindow(o)
 	minBtn.MouseButton1Click:Connect(Tap(Guard(function() win:SetVisible(false) end)))
 	local function reopenHint(mark)
 		mark = mark or tostring
-		local key = not IS_TOUCH and mark(Extra.KeyName(win.ToggleKey))
+		local key = not IS_TOUCH and mark(Extra.KeyName(win.ToggleKey, win._toggleMods))
 		local tap = fabAlways and mark(string.upper(o.ButtonText or title))
 		if key and tap then return Extra.Say("Press {1} or tap the {2} button to bring it back.", key, tap) end
 		if key then return Extra.Say("Press {1} to bring it back.", key) end
@@ -20616,7 +22381,7 @@ function Library:CreateWindow(o)
 	end)))
 	win:_conn(UserInputService.InputBegan:Connect(Guard(function(input, processed)
 		local key = Extra.KeyOf(input)
-		if key == nil or key ~= win.ToggleKey or win._keySet then return end
+		if key == nil or key ~= win.ToggleKey or win._keySet or Extra.Hearing(win) or not Extra.KeyFits(key, win._toggleMods) then return end
 		if not Extra.Taken(input, processed, win._shared) or Extra.Mouse[key.Name] and win._covers(input.Position) then win:Toggle() end
 	end)))
 
@@ -20676,7 +22441,9 @@ function Library:CreateWindow(o)
 			return
 		end
 		self.Current = tab
+		tab._flow(true)
 		if self._tip then self._tip.hide() end
+		if self._menu then self._menu.Close() end
 
 		local top, bottom = tab.Y, tab.Y + TAB_H
 		if instant or not old then
@@ -20714,9 +22481,9 @@ function Library:CreateWindow(o)
 		local idx = #self.Tabs + 1
 		local tab = {
 			Name = t.Name or "Tab", Description = t.Description, Index = idx, Window = self, Sections = {},
-			_lock = lockFrom(t, win), _out = Extra.OffOf(t.Name or "Tab"), _noPreview = t.Preview == false, TextColor = t.TextColor, DescriptionColor = t.DescriptionColor,
+			_fade = nil, _flow = nil, _turn = nil, _lock = lockFrom(t, win), _out = Extra.OffOf(t.Name or "Tab"), _noPreview = t.Preview == false, TextColor = t.TextColor, DescriptionColor = t.DescriptionColor,
 		}
-		tab.Y = TAB_TOP + (idx - 1) * (TAB_H + TAB_GAP)
+		tab.Y = dim.Top + (idx - 1) * (TAB_H + TAB_GAP)
 
 		local btn = New("TextButton", {
 			Text = "", Size = UDim2.new(1, -16, 0, TAB_H), Position = UDim2.fromOffset(-16, tab.Y),
@@ -20725,7 +22492,7 @@ function Library:CreateWindow(o)
 		local iconSpec = t.Icon
 		local iconHolder = New("Frame", {
 			Size = UDim2.fromOffset(18, 18), AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = mini and UDim2.fromScale(0.5, 0.5) or UDim2.new(0, 21, 0.5, 0), BackgroundTransparency = 1, ZIndex = 3, Parent = btn,
+			Position = dim.Mini and UDim2.fromScale(0.5, 0.5) or UDim2.new(0, 21, 0.5, 0), BackgroundTransparency = 1, ZIndex = 3, Parent = btn,
 		})
 		NonInteract(iconHolder)
 		local iconScale = New("UIScale", { Parent = iconHolder })
@@ -20751,7 +22518,7 @@ function Library:CreateWindow(o)
 		end
 		local iconColor = Proxy({ C = Theme.SubText }, function(v) paintIcon(v.C) end)
 		local lbl = New("TextLabel", {
-			Text = tab.Name, Size = UDim2.new(1, -46, 1, 0), Position = UDim2.fromOffset(40, 0), ZIndex = 3, Visible = not mini,
+			Text = tab.Name, Size = UDim2.new(1, -46, 1, 0), Position = UDim2.fromOffset(40, 0), ZIndex = 3, Visible = not dim.Mini,
 			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, TextColor3 = Theme.SubText,
 			TextTransparency = 1, Parent = btn,
 		})
@@ -20798,10 +22565,13 @@ function Library:CreateWindow(o)
 				Spring(iconColor, { C = Theme.SubText }, Presets.Gentle)
 			end
 		end)
-		local railLock = DrawIcon(btn, "lock", mini and 10 or 12, Theme.SubText)
-		local railBase = mini and UDim2.new(1, -4, 0, 4) or UDim2.new(1, -12, 0.5, 0)
-		railLock.Holder.AnchorPoint = mini and Vector2.new(1, 0) or Vector2.new(1, 0.5)
-		railLock.Holder.Position = railBase
+		local railLock = DrawIcon(btn, "lock", dim.Mini and 10 or 12, Theme.SubText)
+		local function lockSpot()
+			railLock.Holder.AnchorPoint = dim.Mini and Vector2.new(1, 0) or Vector2.new(1, 0.5)
+			Snap(railLock.Holder, { Position = dim.Mini and UDim2.new(1, -4, 0, 4) or UDim2.new(1, -12, 0.5, 0) })
+			return railLock.Holder.Position
+		end
+		lockSpot()
 		local railFade = GroupFade({ railLock.Holder })
 		railFade.A = 1
 		react(railLock.Holder, function()
@@ -20810,6 +22580,7 @@ function Library:CreateWindow(o)
 
 		btn.MouseButton1Click:Connect(Tap(Guard(function()
 			if tab._lock and tab._noPreview and win.Current ~= tab then
+				local railBase = lockSpot()
 				Snap(railLock.Holder, { Position = railBase + UDim2.fromOffset(5, 0) })
 				Spring(railLock.Holder, { Position = railBase }, SHAKE)
 				LockClicked(win, tab._lock)
@@ -20818,14 +22589,29 @@ function Library:CreateWindow(o)
 			win:SelectTab(tab)
 		end)))
 
+		local entered = false
 		tab._enter = function(delay)
 			Delay(delay or 0, function()
 				if not btn.Parent then return end
+				entered = true
 				Spring(btn, { Position = UDim2.fromOffset(8, tab.Y) }, Presets.Glide)
 				Spring(lbl, { TextTransparency = 0 }, Presets.Smooth)
 			end)
 		end
 		if introDone or win._railIn then tab._enter(introDone and 0 or 0.08) end
+		tab._turn = function(quick)
+			local move, slender = quick and Snap or Spring, dim.Mini
+			tab.Y = dim.Top + (idx - 1) * (TAB_H + TAB_GAP)
+			move(iconHolder, { Position = slender and UDim2.fromScale(0.5, 0.5) or UDim2.new(0, 21, 0.5, 0) }, Presets.Smooth)
+			move(btn, { Position = UDim2.fromOffset(entered and 8 or -16, tab.Y) }, Presets.Smooth)
+			if entered then
+				if not slender and not quick then Snap(lbl, { TextTransparency = 1 }) end
+				Extra.FadeText(lbl, not slender, quick)
+			else
+				lbl.Visible = not slender
+			end
+			lockSpot()
+		end
 
 		tab.Plain = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = pages })
 		local scroller = New("ScrollingFrame", {
@@ -20835,10 +22621,9 @@ function Library:CreateWindow(o)
 			Bind = { ScrollBarImageColor3 = "Accent" }, Parent = tab.Plain,
 		})
 		tab.Scroller = scroller
-		local PAD_L, PAD_R, PAD_T, PAD_B = single and 12 or 16, single and 12 or 18, 4, 16
-		local innerW = PAGE_W - PAD_L - PAD_R
+		local PAD_T, PAD_B, innerW = 4, 16, 100
 		local inner = New("Frame", {
-			Size = UDim2.fromOffset(innerW, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.fromOffset(PAD_L, PAD_T),
+			Size = UDim2.fromOffset(innerW, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.fromOffset(16, PAD_T),
 			BackgroundTransparency = 1, Parent = scroller,
 		})
 		local function syncCanvas()
@@ -20852,21 +22637,44 @@ function Library:CreateWindow(o)
 			Size = UDim2.fromOffset(innerW, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = inner,
 		})
 		List(cols, 12, true)
-		local function column(order, width)
+		local function column(order)
 			local c = New("Frame", {
-				Size = UDim2.fromOffset(width, 0), AutomaticSize = Enum.AutomaticSize.Y,
+				Size = UDim2.fromOffset(100, 0), AutomaticSize = Enum.AutomaticSize.Y,
 				BackgroundTransparency = 1, LayoutOrder = order, Parent = cols,
 			})
 			List(c, 12)
 			return c
 		end
-		if single then
-			tab.Columns = { Left = column(1, innerW) }
-		else
-			local colW = math.floor((innerW - 12) / 2)
-			tab.Columns = { Left = column(1, colW), Right = column(2, innerW - 12 - colW) }
-		end
+		tab.Columns = { Left = column(1), Right = column(2) }
 		tab._flip = 0
+		local page, one = nil, dim.Single
+		tab._flow = function(quick)
+			if page == dim.Page() and one == dim.Single then return end
+			page = dim.Page()
+			local turned = one ~= dim.Single
+			one = dim.Single
+			local left, right = one and 12 or 16, one and 12 or 18
+			innerW = page - left - right
+			local half = one and innerW or math.floor((innerW - 12) / 2)
+			inner.Size, inner.Position = UDim2.fromOffset(innerW, 0), UDim2.fromOffset(left, PAD_T)
+			cols.Size = UDim2.fromOffset(innerW, 0)
+			tab.Columns.Left.Size, tab.Columns.Right.Size = UDim2.fromOffset(half, 0), UDim2.fromOffset(one and 0 or innerW - 12 - half, 0)
+			tab.Columns.Right.Visible = not one
+			for _, sec in ipairs(tab.Sections) do
+				if turned then sec.Card.Parent = tab.Columns[one and "Left" or sec._side] end
+				local rooms = sec._rooms or {}
+				for i = #rooms, 1, -1 do
+					if rooms[i][1].Parent then rooms[i][2]() else table.remove(rooms, i) end
+				end
+			end
+			syncCanvas()
+			if turned and not quick and win.Current == tab then
+				Snap(tab._fade, { A = 0 })
+				Snap(tab._fade, { A = 0.7 })
+				Spring(tab._fade, { A = 0 }, Presets.Smooth)
+			end
+		end
+		tab._flow(true)
 
 		local banner = New("Frame", {
 			Size = UDim2.new(1, 0, 0, 58), Visible = false, Bind = { BackgroundColor3 = "Raised" }, Parent = inner,
@@ -20968,16 +22776,14 @@ function Library:CreateWindow(o)
 		function tab:AddSection(so)
 			if type(so) == "string" then so = { Name = so } end
 			local side = so.Side
-			if single then
-				side = "Left"
-			elseif side ~= "Left" and side ~= "Right" then
+			if side ~= "Left" and side ~= "Right" then
 				self._flip = self._flip + 1
 				side = (self._flip % 2 == 1) and "Left" or "Right"
 			end
 
 			local card = New("Frame", {
 				Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 0.12,
-				LayoutOrder = #self.Sections + 1, Bind = { BackgroundColor3 = "Raised" }, Parent = self.Columns[side],
+				LayoutOrder = #self.Sections + 1, Bind = { BackgroundColor3 = "Raised" }, Parent = self.Columns[one and "Left" or side],
 			})
 			Corner(card, 12)
 			Shade(card, 0.2)
@@ -21029,7 +22835,7 @@ function Library:CreateWindow(o)
 
 			local section = setmetatable({
 				Name = so.Name or "Section", Card = card, Window = win, Tab = self, _order = 0, _items = {},
-				_heat = heat, _spot = spot,
+				_heat = heat, _spot = spot, _side = side, _rooms = {},
 			}, SectionAPI)
 			self.Sections[#self.Sections + 1] = section
 			function section:SetTextColor(color)
@@ -21100,7 +22906,8 @@ function Library:CreateWindow(o)
 	end
 	function win:SetSearch(on) self._search.set(on) end
 	function win:SetToggleKey(key)
-		key = asKey(key)
+		local mods
+		key, mods = Extra.Combo(key)
 		if typeof(key) ~= "EnumItem" then
 			Report("SetToggleKey", "'" .. tostring(key) .. "' isn't a key")
 			return false
@@ -21109,7 +22916,8 @@ function Library:CreateWindow(o)
 			Report("SetToggleKey", "The left mouse button can't open the menu, because every click would close it again")
 			return false
 		end
-		self.ToggleKey = key
+		self.ToggleKey, self._toggleMods = key, mods
+		Extra.KeySet(self, key, mods)
 		self._keySet = true
 		Delay(0, function() self._keySet = nil end)
 		if self._bindPing then self._bindPing() end
@@ -21177,7 +22985,7 @@ function Library:CreateWindow(o)
 		end
 		if o.Hint ~= false then
 			Delay(1.1, function()
-				WelcomeToast(title, Extra.KeyName(win.ToggleKey), string.upper(o.ButtonText or title), o.Icon)
+				WelcomeToast(title, Extra.KeyName(win.ToggleKey, win._toggleMods), string.upper(o.ButtonText or title), o.Icon)
 			end)
 		end
 		local missing = {}
@@ -21217,6 +23025,7 @@ function Library:CreateWindow(o)
 	end
 
 	local gatePanel, modal
+	Extra.RowMenus(win, pages, function() return modal ~= nil or gatePanel ~= nil end)
 	local function openModal(kind, build, sticky)
 		if win.Destroyed or gatePanel then return end
 		if modal then
@@ -21497,7 +23306,7 @@ function Library:CreateWindow(o)
 		if not log or self.Destroyed then return false end
 		if self.Banned then return true end
 		self.Banned, self._blocked = true, true
-		Extra.StopAll(log, title, fill)
+		Extra.StopAll(log, title, dim.Fill)
 		return true
 	end
 	function win:Track(name, more)
@@ -21756,7 +23565,7 @@ function Library:CreateWindow(o)
 		if ks.ResetOnForget ~= false then
 			for _, e in ipairs(items) do
 				if e._off then e:_off() end
-				if RESETS[e.Type] and not e:IsLocked() and not sameValue(e:Get(), e._default) then e:Set(e._default) end
+				if Extra.Forgets[e.Type] and e.Reset then e:Reset() end
 			end
 		end
 		for _, item in ipairs(self._premium) do
@@ -21897,7 +23706,7 @@ function Library:CreateWindow(o)
 		end
 		local f, s = fit(), screen()
 		return {
-			Size = Vector2.new(W * f, H * f),
+			Size = Vector2.new(dim.W * f, dim.H * f),
 			Corner = math.floor(16 * Settings.Roundness + 0.5) * f,
 			Center = Vector2.new(s.X * dragTarget.X.Scale + dragTarget.X.Offset, s.Y * dragTarget.Y.Scale + dragTarget.Y.Offset),
 		}
@@ -21961,6 +23770,8 @@ function Library:_snapshot()
 	if out.NyxBase then out.NyxBase = Settings.Theme end
 	for flag, opt in pairs(self.Options) do
 		if out[flag] == nil and (opt.Type == "Keybind" or opt.Type == "Dropdown") then out[flag] = { __n = true } end
+		if opt._load then out[flag] = opt:_raw() end
+		if opt._keeps then out[flag] = opt._keeps() end
 		if opt._held ~= nil then out[flag] = opt._held.Raw end
 	end
 	for flag, raw in pairs(Extra.Kept) do out[flag] = raw end
@@ -22069,6 +23880,8 @@ function Extra.ApplyConfig(data)
 					opt._held = { Raw = value, Value = v, Run = nil }
 				elseif opt.Type == "Toggle" and opt._told == v and opt:Get() == v then
 					opt._held = nil
+				elseif opt._load then
+					Extra.Fill(Extra.Loaded(opt, value), function() opt:_load(value) end)
 				elseif v ~= nil or opt:Get() ~= nil then
 					Extra.Fill(Extra.Loaded(opt, value), function() opt:Set(v) end)
 				end
@@ -22178,7 +23991,160 @@ function Library:SetAutoload(name)
 	if not writefile then return false, "writefile unavailable" end
 	Extra.MakeFolder()
 	local ok, err = pcall(writefile, path, Extra.Clean(name))
+	if ok and Extra.Auto.On then self:SetAutoSave(false) end
 	return ok, not ok and tostring(err) or nil
+end
+
+Extra.Auto = { On = false, Want = false, Set = false, Ready = false, Data = nil, Last = nil, Wait = 1, Since = nil, Touched = 0, Queue = {}, Running = false, Writing = false, Views = {} }
+
+function Extra.AutoCan() return type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function" end
+function Extra.AutoFile(name, text)
+	local path = Library.ConfigFolder .. "/" .. name .. ".txt"
+	if text == nil then
+		local ok, got = pcall(function() return isfile(path) and readfile(path) or nil end)
+		return ok and type(got) == "string" and got ~= "" and got or nil
+	end
+	if text == false then
+		pcall(function() if delfile and isfile(path) then delfile(path) end end)
+		return nil
+	end
+	Extra.MakeFolder()
+	return pcall(writefile, path, text)
+end
+
+function Extra.AutoLook()
+	local A = Extra.Auto
+	local pick = Extra.AutoCan() and Extra.AutoFile("remember") or nil
+	pick = pick and pick:match("%a+") or nil
+	local on = false
+	if Extra.AutoCan() then
+		if pick then on = pick == "on" else on = A.Want and Library:GetAutoload() == nil end
+	end
+	return on
+end
+
+function Extra.AutoSetup(v)
+	local A = Extra.Auto
+	local o = type(v) == "table" and v or { Default = v }
+	if v ~= nil then
+		A.Want = o.Default ~= false
+		A.Wait = math.clamp(tonumber(o.Delay) or 1, 0.2, 60)
+	end
+	if A.Set then return end
+	A.Set, A.On = true, Extra.AutoLook()
+end
+
+function Extra.AutoRaw(flag, opt)
+	if opt._held ~= nil then return opt._held.Raw end
+	if opt._raw then return opt:_raw() end
+	if opt._keeps then return opt._keeps() end
+	local v = Library.Flags[flag]
+	if v == nil then return { __n = true } end
+	return Library:_raw(v)
+end
+
+function Extra.AutoWrite()
+	local A = Extra.Auto
+	A.Since = nil
+	if not A.On or not A.Ready then return false end
+	local data = A.Data or {}
+	for flag, raw in pairs(Library:_snapshot()) do
+		local opt = Library.Options[flag]
+		local o = opt and opt._spec or nil
+		if o and o.AutoSave == false then data[flag] = nil elseif opt or Extra.Kept[flag] == nil or data[flag] == nil then data[flag] = raw end
+	end
+	A.Data = data
+	local ok, text = pcall(function() return HttpService:JSONEncode(data) end)
+	if not ok or text == A.Last then return ok end
+	A.Last = text
+	return Extra.AutoFile("autosave", text)
+end
+
+function Extra.AutoDue()
+	local A = Extra.Auto
+	if not A.On or not A.Ready then return end
+	A.Touched = os.clock()
+	if A.Writing then return end
+	A.Writing, A.Since = true, os.clock()
+	Spawn(function()
+		while A.Since and os.clock() - A.Touched < A.Wait and os.clock() - A.Since < A.Wait + 9 do task.wait(0.1) end
+		A.Writing = false
+		if A.Since then Extra.AutoWrite() end
+	end)
+end
+
+function Extra.AutoKeep(flag, obj)
+	local A = Extra.Auto
+	if not A.On or not A.Ready or flag == nil or Library.Options[flag] ~= obj then return end
+	if obj._spec and obj._spec.AutoSave == false then return end
+	A.Data[flag] = Extra.AutoRaw(flag, obj)
+end
+
+function Extra.AutoAdd(flag, win)
+	local A = Extra.Auto
+	if not A.On then return end
+	A.Queue[flag] = true
+	if win and not A.Ready then win._loading = true end
+	if A.Running then return end
+	A.Running = true
+	Delay(0.2, function()
+		while Extra.AutoHeld() do task.wait(0.1) end
+		A.Running = false
+		local list, part, n = A.Queue, {}, 0
+		A.Queue = {}
+		local function done()
+			for _, w in ipairs(Library.Windows) do w._loading = false end
+		end
+		if not A.On or #Library.Windows == 0 then
+			done()
+			return
+		end
+		if not A.Ready then
+			local text = Extra.AutoFile("autosave")
+			local ok, got = pcall(function() return text and HttpService:JSONDecode(text) or {} end)
+			A.Data, A.Last = ok and type(got) == "table" and got or {}, text
+		end
+		for f in pairs(list) do
+			local opt = Library.Options[f]
+			if opt and A.Data[f] ~= nil and not (opt._spec and opt._spec.AutoSave == false) then part[f], n = A.Data[f], n + 1 end
+		end
+		if n > 0 then Extra.ApplyConfig(part) end
+		A.Ready = true
+		done()
+	end)
+end
+
+function Extra.AutoHeld()
+	for _, w in ipairs(Library.Windows) do
+		if not w.Destroyed and (w._gated or w._blocked or w._barred or w._choosing) then return true end
+	end
+	return false
+end
+
+function Extra.AutoShow()
+	for i = #Extra.Auto.Views, 1, -1 do
+		if Extra.Auto.Views[i]() == false then table.remove(Extra.Auto.Views, i) end
+	end
+end
+
+function Library:GetAutoSave() return Extra.Auto.On end
+function Library:SetAutoSave(on)
+	local A = Extra.Auto
+	on = on == true
+	if on and not Extra.AutoCan() then return false, "writefile unavailable" end
+	if on == A.On then return true end
+	A.On, A.Set = on, true
+	Extra.AutoFile("remember", on and "on" or "off")
+	if on then
+		A.Data, A.Last, A.Ready = {}, nil, true
+		if self:GetAutoload() then self:SetAutoload(nil) end
+		Extra.AutoWrite()
+	else
+		A.Ready, A.Since = false, nil
+		Extra.AutoFile("autosave", false)
+	end
+	Extra.AutoShow()
+	return true
 end
 
 function Extra.Overlays()
@@ -22991,7 +24957,7 @@ function Extra.Overlays()
 			padX = math.floor((tonumber(px) or d.padX or 11) * k + 0.5)
 			padY = math.floor((tonumber(py) or d.padY or 7) * k + 0.5)
 			corner.CornerRadius = UDim.new(0, math.floor((tonumber(o.Corner) or 10 * Settings.Roundness) * k + 0.5))
-			card.BackgroundTransparency = o.Background == false and 1 or math.clamp(tonumber(o.Transparency) or 0.08, 0, 1)
+			Extra.EaseVeil(card, o.Background == false and 1 or math.clamp(tonumber(o.Transparency) or 0.08, 0, 1), fade)
 			tone.Rotation = tonumber(o.GradientRotation) or 90
 			lineTone.Rotation = tonumber(o.GradientRotation) or 90
 			line.Enabled = o.Outline ~= false and not (o.Background == false and o.Outline == nil)
@@ -23686,7 +25652,8 @@ function Extra.Overlays()
 		function lay.look(cam, view, lens)
 			local part = gui.Adornee
 			if not lay.mode or not b.Shown or b.Destroyed or not part then return false end
-			local p = cam:WorldToViewportPoint(part.Position + gui.StudsOffsetWorldSpace)
+			local spot = part:IsA("Attachment") and part.WorldPosition or part.Position
+			local p = cam:WorldToViewportPoint(spot + gui.StudsOffsetWorldSpace)
 			if p.Z < 0.5 then return false end
 			local k = lens / p.Z
 			local w, h = c.W * zoom.Scale, c.H * zoom.Scale
@@ -25890,11 +27857,11 @@ function Extra.Overlays()
 		end
 
 		local function keyOf(k)
-			if k == nil or k == false then return nil end
-			local code = asKey(k)
-			if typeof(code) == "EnumItem" then return code end
-			Report("ActionBar", "Key \"" .. tostring(k) .. "\" isn't a key name. Use one from Enum.KeyCode, like \"F\", or \"RightClick\"")
-			return nil
+			if k == nil or k == false then return nil, {} end
+			local code, mods = Extra.Combo(k)
+			if typeof(code) == "EnumItem" then return code, mods end
+			Report("ActionBar", "Key \"" .. tostring(k) .. "\" isn't a key name. Use one from Enum.KeyCode, like \"F\" or \"Ctrl+F\", or \"RightClick\"")
+			return nil, {}
 		end
 
 		local function lockOf(opt)
@@ -26183,6 +28150,7 @@ function Extra.Overlays()
 				for i = #touches, 1, -1 do if touches[i].item == item then table.remove(touches, i) end end
 				if item.held then release(item) end
 				item.gone = true
+				Extra.Combos[item] = nil
 				if item.option and Library.Options[item.flag] == item.option then Library.Options[item.flag] = nil end
 				item.option = nil
 			end
@@ -26203,6 +28171,7 @@ function Extra.Overlays()
 				item.option, item.flag = opt, spec.Flag
 				Library.Options[spec.Flag] = opt
 				Library.Flags[spec.Flag] = item.on
+				Extra.AutoAdd(spec.Flag, nil)
 				if Library._flagged then Library._flagged() end
 			end
 
@@ -26211,7 +28180,8 @@ function Extra.Overlays()
 			end
 
 			local function settle(item, rebuild)
-				item.key = keyOf(item.spec.Key)
+				item.key, item.mods = keyOf(item.spec.Key)
+				Extra.KeySet(item, item.key, item.mods)
 				if item.held and not item.spec.Hold then release(item) end
 				saveSwitch(item)
 				if rebuild then b._rebuild() else b._step(true) end
@@ -26222,9 +28192,11 @@ function Extra.Overlays()
 				if spec.Text == nil then spec.Text = spec.Name end
 				local item = {
 					raw = raw, spec = spec, line = spec.Line ~= nil and spec.Line ~= false, on = spec.Toggle == true and spec.Default == true, held = false, holders = {},
-					toggled = false, call = nil, ends = 0, total = 0, view = nil, over = false, seen = false, gone = false, option = nil, flag = nil, key = keyOf(spec.Key),
+					toggled = false, call = nil, ends = 0, total = 0, view = nil, over = false, seen = false, gone = false, option = nil, flag = nil, key = nil, mods = nil,
 					text = "", lit = false, wide = 0, handle = nil, down = false, dipped = -1, later = false,
 				}
+				item.key, item.mods = keyOf(spec.Key)
+				Extra.KeySet(item, item.key, item.mods)
 				local h = { Type = "ActionButton", Options = spec }
 				function h:Set(changes)
 					if item.gone or type(changes) ~= "table" then return end
@@ -26270,7 +28242,9 @@ function Extra.Overlays()
 				if fresh.Text == nil then fresh.Text = fresh.Name end
 				for key in pairs(copyOf(item.spec)) do item.spec[key] = nil end
 				for key, v in pairs(fresh) do item.spec[key] = v end
-				item.raw, item.key = raw, keyOf(fresh.Key)
+				item.raw = raw
+				item.key, item.mods = keyOf(fresh.Key)
+				Extra.KeySet(item, item.key, item.mods)
 				item.line = fresh.Line ~= nil and fresh.Line ~= false
 				if item.held and not fresh.Hold then release(item) end
 				saveSwitch(item)
@@ -26401,7 +28375,7 @@ function Extra.Overlays()
 				v.lockIcon.Holder.Position = UDim2.fromScale(0.5, 0.5)
 				if item.key and not touch and spec.KeyLabel ~= false and o.KeyLabels ~= false then
 					v.cap = New("TextLabel", {
-						Name = "Key", Text = DIGITS[item.key.Name] or Extra.Short(item.key), FontFace = Fonts.Bold, TextSize = math.max(math.floor(9 * k + 0.5), 4), ZIndex = 6,
+						Name = "Key", Text = DIGITS[item.key.Name] and #item.mods == 0 and DIGITS[item.key.Name] or Extra.Short(item.key, item.mods), FontFace = Fonts.Bold, TextSize = math.max(math.floor(9 * k + 0.5), 4), ZIndex = 6,
 						TextXAlignment = radius >= math.floor(S / 2) and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = v.cell,
 					})
 				end
@@ -26875,7 +28849,7 @@ function Extra.Overlays()
 				local key = b.Shown and Extra.KeyDown(input) or nil
 				if not key or UserInputService:GetFocusedTextBox() or Extra.Taken(input, processed, o.Shared) then return end
 				for _, item in ipairs(copyOf(items)) do
-					if item.key == key and item.seen and not item.gone then
+					if item.key == key and item.seen and not item.gone and Extra.KeyFits(key, item.mods) then
 						if item.spec.Hold then hold(item, key) else press(item) end
 					end
 				end
@@ -26928,6 +28902,13 @@ function Extra.Overlays()
 				for _, item in ipairs(items) do
 					if item.on and not item.gone and item.spec.Toggle == true then Extra.Mark(item.spec, "On") end
 				end
+			end
+			b._keys = function()
+				local out = {}
+				for _, item in ipairs(items) do
+					if item.key and not item.gone then out[#out + 1] = { Key = item.key, Mods = item.mods, Name = item.spec.Text or item.spec.Id or "ActionBar" } end
+				end
+				return out
 			end
 			b._offs = function()
 				for _, item in ipairs(items) do
@@ -27025,6 +29006,13 @@ function Extra.Overlays()
 			if b._see then b._see() end
 		end
 	end
+	function Extra.BarKeys()
+		local out = {}
+		for b in pairs(boards) do
+			for _, k in ipairs(b._keys and b._keys() or {}) do out[#out + 1] = k end
+		end
+		return out
+	end
 	function Extra.OffBars()
 		for b in pairs(boards) do
 			if b._offs then b._offs() end
@@ -27051,6 +29039,7 @@ function Library:Unload()
 	for f in pairs(Closing) do pcall(f) end
 	Extra.DropToasts()
 	for _, c in ipairs(pressConns) do pcall(function() c:Disconnect() end) end
+	for _, c in ipairs(Extra.Ease.Links) do pcall(function() c:Disconnect() end) end
 	Delay(0.7, function() heartbeat:Disconnect() end)
 	local env = (getgenv and getgenv()) or _G
 	if env.__NYX_UI == self then env.__NYX_UI = nil end
@@ -27192,13 +29181,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.56",
+		Version = "2.57",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Keys you turn off or delete lock the menu while people play",
-			"So does moving a key from premium to standard, or back up",
-			"Banned people see the reason that was typed for them",
+			"Drag the corner of the window to make it bigger or smaller",
+			"Keys like Ctrl+F, and right-click a row to put it back",
+			"Remember my settings, under Settings, without making a config",
 		},
 	},
 })
@@ -27245,6 +29234,11 @@ Aim:AddKeybind({
 Aim:AddKeybind({
 	Name = "Triggerbot", Default = Enum.KeyCode.T, Mode = "Toggle", Flag = "TriggerKey",
 	Callback = function(on) print("Triggerbot:", on) end,
+})
+Aim:AddKeybind({
+	Name = "Reload", Default = "Ctrl+F", Flag = "ReloadKey",
+	Description = "Hold Ctrl and press F.",
+	Callback = function() Nyx:Notify({ Title = "Reloaded", Content = "You pressed Ctrl + F.", Icon = "keyboard", Duration = 3 }) end,
 })
 Aim:AddToggle({
 	Name = "Silent aim", Premium = true, Flag = "SilentAim",
@@ -27332,6 +29326,28 @@ Misc:AddButton({
 		end
 		Job:SetText("Fake job (done)")
 		running = false
+	end,
+})
+
+local Typing = Main:AddSection({ Name = "Text boxes", Icon = "text-cursor-input", Side = "Left" })
+Typing:AddTextbox({
+	Name = "Message", Lines = 2, MaxLength = 120, Placeholder = "Enter starts a new line", Flag = "Message",
+	Callback = function(text) print("Message:", text) end,
+})
+Typing:AddTextbox({
+	Name = "Username", Placeholder = "Try a space", Pattern = "^[%w_]*$", Error = "Only letters, numbers and _", Flag = "Username",
+	Description = "It checks what you type.",
+	Callback = function(text) print("Username:", text) end,
+})
+local Speed = Typing:AddSlider({ Name = "Speed", Icon = "gauge", Min = 0, Max = 100, Default = 40, Flag = "Speed" })
+local Limit
+Limit = Typing:AddButton({
+	Name = "Go up to 500", Icon = "sliders-horizontal",
+	Description = "Changes the slider while the script runs.",
+	Callback = function()
+		local _, max = Speed:GetRange()
+		Speed:SetMax(max == 100 and 500 or 100)
+		Limit:SetText(max == 100 and "Back to 100" or "Go up to 500")
 	end,
 })
 

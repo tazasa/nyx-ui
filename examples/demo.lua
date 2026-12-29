@@ -59,13 +59,13 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.56",
+		Version = "2.57",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Keys you turn off or delete lock the menu while people play",
-			"So does moving a key from premium to standard, or back up",
-			"Banned people see the reason that was typed for them",
+			"Drag the corner of the window to make it bigger or smaller",
+			"Keys like Ctrl+F, and right-click a row to put it back",
+			"Remember my settings, under Settings, without making a config",
 		},
 	},
 })
@@ -112,6 +112,11 @@ Aim:AddKeybind({
 Aim:AddKeybind({
 	Name = "Triggerbot", Default = Enum.KeyCode.T, Mode = "Toggle", Flag = "TriggerKey",
 	Callback = function(on) print("Triggerbot:", on) end,
+})
+Aim:AddKeybind({
+	Name = "Reload", Default = "Ctrl+F", Flag = "ReloadKey",
+	Description = "Hold Ctrl and press F.",
+	Callback = function() Nyx:Notify({ Title = "Reloaded", Content = "You pressed Ctrl + F.", Icon = "keyboard", Duration = 3 }) end,
 })
 Aim:AddToggle({
 	Name = "Silent aim", Premium = true, Flag = "SilentAim",
@@ -199,6 +204,28 @@ Misc:AddButton({
 		end
 		Job:SetText("Fake job (done)")
 		running = false
+	end,
+})
+
+local Typing = Main:AddSection({ Name = "Text boxes", Icon = "text-cursor-input", Side = "Left" })
+Typing:AddTextbox({
+	Name = "Message", Lines = 2, MaxLength = 120, Placeholder = "Enter starts a new line", Flag = "Message",
+	Callback = function(text) print("Message:", text) end,
+})
+Typing:AddTextbox({
+	Name = "Username", Placeholder = "Try a space", Pattern = "^[%w_]*$", Error = "Only letters, numbers and _", Flag = "Username",
+	Description = "It checks what you type.",
+	Callback = function(text) print("Username:", text) end,
+})
+local Speed = Typing:AddSlider({ Name = "Speed", Icon = "gauge", Min = 0, Max = 100, Default = 40, Flag = "Speed" })
+local Limit
+Limit = Typing:AddButton({
+	Name = "Go up to 500", Icon = "sliders-horizontal",
+	Description = "Changes the slider while the script runs.",
+	Callback = function()
+		local _, max = Speed:GetRange()
+		Speed:SetMax(max == 100 and 500 or 100)
+		Limit:SetText(max == 100 and "Back to 100" or "Go up to 500")
 	end,
 })
 

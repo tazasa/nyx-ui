@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.56.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.57.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -14,13 +14,18 @@ Version 2.56.0. This file lists every option, method and field the library has, 
 | Add buttons, toggles, sliders and more | [Elements](#elements) |
 | Let people type a slider's number | [Slider](#slider) |
 | Show words like "Perfect" on a slider instead of a number | [Named steps](#named-steps) |
-| Put a line of explanation under a slider | [Descriptions](#descriptions-on-sliders) |
+| Put a line of explanation under a name | [Descriptions and icons](#descriptions-and-icons) |
+| Check what people type in a text box | [Checking what people type](#checking-what-people-type) |
+| Use keys like Ctrl+F | [Key combos](#key-combos) |
 | Show a setting only when a toggle is on | [Show and hide elements](#show-and-hide-elements) |
 | Show a graph, a gauge or live stats | [Graph](#graph), [Ring](#ring), [Stat tiles](#stat-tiles), [Chart](#chart) |
 | Get a finished start page in one line | [Dashboard page](#dashboard-page) |
 | Put a picture in the menu | [Image](#image) |
 | Change the search box and the bell at the top | [Top bar](#top-bar) |
 | Save people's settings | [Flags](#flags), then [Config manager](#config-manager) |
+| Remember people's settings by itself | [Remembering settings](#remembering-settings) |
+| Put settings back to normal | [Back to normal](#back-to-normal) |
+| Change the window's size, or where it opens | [Size and place of the window](#size-and-place-of-the-window) |
 | Let people send each other their settings | [Sharing configs](#sharing-configs) |
 | Show the menu in the player's language | [Languages](#languages) |
 | Change the colors, font or animations | [Themes](#themes), [Nyx:Configure](#nyxconfigure) |
@@ -62,16 +67,19 @@ Version 2.56.0. This file lists every option, method and field the library has, 
 
 **Building the menu**
 - [Window](#window): [options](#window-options), [methods](#window-methods), [fields](#window-fields)
+- [Size and place of the window](#size-and-place-of-the-window)
 - [Tabs](#tabs)
 - [Sections](#sections)
 - [Elements](#elements): [the rules every element follows](#rules-every-element-follows), [when callbacks run](#when-callbacks-run)
   - [Button](#button), [Toggle](#toggle), [Slider](#slider), [Range slider](#range-slider), [Dropdown](#dropdown), [Player dropdown](#player-dropdown), [Textbox](#textbox), [Keybind](#keybind), [Color picker](#color-picker), [Icon picker](#icon-picker), [Label](#label), [Paragraph](#paragraph), [Progress bar](#progress-bar), [Divider](#divider)
+  - [Descriptions and icons](#descriptions-and-icons), [back to normal](#back-to-normal), [the menu of a row](#the-menu-of-a-row)
   - [Stopping callback spam](#stopping-callback-spam)
   - [Show and hide elements](#show-and-hide-elements)
 
 **Saving**
 - [Flags](#flags)
 - [Configs](#configs)
+- [Remembering settings](#remembering-settings) without a config
 - [Where things are saved](#where-things-are-saved)
 - [Config manager](#config-manager)
 - [Sharing configs](#sharing-configs)
@@ -108,7 +116,7 @@ Version 2.56.0. This file lists every option, method and field the library has, 
 - [Executor support](#executor-support): [what your script needs](#script-requirements), [vital features](#vital-features), [blocking unsupported executors](#blocking-unsupported-executors)
 
 **Look and feel**
-- [Nyx:Configure](#nyxconfigure)
+- [Nyx:Configure](#nyxconfigure): [Roblox's accessibility settings](#roblox-accessibility-settings)
 - [Themes](#themes)
 - [Text colors](#text-colors): [what a color can be](#what-a-color-can-be), [one thing](#coloring-one-thing), [everything at once](#coloring-everything-at-once), [your own labels](#coloring-your-own-labels)
 - [Languages](#languages)
@@ -259,15 +267,20 @@ local Window = Nyx:CreateWindow({
 | `SaveId` | string | the title | Names this script's own save folder, so its configs and saved key never mix with another script's. See [Where things are saved](#where-things-are-saved). |
 | `Subtitle` | string | the game's name | Small text under the title. |
 | `Icon` | string or number | the Nyx logo | Your script's logo: an [icon name](#icons), an `"rbxassetid://..."` image, or an image id number. See [Your own icon](#your-own-icon). |
-| `Size` | `Vector2` or `UDim2` | `720 x 480` | The window size in pixels. A `UDim2` uses only its offsets. If either side is under 200, the default is used. The window shrinks by itself on small screens. |
+| `Size` | `Vector2` or `UDim2` | `720 x 480` | The window size in pixels. A `UDim2` uses only its offsets. If either side is under 200, the default is used. The window shrinks by itself on small screens, and people can [change it](#size-and-place-of-the-window). |
 | `Sidebar` | string or number | `"Auto"` | The list of tabs on the left. `"Auto"` shows icons and names, and only icons when the window is narrow. `"Names"` always shows names, `"Icons"` only icons, a number like `200` sets the width (`110` to `280`, at most 40% of the window). |
 | `ScreenFill` | number or table | `0.9` on PC, `{ 0.8, 0.82 }` on phones | The most of the screen the window may cover, from `0.3` to `1`. A number sets both width and height. `{ X = 0.6, Y = 0.9 }` (or `{ 0.6, 0.9 }`) sets them apart. Also limits the key card and the unsupported-game card. |
+| `Resizable` | boolean or table | `true` | People can drag the corner or an edge to [change the size](#size-and-place-of-the-window). `false` turns it off, a table sets the limits. |
+| `Draggable` | boolean | `true` | `false` keeps the window where it is. |
+| `Position` | string, `Vector2` or `UDim2` | `"Center"` | Where the window opens, like `"TopLeft"`. See [Size and place of the window](#size-and-place-of-the-window). |
+| `RememberWindow` | string or `false` | `"Both"` | What comes back the next time: `"Size"`, `"Place"`, `"Both"`, or `false` for nothing. |
+| `OnResize` | function | - | Runs with the new size (a `Vector2`) when it changes. |
 
 **Opening and closing**
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
-| `ToggleKey` | `Enum.KeyCode` or string | `RightShift` | The key that shows and hides the window. The right and middle [mouse buttons](#mouse-buttons) work too. A name that isn't a real key, or the left mouse button, falls back to `RightShift`. |
+| `ToggleKey` | `Enum.KeyCode` or string | `RightShift` | The key that shows and hides the window. [Combos](#key-combos) like `"Ctrl+M"` and the right and middle [mouse buttons](#mouse-buttons) work too. A name that isn't a real key, or the left mouse button, falls back to `RightShift`. |
 | `ToggleButton` | string | `"Auto"` | The floating button that shows and hides the menu. `"Auto"`: only on phones and tablets. `"Always"`: everywhere. `"Never"`: nowhere. |
 | `ButtonText` | string | the title | Text on the floating button. Shown in capitals. |
 | `ButtonAnimation` | string or `false` | `"Pulse"` | What the floating button does when the menu opens or closes. `"Pulse"`: it pops and a ring runs out of it (opening) or into it (closing). `"Spin"`: the logo turns once. `"Pop"`: only the pop. `false`: nothing. |
@@ -287,6 +300,11 @@ local Window = Nyx:CreateWindow({
 | `Search` | boolean | `true` | `false` hides the [search](#search) button at the start. |
 | `TopBar` | string or table | `"Full"` | What's in the bar at the top: the search box, the bell and the version tag. `"Classic"` leaves out the first two. See [Top bar](#top-bar). |
 | `SharedKeys` | boolean | `true` | `false` makes keybinds ignore a key while the game uses it itself. See [Keybind](#keybind). |
+| `KeyCombos` | boolean | `true` | `false`: people can only pick single keys, not [combos](#key-combos) like Ctrl+F. |
+| `KeyClash` | string or `false` | `"Warn"` | What happens when someone picks a key that's [already used](#when-a-key-is-already-used). |
+| `KeyModes` | boolean or list | `{ "Toggle", "Hold" }` | Between which modes people can [choose themselves](#hold-or-toggle). `false` for none. |
+| `AutoSave` | boolean or table | `false` | `true` remembers people's settings without a config. See [Remembering settings](#remembering-settings). |
+| `RowMenu` | boolean | `true` | `false` turns off [the small menu](#the-menu-of-a-row) on rows. |
 | `SliderTyping` | boolean | `false` | `true` lets people click the number on any slider and type a new one. See [Typing a number](#typing-a-number). |
 | `DropdownSearch` | boolean or number | `8` | Which dropdowns get a search box: `true` for all, `false` for none, a number for lists with at least that many choices. See [Searching a dropdown](#searching-a-dropdown). |
 | `DropdownRows` | number | `5` | How many choices an open dropdown shows before it scrolls, `1` to `12`. A dropdown's own `ShowRows` wins. |
@@ -308,7 +326,7 @@ local Window = Nyx:CreateWindow({
 
 **Look**
 
-Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` too: `Theme`, `TextColors`, `Font`, `MonoFont`, `Fonts`, `Roundness`, `TextScale`, `AnimationSpeed`, `ReduceMotion`, `Quality`, `Effects`, `Notifications`, `Presets`. They change the whole library, not only this window.
+Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` too: `Theme`, `TextColors`, `Font`, `MonoFont`, `Fonts`, `Roundness`, `TextScale`, `AnimationSpeed`, `ReduceMotion`, `FollowRoblox`, `Quality`, `Effects`, `Notifications`, `Presets`. They change the whole library, not only this window.
 
 ### Window methods
 
@@ -318,10 +336,17 @@ Every [`Nyx:Configure`](#nyxconfigure) key can go straight into `CreateWindow` t
 | `Window:SelectTab(tab)` | - | Opens a tab. Pass the object `AddTab` returned. |
 | `Window:SetVisible(on)` | - | Shows (`true`) or hides (`false`) the window. Does nothing while the startup animation, the performance question, the key card, the unsupported-game card or the unsupported-executor card is up. |
 | `Window:Toggle()` | - | Shows it if hidden, hides it if shown. Same as the toggle key. |
-| `Window:SetToggleKey(key)` | boolean | Changes the key that shows and hides the window: an `Enum.KeyCode`, a key name like `"F4"`, or a [mouse button](#mouse-buttons) except the left one. The keybind list and the close pop-up's hint follow it. Returns `false` (and prints a warning) if it isn't a key. |
+| `Window:SetToggleKey(key)` | boolean | Changes the key that shows and hides the window: an `Enum.KeyCode`, a key name like `"F4"`, a [combo](#key-combos) like `"Ctrl+M"`, or a [mouse button](#mouse-buttons) except the left one. The keybind list and the close pop-up's hint follow it. Returns `false` (and prints a warning) if it isn't a key. |
 | `Window:SetTitle(title, subtitle)` | - | Changes the title and/or subtitle. Pass `nil` for one to leave it as it is. |
 | `Window:SetIcon(icon)` | - | Changes the logo live. `nil` goes back to the Nyx logo. See [Your own icon](#your-own-icon). |
 | `Window:SetTag(text)` | - | Changes the small tag next to the title. `nil` hides it. |
+| `Window:SetSize(width, height, instant)` | window | Changes the size. Also takes a `Vector2`. `instant = true` skips the animation. |
+| `Window:GetSize()` | `Vector2` | The size in pixels. |
+| `Window:SetPosition(place, instant)` | window | Moves the window. Takes the same as the `Position` option. |
+| `Window:GetPosition()` | `Vector2` | Where its top left corner is, in pixels. |
+| `Window:ResetSize(instant)` | window | Back to the normal size. |
+| `Window:Reset(instant)` | window | Back to the normal size and place. |
+| `Window:SetResizable(on)`, `Window:SetDraggable(on)` | window | Turns changing the size, or moving, on or off. |
 | `Window:SetTopBar(options)` | - | Turns parts of the [top bar](#top-bar) on or off. |
 | `Window:GetTopBar()` | table | What's on in the top bar right now. |
 | `Window:OpenNotifications()` | boolean | Opens the list behind the [bell](#top-bar). Returns `false` if there's no bell. |
@@ -510,6 +535,13 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `Tooltip` | string | - | A short explanation shown when the element is hovered, or held on a phone. See [Tooltips](#tooltips). |
 | `TextColor` | [a text color](#text-colors) | the theme's | The color of its name. Can be a gradient. |
 | `ValueColor` | [a text color](#text-colors) | the theme's | The color of the value on the right: a slider's number, a dropdown's choice, a keybind's key and so on. |
+| `Description` | string | - | A small line of text under the name. See [Descriptions and icons](#descriptions-and-icons). |
+| `DescriptionColor` | [a text color](#text-colors) | the theme's | The color of the description. |
+| `Icon` | [icon](#icons) | - | A small picture before the name. |
+| `IconColor` | `Color3` or string | the theme's gray | The icon's color: your own, or a theme color's name like `"Success"`. |
+| `Reset` | boolean | `true` | `false`: it can't be put [back to normal](#back-to-normal) by people. |
+| `AutoSave` | boolean | `true` | `false` leaves it out when [settings are remembered](#remembering-settings). |
+| `Menu` | list or `false` | - | Your own entries in [the row's menu](#the-menu-of-a-row). `false` for no menu. |
 | `ShowIf` | string, table or function | always shown | Shows the element only while a flag or another element is on. See [Show and hide elements](#show-and-hide-elements). |
 | `RunDefault` | boolean | the window's `RunDefaults` | `true` runs its callback once at the start with its `Default`. See [Running defaults at the start](#running-defaults-at-the-start). |
 
@@ -523,6 +555,13 @@ In the short form the values fill in order, and a function anywhere in the list 
 | `:Unlock()` | the element | Removes its own lock. |
 | `:IsLocked()` | boolean | `true` if it, its section or its tab is locked. |
 | `:SetTooltip(text)` | - | Sets or changes its [tooltip](#tooltips). `nil` removes it. |
+| `:SetName(text)` | the element | Changes its name. On a button you can also write `:SetText(text)`. |
+| `:SetDescription(text)` | the element | Changes the line under the name. `nil` removes it. |
+| `:SetIcon(icon)` | the element | Changes the picture before the name. `nil` removes it. |
+| `:OnChanged(fn)` | `{ Disconnect }` | Runs your function too whenever the callback runs. You can add as many as you like. |
+| `:Reset(silent)` | boolean | Back to its default. `false` if it was there already. (Button has none.) |
+| `:IsDefault()` | boolean | `true` while it's at its default. |
+| `:SetDefault(value)` | the element | Changes what counts as its default. |
 | `:SetTextColor(color, part)` | the element | Changes its [text color](#text-colors). `part` is `"Text"` (the default) or `"Value"`, on some elements also `"Description"` or `"Title"`. `nil` as the color goes back to normal. |
 | `:SetVisible(on)` | the element | Shows or hides it. See [Show and hide elements](#show-and-hide-elements). |
 | `:SetShowIf(rule)` | the element | Changes its `ShowIf` rule. `nil` removes the rule. |
@@ -531,6 +570,60 @@ In the short form the values fill in order, and a function anywhere in the list 
 **Fields:** `.Type` is the element's type as a string (`"Toggle"`, `"Slider"`, `"RangeSlider"`, `"Dropdown"`, `"Textbox"`, `"Keybind"`, `"ColorPicker"`, `"IconPicker"`, `"Button"`). `.Value` is the same as `:Get()` (for a range slider, the table `{ low, high }`). `.Visible` is `false` while it's hidden.
 
 A locked element shows its lock tag on the right. A long name is cut short with "..." so the name and the tag never overlap.
+
+### Descriptions and icons
+
+```lua
+local Fly = Section:AddToggle({
+	Name = "Fly", Icon = "plane", Flag = "Fly",
+	Description = "Space goes up, Ctrl goes down.",
+	Callback = function(on) end,
+})
+
+Fly:SetName("Fly (fast)")
+Fly:SetDescription("Twice as fast now.")
+Fly:SetIcon("rocket")
+```
+
+- Works on every row people can use. The row grows by itself, and long text wraps.
+- `:SetDescription(nil)` takes the line away again, and the row shrinks back.
+- The flag stays the same when you change the name, so configs keep working.
+
+### Back to normal
+
+Every element remembers its `Default`. Right-clicking a row (on a phone: holding it) shows **Reset** as soon as it was changed. **Reset all settings** in the [settings section](#settings-section) does it for everything, after a second click.
+
+```lua
+local Speed = Section:AddSlider({ Name = "Speed", Min = 0, Max = 100, Default = 16, Flag = "Speed" })
+
+Speed:Reset()                                   -- one element, runs its callback
+Speed:Reset(true)                               -- without its callback
+Nyx:ResetConfig()                               -- all of them, also Nyx's own and the window's size
+Nyx:ResetConfig({ Own = false, Keep = { "Theme", "Fly" } })
+```
+
+| Option of `Nyx:ResetConfig` | Type | Default | What it does |
+|---|---|---|---|
+| `Own` | boolean | `true` | `false` leaves the theme, the menu key and Nyx's other settings alone, also the window's size and place. |
+| `Keep` | list | - | Flags or names that stay as they are. `"Window"` keeps the window's size and place. |
+| `Silent` | boolean | `false` | `true` doesn't run the callbacks. |
+
+It returns how many things it changed. [Locked](#locks) elements stay as they are. Saved configs aren't touched.
+
+### The menu of a row
+
+Right-clicking a row, or holding it on a phone, opens a small menu: **Reset**, and on a keybind [hold or toggle](#hold-or-toggle) and **Remove the key**. You can add your own:
+
+```lua
+Section:AddToggle({
+	Name = "Fly", Flag = "Fly",
+	Menu = {
+		{ Name = "Copy the settings", Icon = "copy", Callback = function(element) end },
+	},
+})
+```
+
+`Menu = false` turns it off for one row, `RowMenu = false` in `CreateWindow` for all. Without anything in it, it doesn't open.
 
 ### When callbacks run
 
@@ -635,11 +728,11 @@ Section:AddRangeSlider({
 })
 ```
 
-**Color picker:** recolour live, save once.
+**Color picker:** recolour live, save once. (Only as an example: [remembering settings](#remembering-settings) does the saving for you.)
 
 ```lua
 local saveColor = settled(0.5, function(color)
-	Nyx:SaveConfig("autosave")
+	Nyx:SaveConfig("last color")
 end)
 
 Section:AddColorPicker({
@@ -706,7 +799,7 @@ end)
 Section:AddButton({ Name = "Teleport", Callback = function() end })
 ```
 
-Short form: `AddButton(name, callback)`. The callback gets nothing. A button has no value, so it has no `Set`, `Get` or `Flag`, and its object has `:Destroy()` and the lock methods only.
+Short form: `AddButton(name, callback)`. The callback gets nothing. A button has no value, so it has no `Set`, `Get`, `Reset` or `Flag`. `:SetText("Working...")` changes what it says while your script runs.
 
 ### Toggle
 
@@ -746,11 +839,25 @@ Short form: `AddSlider(name, min, max, default, callback)`.
 | `Increment` | number | `1` | The step size. `0` or less counts as `1`. Values are always rounded to a step from `Min`. The number of decimals shown comes from it: `1` shows none, `0.1` one, `0.05` two. |
 | `Suffix` | string | `""` | Text right after the number, like `"%"` or `" studs"`. Add your own space. |
 | `Typing` | boolean | the window's `SliderTyping` | `true` lets people type the number. `false` turns it off for this slider. |
+| `Prefix` | string | `""` | Text right before the number, like `"$"`. |
 | `Steps` | list | - | Names to show instead of the number. See [Named steps](#named-steps). |
 | `Description` | string | - | A line of text under the bar, in the same card. See [Descriptions on sliders](#descriptions-on-sliders). |
 | `DescriptionColor` | [a text color](#text-colors) | the theme's | The color of the descriptions. |
 
 The callback gets the number. Any value given to `Default` or `:Set()` is rounded to the nearest step and kept between `Min` and `Max`. The callback only runs when the rounded value actually changes.
+
+#### Changing the limits
+
+```lua
+local Speed = Section:AddSlider({ Name = "Speed", Min = 0, Max = 100, Default = 16 })
+
+Speed:SetMax(200)               -- also SetMin, SetIncrement
+Speed:SetRange(0, 500)          -- both at once
+Speed:SetSuffix(" km/h")        -- also SetPrefix
+print(Speed:GetRange())         -- 0  500
+```
+
+The handle slides to its new spot. If the value doesn't fit anymore, it moves to the nearest limit and the callback runs. Works on range sliders too, but not on sliders with [named steps](#named-steps).
 
 #### Named steps
 
@@ -999,8 +1106,58 @@ Short form: `AddTextbox(name, default, callback)`.
 | `Default` | string | `""` | The starting text. |
 | `Placeholder` | string | `"Type here..."` | Grey text shown while the box is empty. |
 | `Numeric` | boolean | `false` | Only lets people type digits, `.` and `-`. |
+| `Lines` | number | - | How many lines the box shows. From `2` on, Enter starts a new line. See [Several lines](#several-lines). |
+| `MaxLines` | number | `8` | How many lines it grows to before it scrolls. |
+| `MaxLength` | number | - | The most characters. A small counter shows while typing. |
+| `Counter` | boolean | while typing | `true` always shows the counter, `false` never. |
+| `ClearOnFocus` | boolean | `false` | `true` empties the box when someone clicks it. |
+| `Live` | boolean | `false` | `true` runs the callback on every change, not only at the end. |
+| `OnType` | function | - | Runs with the text on every change, without changing the value. |
+| `Required`, `MinLength`, `Min`, `Max`, `Pattern`, `Validate`, `Error`, `OnWrong` | | - | What people may type. See [Checking what people type](#checking-what-people-type). |
 
-The callback gets the text as a **string**, even with `Numeric`. Use `tonumber(text)` to get a number (it returns `nil` for text like `"-"`). It runs when the box loses focus with different text, or when Enter is pressed, not on every key.
+The callback gets the text as a **string**, even with `Numeric`. Use `tonumber(text)` to get a number (it returns `nil` for text like `"-"`). It runs when the box loses focus with different text, or when Enter is pressed, not on every key (unless `Live` is on).
+
+| Method | What it does |
+|---|---|
+| `:SetPlaceholder(text)` | Changes the grey text. |
+| `:SetError(text)` | Shows an error under the box yourself. `nil` removes it. |
+| `:Focus()` | Puts the cursor in the box. |
+
+`.Valid` is `false` while there's an error.
+
+#### Several lines
+
+```lua
+Section:AddTextbox({ Name = "Message", Lines = 3, MaxLength = 200, Flag = "Message", Callback = function(text) end })
+```
+
+The box sits under its name and is as wide as the row. It starts with `Lines` lines, grows while people type, and scrolls from `MaxLines` on. Clicking somewhere else finishes it.
+
+#### Checking what people type
+
+```lua
+Section:AddTextbox({ Name = "Speed", Numeric = true, Min = 1, Max = 500, Default = "16", Callback = function(text) end })
+Section:AddTextbox({ Name = "Username", Required = true, MinLength = 3, Pattern = "^[%w_]+$", Error = "Only letters, numbers and _" })
+Section:AddTextbox({
+	Name = "Webhook",
+	Validate = function(text)
+		if text ~= "" and not text:find("^https://") then return "It has to start with https://" end
+	end,
+	Callback = function(text) end,
+})
+```
+
+| Option | Type | What it does |
+|---|---|---|
+| `Required` | boolean | `true`: it can't be empty. |
+| `MinLength` | number | The fewest characters. |
+| `Min`, `Max` | number | The limits of a `Numeric` box. |
+| `Pattern` | string | A [Lua pattern](https://create.roblox.com/docs/luau/strings) the text has to match. |
+| `Validate` | function | Your own check. Return the error as text, or `false`. Anything else means it's fine. |
+| `Error` | string | The text for `Pattern`, and for `Validate` when it only returns `false`. |
+| `OnWrong` | string | `"Restore"` puts the last good text back. Without it, the wrong text stays, so people can fix it. |
+
+Something wrong gets a red edge and a line under the box, and the callback doesn't run. The value and the config keep the last good text. The error goes away while they fix it. `:Set()` from your own code isn't checked.
 
 ### Keybind
 
@@ -1014,11 +1171,16 @@ Short form: `AddKeybind(name, default, callback)`.
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
-| `Default` | `Enum.KeyCode`, `Enum.UserInputType` or string | none | The starting key. A string must be a key name, like `"F"`, `"LeftShift"` or `"Insert"`, or a [mouse button](#mouse-buttons) like `"RightClick"`. A name that isn't a key means no key. |
+| `Default` | `Enum.KeyCode`, `Enum.UserInputType` or string | none | The starting key. A string must be a key name, like `"F"`, `"LeftShift"` or `"Insert"`, a [combo](#key-combos) like `"Ctrl+F"`, or a [mouse button](#mouse-buttons) like `"RightClick"`. A name that isn't a key means no key. |
 | `Mode` | string | `"Press"` | How the key behaves. See below. |
 | `Changed` | function | - | Runs with the new key (or `nil`) when the key is changed, by the user or by `:Set()`. |
 | `Shared` | boolean | `true` | `false` ignores the key while the game uses it for something itself. |
 | `Mouse` | boolean or `"All"` | `true` | Which mouse buttons people can pick: `true` for the right and middle one, `"All"` for the left one too, `false` for none. |
+| `Combos` | boolean | the window's `KeyCombos` | `false`: only single keys can be picked. See [Key combos](#key-combos). |
+| `Clash` | string or `false` | the window's `KeyClash` | What happens when the key is [already used](#when-a-key-is-already-used). |
+| `Modes` | list or `false` | the window's `KeyModes` | Between which modes people can choose. See [Hold or toggle](#hold-or-toggle). |
+| `ShowMode` | boolean | on hover | `true` always shows the mode next to the key, `false` never. |
+| `ModeChanged` | function | - | Runs with the new mode when it changes. |
 
 | `Mode` | The callback gets | When |
 |---|---|---|
@@ -1028,11 +1190,53 @@ Short form: `AddKeybind(name, default, callback)`.
 
 **Changing the key.** People click the key chip, then press a key or a mouse button. Escape or Backspace clears it to "None". A left click somewhere else stops waiting and keeps the old key. Changing the key, by hand or with `:Set(key)`, does *not* run the callback. It runs `Changed` instead.
 
-**Fields:** `.Value` is the key (`Enum.KeyCode`, `Enum.UserInputType` for a mouse button, or `nil`). `.Mode` is the mode. `.Active` is `true` while a Hold key is held or a Toggle key is on.
+**Fields:** `.Value` is the key (`Enum.KeyCode`, `Enum.UserInputType` for a mouse button, or `nil`). `.Combo` is the whole thing as text, like `"Ctrl+F"`. `.Mode` is the mode. `.Active` is `true` while a Hold key is held or a Toggle key is on.
 
 Keys work while other keys are held, like W or Shift, and also when the game uses the same key for something. If you'd rather leave such a key to the game, set `Shared = false` on the keybind, or `SharedKeys = false` in `CreateWindow` for all of them.
 
 Keys do nothing while someone is typing in a text box or the chat, or has Roblox's own menu open. Enter, Escape, Tab and / only count when Roblox didn't use them itself. A locked keybind ignores its key. Every keybind with a key shows in the [keybind list](#keybind-list).
+
+#### Key combos
+
+```lua
+Section:AddKeybind({ Name = "Save", Default = "Ctrl+S", Callback = function() end })
+Section:AddKeybind({ Name = "Panic", Default = "Ctrl+Shift+P", Callback = function() end })
+```
+
+`Ctrl`, `Shift` and `Alt` can be held with any key or mouse button, left or right doesn't matter. People pick a combo by holding them and pressing the key. Letting go of Shift alone picks Shift alone.
+
+- When both `F` and `Ctrl+F` are used, Ctrl+F only runs the second one. `F` on its own still works while other keys are held.
+- The callback gets the key (`Enum.KeyCode.S`). `Changed` gets the key and the combo as text.
+- `ToggleKey`, the watermark's `Key` and [action bar](#action-bar) keys take combos too.
+- Configs save them. Nyx versions before 2.57 only load the key itself, without Ctrl, Shift or Alt.
+- Roblox and Windows use some themselves, like Alt+F4 or Ctrl+Shift+Escape. Pick others.
+
+#### Hold or toggle
+
+A keybind with `Mode = "Hold"` or `"Toggle"` lets people choose which of the two they like better: by clicking the small word next to the key, or in [the row's menu](#the-menu-of-a-row). It's saved with the config.
+
+```lua
+local Aim = Section:AddKeybind({ Name = "Aim", Default = "RightClick", Mode = "Hold", Flag = "Aim", Callback = function(on) end })
+Aim:SetMode("Toggle")
+print(Aim:GetMode())            -- Toggle
+
+Section:AddKeybind({ Name = "Dash", Default = "Q", Mode = "Hold", Modes = false })     -- stays a hold key
+```
+
+`Modes` is a list of the ones to choose from, `KeyModes` in `CreateWindow` does it for all. A `"Press"` key has no choice unless the list has `"Press"` in it, because its callback gets the key, not `true` or `false`. Changing the mode while it's on calls the callback with `false` first.
+
+#### When a key is already used
+
+| `Clash` | When someone picks a key another keybind, the menu or the action bar has |
+|---|---|
+| `"Warn"` | It works, and a notification says what else is on that key. |
+| `"Block"` | The old key stays, and a notification says who has it. |
+| `"Take"` | The other keybind loses it. The menu's and the action bar's keys can't be taken, so for them it's like `"Block"`. |
+| `false` | Nothing. |
+
+This only counts for keys people pick. Your own `Default` and `:Set()` are never stopped.
+
+`:OnPressed(fn)` runs your function too whenever the callback runs. `:OnChanged(fn)` is for when the key itself changes. Both return something with `:Disconnect()`.
 
 #### Mouse buttons
 
@@ -1522,6 +1726,30 @@ The `reason` strings, so you can tell people what went wrong:
 
 **What's saved.** Toggles, sliders, dropdowns, textboxes, keybinds and colours. Colours and keys are stored in a form that loads back exactly. A keybind set to "None" and a dropdown with nothing chosen are saved too, so loading clears them. Configs saved before 2.14.4 don't have that, so they leave those as they are.
 
+### Remembering settings
+
+With `AutoSave`, people's settings are simply there again the next time, without making a config:
+
+```lua
+local Window = Nyx:CreateWindow({ Title = "My Hub", Credit = "Both", AutoSave = true })
+```
+
+- Everything with a `Flag` is saved about a second after it changes, and loaded when the script starts. Callbacks run then, like with a config.
+- People can turn it on or off themselves with **Remember my settings** in the [config manager](#config-manager). That's there without the option too, just off at first. What they pick wins over yours.
+- It's instead of a starred config: turning one on turns the other off. If someone already has a starred config, that one stays.
+- With a [key system](#key-system) that has to be passed first, it waits until the key is accepted.
+- `AutoSave = false` on an element leaves that one out.
+
+| Key of the table form | Type | Default | What it does |
+|---|---|---|---|
+| `Default` | boolean | `true` | `false`: off until someone turns it on. |
+| `Delay` | number | `1` | How many seconds after the last change it saves, `0.2` to `60`. |
+
+| Function | Returns | What it does |
+|---|---|---|
+| `Nyx:SetAutoSave(on)` | `true`, or `false, reason` | Turns it on or off, like the row in the menu. Off also deletes what was remembered. |
+| `Nyx:GetAutoSave()` | boolean | Whether it's on. |
+
 ### Where things are saved
 
 Every script gets its own folder, so configs, the starred config and the saved key from one script never show up in another. You don't have to do anything: the folder is named after your window's `Title`.
@@ -1550,6 +1778,8 @@ local Window = Nyx:CreateWindow({
 |---|---|
 | `<folder>/<name>.json` | A config. |
 | `<folder>/autoload.txt` | The autoload config's name. |
+| `<folder>/autosave.txt`, `<folder>/remember.txt` | The [remembered settings](#remembering-settings), and whether someone turned that on or off. |
+| `<folder>/window.txt` | The window's [size and place](#size-and-place-of-the-window), once someone changed them. |
 | `<folder>/key.key` | A saved key, from the [key system](#key-system). The name comes from `SaveAs`. |
 | `<folder>/performance.txt` | `High` or `Low`, once someone [picked one](#high-and-low-performance). |
 | `<folder>/upgrade.txt` | The last plan, and the key only scrambled, so the [upgrade animation](#the-upgrade-animation) knows what's new. |
@@ -1583,6 +1813,8 @@ Settings:AddConfigManager()
 | `Side` | string | the next column | `"Left"` or `"Right"`. |
 | `AutoLoad` | boolean | `true` | Load the starred config when the script starts. `false` turns that off. |
 | `Share` | boolean | `true` | `false` takes out the share button and codes. See [Sharing configs](#sharing-configs). |
+| `AutoSave` | boolean | `true` | `false` takes out the row **Remember my settings**. See [Remembering settings](#remembering-settings). |
+| `AutoSaveText` | string | `"Remember my settings"` | What that row is called. |
 
 How it behaves:
 
@@ -1663,8 +1895,10 @@ SettingsTab:AddSettings()
 | **Notifications > Look** | [How they look](#notification-looks). Shows a sample when changed. | `NotificationLook` | `NyxNotificationLook` |
 | **Notifications > Time left** | How the time left shows. | `NotificationLook` | `NyxNotificationTimer` |
 | **Performance > Quality** | High or Low. See [High and Low performance](#high-and-low-performance). It's kept in its own file, so loading a config never changes it. | `Performance` | - |
-| **Performance > Reduce motion** | Same as `ReduceMotion` in [Configure](#nyxconfigure). | `Motion` | `NyxReduceMotion` |
+| **Performance > Reduce motion** | Same as `ReduceMotion` in [Configure](#nyxconfigure). It's also on while [Roblox's own setting](#roblox-accessibility-settings) is. | `Motion` | `NyxReduceMotion` |
+| **Performance > Use Roblox's settings** | Follows [Roblox's accessibility settings](#roblox-accessibility-settings). Only if Roblox tells the script about them. | `Roblox` | `NyxFollowRoblox` |
 | **Performance > Visual effects** | Off turns every [effect](#effects) off. On puts back the effects you had set (or all of them, if all were off at the start). | `Effects` | `NyxEffects` |
+| **Reset all settings** | Puts everything [back to normal](#back-to-normal) after a second click. | `Reset` | - |
 
 | Option | Type | Default | What it does |
 |---|---|---|---|
@@ -1674,7 +1908,8 @@ SettingsTab:AddSettings()
 | `Flags` | boolean | `true` | Gives each row the flag in the table above, so the [config manager](#config-manager) saves them. `false` gives no flags. |
 | `KeepOpen` | boolean | `true` | The **Theme** list stays open after a pick, so people can click through the themes. `false` closes it. |
 | `Fold` | boolean | `true` | `false` shows every row right away, without folding. |
-| `Theme`, `Accent`, `MenuKey`, `Interface`, `TopBar`, `Notifications`, `NotificationLook`, `Performance`, `Motion`, `Effects`, `Language` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
+| `Theme`, `Accent`, `MenuKey`, `Interface`, `TopBar`, `Notifications`, `NotificationLook`, `Performance`, `Motion`, `Roblox`, `Effects`, `Language` | boolean | `true` | `false` leaves that part out. `Theme = false` leaves out the accent colour too. |
+| `Reset` | boolean or `"Features"` | `true` | The row **Reset all settings**. `"Features"` resets only your script's elements, not Nyx's own settings. `false` leaves it out. |
 
 ```lua
 SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false })
@@ -1682,7 +1917,41 @@ SettingsTab:AddSettings({ Name = "Interface", Interface = false, Effects = false
 
 - One more flag, `NyxBase`, remembers which theme's background goes with an own accent colour. It has no row.
 - Each row starts at the current value, so call `AddSettings` after your `Configure` and theme settings.
-- It returns `{ Section, Folds, Theme, Accent, MenuKey, Search, TopBar, Executor, KeyTime, KeybindList, Watermark, Notifications, NotificationLook, NotificationTimer, Performance, Motion, Effects, Language }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`. `.Folds` is a list of the folding rows.
+- It returns `{ Section, Folds, Theme, Accent, MenuKey, Search, TopBar, Executor, KeyTime, KeybindList, Watermark, Notifications, NotificationLook, NotificationTimer, Performance, Motion, Roblox, Effects, Language, Reset }`: the section and each row's element (`nil` for rows left out). Add your own rows to `.Section`. `.Folds` is a list of the folding rows.
+
+## Size and place of the window
+
+People can drag the bottom right corner to make the window bigger or smaller, on a PC also its right and bottom edge. A double-click on the corner brings the normal size back. Both the size and the place are there again the next time.
+
+```lua
+Nyx:CreateWindow({
+	Title = "My Hub", Credit = "Both",
+	Size = Vector2.new(720, 480),
+	Resizable = { Min = { 500, 350 }, Max = { 1000, 700 } },
+	Position = "TopRight",
+	RememberWindow = "Size",
+	OnResize = function(size) print(size.X, size.Y) end,
+})
+```
+
+| `Resizable` | What it does |
+|---|---|
+| `true` | From about 420 x 300 up to 1400 x 1000, or as big as the screen. |
+| `false` | The size stays. |
+| `Min`, `Max` in a table | Your own limits, as `{ width, height }` or a `Vector2`. |
+| `Edges = false` in a table | Only the corner, not the edges. |
+
+| `Position` | Where the window opens |
+|---|---|
+| a word | `"Center"`, `"Top"`, `"Bottom"`, `"Left"`, `"Right"`, `"TopLeft"`, `"TopRight"`, `"BottomLeft"` or `"BottomRight"`, with a little room to the edge. |
+| a `Vector2` | The top left corner, in pixels. |
+| a `UDim2` | The middle of the window. |
+
+- Everything moves along: with less room the sidebar shows only icons, and two columns become one. Graphs, tiles and long texts get the new width.
+- The window never ends up outside the screen, also not after someone switches to a smaller one.
+- Only what people do themselves is remembered. `Window:SetSize()` and `Window:SetPosition()` from your script aren't.
+- A second window has its own size and place.
+- All the methods are in [Window methods](#window-methods).
 
 ## Dashboard page
 
@@ -6538,6 +6807,7 @@ Nyx:Configure({
 | `TextScale` | number | `1` | Text size. `1.15` is 15% bigger. | on things made after |
 | `AnimationSpeed` | number | `1` | `2` is twice as fast, `0.5` half speed. Kept between `0.1` and `10`. | at once |
 | `ReduceMotion` | boolean | `false` | `true`: movement finishes almost at once and the background stops drifting. Fades still play. | at once |
+| `FollowRoblox` | boolean or table | `true` | Whether Nyx follows [Roblox's accessibility settings](#roblox-accessibility-settings). | at once |
 | `ServerErrors` | boolean | `false` | `true` also reports it when a server can't be reached, for testing. Otherwise players never see that. See [Errors and debugging](#errors-and-debugging). | at once |
 | `ConfigServer` | string or `false` | the one in `PlayerLog` or your keys | Where short codes for [shared configs](#sharing-configs) are kept. `false` always makes long codes. | at once |
 | `Quality` | string | `"Auto"` | `"Auto"`, `"High"` or `"Low"`. See [Phones and tablets](#phones-and-tablets). | on things made after |
@@ -6548,6 +6818,42 @@ Nyx:Configure({
 "On things made after" means: put it in `CreateWindow`, or call `Configure` before `CreateWindow`.
 
 Every key here can also go straight into `CreateWindow`. The current values are in `Nyx.Settings`.
+
+### Roblox accessibility settings
+
+In Roblox's own menu, players can turn on reduced motion, make backgrounds less see-through and make text bigger. Nyx follows all three by itself, also when someone changes them while your script runs:
+
+| In Roblox | In Nyx |
+|---|---|
+| Reduced motion | The same as `ReduceMotion = true`. |
+| Background transparency | The parts you can see the game through (notifications, tooltips, the keybind list, the watermark, the floating button, cards over players) get more solid. |
+| Text size | Roblox makes the letters bigger itself. Nyx makes the window and the sidebar bigger to fit, if the screen has room. |
+
+A player's wish wins over your script: `ReduceMotion = false` doesn't bring the movement back for someone who turned it off in Roblox. They can do that themselves in the [settings section](#settings-section).
+
+```lua
+Nyx:Configure({ FollowRoblox = false })                          -- not at all
+Nyx:Configure({ FollowRoblox = { Transparency = false } })       -- all but one: Motion, Transparency, Text
+```
+
+If you draw things of your own, you can follow them too:
+
+```lua
+local now = Nyx:GetAccessibility()
+print(now.ReduceMotion, now.Transparency, now.TextSize)          -- true  0.5  Large
+
+Nyx:OnAccessibility(function(new)                                -- when something changes
+	myFrame.BackgroundTransparency = 0.4 * new.Transparency
+end)
+```
+
+| Field | What it is |
+|---|---|
+| `ReduceMotion` | `true` if movement should be left out, for whatever reason. |
+| `Transparency` | From `0` (solid) to `1` (normal). Multiply your own transparency by it. |
+| `TextSize` | `"Medium"` (normal), `"Large"`, `"Larger"` or `"Largest"`. |
+| `TextGrowth` | How much bigger Roblox draws text, like `1.2`. `1` is normal. |
+| `Found` | `false` if Roblox doesn't tell the script about these settings. Then everything is normal. |
 
 ---
 
@@ -7498,7 +7804,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.56.0"`. |
+| `Nyx.Version` | string | `"2.57.0"`. |
 
 ### Window
 
