@@ -1,5 +1,5 @@
 {
-"v": "2.54.0",
+"v": "2.55.0",
 "w": {
 "Key required": "Butuh kunci",
 "Your key": "Kuncimu",
@@ -369,6 +369,8 @@
 "when you use it": "kapan kamu memakainya",
 "when you run it": "kapan kamu menjalankannya",
 "what breaks": "yang error",
-"NAVIGATION": "MENU"
+"NAVIGATION": "MENU",
+"Upgraded": "Ditingkatkan",
+"Time added": "Waktu ditambahkan"
 }
 }

@@ -1,5 +1,5 @@
 {
-"v": "2.54.0",
+"v": "2.55.0",
 "w": {
 "Key required": "Hace falta una clave",
 "Your key": "Tu clave",
@@ -380,6 +380,8 @@
 "when you use it": "cuándo lo usas",
 "when you run it": "cuándo lo abres",
 "what breaks": "qué falla",
-"NAVIGATION": "MENÚ"
+"NAVIGATION": "MENÚ",
+"Upgraded": "Mejorado",
+"Time added": "Tiempo añadido"
 }
 }

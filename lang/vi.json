@@ -1,5 +1,5 @@
 {
-"v": "2.54.0",
+"v": "2.55.0",
 "w": {
 "Key required": "Cần có key",
 "Your key": "Key của bạn",
@@ -380,6 +380,8 @@
 "when you use it": "lúc bạn dùng nó",
 "when you run it": "lúc bạn chạy nó",
 "what breaks": "những gì bị lỗi",
-"NAVIGATION": "MENU"
+"NAVIGATION": "MENU",
+"Upgraded": "Đã nâng cấp",
+"Time added": "Đã thêm thời gian"
 }
 }
