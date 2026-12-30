@@ -59,13 +59,14 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.57",
+		Version = "2.58",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
-			"Drag the corner of the window to make it bigger or smaller",
-			"Keys like Ctrl+F, and right-click a row to put it back",
-			"Remember my settings, under Settings, without making a config",
+			"Announcements pop up over the game in your theme's colors",
+			"From 5 seconds to 5 minutes, and people can close them or not",
+			"Try it: Announce something, on the first page",
+			"Changes to a key reach people while they play, no restart",
 		},
 	},
 })
@@ -149,6 +150,12 @@ Misc:AddButton({
 		for i = 1, 8 do
 			Nyx:Notify({ Title = "Notification " .. i, Content = "Number " .. i .. " of 8.", Duration = 3 })
 		end
+	end,
+})
+Misc:AddButton({
+	Name = "Announce something", Tooltip = "Pops up over the game, also when the menu is closed.",
+	Callback = function()
+		Nyx:Announce({ Title = "Update in 10 minutes", Text = "Save your config. The script restarts by itself.", Duration = 15 })
 	end,
 })
 Misc:AddButton({ Name = "Rage mode", Locked = "Coming soon" })
@@ -602,6 +609,16 @@ Menu:AddDropdown({
 	Callback = function(look)
 		Nyx:Notify({ Title = look, Content = "The line shows how long it stays.", Type = "success", Look = look })
 	end,
+})
+local announcements = {
+	Normal = { Title = "Double drops", Text = "Every crate gives twice as much this weekend.", Duration = 15 },
+	Pinned = { Title = "Nobody can close this one", Text = "It goes away by itself after 10 seconds.", Type = "warning", Duration = 10, Pinned = true },
+	Long = { Title = "The boss is up", Text = "This one stays a minute and folds up after 8 seconds.", Duration = 60, Shrink = 8 },
+	Colors = { Title = "Everything works again", Text = "The color goes by what it's about.", Type = "success", Color = "Type", Place = "Bottom" },
+}
+Menu:AddDropdown({
+	Name = "Try an announcement", Options = { "Normal", "Pinned", "Long", "Colors" }, Default = "Normal", KeepOpen = true,
+	Callback = function(kind) Nyx:Announce(announcements[kind]) end,
 })
 Menu:AddButton({
 	Name = "Show a dialog",

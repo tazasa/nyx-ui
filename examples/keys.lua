@@ -14,7 +14,7 @@ local Window = Nyx:CreateWindow({
 		Link = "https://discord.gg/yourserver",
 		Appeal = { Discord = "https://discord.gg/yourserver" },
 		ShowTime = true,
-		TimeSync = "5m",
+		Live = "10s",
 		Recheck = true,
 		Trial = { Time = "1h", Server = "https://your-worker.your-name.workers.dev" },
 	},

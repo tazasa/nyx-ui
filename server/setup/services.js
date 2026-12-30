@@ -124,7 +124,8 @@ const CARD = { id: "card", name: "Key window", docs: "card", script: [
   { id: "Tries", label: "Short break after wrong keys", more: true, pick: [["", "After 3"], ["5", "After 5"], ["10", "After 10"], ["off", "Never"]] },
   { id: "Appeal", label: "Where banned people can appeal", hint: "https://discord.gg/yourserver", more: true, test: isLink },
   { id: "WhenDown", label: "When keys can't be checked", about: "How long people still get in when a server is down. Only with a key that worked before.", more: true, pick: [["", "1 day"], ["off", "Not at all"], ["12h", "12 hours"], ["1d", "1 day"], ["3d", "3 days"], ["7d", "7 days"]] },
-  { id: "Recheck", label: "Check again while they play", about: "So a key you turn off, delete or move to another plan counts within minutes, and so does a ban. Not only at the next start.", pick: [["", "Every 5 minutes"], ["1m", "Every minute"], ["15m", "Every 15 minutes"], ["1h", "Every hour"], ["off", "Only at the start"]] },
+  { id: "Recheck", label: "Check again while they play", about: "So a key you turn off, delete or move to another plan counts while they play, and so does a ban. With a Nyx server it only takes seconds, see below.", pick: [["", "Every 5 minutes"], ["1m", "Every minute"], ["15m", "Every 15 minutes"], ["1h", "Every hour"], ["off", "Only at the start"]] },
+  { id: "Live", label: "Changes you make to a key", about: "How fast they arrive in menus that are open. A locked menu opens again by itself when you add time or turn the key back on. Needs a Nyx server.", more: true, pick: [["", "Within seconds"], ["30s", "Every 30 seconds"], ["1m", "Every minute"], ["off", "Only with the checks above"]] },
   { id: "Action", label: "When a key stops working", about: "Banned people always get the blocked screen.", more: true, pick: [["", "The key window comes back"], ["Close", "The script closes"], ["Notify", "They only get told"]] },
   { id: "Upgrade", label: "Upgrade animation", about: "When someone gets a better plan, a real key after a trial, or more time.", more: true, pick: [["", "Big, in the middle"], ["Small", "Small, at the top"], ["off", "None"]] },
   { id: "ShowTime", label: "Show how long a key lasts", more: true, tick: true },
@@ -335,6 +336,7 @@ export function lines(s) {
     else if (!known && keys.some((k) => manages(s, k))) out.push(`\tTimeSync = { Server = ${quote(at)}${every ? `, Every = ${quote(every)}` : ""} },`);
     else if (every) out.push(`\tTimeSync = ${quote(every)},`);
     out.push(card("Recheck") === "off" ? "\tRecheck = false," : card("Action") ? `\tRecheck = { Every = ${quote(card("Recheck") || "5m")}, Action = ${quote(card("Action"))} },` : `\tRecheck = ${card("Recheck") ? quote(card("Recheck")) : "true"},`);
+    if (card("Live")) out.push(card("Live") === "off" ? "\tLive = false," : `\tLive = ${quote(card("Live"))},`);
     if (card("Button")) out.push(`\tButton = ${quote(card("Button"))},`);
     if (card("Tries")) out.push(card("Tries") === "off" ? "\tLimit = false," : `\tLimit = { Tries = ${Number(card("Tries"))} },`);
     if (card("WhenDown")) out.push(card("WhenDown") === "off" ? "\tWhenDown = false," : `\tWhenDown = ${quote(card("WhenDown"))},`);

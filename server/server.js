@@ -27,12 +27,14 @@ const AD_HOURS = 6;
 const ONLINE_EVERY = 300;
 let ONLINE_PER_DAY = 20000;
 let CHECKS_PER_DAY = 20000;
+let LIVE_PER_DAY = 20000;
+const LIVE_WINDOW = 300;
 const LOOKS_PER_MINUTE = 30;
 const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
 const SHAPE = 42;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.57.0";
+const VERSION = "2.58.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -1537,33 +1539,149 @@ async function clock(request, db, ask, secret) {
   if (OURS.includes(name) || !known) {
     const row = await db.prepare(`SELECT account, until, ${LENGTH} AS lasts FROM keys WHERE hash = ?`).bind(await hash(tidy(key))).first();
     if (row && row.account !== null && row.account !== who.user) return say(null);
-    if (row) return say({ until: row.until, since: row.until !== null && row.lasts > 0 ? row.until - row.lasts : null, forever: row.until === null && !(row.lasts > 0), service: "Nyx" });
+    if (row) return say(ourTime(row));
     if (OURS.includes(name)) return say(null);
   }
   const bot = await loadBot(db), among = plugged(bot).filter((id) => id !== "nyx" && (!known || id === name));
   if (among.length === 0) return answer({ ok: true, found: false, off: true, wait: 1800 });
   const row = await db.prepare("SELECT wait FROM pace WHERE id = 15").first(), wait = Math.max(pace, Math.min(3600, Math.ceil(((row && row.wait) || 0) * 150 / LOOKS_PER_MINUTE)));
   for (const id of among) {
-    const spot = id + "|" + key, old = clocks.get(spot);
-    let k = old && Date.now() - old.at < LOOK_KEPT * 1000 && Date.now() >= old.at && !(old.k && old.k.until && old.k.until <= now) ? old.k : undefined;
-    if (k === undefined) {
-      if (!(await myTurn(db))) return answer({ ok: true, found: false, busy: true, wait: 60 + Math.floor(Math.random() * 90) });
-      try {
-        const api = await opened(db, request, bot, secret, id, true), back = await (api.exact || api.get)(key);
-        k = back && back.title === key ? back : null;
-      } catch (problem) {
-        if (!problem.say) console.error(problem);
-        return answer({ ok: true, found: false, busy: true, wait: 300 });
-      }
-      if (clocks.size > 2000) clocks.clear();
-      clocks.set(spot, { at: Date.now(), k });
-    }
+    const { k, busy } = await lookUp(request, db, secret, id, key, LOOK_KEPT, bot);
+    if (busy) return answer({ ok: true, found: false, busy: true, wait: busy });
     if (!k) continue;
     if (ask.who !== false) await quietly(() => learn(db, id, [{ key, name: who.name, user: who.user, device: who.device, ref: k.id }]));
-    const until = Number.isFinite(k.until) && k.until > 0 ? k.until : null;
-    return say({ until, since: until !== null && k.since && k.since < until ? k.since : null, forever: until === null && k.left === "Lifetime", service: SERVICES[id].name }, until === null && k.left !== "Lifetime" ? 60 : wait);
+    const found = theirTime(id, k);
+    return say(found, found.until === null && !found.forever ? 60 : wait);
   }
   return say(null, wait);
+}
+
+const ourTime = (row) => ({ until: row.until, since: row.until !== null && row.lasts > 0 ? row.until - row.lasts : null, forever: row.until === null && !(row.lasts > 0), service: "Nyx" });
+function theirTime(id, k) {
+  const until = Number.isFinite(k.until) && k.until > 0 ? k.until : null;
+  return { until, since: until !== null && k.since && k.since < until ? k.since : null, forever: until === null && k.left === "Lifetime", service: SERVICES[id].name };
+}
+
+// what a connected service says about a key, kept for a moment, because many scripts ask about the same few. A change made here counts at once
+async function lookUp(request, db, secret, id, key, kept, bot) {
+  const spot = id + "|" + key, old = clocks.get(spot), now = Date.now();
+  if (old && now >= old.at && now - old.at < kept * 1000 && !(old.k && old.k.until && old.k.until * 1000 <= now)) {
+    const touch = old.k ? await touched(db, id, old.k.id) : 0;
+    if (touch < old.at) return { k: old.k, touch };
+  }
+  if (!(await myTurn(db))) return { busy: 60 + Math.floor(Math.random() * 90) };
+  try {
+    const api = await opened(db, request, bot || (await loadBot(db)), secret, id, true), back = await (api.exact || api.get)(key), k = back && back.title === key ? back : null;
+    if (clocks.size > 2000) clocks.clear();
+    clocks.set(spot, { at: now, k });
+    return { k, touch: k ? await touched(db, id, k.id) : 0 };
+  } catch (problem) {
+    if (!problem.say) console.error(problem);
+    return { busy: 300 };
+  }
+}
+
+// when a key of a connected service was changed from here. The row's number comes from the key's id, so the id itself isn't written down
+const touchRow = async (id, key) => 1000 + parseInt((await holder(id, String(key))).slice(0, 12), 16);
+async function touched(db, id, key) {
+  const row = await db.prepare("SELECT wait FROM pace WHERE id = ?").bind(await touchRow(id, key)).first();
+  return row ? row.wait : 0;
+}
+const CHANGES = ["off", "on", "more", "edit", "ban", "premium", "free", "remove"];
+function noticed(db, id, api) {
+  const out = { ...api };
+  for (const what of CHANGES.filter((x) => typeof api[x] === "function")) out[what] = async (key, ...rest) => {
+    const back = await api[what](key, ...rest);
+    await quietly(async () => db.batch([
+      db.prepare("INSERT INTO pace (id, wait) VALUES (?1, ?2) ON CONFLICT (id) DO UPDATE SET wait = excluded.wait").bind(await touchRow(id, key), Date.now()),
+      db.prepare("DELETE FROM pace WHERE id >= 1000 AND wait < ?").bind(Date.now() - DAY * 1000),
+    ]));
+    return back;
+  };
+  return out;
+}
+
+// how long it takes until everyone who plays has it, going by how often scripts may ask right now
+async function howSoon(db) {
+  const row = await quietly(() => db.prepare("SELECT wait FROM pace WHERE id = 26").first(), null), wait = row ? row.wait : 60;
+  return wait <= 40 ? "within a few seconds" : wait <= 90 ? "within about a minute" : `within about ${Math.ceil(wait / 60)} minutes`;
+}
+
+// did anything change? Running scripts ask this every few seconds. It only looks, and answers with a short mark for each thing: a new mark means something is different (POST /live)
+const mark = async (...facts) => (await hash("live|" + JSON.stringify(facts))).slice(0, 12);
+async function live(request, db, ask, secret) {
+  const who = visitor(ask);
+  if (!who) return answer({ ok: false, message: "Bad request." }, 400);
+  const { wait, people } = await quietly(() => livePace(db, ask.every), { wait: 60, people: 100 });
+  if (ask.stops === true) {
+    const stop = await blocked(db, who);
+    if (stop) return answer({ ...stop, wait });
+  }
+  const [key, trial, menu] = await Promise.all([
+    typeof ask.key === "string" ? quietly(() => liveKey(request, db, who, ask, secret, people), null) : null,
+    ask.trial === true && who.device ? quietly(async () => {
+      const row = await db.prepare("SELECT began, keyed FROM trials WHERE device = ?").bind(who.device).first();
+      return mark(row ? [row.began, row.keyed ? 1 : 0] : null);
+    }, null) : null,
+    ask.menu === true ? quietly(async () => {
+      const all = await menuNow(db), now = Math.floor(Date.now() / 1000), version = readVersion(ask.version);
+      return mark(all.notes.filter((n) => noteOn(n, now) && (!n.below || (!!version && older(version, n.below)))).map((n) => n.id), Object.entries(all.offs).filter(([, off]) => offNow(off, now, version)).map(([name, off]) => [name, off.why]));
+    }, null) : null,
+  ]);
+  const idle = !key && !trial && !menu && ask.stops !== true;
+  return answer({ ok: true, ...(key || {}), ...(trial ? { trial } : {}), ...(menu ? { menu } : {}), wait: idle ? 1800 : wait });
+}
+
+async function liveKey(request, db, who, ask, secret, people) {
+  const key = ask.key.trim(), name = typeof ask.service === "string" ? ask.service.toLowerCase().replace(/[^a-z]/g, "") : "", known = Object.hasOwn(SERVICES, name);
+  if (key.length < 4 || key.length > 200) return null;
+  if (OURS.includes(name) || !known) {
+    const row = await db.prepare(`SELECT account, until, off, ad, ${LENGTH} AS lasts FROM keys WHERE hash = ?`).bind(await hash(tidy(key))).first();
+    if (row) return { key: await mark("nyx", row.account, row.until, row.off, row.ad, row.lasts), ...(row.account === null || row.account === who.user ? ourTime(row) : {}) };
+    if (OURS.includes(name)) return { key: await mark("gone") };
+  }
+  const near = known && clocks.has(name + "|" + key), bot = near ? null : await loadBot(db), among = near ? [name] : plugged(bot).filter((id) => id !== "nyx" && (!known || id === name));
+  if (among.length === 0) return null;
+  // every lookup is one question to the service, so with more people they're kept longer
+  const kept = Math.max(LOOK_KEPT, Math.ceil((people * 75) / LOOKS_PER_MINUTE));
+  for (const id of among) {
+    const { k, busy, touch } = await lookUp(request, db, secret, id, key, kept, bot);
+    if (busy) return null;
+    if (!k) continue;
+    const found = theirTime(id, k);
+    return { key: await mark(id, found.until, found.forever, !!k.off, !!k.premium, touch), ...found };
+  }
+  return { key: await mark("gone") };
+}
+
+// how often scripts may ask: some of the questions are counted, each for as many seconds as that script waits, and that makes the number of people
+async function livePace(db, every) {
+  const now = Math.floor(Date.now() / 1000), oneIn = gate ? 20 : 5, least = gate ? 5 : 15;
+  const waitFor = (people) => Math.min(1800, Math.max(least, Math.ceil((people * DAY) / LIVE_PER_DAY)));
+  const row = Object.fromEntries((await db.prepare("SELECT id, wait FROM pace WHERE id IN (3, 24, 25, 26)").all()).results.map((r) => [r.id, r.wait]));
+  const set = (people, wait, sum) => db.batch([[25, Math.round(people)], [26, wait], ...(sum === undefined ? [] : [[23, sum]])].map((x) => db.prepare("INSERT OR REPLACE INTO pace (id, wait) VALUES (?, ?)").bind(...x)));
+  if (row[24] === undefined || now - row[24] > DAY) {
+    // nothing known yet, and a big script can bring everybody at once
+    const people = ((row[3] || 0) * ONLINE_PER_DAY) / DAY, wait = Math.max(gate ? 15 : 60, waitFor(people));
+    if (await claim(db, 24, now, LIVE_WINDOW)) await set(people, wait, 0);
+    return { people, wait };
+  }
+  let people = row[25] || 0, wait = row[26] || 60;
+  if (Math.random() * oneIn < 1) {
+    const part = Math.round(Math.min(1800, Math.max(5, Number(every) || 15))) * oneIn;
+    const { wait: sum } = await db.prepare("INSERT INTO pace (id, wait) VALUES (23, ?1) ON CONFLICT (id) DO UPDATE SET wait = wait + ?1 RETURNING wait").bind(part).first();
+    const sure = sum / LIVE_WINDOW;
+    if (now >= row[24] && (await claim(db, 24, now, LIVE_WINDOW))) {
+      people = sum / Math.max(LIVE_WINDOW, now - row[24] + LIVE_WINDOW);
+      wait = waitFor(people);
+      await set(people, wait, 0);
+    } else if (waitFor(sure) > wait) {
+      people = sure;
+      wait = waitFor(sure);
+      await set(people, wait);
+    }
+  }
+  return { people, wait };
 }
 
 // why somebody is banned, for scripts whose key service only says that they are (POST /reason)
@@ -2300,7 +2418,7 @@ async function loadBot(db) {
   const { used } = Object.fromEntries(look);
   // saved before 2.48, when one below the other was the normal way, so nobody picked it
   if (used && used.same === undefined && used.shape === "list") delete used.shape;
-  return { rows, errors: shaped(ERRORS, read("errors", {})), club: shaped(CLUB, read("club", {})), share: shaped(SHARE, read("share", {})), menu: readMenu(rows.menu), app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), shelf: read("shelf", {}), plugs: read("plugs", {}), git: shaped(structuredClone(GIT), read("git", {})), built: shaped(structuredClone(BUILT), read("built", {})), desk: shaped(structuredClone(DESK), read("tickets", {})), look: { ...LOOK, ...Object.fromEntries(look), used: { ...LOOK.used, ...Object.fromEntries(look).used } } };
+  return { rows, errors: shaped(ERRORS, read("errors", {})), club: shaped(CLUB, read("club", {})), share: shaped(SHARE, read("share", {})), menu: readMenu(rows.menu), app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), shelf: read("shelf", {}), plugs: read("plugs", {}), git: shaped(structuredClone(GIT), read("git", {})), built: shaped(structuredClone(BUILT), read("built", {})), desk: shaped(structuredClone(DESK), read("tickets", {})), look: { ...LOOK, ...Object.fromEntries(look), used: { ...LOOK.used, ...Object.fromEntries(look).used }, game: shaped(LOOK.game, Object.fromEntries(look).game) } };
 }
 
 function saveBot(db, name, value) {
@@ -2317,7 +2435,20 @@ async function addLogo(db, bot, token, again) {
   await saveBot(db, "logo", bot.logo);
 }
 
-const ABOUT = 1;
+// emojis that came later, for a bot that has the Nyx ones already
+async function newFaces(db, bot, token) {
+  if (!bot.app || Object.keys(bot.emojis).length < 20) return;
+  for (const spot of ["post", "game"].filter((x) => !bot.emojis[x])) {
+    const back = await fetch(`${LOOKS}faces/${spot}.gif`, { signal: AbortSignal.timeout(8000) }), body = back.ok ? await back.arrayBuffer() : new ArrayBuffer(0);
+    if (body.byteLength > 262144 || new TextDecoder().decode(body.slice(0, 3)) !== "GIF") return;
+    const made = await discord(token, "POST", `/applications/${bot.app.id}/emojis`, { name: "nyx_" + spot, image: "data:image/gif;base64," + base64(body) });
+    if (!made.ok || !made.data) return;
+    bot.emojis[spot] = { id: made.data.id, name: made.data.name, animated: true };
+    await saveBot(db, "emojis", bot.emojis);
+  }
+}
+
+const ABOUT = 2;
 function introduce(theirs, logo) {
   const own = theirs.replace(/(Powered by Nyx UI|Created by Nyx): https:\/\/tazasa\.github\.io\/nyx-ui\/?/g, "").trim();
   if (own.includes(SITE)) return own;
@@ -2369,7 +2500,10 @@ async function credits(db, secret) {
   if (bot.logo.id && Number(bot.rows.about) === ABOUT && !old) return;
   const token = await unseal(bot.rows.token, secret);
   await addLogo(db, bot, token);
-  if (Number(bot.rows.about) !== ABOUT) await describe(db, token);
+  if (Number(bot.rows.about) !== ABOUT) {
+    await quietly(() => newFaces(db, bot, token));
+    await describe(db, token);
+  }
   if (!old) return;
   await saveBot(db, "commands", String(sum));
   await sendCommands(bot, token);
@@ -2389,9 +2523,17 @@ function readDate(value) {
 const soon = (seconds) => new Date(Date.now() + seconds * 1000).toISOString();
 function later(key, seconds) {
   if (!key) throw trouble("This key is gone.");
-  if (key.until === null) throw trouble("This key is lifetime already.");
-  return new Date((Math.max(key.until, Math.floor(Date.now() / 1000)) + seconds) * 1000).toISOString();
+  if (key.until === null) throw endless(seconds);
+  return new Date(moved(key.until, seconds) * 1000).toISOString();
 }
+
+// a key's new end. Time can only be taken while some is left, a key without any is turned off instead
+function moved(until, seconds) {
+  const now = Math.floor(Date.now() / 1000), next = Math.max(until, now) + seconds;
+  if (seconds < 0 && next < now + 60) throw trouble(until <= now ? "This key has ended already." : `This key only has ${sayTime(until - now)} left. Take less, or turn it off.`);
+  return next;
+}
+const endless = (seconds) => trouble(seconds < 0 ? "This key is lifetime, so there's no time to take. You can turn it off instead." : "This key is lifetime already.");
 
 async function several(count, name, one) {
   if (count > 10) throw trouble(`${name} makes keys one by one, so ask for 10 or less at a time.`);
@@ -2446,8 +2588,16 @@ const SERVICES = {
         remove: (id) => go({ do: "delete", id }),
         more: async (id, seconds) => {
           const now = Math.floor(Date.now() / 1000);
+          if (seconds < 0) {
+            const row = await db.prepare(`SELECT until, ${LENGTH} AS lasts FROM keys WHERE hash = ?`).bind(id).first();
+            if (!row) throw trouble("This key is gone.");
+            if (row.until === null && !(row.lasts > 0)) throw endless(seconds);
+            const next = moved(row.until ?? now + row.lasts, seconds), lasts = Math.max(60, row.lasts + seconds);
+            await db.prepare("UPDATE keys SET lasts = ?1, until = CASE WHEN until IS NULL THEN NULL ELSE ?2 END WHERE hash = ?3").bind(lasts, next, id).run();
+            return;
+          }
           const done = await db.prepare(`UPDATE keys SET lasts = CASE WHEN until IS NULL OR until > ?2 THEN ${LENGTH} + ?1 ELSE ?1 END, until = CASE WHEN until IS NULL THEN NULL ELSE MAX(until, ?2) + ?1 END WHERE hash = ?3 AND (until IS NOT NULL OR ${LENGTH} > 0)`).bind(seconds, now, id).run();
-          if (done.meta.changes < 1) throw trouble("This key is lifetime already.");
+          if (done.meta.changes < 1) throw endless(seconds);
         },
         online: () => online(db),
       };
@@ -2577,9 +2727,11 @@ const SERVICES = {
         more: async (id, seconds) => {
           const key = await get(id);
           if (!key) throw trouble("This key is gone.");
-          if (key.until !== null) return go("PUT", at(id), { expires_at: new Date((Math.max(key.until, Math.floor(Date.now() / 1000)) + seconds) * 1000).toISOString() });
-          if (key.used || key.minutes === 0) throw trouble("This key is lifetime already.");
-          return go("PUT", at(id), { validity_minutes: key.minutes + Math.ceil(seconds / 60) });
+          if (key.until !== null) return go("PUT", at(id), { expires_at: new Date(moved(key.until, seconds) * 1000).toISOString() });
+          if (key.used || key.minutes === 0) throw endless(seconds);
+          const minutes = key.minutes + Math.ceil(seconds / 60);
+          if (minutes < 1) throw trouble(`This key only lasts ${sayTime(key.minutes * 60)}. Take less, or turn it off.`);
+          return go("PUT", at(id), { validity_minutes: minutes });
         },
         premium: (id, on) => go("PUT", at(id), { is_premium: on }),
         edit: (id, { note, devices, sessions, discordId }) => go("PUT", at(id), { ...(note ? { key_name: note } : {}), ...(devices ? { hwid_limit: devices } : {}), ...(sessions !== null ? { max_sessions: sessions } : {}), ...(discordId ? { discord_id: discordId } : {}) }),
@@ -2766,8 +2918,8 @@ const SERVICES = {
         more: async (id, seconds) => {
           const key = await get(id);
           if (!key) throw trouble("This key is gone.");
-          if (key.until === null) throw trouble(key.used ? "This key is lifetime already." : "Luarmor starts the time at the first use. Add time after that.");
-          return go("PATCH", users(), { user_key: id, auth_expire: Math.max(key.until, Math.floor(Date.now() / 1000)) + seconds });
+          if (key.until === null) throw key.used ? endless(seconds) : trouble("Luarmor starts the time at the first use. Change it after that.");
+          return go("PATCH", users(), { user_key: id, auth_expire: moved(key.until, seconds) });
         },
         ban: (id, { reason, lasts }) => ban(id, reason || NO_REASON, lasts),
         why: async ({ key }) => ((key && (await get(key))) || { why: null }).why,
@@ -3099,16 +3251,16 @@ const SERVICES = {
 const EMOJIS = {
   nyx: "\u{1F319}", ok: "\u2705", no: "\u26D4", key: "\u{1F511}", new: "\u2728", search: "\u{1F50E}", list: "\u{1F4CB}", player: "\u{1F464}", online: "\u{1F7E2}",
   ban: "\u{1F528}", unban: "\u{1F54A}\uFE0F", trial: "\u23F3", time: "\u23F0", off: "\u{1F512}", on: "\u{1F513}", reset: "\u267B\uFE0F", trash: "\u{1F5D1}\uFE0F", refresh: "\u{1F504}", note: "\u{1F4DD}", gift: "\u{1F381}",
-  warn: "\u26A0\uFE0F", stats: "\u{1F4CA}", star: "\u2B50", bell: "\u{1F514}", server: "\u{1F5A5}\uFE0F", offline: "\u26AB", rocket: "\u{1F680}", gear: "\u2699\uFE0F",
+  warn: "\u26A0\uFE0F", stats: "\u{1F4CA}", star: "\u2B50", bell: "\u{1F514}", server: "\u{1F5A5}\uFE0F", offline: "\u26AB", rocket: "\u{1F680}", gear: "\u2699\uFE0F", post: "\u{1F4E3}", game: "\u{1F3AE}",
 };
 const EMOJI_NAMES = {
   nyx: ["logo", "moon", "crown"], ok: ["yes", "check", "checkmark", "tick", "success", "verified", "done"], no: ["x", "cross", "error", "deny", "denied", "wrong", "fail"], key: ["keys", "license"], new: ["add", "plus", "create", "sparkle", "sparkles"],
   search: ["find", "lookup", "magnify"], list: ["menu", "clipboard"], player: ["user", "users", "players", "member", "members", "person"], online: ["live", "green", "active", "status"], ban: ["hammer", "banhammer", "banned", "block"], unban: ["unblock", "dove", "heart"],
   trial: ["hourglass", "timer", "free"], time: ["clock", "alarm", "extend"], off: ["lock", "locked", "disable"], on: ["unlock", "unlocked", "enable"], reset: ["recycle", "free_key"], trash: ["delete", "bin", "remove"], refresh: ["loading", "reload", "spin", "loop"], note: ["pencil", "edit", "write", "memo"], gift: ["present", "giveaway", "dm"],
-  warn: ["warning", "alert"], stats: ["chart", "graph", "analytics"], star: ["top", "favorite"], bell: ["log", "logs", "notification"], server: ["servers", "service"], offline: ["away", "inactive"], rocket: ["launch", "ready"], gear: ["settings", "cog", "options"],
+  warn: ["warning", "alert"], stats: ["chart", "graph", "analytics"], star: ["top", "favorite"], bell: ["log", "logs", "notification"], server: ["servers", "service"], offline: ["away", "inactive"], rocket: ["launch", "ready"], gear: ["settings", "cog", "options"], post: ["megaphone", "announce", "announcement", "loudspeaker"], game: ["gamepad", "controller", "ingame", "joystick"],
 };
 const LOGO = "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";
-const RED = 0xff4d4d, GREEN = 0x3ddc84, EMBER = 0xff6b4a;
+const RED = 0xff4d4d, GREEN = 0x3ddc84, EMBER = 0xff6b4a, BLURPLE = 0x5865f2;
 
 const THEMES = { ember: ["Ember", EMBER], solar: ["Solar", 0xffb938], verdant: ["Verdant", 0x35c98a], ocean: ["Ocean", 0x3b9eff], violet: ["Violet", 0x9b6bff], sakura: ["Sakura", 0xff8fc2], crimson: ["Crimson", 0xe5304f], mono: ["Mono", 0xc9ccd6] };
 const STYLES = { bar: ["Card with a color bar", "The normal look"], box: ["Card without the bar", "Calmer"], none: ["No card", "Just text and buttons"] };
@@ -3126,7 +3278,7 @@ const EXTRAS = { rule: ["Line at the bottom", "Between the message and the Nyx c
 // what the staff log says about a key or a person
 const ENTRY = { key: ["Which key", "Its first and last letters"], note: ["Note, plan and provider", "And what they were before"], who: ["Who it's about", "Roblox name, Discord and Nyx ID"], left: ["How long", "Before and after, if it changed"], device: "HWID", why: ["Reason", "When someone gets blocked"], open: ["Buttons", "Open the key, or the player"] };
 const MASKED = { part: ["First and last letters", "Nobody can copy a working key from the log"], whole: ["The whole key", "Everyone who sees the log can use it"] };
-const LOGS = { keys: ["Keys", "Made, changed or deleted"], bans: ["Blocking", "Who got blocked or unblocked"], trials: "New free trials", posts: "Announcements", switch: ["In the menu", "Messages, and features switched off"], errors: ["Errors", "Who marked one as fixed, or ignored it"], club: ["Customers", "Who redeemed a key, and whose role ended"], gifts: ["Giveaways", "Started, and who won"], settings: ["Settings", "Channels, staff and key services"] };
+const LOGS = { keys: ["Keys", "Made, changed or deleted"], bans: ["Blocking", "Who got blocked or unblocked"], trials: "New free trials", posts: ["Discord announcements", "Posted, changed or deleted"], switch: ["In the game", "In-game announcements, and features switched off"], errors: ["Errors", "Who marked one as fixed, or ignored it"], club: ["Customers", "Who redeemed a key, and whose role ended"], gifts: ["Giveaways", "Started, and who won"], settings: ["Settings", "Channels, staff and key services"] };
 const PARTS = { online: "Online now", players: "Players", starts: "Starts", minutes: "Time played", keys: "New keys used", trials: "Free trials", wrong: "Wrong keys", blocked: "Blocked people who try", chart: "Chart of players a day", features: ["Most used features", "Your menu's toggles, buttons and sliders"], events: ["Your own events", "What your script counts with Window:Track"], executors: "Executors", devices: "Phone or PC", access: "Trial or key", games: "Games" };
 // the list of features: what counts, and how it looks
 const COUNTED = { both: ["Both", "Used by hand, or already on when they start"], hand: ["Only by hand", "Pressed, changed or switched on while playing"], on: ["Only already on", "On by default, or from a saved config"], split: ["Both, as two lists", "By hand first, already on below it"] };
@@ -3147,7 +3299,7 @@ const SAYS = {
   plain: ["Only your words", "", EMBER, "No emoji in front"],
 };
 const PINGS = { "": ["Nobody", "It just shows up"], here: ["@here", "Everyone who's online"], everyone: ["@everyone", "The whole server"], role: ["A role", "Pick it right below"] };
-const BUTTONS = { new: "New key", find: "Find a key", keys: "Keys", online: "Online", stats: "Stats", players: "Players", ban: "Ban", bans: "Blocked", say: "Announce", menu: "In the menu", errors: "Errors", gift: "Giveaways", server: "Server builder", refresh: "Refresh" };
+const BUTTONS = { new: "New key", find: "Find a key", keys: "Keys", online: "Online", stats: "Stats", players: "Players", ban: "Ban", bans: "Blocked", say: "Announce in Discord", menu: "Announce in game", errors: "Errors", gift: "Giveaways", server: "Server builder", refresh: "Refresh" };
 const WHO = ["player", "details", "access", "left", "plan", "executor", "device", "game", "job", "runs", "id"];
 const WORDS = {
   new: { name: "New player", spot: "new", text: "{player} started your script for the first time, {details}", short: "{player} \u00B7 New \u00B7 {details}", can: WHO },
@@ -3186,18 +3338,18 @@ const PAGES = {
   report: ["Reports", "Every day, every week, and when"],
   keys: ["Keys", "Which service the bot uses for keys"],
   panel: ["Panel", "The numbers and buttons in /panel"],
-  say: ["Announcements", "Where they go, who gets pinged, who can post"],
+  say: ["Discord announcements", "Where they go, who gets pinged, who can post"],
   github: ["GitHub", "Posts your releases and changes by itself"],
   release: ["Old versions", "Stop old copies of your script"],
   errors: ["Errors", "Where they get posted, and how many"],
   club: ["Customers", "The role people get with /redeem"],
-  menu: ["In the menu", "Messages for players, and features you switch off"],
+  menu: ["In-game announcements", "How long they show, and if people can close them"],
   share: ["Shared configs", "The codes people send each other"],
   log: ["Staff log", "What gets written down"],
   places: ["Channels and staff", "Where the bot posts and who can use it"],
   renew: ["Updates", "Get a new version of this server"],
 };
-const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: ["access", "app", "kind", "game"], jobs: Object.keys(JOBS), length: "rows", size: "slim", every: 0, most: 25, merge: true, logos: "both", extras: Object.keys(EXTRAS), logs: Object.keys(LOGS), entry: Object.keys(ENTRY), masked: "part", faces: {}, stats: Object.keys(PARTS), top: 5, used: { count: "both", many: 0, shape: "front", value: "times", names: "full", same: "both", skip: [] }, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), main: "", among: [], spots: {}, filled: { time: "30d", count: "1", note: "" }, say: { channel: "", ping: "", kind: "news", who: "staff" }, words: {} };
+const LOOK = { color: EMBER, good: GREEN, bad: RED, style: "bar", title: "big", emojis: "own", line: "", time: "ago", facts: ["access", "app", "kind", "game"], jobs: Object.keys(JOBS), length: "rows", size: "slim", every: 0, most: 25, merge: true, logos: "both", extras: Object.keys(EXTRAS), logs: Object.keys(LOGS), entry: Object.keys(ENTRY), masked: "part", faces: {}, stats: Object.keys(PARTS), top: 5, used: { count: "both", many: 0, shape: "front", value: "times", names: "full", same: "both", skip: [] }, compare: true, hour: 0, weekly: false, numbers: Object.keys(NUMBERS), buttons: Object.keys(BUTTONS), main: "", among: [], spots: {}, filled: { time: "30d", count: "1", note: "" }, say: { channel: "", ping: "", kind: "news", who: "staff" }, game: { show: 15, pin: false, place: "", tint: "", lasts: 600, who: "staff" }, words: {} };
 
 function fill(text, values) {
   return text.replace(/(: |, | \u00B7 | )?\{(\w+)\}/g, (all, lead = "", name) => (!Object.hasOwn(values, name) ? all : values[name] === "" ? "" : lead + values[name])).trim();
@@ -3273,7 +3425,7 @@ function drawing(bot, whole) {
       ...(look.extras.includes("rule") && !slim ? [{ type: 14, divider: true, spacing: 1 }] : []),
       { type: 10, content: `${look.line ? look.line + "\n" : ""}${bot.logo.id ? `<:${bot.logo.name}:${bot.logo.id}> ` : ""}${CREDIT}` },
     );
-    const accent = { [EMBER]: look.color, [GREEN]: look.good, [RED]: look.bad }[color];
+    const accent = { [EMBER]: look.color, [GREEN]: look.good, [RED]: look.bad }[color] ?? color;
     return { flags: 32768 | 64, allowed_mentions: { parse: [] }, components: look.style === "none" ? inside : [{ type: 17, ...(look.style === "bar" ? { accent_color: accent } : {}), components: inside }] };
   };
   // what lands in a log channel: only the lines, and a title when somebody wrote their own
@@ -3366,7 +3518,7 @@ function mainOf(bot) {
 }
 
 async function opened(db, request, bot, secret, id, plain) {
-  const api = SERVICES[id].open({ db, request, plug: id === "nyx" ? {} : JSON.parse(await unseal(bot.plugs[id].sealed, secret)) });
+  const own = SERVICES[id].open({ db, request, plug: id === "nyx" ? {} : JSON.parse(await unseal(bot.plugs[id].sealed, secret)) }), api = id === "nyx" ? own : noticed(db, id, own);
   return plain ? api : withNames(db, id, api);
 }
 
@@ -3469,11 +3621,11 @@ function commands(bot) {
     { name: "unban", description: "Let someone back in", ...staff, options: [text("who", "Pick from the list, or type who it is", { required: true, max_length: 128, autocomplete: true })] },
     { name: "bans", description: "Everyone who's blocked", ...staff, options: service },
     {
-      name: "announce", description: "Post news in one of your channels", ...staff,
+      name: "announce", description: "Tell people something, in Discord or in the game", ...staff,
       options: [
-        { type: 1, name: "new", description: "Write one, look at it, then post it", options: [{ type: 7, name: "channel", description: "Where it goes. You can still change it", channel_types: [0, 5] }, { type: 3, name: "kind", description: "What it's about", choices: Object.entries(SAYS).map(([value, [name]]) => ({ name, value })) }] },
-        { type: 1, name: "menu", description: "Show a message to everyone who has your menu open" },
-        { type: 1, name: "list", description: "Change or delete the ones from before" },
+        { type: 1, name: "discord", description: "Post news in one of your channels", options: [{ type: 7, name: "channel", description: "Where it goes. You can still change it", channel_types: [0, 5] }, { type: 3, name: "kind", description: "What it's about", choices: Object.entries(SAYS).map(([value, [name]]) => ({ name, value })) }] },
+        { type: 1, name: "game", description: "Pop up on the screen of everyone who's playing", options: [{ type: 3, name: "time", description: "How long it's on screen", choices: Object.entries(NOTE_SHOWS).map(([value, name]) => ({ name, value })) }, { type: 5, name: "pinned", description: "Nobody can close it, it goes away by itself" }] },
+        { type: 1, name: "list", description: "The ones from before, in Discord and in the game" },
       ],
     },
     { name: "errors", description: "What broke in your script, and for how many", ...staff },
@@ -3849,7 +4001,7 @@ function placeEntry(was, now, arg) {
 
 function postEntry(bot, row, did, more = "") {
   const draw = drawing(bot), link = row.message && bot.place.guild ? `[Go to it](https://discord.com/channels/${bot.place.guild}/${row.channel}/${row.message})` : "";
-  return { spot: "bell", did, lines: [fact(bot, draw, "note", "list", "Where", dots([more, link])), row.state !== 2 || !row.body.ping ? "" : fact(bot, draw, "who", "player", "Pinged", `Pinged ${/^\d+$/.test(row.body.ping) ? `<@&${row.body.ping}>` : "@" + row.body.ping}`)] };
+  return { spot: "post", did, lines: [fact(bot, draw, "note", "list", "Where", dots([more, link])), row.state !== 2 || !row.body.ping ? "" : fact(bot, draw, "who", "player", "Pinged", `Pinged ${/^\d+$/.test(row.body.ping) ? `<@&${row.body.ping}>` : "@" + row.body.ping}`)] };
 }
 
 async function whoEntry(db, bot, { spot, did, what, color, lines = () => [] }) {
@@ -4322,6 +4474,8 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     if (arg === "every" && Object.hasOwn(MENU_EVERY, list[0])) bot.menu = await changeMenu(db, (m) => {
       m.every = Number(list[0]);
     });
+    const pick = list[0], has = (from) => Object.hasOwn(from, pick), next = arg === "show" && has(NOTE_SHOWS) ? { show: Number(pick) } : arg === "pin" && has(NOTE_PINS) ? { pin: pick === "yes" } : arg === "place" && has(NOTE_PLACES) ? { place: pick === "own" ? "" : pick } : arg === "tint" && has(NOTE_TINTS) ? { tint: pick === "theme" ? "" : pick } : arg === "time" && has(NOTE_FOR) ? { lasts: Number(pick) } : arg === "who" ? { who: pick === "admins" ? "admins" : "staff" } : null;
+    if (next) await keep({ game: { ...look.game, ...next } }, false);
   } else if (what === "share") {
     page = "share";
     const pick = list[0], next = arg === "on" || arg === "off" ? { on: arg === "on" } : arg === "days" && Object.hasOwn(SHARE_DAYS, pick) ? { days: Number(pick) } : arg === "most" && Object.hasOwn(SHARE_MOST, pick) ? { most: Number(pick) } : {};
@@ -4484,7 +4638,7 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   ]);
   if (here === "say") {
     const { say: mine } = look, role = /^\d+$/.test(mine.ping);
-    return show("say", "Announcements", "What **/announce** starts with. Whoever writes one can still change it, and always sees it first.", [
+    return show("say", "Discord announcements", "Messages in your channels. This is what **/announce discord** starts with. Whoever writes one can still change it, and always sees it first.", [
       "**Channel**", [{ type: 8, custom_id: "set|nyx|say:channel", placeholder: "Ask every time", channel_types: [0, 5], min_values: 0, max_values: 1, ...(mine.channel ? { default_values: [{ id: mine.channel, type: "channel" }] } : {}) }],
       "**Who gets pinged**", menu("say:ping", "Nobody", pingList(), [role ? "role" : mine.ping || "none"]),
       ...(role || mine.ping === "role" ? [[{ type: 6, custom_id: "set|nyx|say:role", placeholder: "Which role", min_values: 0, max_values: 1, ...(role ? { default_values: [{ id: mine.ping, type: "role" }] } : {}) }]] : []),
@@ -4520,11 +4674,17 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   }
   if (here === "menu") {
     const offs = Object.keys(bot.menu.offs).length, on = bot.menu.notes.filter((n) => noteOn(n, now)).length;
-    return show("menu", "In the menu", [
-      "What your script gets from here while people play: messages, and features you switched off. It needs **PlayerLog** with **Online** or **Analytics** in your script.",
-      `**${offs}** ${offs === 1 ? "feature is" : "features are"} off, **${on}** ${on === 1 ? "message is" : "messages are"} showing.`, !gate && "-# On Cloudflare scripts ask every 5 minutes. On a host of your own they can ask more often.",
+    const { game } = look, pick = (to, placeholder, from, chosen) => menu("menu:" + to, placeholder, from, [String(chosen)]);
+    return show("menu", "In-game announcements", [
+      "A pop-up on the screen of everyone who's playing. This is what **/announce game** starts with, and whoever writes one can still change it. Your script needs **PlayerLog** with **Online** or **Analytics**.",
+      `**${on}** ${on === 1 ? "is" : "are"} going out right now, and **${offs}** ${offs === 1 ? "feature is" : "features are"} switched off.`, `-# Running scripts hear about a change ${await howSoon(db)}. The more people play, the longer it can take.`,
     ].filter(Boolean).join("\n\n"), [
-      ...(gate ? [menu("menu:every", "How often scripts ask", MENU_EVERY, [String(bot.menu.every)])] : []), [button("Features", "off", "sw|nyx|list", 1), button("Messages", "bell", "mn|nyx|list", 1)],
+      pick("show", "How long it's on screen", Object.fromEntries(Object.entries({ [game.show]: sayShow(game.show), ...NOTE_SHOWS }).map(([n, name]) => [n, "On screen for " + name])), game.show), pick("pin", "Can people close it?", NOTE_PINS, game.pin ? "yes" : "no"),
+      pick("place", "Where it pops up", NOTE_PLACES, game.place || "own"), pick("tint", "Its colors", NOTE_TINTS, game.tint || "theme"),
+      pick("time", "Who sees it", NOTE_FOR, game.lasts).map((m) => ({ ...m, options: m.options.sort((a, b) => (Number(a.value) || 1e9) - (Number(b.value) || 1e9)) })),
+      pick("who", "Who can send them", { staff: ["All your staff can send them", "Everyone who can use the bot"], admins: ["Only admins can send them", "Admins of this Discord server"] }, game.who),
+      ...(gate ? [menu("menu:every", "How often scripts ask", Object.fromEntries(Object.entries(MENU_EVERY).map(([n, [name, about]]) => [n, ["Scripts ask " + name.toLowerCase(), about]])), [String(bot.menu.every)])] : []),
+      [button("Write one", "new", "mn|nyx|form:new", 3), button("All in-game ones", "game", "mn|nyx|list", 1), button("Features", "off", "sw|nyx|list")],
     ]);
   }
   if (here === "share") {
@@ -4643,7 +4803,7 @@ async function publish(db, bot, secret, row) {
   if (back.status === 403 || back.status === 404) throw trouble(NO_CHANNEL);
   if (!back.ok) throw trouble(row.body.picture || row.body.link ? "Discord didn't take it. Check the links of the picture and the button." : "Discord didn't take it. Try again in a moment.");
   if (row.body.menu) await quietly(async () => {
-    row.body.menuId = (await postInMenu(db, row, row.who)).id;
+    row.body.menuId = (await postInMenu(db, bot, row, row.who)).id;
   });
   if (old) return keepPost(db, row);
   const sent = await keepPost(db, { ...row, state: 2, at: Math.floor(Date.now() / 1000), message: String(back.data.id) });
@@ -5000,7 +5160,7 @@ async function due(db, secret) {
 
 function postForm(row, how = "new") {
   const b = row ? row.body : {};
-  return form("post|nyx|write:" + (row ? row.id : how), "Announcement", [
+  return form("post|nyx|write:" + (row ? row.id : how), "Discord announcement", [
     { id: "title", label: "Title", most: 150, start: b.title }, { id: "text", label: "Text", about: "**bold**, lists and links work like in a normal message, and :rocket: or :delta: too", most: 3000, long: true, start: b.text },
     { id: "picture", label: "Picture", about: "Its link, if you want one", most: 500, start: b.picture, hint: "https://" }, { id: "link", label: "Button", about: "Where it leads, if you want one", most: 500, start: b.link, hint: "https://" }, { id: "words", label: "Words on the button", most: 60, start: b.words, hint: "Open" },
   ]);
@@ -5008,21 +5168,33 @@ function postForm(row, how = "new") {
 
 async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, values) {
   const { face, button, card } = draw, [what, id = "", arg = "", spot = ""] = key.split(":"), { say } = bot.look, list = values.list || [];
-  if (say.who === "admins" && !chief) throw trouble("Only admins of this Discord server can post announcements.");
+  if (say.who === "admins" && !chief && what !== "all") throw trouble("Only admins of this Discord server can post announcements.");
   const go = (text, icon, to, style) => button(text, icon, "post|nyx|" + to, style), called = (row) => clean(row.body.title || row.body.text, 80), now = Math.floor(Date.now() / 1000);
   const menu = (to, placeholder, from, chosen) => ({ type: 1, components: [{ type: 3, custom_id: "post|nyx|" + to, placeholder, options: Object.entries(from).map(([value, [name, about]]) => ({ value, label: name, description: about, default: value === chosen })) }] });
-  const ends = [go("All announcements", "list", "list"), button("Panel", "list", "panel")];
+  const ends = [go("All in Discord", "list", "list"), button("Panel", "list", "panel")];
   const needPing = () => {
     if (!pings) throw trouble("You can't ping everyone or a role in this server yourself, so the bot won't do it for you.");
   };
 
-  if (what === "list") {
+  if (what === "list" || what === "all") {
     const { results } = await db.prepare("SELECT * FROM posts WHERE state > 0 ORDER BY state = 1 DESC, at DESC LIMIT 10").all(), rows = results.map((row) => ({ ...row, body: parse(row.body, {}) }));
     const when = (row) => (row.state === 1 ? `goes out <t:${row.at}:R>` : row.state === 2 ? `<t:${row.at}:R>` : row.body.check ? "waits for you to look at it" : "wasn't posted");
-    return card("bell", "Announcements", [rows.map((row) => `**${called(row)}** ${row.channel ? `<#${row.channel}> ` : ""}${when(row)}`).join("\n") || "Nothing yet. Write one, look at it, then post it."], [
-      rows.length > 0 ? [{ type: 3, custom_id: "post|nyx|open", placeholder: "Open one", options: rows.map((row) => ({ label: (row.body.title || row.body.text || "?").replace(/\s+/g, " ").slice(0, 100), value: row.id, description: [(SAYS[row.body.kind] || SAYS.news)[0], { 1: "not posted yet", 2: "posted" }[row.state] || "didn't work"].join(", ") })) }] : [],
-      [go("Write one", "new", "form:new", 3), button("Panel", "list", "panel")],
-    ]);
+    const lines = rows.map((row) => `**${called(row)}** ${row.channel ? `<#${row.channel}> ` : ""}${when(row)}`);
+    const open = (words) => (rows.length > 0 ? [{ type: 3, custom_id: "post|nyx|open", placeholder: words, options: rows.map((row) => ({ label: (row.body.title || row.body.text || "?").replace(/\s+/g, " ").slice(0, 100), value: row.id, description: [(SAYS[row.body.kind] || SAYS.news)[0], { 1: "not posted yet", 2: "posted" }[row.state] || "didn't work"].join(", ") })) }] : []);
+    if (what === "all") {
+      const ones = (await menuNow(db)).notes.filter((n) => n.on).slice(0, 10);
+      return card("bell", "Announcements", [
+        [`${face("post")} **In Discord**`, "A message in one of your channels.", ...lines.slice(0, 3)].join("\n"),
+        [`${face("game")} **In the game**`, "A pop-up on the screen of everyone who's playing.", ...ones.slice(0, 3).map((n) => `**${calledNote(n)}** ${until_(n, now)}`)].join("\n"),
+      ], [
+        [button("Post in Discord", "post", "post|nyx|form:new", 1), button("Pop up in the game", "game", "mn|nyx|form:new", 3)], open("Open one from Discord"),
+        ones.length > 0 ? [{ type: 3, custom_id: "mn|nyx|open", placeholder: "Open one from the game", options: ones.map((n) => ({ label: (n.title || n.text).replace(/\s+/g, " ").slice(0, 100), value: n.id, description: noteOn(n, now) ? "Going out now" : "Over" })) }] : [],
+        [button("All in Discord", "list", "post|nyx|list"), button("All in the game", "list", "mn|nyx|list"), button("Panel", "list", "panel")],
+      ]);
+    }
+    return card("post", "Discord announcements", ["Messages in your channels.", lines.join("\n") || "Nothing yet. Write one, look at it, then post it."], [
+      open("Open one"), [go("Write one", "new", "form:new", 3), button("In-game ones", "game", "mn|nyx|list"), button("Panel", "list", "panel")],
+    ], BLURPLE);
   }
 
   let row = what === "write" && id === "new" ? null : await onePost(db, what === "open" ? list[0] : id), said = "";
@@ -5032,7 +5204,7 @@ async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, 
       row.body = written(values, row.body);
       if (row.state === 2) {
         await publish(db, bot, secret, row);
-        tell(postEntry(bot, row, `changed the announcement **${called(row)}**`), "posts");
+        tell(postEntry(bot, row, `changed the Discord announcement **${called(row)}**`), "posts");
         said = "Changed.";
       } else await keepPost(db, row);
     }
@@ -5057,7 +5229,7 @@ async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, 
     if (row.body.ping) needPing();
     const { why, check, ...body } = row.body;
     row = await publish(db, bot, secret, { ...row, state: 0, body });
-    tell(postEntry(bot, row, `posted the announcement **${called(row)}** in <#${row.channel}>`), "posts");
+    tell(postEntry(bot, row, `posted the Discord announcement **${called(row)}** in <#${row.channel}>`), "posts");
     said = "Posted.";
   } else if (what === "later") {
     const wait = readTime(values.time || "");
@@ -5066,17 +5238,17 @@ async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, 
     if (row.body.ping === "role") throw trouble("Pick the role first, or ping nobody.");
     if (row.body.ping) needPing();
     await keepPost(db, Object.assign(row, { state: 1, at: now + wait }));
-    tell(postEntry(bot, row, `set the announcement **${called(row)}** for <t:${row.at}:f>`, `Goes to <#${row.channel}>`), "posts");
+    tell(postEntry(bot, row, `set the Discord announcement **${called(row)}** for <t:${row.at}:f>`, `Goes to <#${row.channel}>`), "posts");
   } else if (what === "stop") {
     if (row.state === 1) await keepPost(db, Object.assign(row, { state: 0, made: now, at: now }));
   } else if (what === "gone") return card("warn", row.state === 2 ? "Delete this announcement?" : "Throw it away?", [`**${called(row)}**\n${row.state === 2 ? "It goes away in Discord too." : "Nobody has seen it yet."}`], [[go(row.state === 2 ? "Delete it" : "Throw it away", "trash", "gone-sure:" + row.id, 4), go("Keep it", "ok", "see:" + row.id)]], RED);
   else if (what === "gone-sure") {
     await dropPost(db, bot, secret, row);
-    if (row.state === 2) tell(postEntry(bot, { ...row, message: "", state: 0 }, `deleted the announcement **${called(row)}**`, `Was in <#${row.channel}>`), "posts");
+    if (row.state === 2) tell(postEntry(bot, { ...row, message: "", state: 0 }, `deleted the Discord announcement **${called(row)}**`, `Was in <#${row.channel}>`), "posts");
     return card("ok", row.state === 2 ? "Deleted" : "Thrown away", ["It's gone."], [[go("Write one", "new", "form:new", 3), ...ends]], GREEN);
   }
 
-  const body = poster(bot, row.body), about = [said && `${face("ok")} ${said}`], sent = row.state === 2;
+  const body = poster(bot, row.body), about = [`${face("post")} **Discord announcement**`, said && `${face("ok")} ${said}`], sent = row.state === 2;
   if (sent) about.push(`${face("bell")} Posted in <#${row.channel}> <t:${row.at}:R>.`);
   else if (row.state === 1) about.push(`${face("time")} Goes out in <#${row.channel}> <t:${row.at}:R>, at <t:${row.at}:f>.`);
   else about.push(row.state === 4 ? (row.body.check ? `${face("bell")} ${clean(row.body.why)}` : `${face("warn")} It wasn't posted: ${clean(row.body.why || "")}`) : "-# This is how it looks. Only you see it so far.");
@@ -5092,7 +5264,7 @@ async function announce({ db, bot, secret, me, chief, pings, draw, tell }, key, 
   const buttons = sent ? [go("Change it", "note", "form:" + row.id, 1), go("Delete it", "trash", "gone:" + row.id, 4), { type: 2, style: 5, label: "Look at it", url: `https://discord.com/channels/${bot.place.guild}/${row.channel}/${row.message}` }]
     : row.state === 1 ? [go("Post it now", "rocket", "send:" + row.id, 3), go("Not yet", "off", "stop:" + row.id), go("Change it", "note", "form:" + row.id), go("Throw it away", "trash", "gone:" + row.id, 4)]
       : [{ ...go(row.channel ? "Post it" : "Pick a channel first", "rocket", "send:" + row.id, 3), disabled: !row.channel }, { ...go("Post it later", "time", "when:" + row.id), disabled: !row.channel }, go("Change it", "note", "form:" + row.id), go("Throw it away", "trash", "gone:" + row.id, 4)];
-  rows.push({ type: 1, components: buttons }, { type: 1, components: [...(!sent && row.body.follow ? [row.body.share ? go("Servers that follow get it too", "ok", `share:${row.id}:off`) : go("Only this server gets it", "off", `share:${row.id}:on`)] : []), ...(!sent && row.state !== 1 ? [row.body.menu ? go("In the menu too", "ok", `menu:${row.id}:off`) : go("Show it in the menu too", "note", `menu:${row.id}:on`)] : []), ...ends] });
+  rows.push({ type: 1, components: buttons }, { type: 1, components: [...(!sent && row.body.follow ? [row.body.share ? go("Servers that follow get it too", "ok", `share:${row.id}:off`) : go("Only this server gets it", "off", `share:${row.id}:on`)] : []), ...(!sent && row.state !== 1 ? [row.body.menu ? go("Pops up in the game too", "ok", `menu:${row.id}:off`) : go("Pop it up in the game too", "game", `menu:${row.id}:on`)] : []), ...ends] });
   return { flags: 32768 | 64, allowed_mentions: { parse: [] }, components: [...body.components, ...rows] };
 }
 
@@ -5268,6 +5440,14 @@ function seconds(text, empty) {
   if (n === null || n === undefined) throw trouble(TIME_HELP);
   return n;
 }
+
+// how much to add, or with a minus how much to take
+function shift(values) {
+  const text = String(values.time || "").trim(), less = values.way === "less" || /^[-\u2212]/.test(text), n = seconds(text.replace(/^[-+\u2212]\s*/, ""));
+  if (n === 0) throw trouble(`Type how much time to ${less ? "take" : "add"}, like 7d.`);
+  return less ? -n : n;
+}
+const shifted = (n) => (n < 0 ? `took ${sayTime(-n)} from a key` : `added ${sayTime(n)} to a key`);
 
 function edited(values) {
   const number = (text, least, most, what) => {
@@ -5454,16 +5634,22 @@ const DRAFT = {
   use: {}, rest: "stay", restyle: true, hide: {}, gate: false, tough: false, calm: true,
 };
 const BUILT = { guild: "", at: 0, first: false, state: "", why: "", until: 0, tried: "", back: false, by: "", ids: {}, made: { channels: [], roles: [] }, was: { channels: {}, guild: {}, place: {} }, last: {}, posts: {}, drop: {}, dress: {}, bare: false, flow: 0, name: "", asked: [], did: [], all: 0, problems: [], pick: {}, team: [], paths: {}, spare: [] };
-// ---- inside the menu: messages for everyone who plays, and features that are switched off ----
+// ---- in the game: announcements for everyone who plays, and features that are switched off ----
 const MENU = { notes: [], offs: {}, every: 300 };
 const NOTE_KINDS = { info: ["News", "bell", "Something to tell"], good: ["Good news", "ok", "It works again, or it got better"], warn: ["Careful", "warn", "An update is coming, or something is slow"], bad: ["Not working", "no", "Something is broken right now"] };
-const NOTE_HOWS = { toast: ["Notification", "In the corner. It also stays in the bell"], card: ["Card in the middle", "They press OK to close it"] };
-const NOTE_TIMES = { 600: "10 minutes", 1800: "30 minutes", 3600: "1 hour", 10800: "3 hours", 21600: "6 hours", 86400: "1 day", 259200: "3 days", 604800: "1 week", 0: "Until you take it down" };
+const SHOW_LEAST = 5, SHOW_MOST = 300;
+const NOTE_SHOWS = { 5: "5 seconds", 10: "10 seconds", 15: "15 seconds", 20: "20 seconds", 30: "30 seconds", 45: "45 seconds", 60: "1 minute", 120: "2 minutes", 180: "3 minutes", 300: "5 minutes" };
+const NOTE_PINS = { no: ["People can close it", "With the X, or by clicking on it"], yes: ["Pinned", "Nobody can close it. It goes away by itself"] };
+const NOTE_PLACES = { own: ["Where your script wants it", "At the top, if it doesn't say"], Top: ["At the top"], Bottom: ["At the bottom"], TopLeft: ["Top left"], TopRight: ["Top right"], BottomLeft: ["Bottom left"], BottomRight: ["Bottom right"] };
+const NOTE_TINTS = { theme: ["The colors of your menu", "Like the startup"], kind: ["By what it's about", "Green, yellow or red"] };
+const NOTE_FOR = { 600: ["Everyone playing right now", "It reaches them within seconds, or a few minutes when it's busy"], 3600: ["Now, and who joins in the next hour"], 10800: ["Now, and who joins in the next 3 hours"], 21600: ["Now, and who joins in the next 6 hours"], 86400: ["Now, and who joins in the next day"], 259200: ["Now, and who joins in the next 3 days"], 604800: ["Now, and who joins in the next week"], 0: ["Everyone who joins", "Until you stop it"] };
 const MENU_EVERY = { 300: ["Every 5 minutes", "The normal pace"], 120: ["Every 2 minutes", "More requests to your server"], 60: ["Every minute", "The most requests"] };
 const NOTES_MOST = 20, OFFS_MOST = 60;
 const readMenu = (text) => {
   const menu = shaped(structuredClone(MENU), parse(text, {}));
   if (!Object.hasOwn(MENU_EVERY, menu.every)) menu.every = MENU.every;
+  // before 2.58 they were a notification, or a card in the middle with a button
+  menu.notes = menu.notes.filter((n) => n && typeof n === "object").map((n) => ({ show: n.how === "card" ? 60 : 15, pin: false, place: "", tint: "", ...n, how: "toast" }));
   return menu;
 };
 let menuHeld = null, menuAt = 0;
@@ -5501,7 +5687,7 @@ async function menuFor(db, ask, notes = true) {
   if (fresh_.length > 0) await quietly(() => db.prepare("INSERT INTO uses (day, what, n) SELECT ?1, 'n' || value, 1 FROM json_each(?2) WHERE true ON CONFLICT (day, what) DO UPDATE SET n = n + 1").bind(Math.floor(now / DAY), JSON.stringify(fresh_.map((n) => n.id))).run());
   return {
     offs: Object.entries(menu.offs).filter(([, off]) => offNow(off, now, version)).map(([name, off]) => [name, off.why]),
-    ...(fresh_.length > 0 ? { notes: fresh_.map(({ id, title, text, kind, how }) => ({ id, title, text, kind, how })) } : {}),
+    ...(fresh_.length > 0 ? { notes: fresh_.map(({ id, title, text, kind, how, show, pin, place, tint }) => ({ id, title, text, kind, how, show, pin, place, tint })) } : {}),
   };
 }
 
@@ -5510,17 +5696,31 @@ async function reached(db) {
   return Object.fromEntries(results.map((r) => [r.id, r.n]));
 }
 
-// messages in the menu are plain text, so nothing of Discord's way to write stays in there
+// in-game announcements are plain text, so nothing of Discord's way to write stays in there
 const unwritten = (text) => String(text || "").replace(/<a?:\w+:\d+>|:[a-z]\w{1,31}:/gi, "").replace(/<[@#][!&]?\d+>/g, "").replace(/<t:(\d+)(:\w)?>/g, (all, at) => new Date(Number(at) * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC").replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, "$1").replace(/^(#{1,3}|-#|>) /gm, "").replace(/```\w*\n?|\*\*|__|~~|`/g, "").replace(/[ \t]{2,}/g, " ").split("\n").map((line) => line.trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 
 const newId = (most = 6) => Array.from(crypto.getRandomValues(new Uint8Array(most)), (b) => LETTERS[b % LETTERS.length]).join("").toLowerCase();
 
-function noteFrom(values, old = {}) {
-  const title = label(values.title, 80), text = unwritten(values.text).slice(0, 400);
+// "45", "45s", "2m", "1:30" or "1m 30s", never shorter than 5 seconds or longer than 5 minutes
+function readShow(value) {
+  const said = String(value ?? "").trim().toLowerCase().replace(/,(?=\d)/g, "."), clock = /^(\d{1,3}):(\d{2})$/.exec(said);
+  if (!said) return 0;
+  let n = clock ? Number(clock[1]) * 60 + Number(clock[2]) : /^\d+(\.\d+)?$/.test(said) ? Number(said) : 0;
+  if (!n && /^(\d+(\.\d+)?\s*(s|secs?|seconds?|m|mins?|minutes?)[\s,]*)+$/.test(said)) for (const [, many, unit] of said.matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/g)) n += Number(many) * (unit[0] === "m" ? 60 : 1);
+  if (!n) throw trouble("It can be on screen from 5 seconds to 5 minutes. Type it like 15, 45s or 2m.");
+  return Math.round(Math.min(SHOW_MOST, Math.max(SHOW_LEAST, n)));
+}
+function sayShow(n) {
+  const minutes = Math.floor(n / 60), seconds = n % 60;
+  return [minutes > 0 && `${minutes} ${minutes === 1 ? "minute" : "minutes"}`, seconds > 0 && `${seconds} seconds`].filter(Boolean).join(" ");
+}
+
+function noteFrom(values, old = {}, start = LOOK.game) {
+  const title = label(values.title, 80), text = unwritten(values.text).slice(0, 400), show = readShow(values.show);
   if (!title && !text) throw trouble("Write a title or a text first.");
   const below = readVersion(values.below);
   if ((values.below || "").trim() && !below) throw trouble("A version needs a number in it, like 1.5.");
-  return { id: newId(), kind: "info", how: "toast", lasts: 3600, at: 0, until: 0, who: "", on: false, post: "", made: Math.floor(Date.now() / 1000), ...old, title, text, below };
+  return { id: newId(), kind: "info", how: "toast", ...start, who: "", at: 0, until: 0, on: false, post: "", made: Math.floor(Date.now() / 1000), ...old, ...(show > 0 ? { show } : {}), title, text, below };
 }
 
 const keepNote = (db, note) => changeMenu(db, (menu) => {
@@ -5528,76 +5728,95 @@ const keepNote = (db, note) => changeMenu(db, (menu) => {
   menu.notes = [note, ...rest].sort((a, b) => (b.at || b.made) - (a.at || a.made)).slice(0, NOTES_MOST);
   return note;
 });
-const startNote = (db, note, who) => {
-  const now = Math.floor(Date.now() / 1000);
-  return keepNote(db, { ...note, id: note.on ? newId() : note.id, on: true, at: now, until: note.lasts > 0 ? now + note.lasts : 0, who: String(who) });
-};
+// how long it's handed out. On a busy server scripts ask less often, so "right now" waits until all of them did
+async function noteUntil(db, lasts) {
+  const row = lasts > 0 && (await db.prepare("SELECT wait FROM pace WHERE id = 3").first());
+  return lasts > 0 ? Math.floor(Date.now() / 1000) + Math.max(lasts, Math.ceil(((row && row.wait) || 0) * 1.5)) : 0;
+}
+async function startNote(db, note, who) {
+  return keepNote(db, { ...note, id: note.on ? newId() : note.id, on: true, at: Math.floor(Date.now() / 1000), until: await noteUntil(db, note.lasts), who: String(who) });
+}
 const dropNote = (db, id) => changeMenu(db, (menu) => {
   menu.notes = menu.notes.filter((n) => n.id !== id);
 });
 
-// an announcement can show up in the menu too
-async function postInMenu(db, row, who) {
+// an announcement in Discord can pop up in the game too
+async function postInMenu(db, bot, row, who) {
   const kind = { down: "bad", back: "good", update: "good", soon: "warn" }[row.body.kind] || "info", old = row.body.menuId && (await menuNow(db)).notes.find((n) => n.id === row.body.menuId);
-  const note = noteFrom({ title: unwritten(row.body.title), text: row.body.text }, old || { lasts: 21600, kind, post: row.id });
+  const note = noteFrom({ title: unwritten(row.body.title), text: row.body.text }, old || { lasts: 21600, kind, post: row.id }, bot.look.game);
   return old ? keepNote(db, note) : startNote(db, note, who);
 }
 
-async function notes({ db, bot, draw, tell, me }, key, values) {
+const calledNote = (note) => clean(note.title || note.text, 80);
+const lasting = (note) => `On screen for **${sayShow(note.show)}**${note.pin ? ", pinned" : ", people can close it"}`;
+const until_ = (note, now) => (noteOn(note, now) ? (note.until ? `until <t:${note.until}:t>` : "until you take it down") : `ended <t:${note.until}:R>`);
+const noteEntry = (did, note) => ({ spot: "game", did, lines: [note.title && note.text && clean(note.text, 200), lasting(note)] });
+
+async function notes({ db, bot, draw, tell, me, chief }, key, values) {
   const { card, button, face } = draw, [what, id = "", arg = ""] = key.split(":"), now = Math.floor(Date.now() / 1000), go = (words, spot, to, style) => button(words, spot, "mn|nyx|" + to, style);
-  const said_ = (note) => clean(note.title || note.text, 80), menu = await menuNow(db);
+  const menu = await menuNow(db);
+  if (bot.look.game.who === "admins" && !chief) throw trouble("Only admins of this Discord server can send in-game announcements.");
   if (what === "list" || what === "") {
     const all = menu.notes.filter((n) => n.on), seen = await reached(db);
-    bot.list = { key: "mn|nyx|open", rows: all.slice(0, 25).map((n) => ({ id: n.id, name: n.title || n.text, text: n.title ? n.text : "", side: noteOn(n, now) ? (n.until ? `until <t:${n.until}:t>` : "until you take it down") : `ended <t:${n.until}:R>`, n: `${big(seen[n.id] || 0)} saw it`, live: noteOn(n, now) })) };
-    return card("bell", "Messages in the menu", [
-      all.slice(0, 10).map((n) => `${noteOn(n, now) ? face("online") : face("offline")} **${said_(n)}** ${noteOn(n, now) ? (n.until ? `until <t:${n.until}:t>` : "until you take it down") : `ended <t:${n.until}:R>`}, reached ${big(seen[n.id] || 0)}`).join("\n") || "Write something once, and everyone who has your menu open sees it.",
-      `-# Scripts ask ${MENU_EVERY[gate ? menu.every : 300][0].toLowerCase()}. They need **PlayerLog** with **Online** or **Analytics**.`,
+    bot.list = { key: "mn|nyx|open", rows: all.slice(0, 25).map((n) => ({ id: n.id, name: n.title || n.text, text: n.title ? n.text : "", side: until_(n, now), n: `${big(seen[n.id] || 0)} saw it`, live: noteOn(n, now) })) };
+    return card("game", "In-game announcements", [
+      "A pop-up on the screen of everyone who's using your script. It doesn't stop them from playing, and nobody has to press anything.",
+      all.slice(0, 10).map((n) => `${noteOn(n, now) ? face("online") : face("offline")} **${calledNote(n)}** ${until_(n, now)}, reached ${big(seen[n.id] || 0)}`).join("\n") || "Nothing yet. Write one, look at it, then send it.",
+      `-# Running scripts hear about it ${await howSoon(db)}. They need **PlayerLog** with **Online** or **Analytics**.`,
     ], [
-      all.length > 0 ? [{ type: 3, custom_id: "mn|nyx|open", placeholder: "Open one", options: all.slice(0, 25).map((n) => ({ label: (n.title || n.text).replace(/\s+/g, " ").slice(0, 100), value: n.id, description: noteOn(n, now) ? "Showing now" : "Over" })) }] : [],
-      [go("Write one", "new", "form:new", 3), button("Features", "off", "sw|nyx|list"), button("Panel", "list", "panel")],
+      all.length > 0 ? [{ type: 3, custom_id: "mn|nyx|open", placeholder: "Open one", options: all.slice(0, 25).map((n) => ({ label: (n.title || n.text).replace(/\s+/g, " ").slice(0, 100), value: n.id, description: noteOn(n, now) ? "Going out now" : "Over" })) }] : [],
+      [go("Write one", "new", "form:new", 3), button("Discord ones", "post", "post|nyx|list"), button("Features", "off", "sw|nyx|list"), button("Panel", "list", "panel")],
     ]);
   }
   let note = what === "write" && id === "new" ? null : menu.notes.find((n) => n.id === ((what === "open" && (values.list || [])[0]) || id)), said = "";
   if (what === "write") {
-    const next = noteFrom(values, note || {});
-    note = await keepNote(db, next);
+    // /announce game can say how long and if it's pinned before the form opens
+    const [, , , show, pin] = key.split(":"), first = { ...bot.look.game, ...(Number(show) >= SHOW_LEAST && Number(show) <= SHOW_MOST ? { show: Number(show) } : {}), ...(pin === "yes" || pin === "no" ? { pin: pin === "yes" } : {}) };
+    note = await keepNote(db, noteFrom(values, note || {}, first));
     if (note.on) said = "Changed. Who saw it already doesn't see it again.";
   }
-  if (!note) throw trouble("This message is gone. Write a new one.");
-  const live = noteOn(note, now), pick = (values.list || [])[0];
+  if (!note) throw trouble("This announcement is gone. Write a new one.");
+  const live = noteOn(note, now), pick = (values.list || [])[0], side = what === "look" || what === "place" || what === "tint";
   if (what === "kind" && Object.hasOwn(NOTE_KINDS, pick)) note = await keepNote(db, { ...note, kind: pick });
-  else if (what === "how" && Object.hasOwn(NOTE_HOWS, pick)) note = await keepNote(db, { ...note, how: pick });
-  else if (what === "time" && Object.hasOwn(NOTE_TIMES, pick)) note = await keepNote(db, { ...note, lasts: Number(pick), ...(live ? { until: Number(pick) > 0 ? now + Number(pick) : 0 } : {}) });
+  else if (what === "show" && Object.hasOwn(NOTE_SHOWS, pick)) note = await keepNote(db, { ...note, show: Number(pick) });
+  else if (what === "pin" && Object.hasOwn(NOTE_PINS, pick)) note = await keepNote(db, { ...note, pin: pick === "yes" });
+  else if (what === "place" && Object.hasOwn(NOTE_PLACES, pick)) note = await keepNote(db, { ...note, place: pick === "own" ? "" : pick });
+  else if (what === "tint" && Object.hasOwn(NOTE_TINTS, pick)) note = await keepNote(db, { ...note, tint: pick === "theme" ? "" : pick });
+  else if (what === "time" && Object.hasOwn(NOTE_FOR, pick)) note = await keepNote(db, { ...note, lasts: Number(pick), ...(live ? { until: await noteUntil(db, Number(pick)) } : {}) });
   else if (what === "send") {
     note = await startNote(db, note, me);
-    said = "It's on its way. Everyone who plays sees it within a few minutes.";
-    tell({ spot: "bell", did: `wrote a message in the menu: **${said_(note)}**`, lines: [note.title && note.text && clean(note.text, 200)] }, "switch");
+    said = `It's on its way. Everyone who plays sees it ${await howSoon(db)}.`;
+    tell(noteEntry(`sent the in-game announcement **${calledNote(note)}**`, note), "switch");
   } else if (what === "stop") {
     note = await keepNote(db, { ...note, until: now });
     said = "Nobody new sees it anymore.";
-    tell({ spot: "off", did: `took down the message **${said_(note)}** from the menu`, lines: [] }, "switch");
+    tell({ spot: "game", did: `stopped the in-game announcement **${calledNote(note)}**`, lines: [] }, "switch");
   } else if (what === "gone") {
     await dropNote(db, note.id);
-    return card("ok", "Deleted", ["It's gone."], [[go("Write one", "new", "form:new", 3), go("All messages", "list", "list")]], GREEN);
+    return card("ok", "Deleted", ["It's gone."], [[go("Write one", "new", "form:new", 3), go("All in-game ones", "list", "list")]], GREEN);
   }
   const on = noteOn(note, now), seen = note.on ? (await reached(db))[note.id] || 0 : 0;
-  bot.note = { title: note.title, text: note.text, kind: note.kind, how: note.how };
-  const menu_ = (to, placeholder, from, chosen) => [{ type: 3, custom_id: `mn|nyx|${to}:${note.id}`, placeholder, options: Object.entries(from).map(([value, about]) => ({ value, label: [about].flat()[0], ...([about].flat()[1] && !Array.isArray(about[1]) && typeof about !== "string" ? { description: about.at(-1) } : {}), default: value === String(chosen) })) }];
-  const times = Object.fromEntries(Object.entries(NOTE_TIMES).sort(([a], [b]) => (Number(a) || 1e9) - (Number(b) || 1e9)));
-  const timed = menu_("time", "How long", times, note.lasts).map((m) => ({ ...m, options: Object.entries(times).sort(([a], [b]) => (Number(a) || 1e9) - (Number(b) || 1e9)).map(([value, name]) => ({ value, label: Number(value) > 0 ? "Shows for " + name : name, default: value === String(note.lasts) })) }));
-  return card(NOTE_KINDS[note.kind][1], clean(note.title, 80) || NOTE_KINDS[note.kind][0], [
-    note.text && clean(note.text, 400).replace(/\\n/g, "\n"),
-    [on ? `${face("online")} Showing now${note.until ? `, until <t:${note.until}:f>` : ""}. **${big(seen)}** ${seen === 1 ? "person has" : "people have"} seen it.` : note.on ? `${face("offline")} It's over. ${big(seen)} ${seen === 1 ? "person" : "people"} saw it.` : "-# This is what it says. Nobody sees it yet.", note.below && `Only in versions older than **${clean(note.below)}**`, said && `${face("ok")} ${said}`].filter(Boolean).join("\n"),
-  ], [
-    menu_("kind", "What it's about", Object.fromEntries(Object.entries(NOTE_KINDS).map(([k, v]) => [k, [v[0], v[2]]])), note.kind), menu_("how", "How it shows up", NOTE_HOWS, note.how), timed,
-    [on ? go("Take it down", "off", "stop:" + note.id, 4) : go(note.on ? "Show it again" : "Send it", "rocket", "send:" + note.id, 3), go("Change it", "note", "form:" + note.id), go(note.on ? "Delete it" : "Throw it away", "trash", "gone:" + note.id), go("All messages", "list", "list")],
+  bot.note = Object.fromEntries(["title", "text", "kind", "show", "pin", "place", "tint"].map((k) => [k, note[k]]));
+  const menu_ = (to, placeholder, from, chosen) => [{ type: 3, custom_id: `mn|nyx|${to}:${note.id}`, placeholder, options: Object.entries(from).sort(([a], [b]) => (to === "time" ? (Number(a) || 1e9) - (Number(b) || 1e9) : 0)).map(([value, about]) => ({ value, label: [about].flat()[0], ...(Array.isArray(about) && about[1] ? { description: about[1] } : {}), default: value === String(chosen) })) }];
+  const shows = { ...(Object.hasOwn(NOTE_SHOWS, note.show) ? {} : { [note.show]: sayShow(note.show) }), ...NOTE_SHOWS };
+  return card("game", "In-game announcement", [
+    [`${face(NOTE_KINDS[note.kind][1])} **${clean(note.title, 80) || NOTE_KINDS[note.kind][0]}**`, note.text && clean(note.text, 400)].filter(Boolean).join("\n"),
+    [`${face("time")} ${lasting(note)}${note.place ? ", " + NOTE_PLACES[note.place][0].toLowerCase() : ""}`, note.below && `Only in versions older than **${clean(note.below)}**`,
+      on ? `${face("online")} Going out now${note.until ? `, until <t:${note.until}:f>` : ", until you take it down"}. **${big(seen)}** ${seen === 1 ? "person has" : "people have"} seen it.` : note.on ? `${face("offline")} It's over. ${big(seen)} ${seen === 1 ? "person" : "people"} saw it.` : "-# This is what it says. Nobody sees it yet.", said && `${face("ok")} ${said}`].filter(Boolean).join("\n"),
+  ], side ? [
+    menu_("place", "Where it pops up", NOTE_PLACES, note.place || "own"), menu_("tint", "Its colors", NOTE_TINTS, note.tint || "theme"), [go("Back", "ok", "open:" + note.id, 1), go("All in-game ones", "list", "list")],
+  ] : [
+    menu_("kind", "What it's about", Object.fromEntries(Object.entries(NOTE_KINDS).map(([k, v]) => [k, [v[0], v[2]]])), note.kind),
+    menu_("show", "How long it's on screen", Object.fromEntries(Object.entries(shows).map(([n, name]) => [n, "On screen for " + name])), note.show), menu_("pin", "Can people close it?", NOTE_PINS, note.pin ? "yes" : "no"), menu_("time", "Who sees it", NOTE_FOR, note.lasts),
+    [on ? go("Stop it", "off", "stop:" + note.id, 4) : go(note.on ? "Send it again" : "Send it", "rocket", "send:" + note.id, 3), go("Change it", "note", "form:" + note.id), go("Place and colors", "star", "look:" + note.id), go(note.on ? "Delete it" : "Throw it away", "trash", "gone:" + note.id), go("All in-game ones", "list", "list")],
   ], { good: GREEN, bad: RED }[note.kind] || EMBER);
 }
 
-function noteForm(note) {
-  const n = note || {};
-  return form("mn|nyx|write:" + (n.id || "new"), "Message in the menu", [
-    { id: "title", label: "Title", most: 80, start: n.title, hint: "Update in 10 minutes" }, { id: "text", label: "Text", about: "Plain words, they show up inside your menu", most: 400, long: true, start: n.text },
+function noteForm(note, first = "", start = LOOK.game) {
+  const n = note || {}, [show] = first.split(":");
+  return form("mn|nyx|write:" + (n.id || "new" + (first ? "::" + first : "")), "In-game announcement", [
+    { id: "title", label: "Title", most: 80, start: n.title, hint: "Update in 10 minutes" }, { id: "text", label: "Text", about: "Plain words, they pop up on people's screens", most: 400, long: true, start: n.text },
+    { id: "show", label: "How long it's on screen", about: "From 5 seconds to 5 minutes, like 15, 45s or 2m", most: 20, start: sayShow(n.show || Number(show) || start.show) },
     { id: "below", label: "Only for versions older than", about: "Like 1.5. Empty is for everyone", most: 24, start: n.below },
   ]);
 }
@@ -5650,7 +5869,7 @@ async function switches({ db, bot, draw, tell, me }, key, values) {
   const off = async (which, more) => {
     menu = await switchOff(db, bot, { names: [which], ...more, by: me });
     tell(offEntry([which], true, menu.offs[which]), "switch");
-    said = "It's locked for everyone within a few minutes.";
+    said = `It's locked for everyone ${await howSoon(db)}.`;
   };
   if (what === "off") {
     name = label(values.feature, 60);
@@ -5667,7 +5886,7 @@ async function switches({ db, bot, draw, tell, me }, key, values) {
     if (!real) throw trouble("This one isn't switched off.");
     menu = await switchOn(db, bot, [real]);
     tell(offEntry([real], false, {}), "switch");
-    return card("on", "Works again", [`**${clean(real, 60)}** is unlocked for everyone within a few minutes.`], [[go("Switched off", "list", "list"), button("Panel", "list", "panel")]], GREEN);
+    return card("on", "Works again", [`**${clean(real, 60)}** is unlocked for everyone ${await howSoon(db)}.`], [[go("Switched off", "list", "list"), button("Panel", "list", "panel")]], GREEN);
   }
   if (["off", "write", "take", "open"].includes(what)) {
     const mine = menu.offs[name];
@@ -5826,7 +6045,7 @@ async function brokenOnes({ db, bot, secret, draw, later, tell, me }, key, value
   } else if ((what === "off" || what === "on") && row.what) {
     if (what === "off") await switchOff(db, bot, { names: [row.what], by: me });
     else await switchOn(db, bot, [row.what]);
-    said = what === "off" ? "It's locked for everyone within a few minutes, until you switch it on again." : "It works again for everyone within a few minutes.";
+    said = what === "off" ? `It's locked for everyone ${await howSoon(db)}, until you switch it on again.` : `It works again for everyone ${await howSoon(db)}.`;
     tell(offEntry([row.what], what === "off", {}), "switch");
     again_();
   }
@@ -6311,11 +6530,11 @@ async function config(db, ask) {
 const DESKS = { err: brokenOnes, sw: switches, mn: notes, gift: giveaways, cust: customers };
 
 // the forms behind their buttons
-async function formOf(db, name, id) {
+async function formOf(db, name, id, bot) {
   if (name === "mn") {
     const note = id && id !== "new" ? (await menuNow(db)).notes.find((n) => n.id === id) : null;
-    if (id && id !== "new" && !note) throw trouble("This message is gone. Write a new one.");
-    return noteForm(note);
+    if (id && id !== "new" && !note) throw trouble("This announcement is gone. Write a new one.");
+    return noteForm(note, "", bot && bot.look.game);
   }
   return name === "sw" ? offForm(await menuNow(db), id) : giftForm(id && id !== "new" ? await oneGift(db, id) : null);
 }
@@ -8241,7 +8460,7 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later, sh
   const tell = tells || ((say, kind = "keys") => later(() => logged(bot, secret, kind, `<@${me}>`, say)));
   if (Object.hasOwn(DESKS, name)) {
     const theirs = name === "cust" && String(more.key).startsWith("key:") ? await clubKey(db, secret, String(more.key).slice(4)) : null;
-    if (!theirs) return DESKS[name]({ db, bot, secret, draw, later, tell, me, pings }, String(more.key || "list"), values);
+    if (!theirs) return DESKS[name]({ db, bot, secret, draw, later, tell, me, pings, chief }, String(more.key || "list"), values);
     [name, id, values] = ["find", theirs.service, { key: theirs.key }];
   }
   if (name === "server" || name === "srv") return builder({ db, request, bot, secret, me, chief, later, tell, show }, String(more.key || "go:home"), values);
@@ -8272,7 +8491,7 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later, sh
     if (!back.ok) throw trouble(back.message);
     return back;
   };
-  if (name === "post" || name === "announce") return announce({ db, bot, secret, me, chief, pings, draw, tell }, name === "post" ? String(more.key) : "list", values);
+  if (name === "post" || name === "announce") return announce({ db, bot, secret, me, chief, pings, draw, tell }, name === "post" ? String(more.key) : "all", values);
   const home = () => [button("Panel", "list", "panel")];
   const needs = (api, what, which = service) => {
     if (!can(api, what, which)) throw cannot(what, which);
@@ -8290,7 +8509,7 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later, sh
     if (holder_) facts.push(`**Redeemed by:** <@${holder_.user}>`);
     if (Array.isArray(k.who)) facts.splice(1, 0, "**Used by:** " + (k.who.map((w) => (/^<@\d+>$/.test(w) ? w : clean(w))).join(", ") || nobody(k)));
     return card("key", "Key" + on(which), [said && `${face("ok")} ${said}`, `\`${k.title.replaceAll("`", "")}\``, [...facts, await devices(which, k.devices)].filter(Boolean).join("\n")], small ? [
-      [k.off ? may("on") && button("Turn on", "on", go("on"), 3) : may("off") && button("Turn off", "off", go("off")), may("more") && button("Add time", "time", go("more")), k.tied && may("free") && button("Free it", "reset", go("free")), k.tied && may("ban") && button(api.banHwid ? "Ban device" : "Ban key", "ban", go("bankey"), 4), may("remove") && button("Delete", "trash", go("remove"), 4)],
+      [k.off ? may("on") && button("Turn on", "on", go("on"), 3) : may("off") && button("Turn off", "off", go("off")), may("more") && button("Change time", "time", go("more")), k.tied && may("free") && button("Free it", "reset", go("free")), k.tied && may("ban") && button(api.banHwid ? "Ban device" : "Ban key", "ban", go("bankey"), 4), may("remove") && button("Delete", "trash", go("remove"), 4)],
       [may("edit") && button("Change", "note", go("edit")), may("premium") && button(k.premium ? "Make it standard" : "Make it premium", "star", go(k.premium ? "standard" : "premium")), ...home()],
     ] : [home()], k.off ? RED : EMBER);
   };
@@ -8329,7 +8548,7 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later, sh
       blocked: `${face("ban")} **${big(shut)}** blocked`, trials: (alone || tests.n > 0) && `${face("trial")} **${tests.n}** ${tests.n === 1 ? "free trial" : "free trials"}`,
       runs: add("starts") > 0 && `${face("rocket")} **${big(add("starts"))}** starts in all`,
     };
-    const all = { new: ["new", alone ? "new|nyx" : "new|all", 3], find: ["search", alone ? "find|nyx" : "find|all"], keys: ["key", alone ? "keys|nyx|0" : "keys|all|0"], online: ["online", alone ? "online|nyx" : "online|all"], stats: ["stats", "stats|nyx|1"], players: ["player", "players||0"], ban: ["ban", "ban", 4], bans: ["off", alone ? "bans|nyx|0" : "bans|all|0"], say: ["bell", "post|nyx|list"], menu: ["note", "mn|nyx|list"], errors: ["warn", "err|nyx|list"], gift: ["gift", "gift|nyx|list"], server: ["server", "srv|nyx|go:home"], refresh: ["refresh", "panel|nyx"] };
+    const all = { new: ["new", alone ? "new|nyx" : "new|all", 3], find: ["search", alone ? "find|nyx" : "find|all"], keys: ["key", alone ? "keys|nyx|0" : "keys|all|0"], online: ["online", alone ? "online|nyx" : "online|all"], stats: ["stats", "stats|nyx|1"], players: ["player", "players||0"], ban: ["ban", "ban", 4], bans: ["off", alone ? "bans|nyx|0" : "bans|all|0"], say: ["post", "post|nyx|list"], menu: ["game", "mn|nyx|list"], errors: ["warn", "err|nyx|list"], gift: ["gift", "gift|nyx|list"], server: ["server", "srv|nyx|go:home"], refresh: ["refresh", "panel|nyx"] };
     const buttons = Object.keys(BUTTONS).filter((b) => bot.look.buttons.includes(b) && (b !== "server" || chief) && !(always && ((b === "new" && !does(bot, always, "make")) || (b === "keys" && !does(bot, always, "list"))))).map((b) => button(BUTTONS[b], ...all[b]));
     if (chief) buttons.push(button("Settings", "gear", "set|nyx|go:home"));
     const names = others.map((s) => `**${SERVICES[s].name}**`), marks = others.map((s) => draw.logo(s === "custom" ? "api" : s)).filter(Boolean).join("");
@@ -8455,13 +8674,12 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later, sh
   }
 
   if (name === "more") {
-    const api = await open(), add = seconds(values.time);
+    const api = await open(), add = shift({ time: values.time, way: values.way });
     needs(api, "more");
-    if (add === 0) throw trouble("Type how much time to add, like 7d.");
     const was = await before(api, more.key);
     await api.more(more.key, add);
-    tell(() => keyEntry(bot, service, { spot: "time", did: `added ${sayTime(add)} to a key${label}`, was, now, added: true }));
-    return reload(api, more.key, `Added ${sayTime(add)}.`);
+    tell(() => keyEntry(bot, service, { spot: "time", did: shifted(add) + label, was, now, added: true }));
+    return reload(api, more.key, add < 0 ? `Took ${sayTime(-add)}.` : `Added ${sayTime(add)}.`);
   }
 
   if (name === "remove") return card("warn", "Delete this key?", ["This can't be undone. Turn it off instead if you're not sure."], [[button("Delete it", "trash", `remove-sure|${service}|${more.key}`, 4), button("Keep it", "key", `open|${service}|${more.key}`)]], RED);
@@ -8689,10 +8907,9 @@ async function desk({ db, request, secret, later }, ask) {
   }
 
   if (what === "change") {
-    const { service, act: way } = ask, id = words(ask.id, 300), values = ask.values && typeof ask.values === "object" ? Object.fromEntries(Object.entries(ask.values).map(([k, v]) => [k, words(v)])) : {};
-    if (!["on", "off", "free", "more", "ban", "premium", "standard", "edit", "remove"].includes(way)) return answer({ ok: false, message: "Unknown request." }, 400);
-    const api = await open(service, way === "standard" ? "premium" : way), add = way === "more" ? seconds(values.time) : 0, lasts = way === "ban" ? seconds(values.time, 0) : 0, next = way === "edit" ? edited(values) : null;
-    if (way === "more" && add === 0) throw trouble("Type how much time to add, like 7d.");
+    const { service, act } = ask, way = act === "less" ? "more" : act, id = words(ask.id, 300), values = ask.values && typeof ask.values === "object" ? Object.fromEntries(Object.entries(ask.values).map(([k, v]) => [k, words(v)])) : {};
+    if (!["on", "off", "free", "more", "less", "ban", "premium", "standard", "edit", "remove"].includes(way)) return answer({ ok: false, message: "Unknown request." }, 400);
+    const api = await open(service, way === "standard" ? "premium" : way), add = way === "more" ? shift({ ...values, way: act }) : 0, lasts = way === "ban" ? seconds(values.time, 0) : 0, next = way === "edit" ? edited(values) : null;
     const kind = way === "ban" ? "bans" : "keys", was = watched(bot, kind) ? await quietly(() => api.get(id), null) : null, entry = (what, more = {}) => ({ did: what + on(service), was, now, ...more });
     if (way === "more") await api.more(id, add);
     else if (way === "ban") await api.ban(id, { reason: values.reason || "", lasts });
@@ -8701,7 +8918,7 @@ async function desk({ db, request, secret, later }, ask) {
     else await api[way](id);
     const now = way === "remove" ? null : await full(await quietly(() => api.get(id), null));
     tell(async () => keyEntry(bot, service, {
-      more: () => entry(`added ${sayTime(add)} to a key`, { spot: "time", added: true }), edit: () => entry("changed a key", { spot: "note", changed: true }), premium: () => entry("made a key premium", { spot: "star" }), standard: () => entry("made a key standard", { spot: "star" }),
+      more: () => entry(shifted(add), { spot: "time", added: true }), edit: () => entry("changed a key", { spot: "note", changed: true }), premium: () => entry("made a key premium", { spot: "star" }), standard: () => entry("made a key standard", { spot: "star" }),
       ban: () => entry(`banned ${api.banHwid ? "the HWID of a key" : "a key"}`, { spot: "ban", color: RED, ban: { lasts, reason: values.reason || "", devices: api.banHwid ? ((now || was || {}).devices || []).map((hwid, i) => ({ hwid, nyx: ((now || {}).same || [])[i] || "" })) : [] } }),
       on: () => entry("turned on a key", { spot: "on", color: GREEN }), off: () => entry("turned off a key", { spot: "off", color: RED }), free: () => entry("freed a key", { spot: "reset", freed: true }), remove: () => entry("deleted a key", { spot: "trash", gone: true, color: RED }),
     }[way]()), kind);
@@ -8773,7 +8990,7 @@ async function desk({ db, request, secret, later }, ask) {
     if (!Object.hasOwn(DESKS, name) || (name === "cust" && key.startsWith("key:"))) return answer({ ok: false, message: "Unknown request." }, 400);
     if (["gift", "cust"].includes(name) && (!bot.app || !bot.place)) throw trouble(`${name === "gift" ? "Giveaways" : "Customers"} need a Discord bot. This server has none yet.`);
     for (const [k, v] of Object.entries(from)) if (k === "list" ? Array.isArray(v) && v.length <= 25 && v.every((x) => typeof x === "string") : typeof v === "string") values[k] = k === "list" ? v : v.slice(0, 1000);
-    if (/^form(:|$)/.test(key)) return ok({ form: (await formOf(db, name, key.slice(5))).data });
+    if (/^form(:|$)/.test(key)) return ok({ form: (await formOf(db, name, key.slice(5), bot)).data });
     const { components } = signed(await act({ db, request, bot, secret, me: "", chief: true, pings: true, draw: drawing(bot), later, tell, show: async () => {} }, name, "", values, { key }));
     return ok({ card: components, list: bot.list || null, peek: bot.peek || null, note: bot.note || null, names: bot.names || null, bot: bot.app ? bot.app.name : "", colors: { color: hex(bot.look.color) } });
   }
@@ -8803,6 +9020,28 @@ async function desk({ db, request, secret, later }, ask) {
     return ok({ card: components, bot: bot.app.name, said: bot.said || "", page: bot.page || "", view: bot.view ? viewOf(bot.view) : null, now: now_(bot.built) });
   }
 
+  if (["notes", "note", "unnote"].includes(what)) {
+    const menu = await menuNow(db), seen = await reached(db), shape = (n) => ({ ...Object.fromEntries(["id", "title", "text", "kind", "show", "pin", "place", "tint", "lasts", "below", "at", "until"].map((k) => [k, n[k]])), sent: n.on, live: noteOn(n, now), seen: seen[n.id] || 0 });
+    const list = (from) => Object.entries(from).map(([id, about]) => ({ id, name: [about].flat()[0], about: [about].flat()[1] || "" })), old = words(ask.id) ? menu.notes.find((n) => n.id === words(ask.id)) : null;
+    if (what === "notes") return ok({
+      notes: menu.notes.filter((n) => n.on).map(shape), start: bot.look.game, every: gate ? menu.every : 300, soon: await howSoon(db), least: SHOW_LEAST, most: SHOW_MOST,
+      kinds: Object.entries(NOTE_KINDS).map(([id, [name, , about]]) => ({ id, name, about })), places: list(NOTE_PLACES), tints: list(NOTE_TINTS), whom: list(NOTE_FOR).sort((a, b) => (Number(a.id) || 1e9) - (Number(b.id) || 1e9)),
+    });
+    if (words(ask.id) && !old) throw trouble("This announcement is gone.");
+    if (what === "unnote") {
+      if (!old) throw trouble("This announcement is gone.");
+      if (ask.stop === true) await keepNote(db, { ...old, until: now });
+      else await dropNote(db, old.id);
+      if (noteOn(old, now)) tell({ spot: "game", did: `stopped the in-game announcement **${calledNote(old)}**`, lines: [] }, "switch");
+      return ok();
+    }
+    const said = ask.note && typeof ask.note === "object" ? ask.note : {}, some = (from, value) => typeof value === "string" && Object.hasOwn(from, value), fresh = noteFrom({ title: words(said.title, 200), text: typeof said.text === "string" ? said.text.slice(0, 1000) : "", show: String(said.show ?? ""), below: words(said.below, 24) }, old || {}, bot.look.game);
+    Object.assign(fresh, { ...(some(NOTE_KINDS, said.kind) ? { kind: said.kind } : {}), ...(typeof said.pin === "boolean" ? { pin: said.pin } : {}), ...(some(NOTE_PLACES, said.place || "own") ? { place: said.place === "own" ? "" : said.place || "" } : {}), ...(some(NOTE_TINTS, said.tint || "theme") ? { tint: said.tint === "theme" ? "" : said.tint || "" } : {}), ...(some(NOTE_FOR, String(said.lasts)) ? { lasts: Number(said.lasts) } : {}) });
+    const again = !old || ask.again === true || !noteOn(old, now), next = again ? await startNote(db, fresh, "app") : await keepNote(db, { ...fresh, until: fresh.lasts === old.lasts ? old.until : await noteUntil(db, fresh.lasts) });
+    tell(noteEntry(`${again ? "sent" : "changed"} the in-game announcement **${calledNote(next)}**`, next), "switch");
+    return ok({ note: shape(next), sent: again });
+  }
+
   if (["posts", "post", "unpost"].includes(what)) {
     if (!bot.app || !bot.place) throw trouble("Announcements need a Discord bot. This server has none yet.");
     const shape = (row) => ({ id: row.id, state: ["draft", "waiting", "sent", "sending", "failed"][row.state], at: row.at, channel: row.channel, ...row.body, link: row.body.link || "", url: row.message ? `https://discord.com/channels/${bot.place.guild}/${row.channel}/${row.message}` : "" });
@@ -8816,7 +9055,7 @@ async function desk({ db, request, secret, later }, ask) {
     if (what === "unpost") {
       if (!old) throw trouble("This announcement is gone.");
       await dropPost(db, bot, secret, old);
-      if (old.state === 2) tell(postEntry(bot, { ...old, message: "", state: 0 }, `deleted the announcement **${clean(old.body.title || old.body.text, 80)}**`, `Was in <#${old.channel}>`), "posts");
+      if (old.state === 2) tell(postEntry(bot, { ...old, message: "", state: 0 }, `deleted the Discord announcement **${clean(old.body.title || old.body.text, 80)}**`, `Was in <#${old.channel}>`), "posts");
       return ok();
     }
     const said = ask.post && typeof ask.post === "object" ? ask.post : {}, body = written(said, old ? old.body : {}), sent = !!old && old.state === 2, called = clean(body.title || body.text, 80);
@@ -8830,11 +9069,11 @@ async function desk({ db, request, secret, later }, ask) {
     if (!sent && ask.time && !wait) throw trouble("Type how long from now, like 30m, 3h or 2d.");
     if (!sent && wait) {
       const next = await keepPost(db, { ...row, state: 1, at: now + wait, channel, body });
-      tell(postEntry(bot, next, `set the announcement **${called}** for <t:${next.at}:f>`, `Goes to <#${next.channel}>`), "posts");
+      tell(postEntry(bot, next, `set the Discord announcement **${called}** for <t:${next.at}:f>`, `Goes to <#${next.channel}>`), "posts");
       return ok({ post: shape(next) });
     }
     const next = await publish(db, bot, secret, { ...row, ...(sent ? {} : { state: 0 }), channel, body });
-    tell(postEntry(bot, next, sent ? `changed the announcement **${called}**` : `posted the announcement **${called}** in <#${channel}>`), "posts");
+    tell(postEntry(bot, next, sent ? `changed the Discord announcement **${called}**` : `posted the Discord announcement **${called}** in <#${channel}>`), "posts");
     return ok({ post: shape(next), quiet: !sent && !!body.ping && !(await quietly(async () => mayPing(await unseal(bot.rows.token, secret), bot.place.guild, channel, body.ping), true)) });
   }
   return answer({ ok: false, message: "Unknown request." }, 400);
@@ -8892,14 +9131,19 @@ async function respond(ask, { request, db, bot, secret, ctx }) {
       options = [];
     }
     if (name === "redeem") [name, key2] = ["club", "redeem"];
-    if (name === "announce" && options[0] && options[0].name === "menu") return noteForm(null);
+    // new and menu are their names from before 2.58
+    if (name === "announce" && options[0] && ["game", "menu"].includes(options[0].name)) {
+      const typed = Object.fromEntries((options[0].options || []).map((o) => [o.name, o.value]));
+      if (bot.look.game.who === "admins" && !chief) return say(draw.bad("Only admins of this Discord server can send in-game announcements."));
+      return noteForm(null, typed.time === undefined && typed.pinned === undefined ? "" : `${Object.hasOwn(NOTE_SHOWS, typed.time) ? typed.time : ""}:${typed.pinned === undefined ? "" : typed.pinned ? "yes" : "no"}`, bot.look.game);
+    }
     if (name === "giveaway") {
       if (options[0] && options[0].name === "new") return giftForm(null);
       [name, key2, options] = ["gift", "list", []];
     }
     if (name === "errors") [name, key2] = ["err", "list"];
     if (name === "switch") [name, key2, options] = ["sw", options[0].name, options[0].options || []];
-    if (name === "announce" && options[0] && options[0].name === "new") {
+    if (name === "announce" && options[0] && ["discord", "new"].includes(options[0].name)) {
       const typed = Object.fromEntries((options[0].options || []).map((o) => [o.name, String(o.value)]));
       if (bot.look.say.who === "admins" && !chief) return say(draw.bad("Only admins of this Discord server can post announcements."));
       return postForm(null, `new:${typed.kind || ""}:${typed.channel || ""}`);
@@ -8942,11 +9186,11 @@ async function respond(ask, { request, db, bot, secret, ctx }) {
         return row === undefined ? say(draw.bad("This announcement is gone.")) : postForm(row);
       }
       if (name === "post" && key2.startsWith("when:")) return form("post|nyx|later:" + key2.slice(5), "Post it later", [{ id: "time", label: "How long from now", about: "30m, 3h, 2d or 1w", must: true, most: 40, start: "1h" }]);
-      if (["mn", "sw", "gift"].includes(name) && /^form(:|$)/.test(key2)) return formOf(db, name, key2.slice(5));
+      if (["mn", "sw", "gift"].includes(name) && /^form(:|$)/.test(key2)) return formOf(db, name, key2.slice(5), bot);
       if (name === "set" && key2.startsWith("form:")) return chief ? settingsForm(bot, key2.slice(5)) : say(draw.bad(ONLY_ADMINS));
       if (name === "new") return form(`make|${service}`, "New key", [...(await whereTo(db, bot, service)), { ...TIME_FIELD, start: bot.look.filled.time }, { id: "count", label: "How many", start: bot.look.filled.count, must: true, most: 2 }, { id: "note", label: "Note", about: "Only staff see it", most: 60, start: bot.look.filled.note }]);
       if (name === "find") return form(`find|${service}`, "Find a key", [{ id: "key", label: service === "nyx" ? "Key, note or Roblox user ID" : "Key, note, or who uses it", ...(service === "nyx" ? {} : { about: "A Roblox name, Discord ID or HWID works too" }), must: true, most: 200 }]);
-      if (name === "more") return form(`more|${service}|${key2}`, "Add time", [{ ...TIME_FIELD, about: "20m, 3h, 10d, 2w, 20mo or 1y", start: "7d" }]);
+      if (name === "more") return form(`more|${service}|${key2}`, "Change time", [{ id: "way", label: "What to do", pick: [{ value: "more", label: "Add time", default: true }, { value: "less", label: "Take time away" }] }, { ...TIME_FIELD, label: "How much", about: "20m, 3h, 10d, 2w, 20mo or 1y", start: "7d" }]);
       if (name === "edit") return form(`edit|${service}|${key2}`, "Change this key", [{ id: "note", label: "Note", most: 100 }, { id: "devices", label: "Devices", about: "How many it works on, 1 to 100", most: 3 }, { id: "sessions", label: "At the same time", about: "How many can use it at once. 0 is no limit", most: 4 }, { id: "discord", label: "Discord ID of who has it", most: 24 }].map((f) => ({ ...f, hint: "Empty stays the way it is" })));
       if (name === "ban" || name === "bankey") return form(name === "ban" ? "ban" : `bankey|${service}|${key2}`, name === "ban" ? "Block someone" : "Ban it on " + (SERVICES[service] || SERVICES.nyx).name, [...(name === "ban" ? [{ id: "who", label: "Who", about: "Roblox name, user ID, Nyx ID, or a HWID from another service", must: true, most: 128, start: key2 }] : []), { ...TIME_FIELD, must: false, hint: "permanent" }, { id: "reason", label: "Reason", about: "They see this", most: 200, long: true }]);
     }
@@ -9212,6 +9456,7 @@ export default {
     ICONS_PER_DAY *= 20;
     ONLINE_PER_DAY *= 20;
     CHECKS_PER_DAY *= 20;
+    LIVE_PER_DAY *= 100;
     BUSY_DAY *= 100;
   },
   async token(env) {
@@ -9294,10 +9539,10 @@ export default {
 
     const icons = path === "/";
     const no = (message, status) => answer(icons ? { error: message } : { ok: false, message }, status);
-    if (!icons && path !== "/check" && path !== "/player" && path !== "/trial" && path !== "/version" && path !== "/time" && path !== "/reason" && path !== "/config" && path !== "/admin") return no("Nothing here.", 404);
+    if (!icons && path !== "/check" && path !== "/player" && path !== "/trial" && path !== "/version" && path !== "/time" && path !== "/live" && path !== "/reason" && path !== "/config" && path !== "/admin") return no("Nothing here.", 404);
 
     try {
-      const fast = icons || path === "/admin" ? await tooFast(request, env.ICON_LIMIT, ICONS_PER_MINUTE, path) : await tooFast(request, env.LIMIT, TRIES_PER_MINUTE, path);
+      const fast = icons || path === "/admin" || path === "/live" ? await tooFast(request, env.ICON_LIMIT, ICONS_PER_MINUTE, path) : await tooFast(request, env.LIMIT, TRIES_PER_MINUTE, path);
       if (fast) return no("Too many tries. Wait a minute and try again.", 429);
       if (!env.DB) return no("The server isn't set up yet. Open its address in a browser to see what's missing.", 500);
 
@@ -9322,6 +9567,7 @@ export default {
       }
       if (path === "/config") return await config(env.DB, ask);
       if (path === "/time") return await clock(request, env.DB, ask, secret);
+      if (path === "/live") return await live(request, env.DB, ask, secret);
       if (path === "/reason") return await whyBanned(request, env.DB, ask, secret);
       const back = await (path === "/player" ? visit : path === "/trial" ? trial : check)(env.DB, ask);
       behind(env.DB, ctx, secret);

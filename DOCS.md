@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.57.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.58.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -40,7 +40,8 @@ Version 2.57.0. This file lists every option, method and field the library has, 
 | Stop people from running old copies of my script | [Stop old versions](#stop-old-versions) |
 | Find out what breaks for my players | [Error reports](#error-reports) |
 | Turn a broken feature off for everyone, without an update | [Switching features off](#switching-features-off) |
-| Tell everyone who's playing something | [Messages in the menu](#messages-in-the-menu) |
+| Pop up on the screen of everyone who's playing | [In-game announcements](#in-game-announcements) |
+| Post news in your Discord server | [Discord announcements](#discord-announcements) |
 | Make my own server for keys, stats and the bot | [Making your server](#making-your-server) |
 | Update my server | [Updating your server](#updating-your-server) |
 | Make keys and block people from Discord | [Discord bot](#discord-bot) |
@@ -88,7 +89,7 @@ Version 2.57.0. This file lists every option, method and field the library has, 
 - [Settings section](#settings-section)
 - [Dashboard page](#dashboard-page)
 - [Top bar](#top-bar): the search box and the bell
-- [Notifications](#notifications): [looks](#notification-looks), [limits](#notification-limits)
+- [Notifications](#notifications): [looks](#notification-looks), [limits](#notification-limits), [pop-up announcements](#pop-up-announcements)
 - [Dialogs](#dialogs)
 - [Update notice](#update-notice)
 - [Stop old versions](#stop-old-versions): [with a file on GitHub](#with-a-file-on-github), [with your own server](#with-your-own-server), [load the newest one instead](#load-the-newest-one-instead), [options](#version-gate-options), [what it can't do](#what-it-cant-do)
@@ -109,8 +110,8 @@ Version 2.57.0. This file lists every option, method and field the library has, 
 
 **Who can use what**
 - [Locks](#locks)
-- [Key system](#key-system): [key services](#key-services), [Linkvertise and LootLabs](#linkvertise-and-lootlabs), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [the key button](#the-key-button), [showing how long a key lasts](#showing-how-long-a-key-lasts), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [when keys can't be checked](#when-keys-cant-be-checked), [logging out](#logging-out)
-- [Your own server](#your-own-server): one free server for icons, a player log, analytics, keys and a Discord bot: [making it](#making-your-server), [updating it](#updating-your-server), [on another host](#on-another-host), [times](#times), [player log](#player-log), [analytics](#analytics), [error reports](#error-reports), [switching features off](#switching-features-off), [messages in the menu](#messages-in-the-menu), [Discord bot](#discord-bot), [when your script gets busy](#when-your-script-gets-busy), [when something goes down](#when-something-goes-down), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
+- [Key system](#key-system): [key services](#key-services), [Linkvertise and LootLabs](#linkvertise-and-lootlabs), [a list of keys online](#a-list-of-keys-online), [any other server](#any-other-server), [checking keys yourself](#checking-keys-yourself), [letting people in without a key](#letting-people-in-without-a-key), [keys inside your script](#keys-inside-your-script), [options](#key-system-options), [the key button](#the-key-button), [showing how long a key lasts](#showing-how-long-a-key-lasts), [banned players](#banned-players), [too many wrong keys](#too-many-wrong-keys), [when keys can't be checked](#when-keys-cant-be-checked), [changes that arrive right away](#changes-that-arrive-right-away), [checking again while they play](#checking-again-while-they-play), [logging out](#logging-out)
+- [Your own server](#your-own-server): one free server for icons, a player log, analytics, keys and a Discord bot: [making it](#making-your-server), [updating it](#updating-your-server), [on another host](#on-another-host), [times](#times), [player log](#player-log), [analytics](#analytics), [error reports](#error-reports), [switching features off](#switching-features-off), [in-game announcements](#in-game-announcements), [Discord bot](#discord-bot), [when your script gets busy](#when-your-script-gets-busy), [when something goes down](#when-something-goes-down), [a backup for your keys](#a-backup-for-your-keys), [by hand](#setting-it-up-by-hand), [settings](#server-settings)
 - [Plans](#plans)
 - [Supported games](#supported-games)
 - [Executor support](#executor-support): [what your script needs](#script-requirements), [vital features](#vital-features), [blocking unsupported executors](#blocking-unsupported-executors)
@@ -1784,7 +1785,7 @@ local Window = Nyx:CreateWindow({
 | `<folder>/performance.txt` | `High` or `Low`, once someone [picked one](#high-and-low-performance). |
 | `<folder>/upgrade.txt` | The last plan, and the key only scrambled, so the [upgrade animation](#the-upgrade-animation) knows what's new. |
 | `<folder>/language.txt` | The [language](#languages) someone picked. |
-| `<folder>/messages.txt` | Which [messages](#messages-in-the-menu) they've seen. |
+| `<folder>/messages.txt` | Which [in-game announcements](#in-game-announcements) they've seen. |
 | `<folder>/version.txt` | The last [update notice](#update-notice) shown. The name comes from `SaveAs`. |
 
 - `Nyx.ConfigFolder` holds the folder in use, like `"NyxUI/yourname-myhub"`. It's worked out in `CreateWindow`, so save and load after that line.
@@ -2120,6 +2121,50 @@ Nyx:Configure({ Notifications = { Max = 3, Merge = false } })
 `:Dismiss()` also works on one that's still waiting: it never shows. For repeats, it closes the whole group.
 
 ---
+
+### Pop-up announcements
+
+Bigger than a notification and hard to miss: a card in the colors of your theme that pops up over the game, even when the menu is closed. Nobody has to press anything. The [in-game announcements](#in-game-announcements) you send from Discord or the Nyx app look the same.
+
+```lua
+Nyx:Announce("The boss is up!")
+
+local card = Nyx:Announce({
+	Title = "Double drops",
+	Text = "Every crate gives twice as much until 8 PM.",
+	Duration = 60,
+	Pinned = true,
+})
+card:Dismiss()                        -- takes it away early
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Title` | string | - | The big line. |
+| `Text` | string | - | The text below. `Content` works too. One of the two is needed. |
+| `Type` | string | `"info"` | `"info"`, `"success"`, `"warning"` or `"error"`. Sets the icon. |
+| `Duration` | number | `15` | Seconds on screen, from 5 to 300. |
+| `Pinned` | boolean | `false` | `true` means nobody can close it. It has a pin instead of the X, and clicks go through to the game. |
+| `Place` | string | `"Top"` | `"Top"`, `"Bottom"`, `"TopLeft"`, `"TopRight"`, `"BottomLeft"` or `"BottomRight"`. |
+| `Color` | string, Color3 or list | `"Theme"` | `"Theme"` is your menu's colors, `"Type"` goes by `Type`. Also the name of a [theme](#themes), a color, or a list of colors for a gradient. |
+| `Icon` | string | by `Type` | Any [icon](#icons). |
+| `Label` | string or `false` | `"Announcement"` | The small word on top. |
+| `From` | string or `false` | the window's title | Next to it. |
+| `TitleColor` | [text color](#text-colors) | - | Colors the title. |
+| `RichText` | boolean | `false` | Lets you use Roblox's rich text tags. |
+| `Timer` | boolean | `true` | The line that burns down. |
+| `Shrink` | number or `false` | `20` | After how many seconds a long one folds into a slim bar. `false` keeps it big. |
+| `Sound`, `Volume` | asset id, number | `false`, - | A sound when it pops up. |
+| `Keep` | boolean | `true` | `false` keeps it out of the bell in the [top bar](#top-bar). |
+| `OnClose` | function | - | `function(how)`: `"Time"`, `"Closed"` or `"Script"`. |
+
+What they all start with, anywhere in your script:
+
+```lua
+Nyx:Configure({ Announcements = { Place = "TopRight", Duration = 30, Color = "Type" } })
+```
+
+`Announcements` takes `Duration`, `Place`, `Color`, `Pinned`, `Label`, `Timer`, `Shrink`, `Sound`, `Volume`, `Size` (`0.6` to `1.6`) and `Max`, how many are on screen at once (`2`). More than that wait for their turn. The same one again starts its time over instead of showing twice.
 
 ## Dialogs
 
@@ -3868,7 +3913,7 @@ local Window = Nyx:CreateWindow({
 })
 ```
 
-**Changes count while people play.** Turn a key off, delete it, ban someone or move a key from premium to standard, and the menu follows within about 5 minutes, without a restart. That's built in and on by default. [`Recheck`](#checking-again-while-they-play) changes how often, or turns it off.
+**Changes count while people play.** Turn a key off, delete it, ban someone or move a key from premium to standard, and the menu follows without a restart. The same goes for time you add or take away. With [your own server](#your-own-server) it [only takes seconds](#changes-that-arrive-right-away), without one up to 5 minutes. That's built in and on by default.
 
 **What a key system can't do.** Your script runs on other people's computers, so someone who edits it can take the check out. Checking keys on a server stops shared, expired and guessed keys, not that. Keep your script obfuscated, and keep passwords and secret API keys out of it.
 
@@ -4422,7 +4467,7 @@ How it works depends on [where the time is kept](#where-the-time-is-kept):
 4. Tell them to start your script again. The **Try it free** button is back, with the full time.
 
 - **To find the right person,** the [player log](#player-log) has to be on. Then you can search by Roblox name. You can also search by [Nyx ID](#nyx-id-or-hwid), if you give people a button that copies `Nyx:GetDeviceId()`. Without the player log, the list only has Nyx IDs and start times, and `GetDeviceId()` gives a different code than the one on the page.
-- **If their trial is still running,** nothing changes until they start the script again. With `Count = "Playing"`, their timer goes back to the full time within a few minutes.
+- **If they're playing right now,** it reaches their menu [by itself](#changes-that-arrive-right-away): the button is back, or their timer goes back to the full time. Then you can skip step 4.
 - **It only counts for that device.** There's no button for everyone at once. To give everyone more time, make `Time` longer.
 - **Someone who is blocked** still doesn't get a trial. Unblock them first.
 
@@ -4518,7 +4563,8 @@ A scrambled key, from `print(Nyx:HashKey("YOUR-KEY"))`, can't be read from the s
 | `OnBanned` | function | - | `function(reason, key)`, called when the service says someone is banned. |
 | `Limit` | table or `false` | `{ Tries = 3, Within = 30, Wait = 30 }` | [The wait after wrong keys](#too-many-wrong-keys). `false` turns it off. |
 | `WhenDown` | string or boolean | one day, only for [your own server](#your-own-server) | How long people can still get in [when their key can't be checked](#when-keys-cant-be-checked). |
-| `Recheck` | boolean, string or table | every 5 minutes, for most services | [Asks again while they play](#checking-again-while-they-play), so a cancelled key, another plan or a ban counts within minutes. `true` turns it on for every service, `false` turns it off. |
+| `Live` | boolean, string or table | on with your own server | [Changes to a key arrive within seconds](#changes-that-arrive-right-away), and a locked menu opens again by itself. |
+| `Recheck` | boolean, string or table | every 5 minutes, for most services | [Asks again while they play](#checking-again-while-they-play), so a cancelled key, another plan or a ban counts, also without a server of your own. `true` turns it on for every service, `false` turns it off. |
 | `Save` | boolean | `true` | Remembers a working key on this device, so people don't type it every time. Only this script can see it ([its own folder](#where-things-are-saved)). `false` asks every time. |
 | `SaveAs` | string | `"key"` | The saved key's file name: `<ConfigFolder>/<SaveAs>.key`. |
 | `OnSuccess` | function | - | `function(key, info)`, called when a key is accepted. `info` is [what the key is worth](#what-a-key-tells-you). |
@@ -4692,7 +4738,7 @@ KeySystem = {
 
 ### Keeping the time up to date
 
-You gave someone 30 more days, and their menu should say so. Your [own server](#your-own-server) can look up a key's real end time, for its own keys and for the ones of your key service. The script asks when it starts, and then every 5 minutes. Time you add, time you take away and a change to lifetime all show up without a restart. It works the same on Cloudflare and on any other host.
+You gave someone 30 more days, and their menu should say so. Your [own server](#your-own-server) can look up a key's real end time, for its own keys and for the ones of your key service. The script asks when it starts, and while it runs it [hears about changes within seconds](#changes-that-arrive-right-away). Time you add, time you take away and a change to lifetime all show up without a restart, and a small notification tells them how much is left. It works the same on Cloudflare and on any other host.
 
 **What you need:**
 
@@ -4711,7 +4757,7 @@ KeySystem = {
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `Server` | string | the one from your player log or key service | Your server's address. |
-| `Every` | string or number | `"5m"` | How often it asks: a [time](#times) or seconds. A minute at least. `TimeSync = "10m"` is short for `TimeSync = { Every = "10m" }`. |
+| `Every` | string or number | `"5m"` | How often it asks when [`Live`](#changes-that-arrive-right-away) is off or your server is older than 2.58: a [time](#times) or seconds. A minute at least. `TimeSync = "10m"` is short for `TimeSync = { Every = "10m" }`. |
 | `Names` | boolean | `true` | Tells your server which player uses the key, so the Nyx app and the bot can show it. `false` only asks for the time. |
 | `Service` | string | the one that accepted the key | Where your server looks the key up, like `"Junkie"`. Only needed with your own [`Check`](#checking-keys-yourself). |
 | `OnChange` | function | - | `function(info, old)`, called when the time is different from before. Both look like [`Window.KeyInfo`](#what-a-key-tells-you). |
@@ -4823,9 +4869,67 @@ KeySystem = {
 
 What else happens when your server is gone is under [When something goes down](#when-something-goes-down).
 
+### Changes that arrive right away
+
+Someone is playing, and you change their key in the [Nyx app](#the-nyx-app), with your [Discord bot](#discord-bot) or on your server's page. Their menu follows by itself, usually within seconds. Nobody has to start the script again:
+
+| You | Their menu |
+|---|---|
+| add time, take time away or make it lifetime | The time changes everywhere it's shown, and a small notification says how much is left. For more time there's also the [upgrade animation](#the-upgrade-animation). |
+| turn the key off, delete it, or take away all of its time | It locks with the reason and asks for a key. |
+| turn the key on again, or give a key that ran out more time | It opens again by itself. They don't type anything. |
+| make it premium or standard | [Their plan changes](#plans-that-follow-the-key). |
+| free the key, and someone else uses it first | It locks, because the key belongs to someone else now. |
+| give them a new trial | The **Try it free** button is back. If their trial is still running, it goes back to the full time. |
+| block or ban them | The [blocked screen](#banned-players). For Nyx's own bans your script needs Nyx keys or the [player log](#player-log). |
+| [switch a feature off](#switching-features-off) or send an [in-game announcement](#in-game-announcements) | They get it, if your script has `Online` or `Analytics` in its [player log](#player-log). |
+
+**What you need:** the newest `server.js` on [your own server](#your-own-server), and its address in your script. If you have Nyx keys or the [player log](#player-log), it's there already and you don't have to add anything. Keys from another service work too, like Junkie or Luarmor, when that service is [connected to your server](#keeping-the-time-up-to-date).
+
+It's on by itself. To change how it works:
+
+```lua
+KeySystem = {
+	Service = { Name = "Nyx", Server = "https://your-worker.your-name.workers.dev" },
+	Live = {
+		Every = "10s",
+		Unlock = true,
+		Tell = true,
+	},
+},
+```
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Every` | string or number | `"10s"` | How often it asks if something changed: a [time](#times) or seconds, 5 at least. `Live = "30s"` is short for `Live = { Every = "30s" }`. Your server can ask scripts to go slower, never faster. |
+| `Unlock` | boolean | `true` | Opens a locked menu again when the key works again. `false` waits until they type a key or start the script again. |
+| `Tell` | boolean | `true` | The small notification when the time changes. |
+| `Server` | string | the one from your keys, trial, player log or `TimeSync` | Your server's address. |
+
+`Live = false` turns it off. Then changes count as often as [`Recheck`](#checking-again-while-they-play) and [`TimeSync`](#keeping-the-time-up-to-date) ask. Blocks, switched off features and announcements have their own switch: `Live = false` in the [player log](#player-log).
+
+**How fast it is** depends on how many people play at the same time. The server counts them and tells scripts how long to wait, so there's always room for everything else:
+
+| Playing at once | Cloudflare, free | [Your own host](#on-another-host) |
+|---|---|---|
+| 10 | about 45 seconds | 5 to 10 seconds |
+| 50 | about 4 minutes | 5 to 10 seconds |
+| 100 | about 7 minutes | 5 to 10 seconds |
+| 500 | half an hour, but [`Recheck`](#checking-again-while-they-play) is quicker then | about 20 seconds |
+
+- **Changes you make on the key service's own website** take a bit longer, because your server only asks the service about each key every 45 seconds or so, and less often when many people play. Changes in the Nyx app and with the bot count at once.
+- **The question is tiny.** The script asks "did anything change?" and gets back a short mark. Only when the mark is a new one, it really looks.
+- **It never locks anyone by itself.** A new mark only makes the script ask the key's own service, and that decides, [the careful way](#checking-again-while-they-play).
+- **Without your own server** a locked menu still looks every 5 minutes if its key works again. Everything else is up to [`Recheck`](#checking-again-while-they-play).
+- **When your server is away or older,** nothing breaks. It asks as often as before, and tries the quick way again later.
+- **A key someone lost** is asked about less often after a while: every minute after 10 minutes, and every 5 minutes after an hour.
+- **Keys your server can't know,** like a [list](#keys-inside-your-script) in your script or your own [`Check`](#checking-keys-yourself), are never sent there.
+- **Work.ink, [any other server](#any-other-server) and your own `Check`** only open a locked menu by themselves when `Recheck` is written in your script, because asking could use up a key there.
+- **After the blocked screen** they have to start your script again, also when you unblock them. Everything was closed.
+
 ### Checking again while they play
 
-A key is checked when someone starts your script. If you cancel it, ban them or refund them an hour later, that has to count too. So the script asks the service that accepted the key again every 5 minutes, by itself. What happens then:
+A key is checked when someone starts your script. If you cancel it, ban them or refund them an hour later, that has to count too. With your own server that [only takes seconds](#changes-that-arrive-right-away). To be sure, and for scripts without a server, the script also asks the service that accepted the key again every 5 minutes, by itself. What happens then:
 
 | The service says | What the player sees |
 |---|---|
@@ -4929,7 +5033,7 @@ One small server that does all of this for your script. It runs for free on Clou
 |---|---|---|
 | **Icons** | People who use your script see each other's icons. | [`Nyx:AddUserIcons`](#user-icons) |
 | **Players** | You see who runs your script and when, and you can block people. | [`PlayerLog`](#player-log) |
-| **Errors, switches, messages** | You see [what breaks](#error-reports), [turn features off](#switching-features-off) and [write to everyone](#messages-in-the-menu) who's playing. | [`PlayerLog`](#player-log) |
+| **Errors, switches, messages** | You see [what breaks](#error-reports), [turn features off](#switching-features-off) and [write to everyone](#in-game-announcements) who's playing. | [`PlayerLog`](#player-log) |
 | **Configs** | Players send each other their settings with a [short code](#sharing-configs). | nothing |
 | **Keys** | You make keys on a web page, and it checks them. Each key works for one Roblox account. | [`KeySystem`](#key-system) with `Service = { Name = "Nyx" }` |
 | **Ad links** | People finish your Linkvertise or LootLabs link and get a key by themselves. | [`KeySystem`](#key-system) with [`Service = { Name = "Linkvertise" }`](#linkvertise-and-lootlabs) |
@@ -5028,16 +5132,16 @@ Connect as many as you like, and switch between them with the name at the top le
 | Page | What's on it |
 |---|---|
 | **Overview** | Who's online, players, starts, keys and blocks. A chart of the last 7, 30 or 90 days, also as a table. The most used features, executors and games. Each key service with its own numbers. |
-| **Keys** | Every key from every service, with a search and filters. Make new ones, add time, change the note, turn them off, free them from their device or delete them. |
+| **Keys** | Every key from every service, with a search and filters. Make new ones, add time or take it away, change the note, turn them off, free them from their device or delete them. |
 | **Players** | Who ran your script, who's playing and who has a free trial. Open one to see their keys, their [Nyx ID and their HWID](#nyx-id-or-hwid), and to block them. **Customers** are the people who [redeemed a key](#customers) in Discord. |
 | **Blocked** | Everyone who's blocked, on your server and at your key services. |
-| **Script** | [What broke](#error-reports) and for how many people, [features you switch off](#switching-features-off), and [messages in the menu](#messages-in-the-menu). You don't need a bot for these. |
-| **Announce** | Write an [announcement](#announcements) with a preview next to it, post it now or later, and change or delete old ones. Or start a [giveaway](#giveaways). Needs your [Discord bot](#discord-bot). |
+| **Script** | [What broke](#error-reports) and for how many people, and [features you switch off](#switching-features-off). You don't need a bot for these. |
+| **Announce** | Three different things, side by side. **In Discord** posts [news in your channels](#discord-announcements), now or later. **In the game** makes [a pop-up on the screen of everyone who's playing](#in-game-announcements), and you see how it looks while you write. **Giveaways** [hand out keys](#giveaways). In the game works without a bot, the other two need your [Discord bot](#discord-bot). |
 | **Messages** | [What your bot posts and how it looks](#changing-how-the-bot-looks): what, how often, how long, which words, logos and colors, with the bot's real message next to it. Needs your Discord bot too. |
 | **Builder** | [Builds your Discord server](#the-server-builder) from a template, with a preview next to it. Drag channels around, drop your own pictures in, watch it being built, and undo it if you don't like it. Needs your Discord bot too. |
 
 - **The stats need [`Analytics`](#analytics),** and the players need the [player log](#player-log), both in your script.
-- **Your server has to be version 2.42 or newer,** 2.43 for **Messages**, 2.48 for **Builder** and 2.54 for **Script**, **Giveaways** and **Customers**. With an older one the app says so and gives you the [update file](#history).
+- **Your server has to be version 2.42 or newer,** 2.43 for **Messages**, 2.48 for **Builder**, 2.54 for **Script**, **Giveaways** and **Customers**, and 2.58 for the pop-ups under **In the game**. With an older one the app says so and gives you the [update file](#history).
 - **Your server's numbers on Overview** are always the latest ones.
 
 **Something changed while you had it open?** The app keeps looking, also at the services you connected, and shows a number on the refresh button: how many things are different since you last looked. Hold the mouse over it to see what, like "2 new keys, 3 starts". A dot on **Keys**, **Players** or **Blocked** shows where it was. Press refresh, and what's new lights up. The number is in the name of the window too, so you see it in the taskbar.
@@ -5343,11 +5447,12 @@ Roblox can't open links, so the button copies it. The link is also written on th
 | `OnBlocked` | function | - | `function(reason, deviceId)`, called when someone is blocked. |
 | `Online` | boolean | `false` | Also sees who's on right now, and blocks people while they play. See [who's online](#whos-online). Turned on by itself with [`Recheck = true`](#checking-again-while-they-play). |
 | `Analytics` | boolean | `false` | Counts features, executors and games for your Discord bot, and turns on `Online`. See [Analytics](#analytics). |
+| `Live` | boolean | `true` | Blocks, switched off features and in-game announcements [arrive within seconds](#changes-that-arrive-right-away). `false` only asks every 5 minutes. |
 | `Errors` | boolean | the same as `Analytics` | Tells your server [what breaks](#error-reports) in your script. |
 | `Switches` | boolean | `true` | `false` ignores [features you switch off](#switching-features-off). `true` written out also turns on `Online`. |
-| `Messages` | boolean | `true` | `false` never shows [messages in the menu](#messages-in-the-menu). `true` written out also turns on `Online`. |
+| `Messages` | boolean | `true` | `false` never shows the [in-game announcements](#in-game-announcements) you send from Discord or the app. `true` written out also turns on `Online`. |
 | `OnSwitch` | function | - | `function(name, off, reason)`, called when a feature is switched off or on again. |
-| `OnMessage` | function | - | `function(note)`, called for each message. Return `true` to show it yourself. |
+| `OnMessage` | function | - | `function(note)`, called for each [in-game announcement](#in-game-announcements). Return `true` to show it yourself. |
 
 `PlayerLog` can also be just the address, as text.
 
@@ -5665,7 +5770,7 @@ PlayerLog = {
 },
 ```
 
-- **How fast it is:** at the start of your script right away. Menus that are open get it within about 5 minutes. On [another host](#on-another-host) you can make that every 2 minutes or every minute, in `/settings`, **In the menu**.
+- **How fast it is:** at the start of your script right away. Menus that are open usually get it [within seconds](#changes-that-arrive-right-away), and within a few minutes when many people play. The bot says how long it takes right now.
 - **A toggle that's on** is switched off first, so its callback gets `false`. When you switch the feature on again, the toggle comes back the way it was.
 - **The name** is the section and the element, like `Visuals: Full bright`. With `Track = "ESP"` on the element, that name works too. Big and small letters don't matter.
 - **Your own code** can ask, for things that aren't an element:
@@ -5688,16 +5793,42 @@ PlayerLog = {
 
 `Switches = false` in `PlayerLog` ignores all of it. It isn't a way to stop someone who edits your script: they can take it out.
 
-### Messages in the menu
+### In-game announcements
 
-Tell everyone who's playing something, like "Update in 10 minutes". They see it in your menu, as a notification or as a card they have to close.
+Tell everyone who's playing something, like "Update in 10 minutes". It pops up over the game in the colors of your menu, like a small version of the startup. Nobody has to press anything, and nobody stops playing for it.
 
-- **In Discord:** `/announce menu`.
-- **In [the Nyx app](#the-dashboard):** open **Script**, then **Messages in the menu**. It shows how it will look.
+Nyx has two kinds of announcements, and they never mix:
 
-You pick what it's about (news, good news, careful, not working), how it shows up, how long it's there (10 minutes to a week, or until you take it down), and if it's only for versions older than yours. Before it goes out, you see it once and press **Send it**.
+| | In the game | In Discord |
+|---|---|---|
+| **What it is** | A pop-up on people's screens | A message in one of your channels |
+| **Who sees it** | Everyone who's playing | Everyone in your Discord server |
+| **How long** | 5 seconds to 5 minutes | Until you delete it |
+| **In Discord, type** | `/announce game` | [`/announce discord`](#discord-announcements) |
+| **In [the Nyx app](#the-dashboard)** | **Announce**, **In the game** | **Announce**, **In Discord** |
+| **Its sign and color** | A gamepad, in the bot's color | A megaphone, in blue |
+| **Needs** | The [player log](#player-log) with `Online` or `Analytics` | Your [Discord bot](#discord-bot) |
 
-It needs the same as [switching features off](#switching-features-off), and is just as fast. Everybody sees a message once, also people who start your script while it's still up. The bot says how many have seen it.
+Before it goes out you see it once, and you pick:
+
+| Choice | What's in it |
+|---|---|
+| **What it's about** | News, Good news, Careful or Not working. It sets the icon. |
+| **On screen for** | From 5 seconds to 5 minutes. 15 seconds without a choice. You can type it, like `45s`, `2m` or `1:30`. |
+| **Can people close it?** | Yes, with the X or by clicking on it. Or it's **pinned**: nobody can close it, and it goes away by itself when the time is up. |
+| **Who sees it** | Everyone who's playing right now, also everyone who joins in the next hour, day or week, or everyone until you stop it. Everybody sees it once. |
+| **Place and colors** | Where it pops up, and if it has the colors of your menu or goes by what it's about: green, yellow or red. |
+| **Only for older versions** | Only people whose copy is older than the [version](#stop-old-versions) you type see it. |
+
+```
+/announce game time:45 seconds pinned:True
+```
+
+- **It usually reaches people within seconds,** as fast as [a feature you switch off](#switching-features-off), and it needs the same lines in your script. The bot says how many have seen it.
+- **It folds up.** One that's on screen for longer than about half a minute turns into a slim bar after 20 seconds, so it isn't in the way. Moving the mouse over it, or a tap, opens it again.
+- **What new ones start with** is under **In-game announcements** in `/settings`, and so is who can send them.
+- **Both at once:** write one for Discord and press **Pop it up in the game too**.
+- **It needs version 2.58 of the library,** and of your server. A script with an older copy of Nyx still shows it as a notification.
 
 To show it your own way, use `OnMessage` and return `true`:
 
@@ -5706,13 +5837,15 @@ PlayerLog = {
 	Server = "https://your-worker.your-name.workers.dev",
 	Online = true,
 	OnMessage = function(note)
-		print(note.Title, note.Text, note.Type)
+		print(note.Title, note.Text, note.Type, note.Duration)
 		return true
 	end,
 },
 ```
 
-`note` has `Id`, `Title`, `Text`, `Type` (`"info"`, `"success"`, `"warning"` or `"error"`) and `Card`, which is `true` when it should be in the middle. Without `return true`, Nyx shows it too. `Messages = false` never shows any.
+`note` has `Id`, `Title`, `Text`, `Type` (`"info"`, `"success"`, `"warning"` or `"error"`), `Duration` in seconds, `Pinned`, `Place` and `Color`. Without `return true`, Nyx shows it too. `Messages = false` never shows any.
+
+Your script can show the same pop-up without a server: [`Nyx:Announce`](#pop-up-announcements).
 
 ### Discord bot
 
@@ -5739,14 +5872,15 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 |---|---|
 | `/panel` | Your numbers from [everything you use together](#everything-in-one-panel), with buttons for everything below. |
 | `/key make` | Makes up to 25 keys. `time` takes [times](#times) like `30d` or `lifetime`. `for` sends the key to someone in a private message and remembers who it was for. A `note` helps you find it again. |
-| `/key find` | Looks up a key, a note or a Roblox user ID. On Junkie also a Roblox name, a Discord ID or a device. Buttons turn it off, add time, free it from its account or device, or delete it. |
+| `/key find` | Looks up a key, a note or a Roblox user ID. On Junkie also a Roblox name, a Discord ID or a device. Buttons turn it off, add time or take it away, free it from its account or device, or delete it. |
 | `/key list` | Your keys, newest first. On Junkie, the menu shows only the used, never used, expired or turned off ones. |
 | `/stats` | Players, time played, most used features, executors and games, for today, 7 or 30 days. See [Analytics](#analytics). |
 | `/players` | Who ran your script, with buttons to block them. Needs the [player log](#player-log). |
 | `/online` | Who's using your script right now. See [who's online](#whos-online). |
 | `/ban`, `/unban`, `/bans` | Blocks people by Roblox name, user ID, [Nyx ID or HWID](#nyx-id-or-hwid), with a time and a reason, and lets them back in. With Junkie, their devices are banned there too. |
-| `/announce` | Posts [announcements](#announcements) in one of your channels, now or later. |
-| `/announce menu` | Shows [a message in your menu](#messages-in-the-menu) to everyone who's playing. |
+| `/announce discord` | Posts [news in one of your channels](#discord-announcements), now or later. |
+| `/announce game` | [Pops up on the screen](#in-game-announcements) of everyone who's playing. |
+| `/announce list` | The last ones of both, side by side. |
 | `/switch` | [Switches a feature off](#switching-features-off) for everyone, and on again. |
 | `/errors` | [What broke](#error-reports) in your script, and for how many people. |
 | `/giveaway` | [Gives keys away](#giveaways) to people who press a button. |
@@ -5779,7 +5913,7 @@ Two buttons below it open that key or that player. Only the one who pressed sees
 |---|---|
 | **The key** | Which key it was, with its service, provider or plan, and the note on it. |
 | **Who has it** | The Roblox name and Discord account of whoever uses the key, or that nobody used it yet. |
-| **The time** | How long the key still works. When you add time, before and after. |
+| **The time** | How long the key still works. When you add time or take it away, before and after. |
 | **What changed** | Old and new, like `Note: order 7 → vip`, or which channel it was before. |
 | **The device** | The HWID and the [Nyx ID](#nyx-id-or-hwid) that got blocked. |
 | **The reason** | Why someone was blocked. When you unblock them, what it was for and since when. |
@@ -5808,12 +5942,12 @@ Type `/settings`. Everything there is a menu or a button, it's saved right away,
 | **Reports** | Daily, weekly, both or none, and at what time. The weekly one comes on Mondays. |
 | **Keys** | [Which service the bot uses for keys](#which-service-the-bot-uses-for-keys): ask every time, or always the same one. Also what's already filled in when you make a key. |
 | **Panel** | Which numbers and buttons `/panel` has. |
-| **Announcements** | Which channel, ping and kind an [announcement](#announcements) starts with, and who can post them. |
+| **Discord announcements** | Which channel, ping and kind [one in Discord](#discord-announcements) starts with, and who can post them. |
 | **GitHub** | [Posts what's new in your repo](#updates-from-github): which repos, what counts, what it says, where it goes and who gets pinged. |
 | **Old versions** | The [oldest version of your script](#stop-old-versions) that still works, what happens to older ones, and who runs what. |
 | **Errors** | [What breaks](#error-reports): which channel, from how many people on, how many an hour, and who gets pinged. |
 | **Customers** | [The role for people with a key](#customers), what happens when the key ends, and which services count. |
-| **In the menu** | How often your script asks for [switched off features](#switching-features-off) and [messages](#messages-in-the-menu), with a button to both. |
+| **In-game announcements** | What [a pop-up in the game](#in-game-announcements) starts with: how long it's on screen, if people can close it, where it is, its colors and who sees it. Who can send them. How often your script asks for them and for [switched off features](#switching-features-off). |
 | **Shared configs** | [How long codes work](#sharing-configs), how many each player can have, or none at all. |
 | **Staff log** | What gets written down: keys, blocks, new free trials, announcements and settings. [What each entry says](#the-staff-log), and how much of a key it shows. |
 | **Channels and staff** | Where the bot posts, and who can use it. |
@@ -5854,9 +5988,9 @@ Write `-` to leave a title or a line out, and a name like `:potassium:` or `:fir
 
 **Back to normal** undoes all of it, except your channels and staff. **Created by Nyx** at the bottom, with its icon, stays. Every message gets it right before it goes out, and the server looks at the finished message once more. In a copy where the credit was changed or taken out, the bot can't be connected and only says that the credit was changed. Keys, players and icons go on working there, so nobody who plays is locked out.
 
-#### Announcements
+#### Discord announcements
 
-News, updates, giveaways or "it's down right now", posted by your bot in the same style as everything else. Type `/announce new`, press **Announce** in `/panel`, or use **Announce** in [the Nyx app](#the-dashboard).
+News, updates, giveaways or "it's down right now", posted by your bot in one of your channels, in the same style as everything else. Type `/announce discord`, press **Announce in Discord** in `/panel`, or open **Announce**, **In Discord** in [the Nyx app](#the-dashboard). For a pop-up on the screen of everyone who's playing, see [in-game announcements](#in-game-announcements).
 
 1. Write a title or some text, or both. A picture and a button with a link are optional. Discord's formatting works, like `**bold**` and lists, and so do [emoji names](#logos-of-executors-and-key-services) like `:rocket:` or `:delta:`.
 2. You see it first, and only you. There you pick the channel, who gets pinged and what kind it is.
@@ -5868,15 +6002,15 @@ News, updates, giveaways or "it's down right now", posted by your bot in the sam
 | **Ping** | Nobody, @here, @everyone or a role. |
 | **Channel** | Any channel the bot can write in. In an announcement channel you can also share it with the servers that follow it. |
 
-- **`/announce list`** has the last ones. Change one and it changes in Discord too, without a new ping. Delete it and it's gone there as well.
+- **`/announce list`** has the last ones, next to the in-game ones. Change one and it changes in Discord too, without a new ping. Delete it and it's gone there as well.
 - **Pings need a permission.** Bots invited with 2.42 or newer have it. For an older one, open **Server Settings**, **Roles** and the bot's role in Discord, and turn on **Mention @everyone, @here and All Roles**. Without it the bot says so and posts it without a notification.
 - **Staff can't ping more than they may themselves.** Someone who can't use @everyone in that Discord server can't do it through the bot either.
-- **Who can post** is all your staff, or only admins. That and what a new one starts with is under **Announcements** in `/settings`.
+- **Who can post** is all your staff, or only admins. That and what a new one starts with is under **Discord announcements** in `/settings`.
 - **Later means up to 15 minutes late** on Cloudflare, because its timer runs every 15 minutes. On [another host](#on-another-host) it's a minute at most.
 
 To post what's new on GitHub without writing it again, [connect your repo](#updates-from-github).
 
-This posts in Discord. To tell people inside your script, use a [notification](#notifications) or the changelog.
+To tell people in the game too, press **Pop it up in the game too** under it.
 
 #### Customers
 
@@ -5911,7 +6045,7 @@ People press **Join**. When the time is up, the bot draws the winners, makes a k
 
 #### Updates from GitHub
 
-Is your script on GitHub? Then the bot can look there for changes and post them in your updates channel, with what you wrote about them. It comes out as a normal [announcement](#announcements), so you can still change or delete it.
+Is your script on GitHub? Then the bot can look there for changes and post them in your updates channel, with what you wrote about them. It comes out as a normal [announcement](#discord-announcements), so you can still change or delete it.
 
 **1. Connect it.** Type `/settings` and pick **GitHub**, or press **Connect GitHub** on your updates channel in the [server builder](#the-server-builder). In [the Nyx app](#the-dashboard) it's under **Messages**, **GitHub**. Then press **Connect a repo** and paste its address, `owner/name`, or your whole `loadstring` line. If the line leads to a file, only changes of that file count. Empty that field to watch everything.
 
@@ -6018,7 +6152,7 @@ Deleted one of the bot's messages by accident? Every channel has a button that p
 - **It has the words the Builder has right now,** so a text you changed since the last update goes out with it.
 - **The stats** have the button too. The staff log and the activity channel don't: what was in there can't be brought back.
 - **The whole channel is gone?** Press **Update my server**, then the bot makes the channel again, with its message.
-- For an [announcement](#announcements), write it again.
+- For an [announcement](#discord-announcements), write it again.
 
 Your server needs version 2.52 or newer for it.
 
@@ -6181,8 +6315,8 @@ Paste your Junkie API key once, in the Nyx app or on your server's page. The bot
 | **Services and providers** | Behind the **Junkie** button in the panel. |
 
 - **New key** has a list of your providers. If you make the key for someone, the bot sends it to them, and notes their Discord account on Junkie.
-- **A key's buttons** turn it off, add time, free it, ban its device, delete it and make it premium or standard. **Change** is for its note, how many devices it works on and how many people can use it at the same time.
-- **Your script hears about added time.** It asks the server for the key's [real end](#keeping-the-time-up-to-date) when it starts and every few minutes.
+- **A key's buttons** turn it off, add time or take it away, free it, ban its device, delete it and make it premium or standard. **Change** is for its note, how many devices it works on and how many people can use it at the same time.
+- **Your script hears about it while people play.** Time you add or take away, a key you turn off or make premium: [their menu changes within seconds](#changes-that-arrive-right-away).
 - **"Used, name not known"** means the key was used, but neither Junkie nor your server knows by whom. The name comes with the next start of your script, if it has [`TimeSync`](#keeping-the-time-up-to-date).
 - **`/ban` works for people with a Junkie key,** also without the player log. It bans the devices Junkie knows of them, and `/unban` takes that back.
 - **It's up to a minute behind.** Junkie answers 60 questions a minute for each API key, so the bot remembers the answers for a moment. New services and providers can take 5 minutes.
@@ -6199,7 +6333,7 @@ The bot shows the real logo next to a name, in the activity channel, the stats, 
 | **Key services** | Every one in [the list](#key-services) that has a logo |
 | **Anything else** | A normal sign for other executors, phone, PC, your own API and website |
 
-**The emoji names.** Write one between two colons, like `:potassium: **Potassium**`, and the bot puts in the emoji. It works in the texts of the [server builder](#the-server-builder), in [announcements](#announcements), in the first message of a ticket and under **Words** in `/settings`. A logo the bot doesn't have yet is added when it posts the message. A name it doesn't know stays the way you typed it, and so does everything in `code`. Your server needs version 2.51.1 or newer for it, before that it only worked under **Words**.
+**The emoji names.** Write one between two colons, like `:potassium: **Potassium**`, and the bot puts in the emoji. It works in the texts of the [server builder](#the-server-builder), in [announcements](#discord-announcements), in the first message of a ticket and under **Words** in `/settings`. A logo the bot doesn't have yet is added when it posts the message. A name it doesn't know stays the way you typed it, and so does everything in `code`. Your server needs version 2.51.1 or newer for it, before that it only worked under **Words**.
 
 An executor's emoji is its name in lowercase, without spaces:
 
@@ -6220,11 +6354,11 @@ An executor's emoji is its name in lowercase, without spaces:
 
 #### Bot emojis
 
-Press **Add the Nyx emojis** for 28 animated ones. They belong to your bot, so they work in every channel and nobody needs Nitro. Without them the bot uses normal emojis.
+Press **Add the Nyx emojis** for 30 animated ones. They belong to your bot, so they work in every channel and nobody needs Nitro. Without them the bot uses normal emojis.
 
 To use your own, upload a zip with GIF, WebP or PNG files. The file's name decides where it goes: `ban.gif` is for blocking. Each one can be 256 KB at most, and 128 by 128 pixels looks best. These are the names:
 
-`nyx`, `ok`, `no`, `key`, `new`, `search`, `list`, `player`, `online`, `offline`, `ban`, `unban`, `trial`, `time`, `on`, `off`, `reset`, `trash`, `refresh`, `note`, `gift`, `warn`, `stats`, `star`, `bell`, `server`, `rocket`, `gear`
+`nyx`, `ok`, `no`, `key`, `new`, `search`, `list`, `player`, `online`, `offline`, `ban`, `unban`, `trial`, `time`, `on`, `off`, `reset`, `trash`, `refresh`, `note`, `gift`, `warn`, `stats`, `star`, `bell`, `server`, `rocket`, `gear`, `post` (a Discord announcement), `game` (an in-game one)
 
 Many common names work too, like `check`, `cross`, `clock`, `lock` and `hammer`. The page tells you which files it had no place for. You only have to put in the ones you want to change.
 
@@ -6240,7 +6374,7 @@ For a database or key service that isn't in the list. The bot sends a `POST` wit
 | `get` | `id` | `keys`, with that one key |
 | `list` | `from`, `count` | `keys`, and `total` |
 | `off`, `on`, `free`, `remove` | `id` | - |
-| `more` | `id`, `seconds` | - |
+| `more` | `id`, `seconds`: less than 0 takes time away | - |
 | `ban` | `id`, `reason`, `lasts` | - |
 | `online` | - | `total`, and `names` as a list of text |
 
@@ -6257,9 +6391,10 @@ Always answer with `"ok": true`, or with `"ok": false` and a `message` that the 
 Cloudflare's free plan allows 100,000 requests a day, for your whole account. [On another host](#on-another-host) that limit doesn't count, and icons only start to slow down with 20 times as many people.
 
 - **Keys** use one each time someone starts your script. The [player log](#player-log) goes along with it, or uses one by itself if you don't have keys here. Someone without a saved key uses one more.
-- **[A key's time](#keeping-the-time-up-to-date)** uses one at the start for keys of another service, and up to 12 an hour for each person while your script shows the time.
+- **[A key's time](#keeping-the-time-up-to-date)** uses one at the start for keys of another service, and up to 12 an hour for each person while your script shows the time and [`Live`](#changes-that-arrive-right-away) is off.
+- **[Changes that arrive right away](#changes-that-arrive-right-away)** use about 20,000 a day at most on Cloudflare, no matter how many people play. The more there are, the longer each script waits.
 - **[Free trials](#free-trial)** use one each time someone without a key starts your script, and one for pressing the button. With `Count = "Playing"` they also use one every few minutes: 30 an hour for each person on a 1 hour trial.
-- **[Who's online](#whos-online)** uses up to 12 an hour for each person, if you turn it on. [Analytics](#analytics) adds one or two each time someone runs your script. [Switched off features](#switching-features-off) and [messages](#messages-in-the-menu) come with the same requests, so they cost nothing extra.
+- **[Who's online](#whos-online)** uses up to 12 an hour for each person, if you turn it on. [Analytics](#analytics) adds one or two each time someone runs your script. [Switched off features](#switching-features-off) and [in-game announcements](#in-game-announcements) come with the same requests, so they cost nothing extra.
 - **[Error reports](#error-reports)** use one for up to 3 errors, and only when something breaks. **[Sharing a config](#sharing-configs)** uses one, and loading one too.
 - **The [Discord bot](#discord-bot)** uses one for each command or button.
 - **Icons** use 60 to 120 an hour for each person, with the default `Update`.
@@ -6419,7 +6554,7 @@ Plan = {
 
 ### Plans that follow the key
 
-Make a key premium or standard in the Nyx app, in Discord or with your key service, and the plan changes in the menu of whoever uses it, within about 5 minutes and without a restart:
+Make a key premium or standard in the Nyx app, in Discord or with your key service, and the plan changes in the menu of whoever uses it, [usually within seconds](#changes-that-arrive-right-away) and without a restart:
 
 ```lua
 Plan = {
@@ -6792,6 +6927,7 @@ Nyx:Configure({
 	Quality = "Auto",
 	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
 	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20, Look = "Classic", Timer = "Auto", History = 50 },
+	Announcements = { Place = "Top", Duration = 15, Color = "Theme" },
 	Presets = { Smooth = { 11, 1 } },
 })
 ```
@@ -6813,6 +6949,7 @@ Nyx:Configure({
 | `Quality` | string | `"Auto"` | `"Auto"`, `"High"` or `"Low"`. See [Phones and tablets](#phones-and-tablets). | on things made after |
 | `Effects` | table or `false` | all on | Turn decorations on and off. See [Effects](#effects). | at once |
 | `Notifications` | table | bottom right, 4.5 seconds, 5 at once | Corner, time and [limits](#notification-limits). | at once |
+| `Announcements` | table | at the top, 15 seconds, the theme's colors | What [pop-up announcements](#pop-up-announcements) start with. | at once |
 | `Presets` | table | - | Retune animation curves. See [Animation](#animation). | at once |
 
 "On things made after" means: put it in `CreateWindow`, or call `Configure` before `CreateWindow`.
@@ -7754,6 +7891,7 @@ Every public function and value. Links go to the full description.
 | `Nyx:AddBillboard(options)` | card | A floating card for one player or object. [Billboards](#billboards) |
 | `Nyx:AddUserIcons(options)` | icons | Icons over heads that everyone on your script can see. [User icons](#user-icons) |
 | `Nyx:Notify(options or text)` | `{ Dismiss }` | Shows a notification. [Notifications](#notifications) |
+| `Nyx:Announce(options or text)` | `{ Dismiss }` | Pops up over the game. [Pop-up announcements](#pop-up-announcements) |
 | `Nyx:Configure(settings)` | `Nyx` | Changes library settings. [Configure](#nyxconfigure) |
 | `Nyx:SetTheme(name or colours)` | - | Changes colours. [Themes](#themes) |
 | `Nyx:ColorText(label, color)` | the label | A color or gradient on your own label. [Text colors](#coloring-your-own-labels) |
@@ -7804,7 +7942,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.57.0"`. |
+| `Nyx.Version` | string | `"2.58.0"`. |
 
 ### Window
 

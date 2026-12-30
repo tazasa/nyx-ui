@@ -7,6 +7,7 @@ import { builder } from "./builder.js";
 import { named, smiles } from "./cards.js";
 import { chooser } from "./chooser.js";
 import { corner } from "./corner.js";
+import { ingame } from "./ingame.js";
 import { NEWS, newsOf, older } from "./news.js";
 import { SERVICES as KNOWN, addressWrong, tidy } from "./services.js";
 import { talk } from "./talk.js";
@@ -56,7 +57,7 @@ const written = (text) => text.split("\n").map((l) => {
 export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, renew }) {
   let all = { list: [], last: "", past: [] }, now = null, info = null, wrong = null, tab = "start", timer = 0, asked = 0, on = false, adding = false;
   const keys = { service: "all", kind: "all", find: "", from: 0, lists: null }, folk = { show: "all", find: "" }, stats = { days: 30, field: "people", table: false, way: "", back: null };
-  let draft = null, fetched = 0, room0 = "", part0 = "err", posts0 = "news";
+  let draft = null, fetched = 0, room0 = "", part0 = "err", posts0 = "";
   let watch = { ...NORMAL }, seen = null, base = null, peeked = null, listed = 0, last = 0, mine0 = false, late0 = "", pressed = false;
   let tour = null, reread = false;
 
@@ -109,7 +110,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   // what a page asks for when it opens. A window only gets six questions at once and a server only takes so many a minute, so leaving a page calls its questions off,
   // somebody clicking around fast only asks for the page they stop at, and an answer from a moment ago is good enough. Everything that changes something always goes out
   const young = new Map(), LATE = { ok: false, late: true }, bare = (b) => !b.values || Object.keys(b.values).length === 0;
-  const opens = (b) => b.do === "bot" || b.do === "trials" || (b.do === "desk" && (["stats", "keys", "players", "online", "bans", "posts"].includes(b.what) || (b.what === "version" && !b.set) || (["settings", "server"].includes(b.what) && /^go:(?!undo)/.test(b.key) && bare(b)) || (b.what === "card" && /\|list$/.test(b.key) && bare(b))));
+  const opens = (b) => b.do === "bot" || b.do === "trials" || (b.do === "desk" && (["stats", "keys", "players", "online", "bans", "posts", "notes"].includes(b.what) || (b.what === "version" && !b.set) || (["settings", "server"].includes(b.what) && /^go:(?!undo)/.test(b.key) && bare(b)) || (b.what === "card" && /\|list$/.test(b.key) && bare(b))));
   const looks = (b) => b.do === "desk" && (["home", "key", "player"].includes(b.what) || (b.what === "renew" && !b.go) || (b.what === "settings" && /^see:/.test(b.key)) || (b.what === "server" && /^own:/.test(b.key)));
   let page0 = new AbortController(), went = -1000, hasty = 0, era = 0, drew = 0;
   const forget = () => { era++; young.clear(); };
@@ -162,8 +163,8 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     else if (!back.late) toast(back.message || "That didn't work.");
     return back.ok ? back : null;
   }
-  // the numbers on the three buttons of the page Script
-  const parts = () => [["err", info.broken > 0 ? `Errors (${number(info.broken)})` : "Errors"], ["sw", info.offs > 0 ? `Features (${number(info.offs)} off)` : "Features"], ["mn", "Messages in the menu"]];
+  // the numbers on the two buttons of the page Script
+  const parts = () => [["err", info.broken > 0 ? `Errors (${number(info.broken)})` : "Errors"], ["sw", info.offs > 0 ? `Features (${number(info.offs)} off)` : "Features"]];
   const recount = () => { const l = view.querySelectorAll(".n-chips")[0]?.children; if (l && has54()) parts().forEach(([, name], i) => { if (l[i] && l[i].textContent !== name) l[i].textContent = name; }); };
   async function refresh(quiet) {
     clearTimeout(timer);
@@ -233,7 +234,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   }
   function put(kind, back) {
     const box = view.querySelector(".n-list"), at = view.scrollTop;
-    if (kind === "posts") return void loadPosts(view.lastElementChild);
+    if (kind === "posts") return void loadPosts(view.querySelector(".n-spot"));
     if (!box) return;
     if (kind === "keys") loadKeys(box, false, back); else if (kind === "bans") loadBans(box, back); else loadFolk(box, true, back);
     view.scrollTop = at;
@@ -510,14 +511,27 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       return [title("Blocked", h("button.go.small", { type: "button", onclick: () => ban() }, pic("fresh"), "Block someone")), say("They can't use your script. If a key service can ban devices too, it happens there as well."), gate, box];
     },
     posts() {
-      if (!info.bot || !info.bot.ready) return [title("Announcements"), h("div.n-empty", {}, mark("bot", "big"), h("h2", {}, "This needs your Discord bot"), h("p", {}, now.address ? "Your server has no bot yet. Set one up, then write updates, warnings and giveaways here and post them in any channel." : "You're connected straight to a key service. Set up a bot, and you can write updates, warnings and giveaways here and post them in any channel."), h("button.go", { type: "button", onclick: setup }, "Set up a bot"))];
-      const box = h("div", {}, wait(320)), show = () => { part(); if (posts0 === "news") loadPosts(box); else loadCorner(box, "gift"); };
-      if (!has54()) posts0 = "news";
+      const ready = !!info.bot && info.bot.ready, outer = h("div"), needs = (art, head, words, name) => h("div.n-empty", {}, art, h("h2", {}, head), h("p", {}, words), h("button.go", { type: "button", onclick: setup }, name));
+      const WAYS = [["news", mark("discord"), "In Discord", "A message in your channels"], ["game", glyph("gamepad-2", 23), "In the game", "A pop-up on people's screens"], ["gift", glyph("gift", 22), "Giveaways", "Keys for the winners"]].filter(([id]) => id !== "gift" || has54());
+      if (posts0 === "" || !WAYS.some(([id]) => id === posts0)) posts0 = ready || !now.address ? "news" : "game";
+      // every one gets a place of its own, so an answer that's late can't end up in another one
+      let box = null;
+      const show = () => {
+        part();
+        if (posts0 === "game" && !now.address) box.replaceChildren(needs(h("span.n-round.n-large", {}, glyph("gamepad-2", 26)), "This needs your own Nyx server", "You're connected straight to a key service. With your own server you can send a pop-up to everyone who's playing.", "Set one up"));
+        else if (posts0 === "game" && older(info.version, "2.58.0")) { if (has54()) loadCorner(box, "mn"); else box.replaceChildren(behind()); }
+        else if (posts0 === "game") loadGame(box, now.id);
+        else if (!ready) box.replaceChildren(needs(mark("bot", "big"), "This needs your Discord bot", (now.address ? "Your server has no bot yet. " : "You're connected straight to a key service. ") + (posts0 === "gift" ? "Set one up, and it draws the winners and gives them their keys." : "Set one up, then write updates and warnings here and post them in any channel."), "Set up a bot"));
+        else if (posts0 === "news") loadPosts(box); else loadCorner(box, "gift");
+      };
+      const ways = h("div.n-lanes", { role: "radiogroup", "aria-label": "Where it goes" }, WAYS.map(([id, art, name, words]) => h("button", { type: "button", role: "radio", "data-way": id, "aria-checked": String(posts0 === id), onclick: (e) => { if (posts0 === id) return; posts0 = id; for (const b of e.currentTarget.parentNode.children) b.setAttribute("aria-checked", String(b === e.currentTarget)); place(); show(); } }, h("span.n-sign", {}, art), h("div", {}, h("b", {}, name), h("small", {}, words)))));
+      const place = () => outer.replaceChildren(box = h("div.n-spot", {}, wait(320)));
+      place();
       queueMicrotask(show);
-      return [title(has54() ? "Announce" : "Announcements"), has54() && chips([["news", "Announcements"], ["gift", "Giveaways"]], () => posts0, (v) => { posts0 = v; box.replaceChildren(...wait(320)); show(); }, "What to post"), box];
+      return [title("Announce"), ways, outer];
     },
     script() {
-      if (!now.address) return [title("Script"), h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("code", 26)), h("h2", {}, "This needs your own Nyx server"), h("p", {}, "You're connected straight to a key service. With your own server you see here what breaks in your script, switch features off, and write messages that show up in the menu."), h("button.go", { type: "button", onclick: setup }, "Set one up"))];
+      if (!now.address) return [title("Script"), h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("code", 26)), h("h2", {}, "This needs your own Nyx server"), h("p", {}, "You're connected straight to a key service. With your own server you see here what breaks in your script, and switch features off."), h("button.go", { type: "button", onclick: setup }, "Set one up"))];
       if (!has54()) return [title("Script"), behind()];
       const box = h("div", {}, wait(58, 58, 58));
       queueMicrotask(() => loadCorner(box, part0));
@@ -760,14 +774,14 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   const again2 = () => { const box = view.querySelector(".n-list"); if (tab === "keys" && box) loadKeys(box, false); refresh(true); };
   function showKey(id, k) {
     const may = (what) => can(id, what), svc = info.services.find((s) => s.id === id) || {}, [words, tone] = left(k), place = h("div.n-form");
-    const change = async (b, act, values, done) => { const back = await doing(b, () => get("change", { service: id, id: k.id, act, values })); if (!back) return; toast(done); again2(); if (back.gone) side.close(); else if (back.key) showKey(id, back.key); else openKey(id, k.id); };
+    const change = async (b, act, values, done) => { const back = await doing(b, () => get("change", { service: id, id: k.id, act: typeof act === "function" ? act() : act, values })); if (!back) return; toast(typeof done === "function" ? done() : done); again2(); if (back.gone) side.close(); else if (back.key) showKey(id, back.key); else openKey(id, k.id); };
     const act = (name, icon, what, done, calm2 = true) => h("button.go.small" + (calm2 ? ".calm" : ""), { type: "button", onclick: (e) => change(e.currentTarget, what, {}, done) }, icon, name);
     const form = (name, fields, what, get2, done) => { const b = h("button.go.small", { type: "button", onclick: () => change(b, what, get2(), done) }, name); place.replaceChildren(h("div.fields", {}, fields), h("div.row", {}, b, h("button.go.small.calm", { type: "button", onclick: () => place.replaceChildren() }, "Cancel"))); place.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" }); place.querySelector("input")?.focus(); };
     sheet(h("span.n-with", {}, mark(id, "small"), svc.name ? `${svc.name} key` : "Key"), "", mono(k.title, "Copy the key"), h("p.n-pills", {}, h("em.pill" + (tone ? "." + tone : ""), {}, words), k.premium && h("em.pill", {}, "Premium")),
       facts(fact("Used by", person(k) || nobody(k)), fact("Time left", k.off ? "" : k.left), fact("Lasts", k.lasts), fact("Note", k.note), (k.extra || []).map(([name, v]) => fact(name, v && spoken(v)))), devices(svc.name, k.devices, k.same),
       id === "nyx" && h("small.n-tiny", {}, "Your server only keeps a scrambled version, so the whole key can't be shown again."),
       h("div.n-acts", {}, k.off ? may("on") && act("Turn on", glyph("power", 16), "on", "The key works again", false) : may("off") && act("Turn off", glyph("power", 16), "off", "The key is off"),
-        may("more") && h("button.go.small.calm", { type: "button", onclick: () => { const f = span("How much more", [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"]], "7d"); form("Add it", f, "more", () => ({ time: f.get() }), "Time added"); } }, glyph("clock", 16), "Add time"),
+        may("more") && h("button.go.small.calm", { type: "button", onclick: () => { let act = "more"; const f = span("How much", [["1d", "1 day"], ["7d", "7 days"], ["30d", "30 days"]], "7d"), ways = h("div.field.wide", {}, h("span", {}, "What to do"), chips([["more", "Add time"], ["less", "Take time away"]], () => act, (v) => { act = v; }, "What to do")); form("Save", [ways, f], () => act, () => ({ time: f.get() }), () => (act === "less" ? "Time taken away" : "Time added")); } }, glyph("clock", 16), "Change time"),
         k.tied && may("free") && act("Let someone else use it", glyph("rotate-ccw", 16), "free", "Someone else can use it now"),
         may("edit") && h("button.go.small.calm", { type: "button", onclick: () => { const [a, b, c, d] = [line("Note", { value: k.note, most: 100 }), line("Devices", { hint: "How many can use it" }), line("At the same time", { hint: "0 is no limit" }), line("Discord ID", { hint: "Of the person it belongs to" })]; form("Save", [a, b, c, d], "edit", () => ({ note: a.input.value, devices: b.input.value, sessions: c.input.value, discord: d.input.value }), "Saved"); } }, glyph("pencil", 16), "Change"),
         may("premium") && act(k.premium ? "Make it standard" : "Make it premium", glyph("star", 16), k.premium ? "standard" : "premium", k.premium ? "It's a standard key now" : "It's a premium key now"),
@@ -895,7 +909,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   const behind = () => h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("refresh-cw", 26)), h("h2", {}, "Your server needs an update"), h("p", {}, "The bot works like always, but it's older than this app. The update keeps your keys, players and settings."), updates());
   const where = () => now && now.id;
   const loadTalk = talk({
-    where, ask: counted, room: theirs, written, spoken, sheet, shut: () => side.close(), toast, sure, doing, line, news: () => { posts0 = "news"; go("posts"); },
+    where, ask: counted, room: theirs, written, spoken, sheet, shut: () => side.close(), toast, sure, doing, line, other: (name) => { if (name === "sw") { part0 = "sw"; go("script"); } else { posts0 = name === "mn" ? "game" : "news"; go("posts"); } },
     old: behind, quit: part,
   });
 
@@ -903,6 +917,10 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     where, ask: get, room: theirs, written, spoken, sheet, shut: () => side.close(), toast, sure, doing, line, bot: () => !!info && !!info.bot && info.bot.ready,
     settings: (spot) => { loadTalk.open(spot, []); go("talk"); },
     loaded: (name) => { if (name === "err" && info) { seen = { ...(seen || numbers(info)), ...mineOf("script") }; news(); } if (mine0) refresh(true); },
+  });
+  const loadGame = ingame({
+    get, chips, line, doing, sure, toast, ago, number, calm, name: () => now.name || "Your script", bot: () => !!info && !!info.bot && info.bot.ready,
+    settings: () => { loadTalk.open("menu", []); go("talk"); }, top: () => view.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }),
   });
   // announcements
   const loadServer = builder({ where, ask: get, post, sheet, side, shut: () => side.close(), sure, toast, doing, line, spoken, written, calm, old: behind, quit: part, settings: (spot) => { loadTalk.open(spot, []); go("talk"); } });
@@ -949,9 +967,9 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
         h("div.fields", {}, text("Title", "title", { most: 150, hint: "Version 2 is out" }), text("Text", "text", { long: true, most: 3000, hint: "What's new? **Bold**, lists with - links and :rocket: work like in Discord." }),
           h("details.n-extra", { open: !!(d.picture || d.link) }, h("summary", {}, "Picture and button"), h("div.fields", {}, text("Picture", "picture", { hint: "https://", about: "Its link.", most: 500, need: false }), text("Button", "link", { hint: "https://", about: "Where it leads.", most: 500, need: false }), text("Words on the button", "words", { hint: "Open", most: 60, need: false }))),
           !sent && [h("div.field.wide", {}, h("span", {}, "Channel"), where, share), h("div.field", {}, h("span", {}, "Ping"), pings), Object.assign(time, { className: "field" })]),
-        h("div.row", {}, b)), h("div.n-peek", {}, h("h2", {}, "How it looks"), card)),
+        h("div.row", {}, b)), h("div.n-peek", {}, h("h2", {}, "How it looks in Discord"), card)),
       back.github !== undefined && h("div.item.n-hub", {}, glyph("git-branch", 20), h("div", {}, h("b", {}, back.github > 0 ? "GitHub is connected" : "Post updates from GitHub by themselves"), h("small", {}, back.github > 0 ? "New releases and changes show up here too." : "The bot posts what you write in a release or a change.")), h("button.go.small.calm", { type: "button", onclick: () => { loadTalk.open("github", []); go("talk"); } }, back.github > 0 ? "Open" : "Connect")),
-      h("h2.n-gap", {}, "Your announcements"), rows.length > 0 ? h("div.n-list", {}, rows) : h("p.say", {}, "Nothing posted yet. Staff can also use /announce in Discord.")].filter(Boolean));
+      h("h2.n-gap", {}, "Your Discord announcements"), rows.length > 0 ? h("div.n-list", {}, rows) : h("p.say", {}, "Nothing posted yet. Staff can also use /announce discord in Discord.")].filter(Boolean));
     shown("posts", back, box);
   }
 

@@ -11,13 +11,13 @@ const HEADS = {
 // what a page shows while it's empty: a picture, and what a list is called on its way back
 const PLACES = {
   err: { art: "shield-check", all: "All errors", none: "Nothing broke", settings: "errors", done: "It works again" }, sw: { art: "toggle-right", all: "All features", none: "Everything works", settings: "" },
-  mn: { art: "message-circle", all: "All messages", none: "No messages yet", settings: "menu" }, gift: { art: "gift", all: "All giveaways", none: "No giveaways yet", settings: "" }, cust: { art: "user-check", all: "All customers", none: "No customers yet", settings: "club" },
+  mn: { art: "message-circle", all: "All announcements", none: "No announcements yet", settings: "menu" }, gift: { art: "gift", all: "All giveaways", none: "No giveaways yet", settings: "" }, cust: { art: "user-check", all: "All customers", none: "No customers yet", settings: "club" },
 };
 const ASKS = {
-  "mn:gone": ["Delete this message?", "It's gone for good.", "Delete it", "Keep it"], "cust:end": ["Take the role away?", "Their key still works in the script, and they can redeem one again.", "Take it away", "Keep it"],
-  "err:off": ["Switch this feature off for everyone?", "It's locked in everyone's menu within a few minutes. You can switch it on again at any time.", "Switch it off", "Not now"],
+  "mn:gone": ["Delete this announcement?", "It's gone for good.", "Delete it", "Keep it"], "cust:end": ["Take the role away?", "Their key still works in the script, and they can redeem one again.", "Take it away", "Keep it"],
+  "err:off": ["Switch this feature off for everyone?", "It's locked in everyone's menu, usually within seconds. You can switch it on again at any time.", "Switch it off", "Not now"],
 };
-const KINDS = { good: "check", warn: "alert-triangle", bad: "circle-x" };
+const KINDS = { good: "check", warn: "alert-triangle", bad: "x-circle" };
 
 export function corner({ where, ask, room, spoken, written, sheet, shut, toast, doing, line, sure, settings, loaded, bot }) {
   let box = null, name = "err", lists = null, turn = 0, spot = "", last = {};

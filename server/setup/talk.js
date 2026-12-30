@@ -9,10 +9,10 @@ const HEADS = {
   older: "What happens to old copies", bare: "Copies without a version", counts: "What counts", shape: "How it looks", value: "Numbers", names: "Names", many: "How many", skip: "Leave out", same: "An event with the same name", entry: "What each entry says", masked: "How keys look",
   "git:what": "What gets posted", "git:which": "Which commits", "git:show": "What it says", "git:channel": "Channel", "git:ping": "Who gets pinged", "git:role": "Which role", "git:extra": "Extras",
 };
-const ICONS = { keys: "key", look: "palette", logos: "smile", stats: "bar-chart-3", used: "star", report: "calendar", feed: "activity", lines: "align-left", words: "pencil", release: "history", log: "list", panel: "layout-grid", say: "megaphone", github: "git-branch", places: "hash", errors: "bug", club: "user-check", menu: "message-circle", share: "share-2", renew: "refresh-cw" };
+const ICONS = { keys: "key", look: "palette", logos: "smile", stats: "bar-chart-3", used: "star", report: "calendar", feed: "activity", lines: "align-left", words: "pencil", release: "history", log: "list", panel: "layout-grid", say: "megaphone", github: "git-branch", places: "hash", errors: "bug", club: "user-check", menu: "gamepad-2", share: "share-2", renew: "refresh-cw" };
 const LOOKS = { look: "see:lines", feed: "see:feed", lines: "see:lines", logos: "see:lines", stats: "see:stats", used: "see:used", report: "see:report", github: "see:github" };
 
-export function talk({ where, ask, room, written, spoken, sheet, shut, toast, sure, doing, line, news, old, quit }) {
+export function talk({ where, ask, room, written, spoken, sheet, shut, toast, sure, doing, line, other, old, quit }) {
   let box = null, place = "feed", lists = null, turn = 0, colors = {}, fresh = null, last = null;
   const { strip, inside, said, drawn, form, act, control } = cards({ where, what: "settings", prefix: "set|nyx|", ask, heads: (id) => HEADS[id], lists: () => lists || { channels: [], roles: [] }, colors: () => colors, opens: (id) => id === "write", spoken, written, sheet, shut, toast, doing, line, show, quit });
 
@@ -25,7 +25,7 @@ export function talk({ where, ask, room, written, spoken, sheet, shut, toast, su
   }
   async function press(b, e) {
     const id = strip(b.custom_id);
-    if (id.startsWith("post|")) return news();
+    if (/^(post|mn|sw)\|/.test(id)) return other(id.split("|")[0]);
     if (id.startsWith("form:")) return form(id);
     if (id === "ask") return (await sure("Back to normal?", "Colors, words and choices go back to how they were at the start. Channels and staff stay.", "Back to normal", "Keep mine")) && again(e, place.split(":")[0]);
     return act(e, id, {});

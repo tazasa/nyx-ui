@@ -1,4 +1,4 @@
---[[ Nyx UI v2.57.0
+--[[ Nyx UI v2.58.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -31,7 +31,7 @@ do
 end
 
 local Library = {
-	Version = "2.57.0",
+	Version = "2.58.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -336,6 +336,7 @@ local Settings = {
 	ServerErrors = false,
 	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
 	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20, Look = "Classic", Timer = "Auto" },
+	Announcements = { Duration = 15, Place = "Top", Color = "Theme", Pinned = false, Size = 1, Max = 2, Timer = true, Shrink = 20, Sound = false },
 }
 Library.Settings = Settings
 
@@ -9831,8 +9832,12 @@ function Extra.LogStill(win, log)
 		end)
 	end
 	while true do
-		task.wait(wait)
-		if win.Destroyed or Extra.Stopped or Extra.Log ~= log then return end
+		local due = os.clock() + wait
+		repeat
+			task.wait(math.min(1, math.max(due - os.clock(), 0)))
+			if win.Destroyed or Extra.Stopped or Extra.Log ~= log then return end
+		until os.clock() >= due or log.Hurried
+		log.Hurried = false
 		local back = Extra.LogSend(log)
 		if win.Destroyed or Extra.Stopped then return end
 		if back and back.blocked == true then
@@ -9927,7 +9932,7 @@ function Extra.LogSetup(rule, ks)
 		Heard = false, Ends = nil, Window = nil, Online = live or o.Analytics == true, Still = false, Since = 0, KeyNext = nil,
 		Stats = o.Analytics == true, Game = nil, Seen = {}, Features = {}, On = {}, Both = {}, Events = {}, Hurry = false, Appeal = Extra.AppealLink(o.Appeal) or ks and Extra.AppealLink(ks.Appeal, "KeySystem") or nil,
 		Quiet = o.Notice == false, Job = o.JobId ~= false, Errors = errors, Telling = false, Messages = o.Messages ~= false, Switches = o.Switches ~= false,
-		OnMessage = o.OnMessage, OnSwitch = o.OnSwitch, Have = nil, Seated = false,
+		OnMessage = o.OnMessage, OnSwitch = o.OnSwitch, Have = nil, Seated = false, Live = o.Live ~= false, Blind = o.Online == false, Hurried = false,
 		Notice = type(o.Notice) == "string" and o.Notice:find("%S") and o.Notice or nil, Saves = saved,
 	}
 	Extra.Log = log
@@ -10112,8 +10117,10 @@ function Extra.NotesHeard(log, list)
 			end)
 			local note = {
 				Id = id, Title = type(one.title) == "string" and Extra.Cut(one.title, 100) or "", Text = type(one.text) == "string" and Extra.Cut(one.text, 500) or "",
-				Type = Extra.NoteKinds[one.kind] or "info", Card = one.how == "card",
+				Type = Extra.NoteKinds[one.kind] or "info", Card = false, Duration = Extra.NewsTime(one.show) or one.how == "card" and 60 or nil, Pinned = nil,
+				Place = type(one.place) == "string" and one.place ~= "" and one.place or nil, Color = one.tint == "kind" and "Type" or nil,
 			}
+			if type(one.pin) == "boolean" then note.Pinned = one.pin end
 			Spawn(function()
 				if type(log.OnMessage) == "function" and log.OnMessage(note) == true then return end
 				Extra.NoteShow(log, note)
@@ -10128,19 +10135,7 @@ function Extra.NoteShow(log, note)
 		if Extra.Stopped or Extra.Log ~= log or w and w.Destroyed then return end
 		if w and w.Visible and not w:_busy() then log.Seated = true else task.wait(0.2) end
 	end
-	local title, text = note.Title, note.Text
-	if title == "" then title, text = text, "" end
-	local icon = note.Type == "info" and "megaphone" or nil
-	if not note.Card or not win().Visible then
-		Library:Notify({ Title = title, Content = text ~= "" and text or nil, Type = note.Type, Icon = icon, Duration = 12 })
-	end
-	if not note.Card then return end
-	while true do
-		local w = win()
-		if Extra.Stopped or not w or w.Destroyed then return end
-		if w.Visible and not w:_busy() and w:Dialog({ Title = title, Content = text ~= "" and text or nil, Type = note.Type, Icon = icon, Buttons = { "OK" } }).Shown then return end
-		task.wait(0.3)
-	end
+	Library:Announce({ Title = note.Title, Text = note.Text, Type = note.Type, Duration = note.Duration, Pinned = note.Pinned, Place = note.Place, Color = note.Color })
 end
 function Extra.MenuHeard(log, back)
 	if log.Switches and type(back.offs) == "table" then Extra.OffsHeard(log, back.offs) end
@@ -11923,7 +11918,7 @@ function Extra.KeyPollRun(win, ks)
 	win._pollLoop, win._pollNow, win._pollTold = mine, false, nil
 	if not o or not Extra.KeyPollCan(win, ks, o) then return end
 	local function alive() return win._pollLoop == mine and not win.Destroyed and not Extra.Stopped and (win.KeyValid or win._trial ~= nil) end
-	local wait, lost, past = o.Every, nil, nil
+	local wait, lost, past, asked = o.Every, nil, nil, os.clock()
 	while alive() do
 		local due = os.clock() + wait * (0.85 + math.random() * 0.3)
 		while alive() and os.clock() < due and not win._pollNow do
@@ -11938,8 +11933,10 @@ function Extra.KeyPollRun(win, ks)
 		local log, state = win._log, nil
 		if not win._pollNow and log and log.KeyNext and os.clock() < log.KeyNext and (o.Every >= 240 or log.KeyNext - os.clock() > 420) and Extra.KeyClock(win) ~= "Over" then
 			state = "Good"
+		elseif not win._pollNow and o.Auto and not o.OnCheck and win._keyFrom and win._keyFrom.Mine and Extra.LiveCovers(win) and os.clock() - asked < 1800 and Extra.KeyClock(win) ~= "Over" then
+			state = "Good"
 		else
-			win._pollNow = false
+			win._pollNow, asked = false, os.clock()
 			if win._keyFrom then win._keyFrom.Opt._every = math.floor(wait) end
 			state = Extra.KeyPollTurn(win, ks, o)
 		end
@@ -12021,13 +12018,13 @@ function Extra.KeySyncGet(o, key, service)
 	if ends and ends > 0 then return { Key = key, Ends = ends, Began = began and began > 0 and began < ends and began or nil, Life = false } end
 	return back.forever == true and { Key = key, Ends = nil, Began = nil, Life = true } or nil
 end
-function Extra.KeySyncTurn(win, ks)
+function Extra.KeySyncTurn(win, ks, had)
 	local o, t, key, from = win._sync, win._trial, win.Key, win._keyFrom
 	if not o or win.Destroyed then return false end
 	if t then
 		local note = t.From and Extra.TrialNote(t) or nil
 		if not note or note.Key == "" then return false end
-		local got = Extra.KeySyncGet(o, note.Key, t.Name)
+		local got = had or Extra.KeySyncGet(o, note.Key, t.Name)
 		if not got or not got.Ends or win._trial ~= t or win.Destroyed then return false end
 		local left = math.max(got.Ends - Extra.Now(), 0)
 		t.Time = got.Began and got.Ends - got.Began or math.max(t.Time, left)
@@ -12036,7 +12033,7 @@ function Extra.KeySyncTurn(win, ks)
 		return true
 	end
 	if not key or not win.KeyValid then return false end
-	local got = Extra.KeySyncGet(o, key, from and from.Name or nil)
+	local got = had or Extra.KeySyncGet(o, key, from and from.Name or nil)
 	local old = win.KeyInfo
 	if win.Key ~= key or not win.KeyValid or win.Destroyed or not old then return false end
 	if got then Extra.KeyTimes[ks] = got elseif not o.Asked or type(ks.Expires) ~= "function" then return false end
@@ -12072,8 +12069,273 @@ function Extra.KeySyncRun(win, ks)
 	while alive() and not o.Dead do
 		local due = os.clock() + math.max(o.Every, o.Wait) * (0.9 + math.random() * 0.2)
 		while alive() and (os.clock() < due or not (o.Asked or win._keyTime or win._timeRow or t)) do task.wait(1) end
-		if alive() then Extra.KeySyncTurn(win, ks) end
+		if alive() and not Extra.LiveCovers(win) then Extra.KeySyncTurn(win, ks) end
 	end
+end
+
+function Extra.LiveSetup(ks, log)
+	local v = nil
+	if ks then v = ks.Live end
+	if v ~= nil and type(v) ~= "boolean" and type(v) ~= "string" and type(v) ~= "number" and type(v) ~= "table" then
+		Report("KeySystem.Live", "needs true, false, a time like \"30s\" or a table, got " .. type(v))
+		v = nil
+	end
+	local keys, hear = ks ~= nil and v ~= false, log ~= nil and log.Live
+	if not keys and not hear then return nil end
+	local o = type(v) == "table" and v or { Every = type(v) ~= "boolean" and v or nil }
+	local every = o.Every == nil and 10 or type(o.Every) == "number" and o.Every or Extra.ReadTime(o.Every)
+	if every <= 0 then
+		Report("KeySystem.Live", "Every needs a time like \"30s\", got " .. tostring(o.Every) .. ". Using 10s")
+		every = 10
+	elseif every < 5 then
+		Report("KeySystem.Live", "Every can't be shorter than 5 seconds. Using 5s")
+		every = 5
+	end
+	local server = nil
+	if keys then
+		server = o.Server
+		if server == nil and type(ks.TimeSync) == "table" then server = ks.TimeSync.Server end
+		if server == nil then server = Extra.KeyHome(ks, log) end
+	end
+	if server == nil and hear then server = log.Server end
+	server = type(server) == "string" and server ~= "" and Extra.ServerAt(server) or nil
+	return {
+		Server = server, Every = every, Keys = keys, Unlock = keys and o.Unlock ~= false, Tell = o.Tell ~= false,
+		Log = hear and log.Server == server and log or nil, Who = nil, Key = nil, Seen = {}, Slow = nil, Since = 0, Old = false, Till = 0,
+	}
+end
+function Extra.LiveOurs(win, ks, o, from)
+	local s = win._sync
+	local function fits(name) return s ~= nil and s.Server == o.Server and (s.Asked or Extra.KeySyncFor[string.lower(name or "")] == true) end
+	local function mine(e)
+		if e.Mine then return Extra.ServerAt(e.Opt.Server) == o.Server end
+		return fits(e.Name)
+	end
+	if from then return mine(from) end
+	if s and s.Asked and s.Server == o.Server then return true end
+	local all = Extra.KeyEntries(ks)
+	if #all == 0 or ks.Keys ~= nil or ks.Key ~= nil or type(ks.Check) == "function" then return false end
+	for _, e in ipairs(all) do
+		if not mine(e) then return false end
+	end
+	return true
+end
+function Extra.LiveCovers(win)
+	local o = win._listen
+	return o ~= nil and o.Till > os.clock()
+end
+function Extra.LiveAsks(win, ks, o)
+	local log, t = o.Log, ks and o.Keys and Extra.Trials[ks] or nil
+	local state, key, from, name, ours = "none", nil, nil, nil, false
+	if ks == nil or not o.Keys then
+		if ks == nil or win.KeyValid or win._trial then state = "in" end
+	elseif win._trial then
+		local note = t and t.From and Extra.TrialNote(t) or nil
+		state, key, name = "trial", note and note.Key or nil, t and t.Name or nil
+	elseif win.KeyValid then
+		state, key, from = "in", win.Key, win._keyFrom
+	elseif o.Unlock and win._lost then
+		state, key, from = "lost", win._lost.Key, win._lost.From
+	elseif o.Unlock and t and t.From and t.State == "over" then
+		local note = Extra.TrialNote(t)
+		state, key, name = "lost", note and note.Key or nil, t.Name
+	end
+	if key == "" then key = nil end
+	local slow = key
+	if key and name then
+		ours = Extra.LiveOurs(win, ks, o, { Name = name, Mine = false })
+	elseif key and (from or state == "lost") then
+		ours = Extra.LiveOurs(win, ks, o, from)
+	end
+	if from then name = from.Name end
+	if not ours then key = nil end
+	local trial = t ~= nil and t.Server ~= nil and t.Server == o.Server and not t.Check
+		and (state == "trial" or o.Unlock and not win.KeyValid and (t.State == "over" or t.State == "used"))
+	if trial and state == "none" then state = "lost" end
+	if state == "none" then return nil end
+	return {
+		Id = state .. "|" .. tostring(slow) .. "|" .. tostring(trial), State = state, Key = key, Slow = slow, Service = name, Trial = trial,
+		Menu = state ~= "lost" and log ~= nil and log.Still and (log.Messages or log.Switches) or false,
+		Stops = trial or key ~= nil and from ~= nil and from.Mine or log ~= nil and not log.Blind,
+	}
+end
+function Extra.LiveAsk(o, a, wait)
+	if not o.Server or not a.Key and not a.Trial and not a.Menu and not a.Stops then return nil end
+	local ok, back = pcall(Extra.Within, 8, function()
+		local data, code = Extra.SeekTable(o.Server .. "/live", {
+			user = string.format("%.0f", LocalPlayer.UserId), device = Extra.DeviceHash(), version = a.Menu and Extra.Gate and Extra.Gate.Version or nil,
+			key = a.Key, service = a.Key and a.Service or nil, trial = a.Trial or nil, menu = a.Menu or nil, stops = a.Stops, every = math.floor(wait),
+		})
+		return code == 404 and { off = true } or data
+	end)
+	return ok and type(back) == "table" and (back.off == true or type(back.ok) == "boolean") and back or nil
+end
+function Extra.LiveTime(win, key, back)
+	local ends, began = tonumber(back["until"]), tonumber(back.since)
+	if not win._sync then return nil end
+	if ends and ends > 0 then return { Key = key, Ends = ends, Began = began and began > 0 and began < ends and began or nil, Life = false } end
+	return back.forever == true and { Key = key, Ends = nil, Began = nil, Life = true } or nil
+end
+function Extra.LiveBack(win, ks, back)
+	local lost, t, check = win._lost, Extra.Trials[ks], win._recheck
+	local function out() return win.Destroyed or Extra.Stopped or win.KeyValid or win._trial ~= nil end
+	local function safe(all)
+		if check and not check.Auto then return true end
+		for _, s in ipairs(all) do
+			if not s.Again then return false end
+		end
+		return true
+	end
+	if out() then return end
+	if not lost then
+		if not t or not t.From or not safe(Extra.KeyEntries(t.From)) then return end
+		if Extra.TrialAsk(ks, false) and not out() then win:_acceptKey(nil, false, t) else win:_shut() end
+		return
+	end
+	if not safe(lost.From and { lost.From } or Extra.KeyEntries(ks)) then return end
+	if not lost.From and type(ks.Check) == "function" and (not check or check.Auto) then return end
+	local function good(still)
+		local yes = CheckKey(ks, lost.Key, still)
+		if out() or win._lost ~= lost or win:_shut() then return false end
+		local facts = Extra.KeyFacts[ks]
+		if not yes or facts and facts.Info.Down then return false end
+		Extra.KeyTimes[ks] = back and Extra.LiveTime(win, lost.Key, back) or nil
+		local info = {}
+		for k, x in pairs(facts and facts.Info or {}) do info[k] = x end
+		if ks.Expires ~= nil or Extra.KeyTimes[ks] then Extra.KeyEnds(ks, lost.Key, info) end
+		return not out() and win._lost == lost and not (info.Expires and info.Expires <= Extra.Now())
+	end
+	if not good(lost.From or true) or not good(nil) then return end
+	local gated = win._gated
+	win:_acceptKey(lost.Key, false)
+	if gated and win.KeyValid then Library:Notify({ Title = "Your key", Content = "Your key works again.", Type = "success", Icon = "key", Duration = 6 }) end
+end
+function Extra.LiveTrial(win, ks, o)
+	local t = Extra.Trials[ks]
+	if win._trial == t then
+		local was = t.Ends
+		if not Extra.TrialAsk(ks, true) then
+			win:_shut()
+			return
+		end
+		if win._trial ~= t or win.Destroyed then return end
+		if win.KeyInfo then win.KeyInfo.Expires = math.floor(Extra.Now()) + math.ceil(t.Ends - os.clock()) end
+		if o.Tell and math.abs(t.Ends - was) > 60 then
+			Library:Notify({ Title = "Free trial", Content = Extra.Say("You have `{1}` left.", Extra.TimeText(t.Ends - os.clock()):lower()), Icon = "timer", Duration = 6 })
+		end
+		return
+	end
+	local function out() return win.Destroyed or Extra.Stopped or win.KeyValid or win._trial ~= nil end
+	local on = Extra.TrialAsk(ks, false, true)
+	if out() or win:_shut() then return end
+	if t.State == "new" and t.Auto then on = Extra.TrialAsk(ks, true) end
+	if out() then return end
+	if on then
+		win:_acceptKey(nil, false, t)
+	elseif t.State == "new" then
+		win:_freshCard()
+	end
+end
+function Extra.LiveKey(win, ks, back)
+	local check, from = win._recheck, win._keyFrom
+	local can = check ~= nil and Extra.KeyPollCan(win, ks, check)
+	if win._sync and not (can and from and from.Mine) then
+		local got = Extra.LiveTime(win, win.Key, back)
+		if got or win._trial then Extra.KeySyncTurn(win, ks, got) end
+	end
+	if can then Extra.KeyPollTurn(win, ks, check) end
+end
+function Extra.LiveHeard(win, ks, o, a, back)
+	local new = {}
+	if back.blocked == true then
+		if o.Log then
+			Extra.LogAnswer(o.Log, back)
+			if win:_shut() then return end
+		end
+		new.key, o.Seen.key = o.Seen.key ~= "stop", "stop"
+	elseif back.ok == true then
+		for _, what in ipairs({ "key", "trial", "menu" }) do
+			local mark = back[what]
+			if type(mark) == "string" then
+				new[what] = o.Seen[what] ~= nil and o.Seen[what] ~= mark
+				o.Seen[what] = mark
+			end
+		end
+	end
+	if new.menu and o.Log then o.Log.Hurried = true end
+	if new.trial then Extra.LiveTrial(win, ks, o) end
+	if not new.key or win.Destroyed or Extra.Stopped or not ks or not o.Keys then return end
+	if a.State == "lost" then
+		Extra.LiveBack(win, ks, back)
+	elseif win.KeyValid or win._trial then
+		Extra.LiveKey(win, ks, back)
+	end
+end
+function Extra.LiveRun(win, ks)
+	local o, wait, fails, server = win._listen, 2, 0, 0
+	local function calm()
+		local lost = o.Who and o.Who:find("^lost") and os.clock() - o.Since or 0
+		return math.max(o.Every, server, lost > 3600 and 300 or lost > 600 and 60 or 0)
+	end
+	if not o then return end
+	local function gone() return win.Destroyed or Extra.Stopped or win._listen ~= o end
+	while not gone() do
+		local till, a = os.clock() + wait, nil
+		repeat
+			task.wait(1)
+			if gone() then return end
+			a = Extra.LiveAsks(win, ks, o)
+			if (a and a.Id or nil) ~= o.Who then
+				if a and a.Slow ~= o.Key then o.Key, o.Seen.key = a.Slow, nil end
+				o.Who, o.Since, o.Till, fails = a and a.Id or nil, os.clock(), 0, 0
+				o.Slow = a and a.State == "lost" and a.Slow and os.clock() + (win._recheck and win._recheck.Every or 300) or nil
+				if not o.Old then till = math.min(till, os.clock() + 1 + math.random()) end
+			end
+			if o.Slow and os.clock() >= o.Slow then
+				o.Slow = os.clock() + (win._recheck and win._recheck.Every or 300) * (0.9 + math.random() * 0.2)
+				Extra.LiveBack(win, ks)
+				if gone() then return end
+			end
+		until os.clock() >= till
+		wait = 5
+		a = Extra.LiveAsks(win, ks, o)
+		if a and a.Id == o.Who and o.Server then
+			local back = Extra.LiveAsk(o, a, calm())
+			if gone() then return end
+			if back and back.off then
+				o.Old, wait = true, 1800
+			elseif back and (back.ok or back.blocked) then
+				fails, server, o.Old = 0, math.clamp(tonumber(back.wait) or 0, 0, 3600), false
+				wait = calm() * (0.9 + math.random() * 0.2)
+				o.Till = type(back.key) == "string" and wait <= 240 and os.clock() + wait * 3 or 0
+				if o.Who == a.Id then
+					local ok, err = pcall(Extra.LiveHeard, win, ks, o, a, back)
+					if not ok then Report("KeySystem.Live", err) end
+				end
+			else
+				fails = fails + 1
+				wait = math.min(math.max(o.Every, 15) * 2 ^ fails, 900)
+			end
+		end
+	end
+end
+function Extra.KeyTold(win, ks, better)
+	local info, real, o = win.KeyInfo, Extra.KeyTimes[ks], win._listen
+	local sure = real ~= nil and real.Key == win.Key
+	local ends = nil
+	if info and (sure or ks.Expires == nil) then ends = info.Expires or info.Lifetime and "life" or nil end
+	local was = win._keyWas
+	if not ends or win._trial then return end
+	win._keyWas = { Key = win.Key, Ends = ends, Sure = sure }
+	if not was or was.Key ~= win.Key or was.Sure ~= sure or was.Ends == ends or better or not o or not o.Tell then return end
+	if type(was.Ends) == "number" and type(ends) == "number" and math.abs(ends - was.Ends) < 60 then return end
+	local left = type(ends) == "number" and ends - Extra.Now() or nil
+	if left and left <= 0 then return end
+	local more = not left or type(was.Ends) == "number" and ends > was.Ends
+	Library:Notify({
+		Title = "Your key", Content = left and Extra.Say("`{1}` left.", Extra.TimeText(left):lower()) or Extra.Say("Key: {1}", Extra.Say("Lifetime")),
+		Type = more and "success" or "warning", Icon = left and "timer" or "infinity", Duration = 7,
+	})
 end
 
 local function KeyButton(parent, text, primary, size, order)
@@ -14767,6 +15029,7 @@ function Extra.DropToasts()
 	if notifGui then notifGui:Destroy() end
 	notifGui = nil
 	Extra.Toasts.Live, Extra.Toasts.Queue = {}, {}
+	Extra.News.Live, Extra.News.Queue, Extra.News.Homes = {}, {}, {}
 end
 function Extra.ToastRoom()
 	local most = Settings.Notifications.Max
@@ -14778,6 +15041,9 @@ function Extra.ToastRoom()
 	if tall < 60 then return true end
 	local used = 84
 	for _, sh in ipairs(live) do used = used + sh.Tall + 10 end
+	for _, sh in ipairs(Extra.News.Live) do
+		if sh.Home == notifHolder then used = used + sh.Tall + 10 end
+	end
 	return used <= tall
 end
 function Extra.ToastGone(sh)
@@ -15730,6 +15996,14 @@ function Library:Configure(c)
 		if n.Timer == false then Settings.Notifications.Timer = "None" end
 		placeNotifs()
 		Extra.NextToast()
+	end
+	if type(c.Announcements) == "table" then
+		local n = c.Announcements
+		for k, v in pairs(n) do
+			if k == "Place" then v = (Extra.NewsSpot(v) or Extra.NewsSpots.top)[1] elseif k == "Duration" then v = Extra.NewsTime(v, "Announcements") or 15 end
+			Settings.Announcements[k] = v
+		end
+		Extra.NewsNext()
 	end
 	if c.TextColors ~= nil then Extra.SetTextColors(c.TextColors) end
 	if c.Font ~= nil or c.MonoFont ~= nil or c.Fonts ~= nil then setFonts(c.Font, c.MonoFont, c.Fonts) end
@@ -17153,6 +17427,515 @@ function Extra.UpgradePlay(win, o, info, style, opts)
 		end
 		done()
 	end)
+end
+
+Extra.News = { Live = {}, Queue = {}, Homes = {}, Count = 0, Waiting = false }
+Extra.NewsSpots = {
+	top = { "Top", 0.5, 0 }, bottom = { "Bottom", 0.5, 1 }, topleft = { "TopLeft", 0, 0 }, topright = { "TopRight", 1, 0 },
+	bottomleft = { "BottomLeft", 0, 1 }, bottomright = { "BottomRight", 1, 1 },
+}
+Extra.NewsKinds = { info = { "megaphone", "Accent" }, success = { "check", "Success" }, warning = { "alert-triangle", "Warning" }, error = { "x-circle", "Danger" } }
+
+function Extra.NewsSpot(v)
+	if v == nil or v == "" then return nil end
+	local spot = Extra.NewsSpots[(string.lower(tostring(v)):gsub("[%s_%-]", ""))]
+	if not spot then Report("Announcements", "Place should be \"Top\", \"Bottom\", \"TopLeft\", \"TopRight\", \"BottomLeft\" or \"BottomRight\", not " .. tostring(v)) end
+	return spot
+end
+
+function Extra.NewsTime(v, where)
+	local n = tonumber(v)
+	if not n or n ~= n then return nil end
+	if where and (n < 5 or n > 300) then Report(where, "Duration goes from 5 seconds to 5 minutes (300), not " .. tostring(v), true) end
+	return math.clamp(n, 5, 300)
+end
+
+function Extra.NewsColors(v, kind)
+	local word = type(v) == "string" and string.lower(v) or nil
+	local key = Extra.NewsKinds[kind][2]
+	local function theme() return Palette.Show.A, Palette.Show.B end
+	if v == nil or word == "" or word == "theme" or word == "accent" or word == "type" and kind == "info" then return theme end
+	if word == "type" then return function() return Extra.UpgradePair(nil, key) end end
+	local look = Extra.TextLook(v)
+	if not look then
+		Report("Announcements", "Color should be \"Theme\", \"Type\", the name of a theme, a Color3 or a list of colors")
+		return theme
+	end
+	return function()
+		local stops = look.Read()
+		if #stops == 1 then return Extra.UpgradePair(nil, stops[1][2]) end
+		return stops[1][2], stops[#stops][2]
+	end
+end
+
+function Extra.NewsHome(spot)
+	ensureNotifHolder()
+	local corner = Settings.Notifications.Position
+	if spot[1] == (NOTIF_SPOTS[corner] and corner or "BottomRight") then
+		notifHolder.Visible = true
+		return notifHolder, 330, notifK
+	end
+	local k = (Handheld() and 0.8 or 1) * math.clamp(tonumber(Settings.Announcements.Size) or 1, 0.6, 1.6)
+	local screen = notifGui.AbsoluteSize.X
+	if screen < 10 then screen = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 1280 end
+	local wide = math.floor(math.min(370, (screen - 24) / k) / 2) * 2
+	local home = Extra.News.Homes[spot[1]]
+	if home and home.Gui == notifGui and home.F.Parent then
+		if home.K == k and home.Wide == wide or home.F:FindFirstChildOfClass("Frame") then return home.F, home.Wide, home.K end
+		home.F:Destroy()
+	end
+	local x, y = spot[2], spot[3]
+	local f = New("Frame", {
+		Name = "Announcements", AnchorPoint = Vector2.new(x, y), Position = UDim2.new(x, x == 0.5 and 0 or x == 0 and 20 or -20, y, y == 0 and 16 or x == 0.5 and -92 or -20),
+		Size = UDim2.new(0, wide, 1 / k, -110 / k), BackgroundTransparency = 1, Parent = notifGui,
+	})
+	if k ~= 1 then New("UIScale", { Scale = k, Parent = f }) end
+	New("UIListLayout", {
+		Padding = UDim.new(0, 18), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = y == 1 and Enum.VerticalAlignment.Bottom or Enum.VerticalAlignment.Top, Parent = f,
+	})
+	Extra.News.Homes[spot[1]] = { Gui = notifGui, F = f, Wide = wide, K = k }
+	return f, wide, k
+end
+
+function Extra.NewsIcon(parent, item, size, z)
+	local icon = item.Icon
+	if icon:find("rbxasset") then
+		return New("ImageLabel", {
+			Image = icon, BackgroundTransparency = 1, Size = UDim2.fromOffset(size + 4, size + 4), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			ScaleType = Enum.ScaleType.Fit, ZIndex = z, Parent = parent,
+		}), true
+	end
+	local ic = DrawIcon(parent, icon, size, WHITE).Holder
+	ic.AnchorPoint, ic.Position, ic.ZIndex = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), z
+	return ic, false
+end
+
+function Extra.NewsShow(item)
+	local news = Extra.News
+	local calm = Settings.ReduceMotion or Settings.Performance == "Low"
+	local lite = Lite()
+	local speed = math.clamp(tonumber(Settings.AnimationSpeed) or 1, 0.1, 2)
+	local home, W, K = Extra.NewsHome(item.Spot)
+	local colors = Extra.NewsColors(item.Color, item.Kind)
+	local own = Extra.NewsKinds[item.Kind][2]
+	local below = item.Spot[3] == 1
+	local SLIM = 38
+	local mid, half = UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5)
+	news.Count, notifCount = news.Count + 1, notifCount + 1
+	local sh = { Tall = 0, Home = home, Item = item, Left = item.Time, All = item.Time, Gone = false, Small = false, Over = false, Still = 0, Wait = item.Shrink, Full = 72, Open = false, Was = false }
+	news.Live[#news.Live + 1] = sh
+
+	local wrap = New("Frame", { Name = "Announcement", Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, LayoutOrder = notifCount, Parent = home })
+	local stage = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, below and 1 or 0), Position = UDim2.fromScale(0.5, below and 1 or 0), Size = UDim2.fromOffset(calm and W or 12, calm and 72 or 3), BackgroundTransparency = 1, Parent = wrap,
+	})
+	local halo = New("Frame", { AnchorPoint = half, Position = mid, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = stage })
+	NonInteract(halo)
+	local rays, tints = {}, {}
+	local many = Settings.Performance == "Low" and 0 or lite and 7 or 16
+	for i = 1, many do
+		local e = math.floor(26 * (i / many) ^ 1.6 + 1.5)
+		local f = New("Frame", { AnchorPoint = half, Position = mid, Size = UDim2.new(1, e * 2, 1, e * 2), BackgroundColor3 = WHITE, BackgroundTransparency = 1, Parent = halo })
+		NonInteract(f)
+		Corner(f, 16 + e)
+		rays[i], tints[i] = f, New("UIGradient", { Parent = f })
+	end
+	local glow = Proxy({ P = 0 }, function(v)
+		for _, f in ipairs(rays) do f.BackgroundTransparency = 1 - math.clamp(v.P, 0, 1.6) * 0.75 / many end
+	end)
+	local hub = New("Frame", { AnchorPoint = half, Position = UDim2.new(0.5, 35 - W / 2, 0, 34), Size = UDim2.new(), BackgroundTransparency = 1, ZIndex = 2, Parent = stage })
+	NonInteract(hub)
+	local wave = Extra.UpgradeRing(hub, WHITE, 2, 1)
+	local sparks = Extra.UpgradeSparks(hub, calm and 0 or lite and 8 or 16, 2)
+
+	local card = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, ClipsDescendants = true, ZIndex = 3, Parent = stage })
+	Corner(card, 16)
+	local backG = New("UIGradient", { Rotation = 16, Parent = card })
+	local rim = New("UIStroke", { Thickness = 1.5, Color = WHITE, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
+	local rimG = New("UIGradient", { Rotation = 25, Parent = rim })
+	local band = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, Visible = false, ZIndex = 2, Parent = card })
+	NonInteract(band)
+	Corner(band, 16)
+	local bandG = New("UIGradient", { Rotation = 14, Transparency = NumberSequence.new({ nkp(0, 1), nkp(0.36, 1), nkp(0.5, 0.72), nkp(0.64, 1), nkp(1, 1) }), Parent = band })
+	local sweep = Proxy({ X = -1 }, function(v) bandG.Offset = Vector2.new(v.X, 0) end)
+	local flash = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = calm and 1 or 0, ZIndex = 7, Parent = card })
+	NonInteract(flash)
+	Corner(flash, 16)
+	local flashG = New("UIGradient", { Parent = flash })
+
+	local big = New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(W, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 3, Parent = card,
+	})
+	NonInteract(big)
+	Pad(big, 14, 13, 14, item.Timer and 20 or 13)
+	local tile = New("Frame", { AnchorPoint = half, Position = UDim2.fromOffset(21, 21), Size = UDim2.fromOffset(42, 42), BackgroundColor3 = WHITE, Parent = big })
+	Corner(tile, 13)
+	local tileG = New("UIGradient", { Rotation = 48, Parent = tile })
+	New("UIStroke", { Thickness = 1, Color = WHITE, Transparency = 0.72, Parent = tile })
+	local sign, photo = Extra.NewsIcon(tile, item, 21, 2)
+	local pop = New("UIScale", { Scale = calm and 1 or 0.001, Parent = tile })
+	local col = New("Frame", { Position = UDim2.fromOffset(calm and 55 or 73, 0), Size = UDim2.new(1, -81, 0, 42), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = big })
+	List(col, 2).VerticalAlignment = Enum.VerticalAlignment.Center
+	local label, labelG
+	if item.Label then
+		local row = New("Frame", { Size = UDim2.new(1, 0, 0, 15), BackgroundTransparency = 1, LayoutOrder = 1, ClipsDescendants = true, Parent = col })
+		List(row, 5, true).VerticalAlignment = Enum.VerticalAlignment.Center
+		label = New("TextLabel", { Text = item.Label, FontFace = Fonts.Bold, TextSize = 11, TextColor3 = WHITE, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 1, Parent = row })
+		labelG = New("UIGradient", { Parent = label })
+		if item.From then
+			local dot = New("Frame", { Size = UDim2.fromOffset(3, 3), BackgroundTransparency = 0.3, Bind = { BackgroundColor3 = "SubText" }, LayoutOrder = 2, Parent = row })
+			Corner(dot, "full")
+			New("TextLabel", { Text = item.From, FontFace = Fonts.Medium, TextSize = 11, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), Bind = { TextColor3 = "SubText" }, LayoutOrder = 3, Parent = row })
+		end
+	end
+	local title = New("TextLabel", {
+		Text = item.Title, RichText = item.Rich, FontFace = Fonts.Bold, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, Bind = { TextColor3 = "Text" }, Parent = col,
+	})
+	Extra.Words(title, "Headings", "Title", item.TitleColor)
+	local para
+	if item.Text then
+		para = New("TextLabel", {
+			Text = item.Text, RichText = item.Rich, TextSize = 13, LineHeight = 1.12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 3, Parent = col,
+		})
+	end
+	local function closer(parent, px)
+		local ic = DrawIcon(parent, item.Pinned and "pin" or "x", px, WHITE)
+		ic.Holder.AnchorPoint = half
+		return ic
+	end
+	local cross = closer(big, item.Pinned and 13 or 15)
+	cross.Holder.Position = UDim2.new(1, -7, 0, 8)
+
+	local track, fill, trackFade
+	if item.Timer then
+		track = New("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -7), Size = UDim2.new(1, -30, 0, 3), BackgroundColor3 = WHITE, BackgroundTransparency = 0.88, ZIndex = 5, Parent = card })
+		NonInteract(track)
+		Corner(track, "full")
+		fill = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, Parent = track })
+		Corner(fill, "full")
+		tints[#tints + 1] = New("UIGradient", { Parent = fill })
+		local head = New("Frame", { AnchorPoint = half, Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(6, 6), BackgroundColor3 = WHITE, Parent = fill })
+		Corner(head, "full")
+		trackFade = GroupFade({ track })
+	end
+	local soft = GroupFade({ big })
+	local slim, slimFade, slimWide, slimG, slimSign, slimCross, slimLabel = nil, nil, 0, nil, nil, nil, nil
+
+	local function paint()
+		local a, b = colors()
+		local pale = a:Lerp(WHITE, 0.28)
+		backG.Color = ColorSequence.new({ ckp(0, Theme.Background:Lerp(a, 0.36)), ckp(0.55, Theme.Background:Lerp(a:Lerp(b, 0.5), 0.2)), ckp(1, Theme.Background:Lerp(b, 0.26)) })
+		rimG.Color = ColorSequence.new({ ckp(0, pale), ckp(0.5, b), ckp(1, a) })
+		flashG.Color = ColorSequence.new(a:Lerp(WHITE, 0.55), b:Lerp(WHITE, 0.55))
+		for _, g in ipairs(tints) do g.Color = ColorSequence.new(a, b) end
+		if labelG then labelG.Color = ColorSequence.new(a:Lerp(WHITE, 0.42), b:Lerp(WHITE, 0.42)) end
+		local one, two = a, b
+		if item.Kind ~= "info" then one, two = Extra.UpgradePair(nil, own) end
+		tileG.Color = ColorSequence.new(one, two)
+		if slimG then slimG.Color = tileG.Color end
+		local ink = Extra.InkOn(one:Lerp(two, 0.5))
+		if not photo then sign.ImageColor3 = ink end
+		if slimSign and not photo then slimSign.ImageColor3 = ink end
+		wave.Line.Color = pale
+		if para then para.TextColor3 = Theme.SubText:Lerp(Theme.Text, 0.45) end
+		local hue = sh.Over and not item.Pinned and Theme.Text or Theme.SubText
+		cross:Paint(hue)
+		if slimCross then slimCross:Paint(hue) end
+		if slimLabel then slimLabel.TextColor3 = Theme.Text end
+	end
+	Palette.Watch(stage, paint)
+
+	local function size(w, h, preset)
+		sh.Tall = h
+		Spring(stage, { Size = UDim2.fromOffset(w, h) }, preset)
+		Spring(wrap, { Size = UDim2.new(1, 0, 0, h) }, Presets.Smooth)
+	end
+	local function fit()
+		local tall = math.ceil(big.AbsoluteSize.Y / K - 0.01)
+		if sh.Gone or tall < 20 or tall == sh.Full then return end
+		sh.Full = tall
+		if sh.Open and not sh.Small then size(W, tall, Presets.Smooth) end
+	end
+	big:GetPropertyChangedSignal("AbsoluteSize"):Connect(Guard(fit))
+	local function shine()
+		if calm or not Settings.Effects.Shine or sh.Gone then return end
+		band.Visible = true
+		Snap(sweep, { X = -1 })
+		Spring(sweep, { X = 1 }, { 4.2, 1 }, function() band.Visible = false end)
+	end
+	local function small()
+		local px = 13
+		slimWide = math.floor(math.min(W, Extra.UpgradeWide(item.Plain, px) * 1.05 + 86) / 2) * 2
+		slim = New("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(slimWide, SLIM), BackgroundTransparency = 1, ZIndex = 4, Parent = card })
+		NonInteract(slim)
+		local y = item.Timer and 16 or 19
+		local dot = New("Frame", { AnchorPoint = half, Position = UDim2.fromOffset(21, y), Size = UDim2.fromOffset(18, 18), BackgroundColor3 = WHITE, Parent = slim })
+		Corner(dot, 6)
+		slimG = New("UIGradient", { Rotation = 48, Parent = dot })
+		slimSign = Extra.NewsIcon(dot, item, 11, 2)
+		slimLabel = New("TextLabel", {
+			Text = item.Plain, FontFace = Fonts.Bold, TextSize = px, TextTruncate = Enum.TextTruncate.AtEnd, TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.fromOffset(38, y - 9), Size = UDim2.new(1, -66, 0, 18), Parent = slim,
+		})
+		slimCross = closer(slim, 12)
+		slimCross.Holder.Position = UDim2.new(1, -18, 0, y)
+		paint()
+		slimFade = GroupFade({ slim })
+		slimFade.A = 1
+	end
+	function sh.Fold(on)
+		if sh.Gone or not sh.Open or sh.Small == on then return end
+		sh.Small, sh.Still = on, 0
+		if on and not slim then small() end
+		Spring(on and soft or slimFade, { A = 1 }, Presets.Fast)
+		Spring(on and slimFade or soft, { A = 0 }, Presets.Smooth)
+		size(on and slimWide or W, on and SLIM or sh.Full, { 13, 0.88 })
+		Spring(glow, { P = on and 0.4 or 0.62 }, Presets.Smooth)
+	end
+
+	local ticker
+	local function drop()
+		sh.Gone = true
+		Tickers[ticker] = nil
+		for i, one in ipairs(news.Live) do
+			if one == sh then
+				table.remove(news.Live, i)
+				break
+			end
+		end
+		Delay(0.3, Extra.NewsNext)
+	end
+	function sh.Leave(how)
+		if sh.Gone then return end
+		drop()
+		if type(item.OnClose) == "function" then Spawn(item.OnClose, how) end
+		local function over()
+			wrap:Destroy()
+			if home == notifHolder then notifHolder.Visible = notifHolder:FindFirstChildOfClass("Frame") ~= nil end
+		end
+		Spring(glow, { P = 0 }, Presets.Smooth)
+		if calm or not sh.Open then
+			Spring(GroupFade({ card }), { A = 1 }, Presets.Smooth, function() Spring(wrap, { Size = UDim2.new(1, 0, 0, 0) }, Presets.Smooth, over) end)
+			return
+		end
+		Spring(sh.Small and slimFade or soft, { A = 1 }, Presets.Fast)
+		if trackFade then Spring(trackFade, { A = 1 }, Presets.Fast) end
+		Delay(0.07 / speed, function()
+			Spring(stage, { Size = UDim2.fromOffset(sh.Small and slimWide or W, 3) }, Presets.Glide)
+			Spring(flash, { BackgroundTransparency = 0.05 }, Presets.Glide)
+		end)
+		Delay(0.3 / speed, function()
+			Spring(stage, { Size = UDim2.fromOffset(12, 3) }, Presets.Glide)
+			Spring(GroupFade({ card }), { A = 1 }, Presets.Smooth, function() Spring(wrap, { Size = UDim2.new(1, 0, 0, 0) }, Presets.Smooth, over) end)
+		end)
+	end
+	function sh.Again(seconds)
+		sh.Left, sh.All, sh.Still = seconds, seconds, 0
+		if sh.Small then sh.Fold(false) end
+		shine()
+	end
+
+	local shown, nextShine = 1, 9
+	ticker = function(dt)
+		if not stage.Parent or wrap.Parent == nil then
+			drop()
+			return
+		end
+		sh.Left = sh.Left - dt
+		if not sh.Over then sh.Still = sh.Still + dt end
+		if fill then
+			local part = math.clamp(sh.Left / sh.All, 0, 1)
+			if math.abs(part - shown) * W >= 0.2 or part == 0 then
+				shown = part
+				fill.Size = UDim2.fromScale(part, 1)
+			end
+		end
+		if not calm then
+			rimG.Rotation = (rimG.Rotation + dt * 55) % 360
+			sparks.Step(math.min(dt, 0.05))
+			nextShine = nextShine - dt
+			if nextShine <= 0 then
+				nextShine = 9
+				if not sh.Small then shine() end
+			end
+		end
+		if sh.Left <= 0 then
+			sh.Leave("Time")
+		elseif sh.Wait and not sh.Small and sh.Still >= sh.Wait and sh.Left > 4 then
+			sh.Fold(true)
+		end
+	end
+
+	local function hover(on)
+		if sh.Gone or sh.Over == on then return end
+		sh.Over = on
+		if on then sh.Was = sh.Small end
+		if on and sh.Small then sh.Fold(false) end
+		if not on and sh.Wait then sh.Still, sh.Wait = 0, math.min(sh.Wait, IS_TOUCH and 8 or 2) end
+		local hue = on and not item.Pinned and Theme.Text or Theme.SubText
+		Spring(cross.Holder, { ImageColor3 = hue }, Presets.Smooth)
+	end
+	local touch = card
+	if not item.Pinned then
+		touch = New("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 8, Parent = card })
+		touch.MouseButton1Click:Connect(Tap(Guard(function()
+			if sh.Open and not (IS_TOUCH and sh.Was) then sh.Leave("Closed") end
+			sh.Was = false
+		end)))
+		if IS_TOUCH then
+			New("TextButton", { Text = "", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(46, 38), BackgroundTransparency = 1, ZIndex = 9, Parent = card }).MouseButton1Click:Connect(Tap(Guard(function()
+				if sh.Open then sh.Leave("Closed") end
+			end)))
+		end
+	end
+	OnHover(touch, function() if sh.Left < sh.All - 0.8 then hover(true) end end, function() hover(false) end)
+
+	soft.A = 1
+	if trackFade then trackFade.A = 1 end
+	Extra.UpgradeSound(item, notifGui)
+	Spawn(function()
+		RunService.Heartbeat:Wait()
+		if sh.Gone or not stage.Parent then return end
+		fit()
+		Tickers[ticker] = true
+		if calm then
+			sh.Open = true
+			Snap(stage, { Size = UDim2.fromOffset(W, sh.Full) })
+			local all = GroupFade({ card })
+			all.A = 1
+			size(W, sh.Full, Presets.Smooth)
+			Spring(all, { A = 0 }, Presets.Smooth)
+			Spring(soft, { A = 0 }, Presets.Smooth)
+			if trackFade then Spring(trackFade, { A = 0 }, Presets.Smooth) end
+			Spring(glow, { P = 0.62 }, Presets.Smooth)
+			return
+		end
+		Spring(stage, { Size = UDim2.fromOffset(W, 3) }, { 14, 0.95 })
+		Spring(glow, { P = 0.5 }, Presets.Glide)
+		task.wait(0.2 / speed)
+		if sh.Gone then return end
+		sh.Open = true
+		size(W, sh.Full, { 13, 0.78 })
+		Spring(flash, { BackgroundTransparency = 1 }, Presets.Gentle)
+		Spring(glow, { P = 1.5 }, Presets.Snappy)
+		task.wait(0.12 / speed)
+		if sh.Gone then return end
+		Spring(pop, { Scale = 1 }, Presets.Bouncy)
+		Spring(soft, { A = 0 }, Presets.Smooth)
+		Spring(col, { Position = UDim2.fromOffset(55, 0) }, Presets.Glide)
+		if trackFade then Spring(trackFade, { A = 0 }, Presets.Smooth) end
+		Snap(wave.F, { Size = UDim2.fromOffset(40, 40) })
+		Snap(wave.Line, { Transparency = 0.15 })
+		Spring(wave.F, { Size = UDim2.fromOffset(170, 170) }, { 6.5, 1 })
+		Spring(wave.Line, { Transparency = 1, Thickness = 0.5 }, { 6, 1 })
+		local a, b = colors()
+		for _ = 1, #sparks.List do
+			local turn, fast = math.random() * math.pi * 2, 110 + math.random() * 300
+			sparks.Throw(math.cos(turn) * 18, math.sin(turn) * 18, math.cos(turn) * fast, math.sin(turn) * fast, {
+				Life = 0.4 + math.random() * 0.45, Fat = 1.5 + math.random(), Fall = 200, Drag = 2.8, Color = math.random() < 0.3 and WHITE or a:Lerp(b, math.random()):Lerp(WHITE, 0.15),
+			})
+		end
+		task.wait(0.35 / speed)
+		if sh.Gone then return end
+		if not sh.Small then Spring(glow, { P = 0.62 }, Presets.Gentle) end
+		shine()
+	end)
+	return sh
+end
+
+function Extra.NewsHeld()
+	for _, w in ipairs(Library.Windows) do
+		local one, two = w._upgrade, w._upgradeOwn
+		if not w.Destroyed and (w._intro or one and one.Playing or two and two.Playing) then return true end
+	end
+	return Extra.Hushed == true
+end
+function Extra.NewsNext()
+	local news = Extra.News
+	while #news.Queue > 0 and #news.Live < math.max(math.floor(tonumber(Settings.Announcements.Max) or 2), 1) do
+		if Extra.NewsHeld() then
+			if news.Waiting then return end
+			news.Waiting = true
+			Delay(0.3, function()
+				news.Waiting = false
+				Extra.NewsNext()
+			end)
+			return
+		end
+		local item = table.remove(news.Queue, 1)
+		item.Shell = Extra.NewsShow(item)
+	end
+end
+
+function Extra.NewsStop()
+	Extra.News.Queue = {}
+	for i = #Extra.News.Live, 1, -1 do Extra.News.Live[i].Leave("Script") end
+end
+
+function Library:Announce(o)
+	if Extra.Stopped then return { Dismiss = function() end } end
+	if type(o) == "string" then o = { Title = o } end
+	if type(o) ~= "table" then o = {} end
+	local rules, where = Settings.Announcements, "Nyx:Announce()"
+	local function words(v)
+		v = v ~= nil and tostring(v) or ""
+		return v:find("%S") and Extra.Say(v) or nil
+	end
+	local function pick(key)
+		if o[key] ~= nil then return o[key] end
+		return rules[key]
+	end
+	local title, text = words(o.Title), words(o.Text ~= nil and o.Text or o.Content)
+	if not title then title, text = text, nil end
+	if not title then
+		Report(where, "needs a Title or a Text")
+		return { Dismiss = function() end }
+	end
+	local kind = string.lower(tostring(o.Type or "info"))
+	if not Extra.NewsKinds[kind] then kind = "info" end
+	local home, label, from, shrink = Library.Windows[1], pick("Label"), o.From, pick("Shrink")
+	if label == nil or label == true then label = "Announcement" end
+	if from == nil then from = home and not home.Destroyed and home.Title or false end
+	local time = Extra.NewsTime(o.Duration, where) or Extra.NewsTime(rules.Duration) or 15
+	if shrink == nil or shrink == true then shrink = 20 end
+	shrink = shrink and tonumber(shrink) or nil
+	local item = {
+		Title = title, Text = text, Plain = o.RichText == true and (title:gsub("<[^>]+>", "")) or title, Kind = kind, Rich = o.RichText == true, Icon = Extra.Glyph(o.Icon, Extra.NewsKinds[kind][1]), TitleColor = o.TitleColor,
+		Time = time, Pinned = pick("Pinned") == true, Spot = Extra.NewsSpot(o.Place) or Extra.NewsSpot(rules.Place) or Extra.NewsSpots.top, Color = pick("Color"),
+		Label = label and words(label), From = from and words(from), Timer = pick("Timer") ~= false, Shrink = shrink and time > shrink + 6 and math.max(shrink, 3) or nil,
+		Sound = pick("Sound"), Volume = pick("Volume"), OnClose = o.OnClose, Same = kind .. "\0" .. title .. "\0" .. tostring(text), Shell = nil, Handle = nil,
+	}
+	local news = Extra.News
+	for _, list in ipairs({ news.Live, news.Queue }) do
+		for _, one in ipairs(list) do
+			local old = list == news.Live and one.Item or one
+			if old.Same == item.Same then
+				if old.Shell then old.Shell.Again(time) else old.Time = time end
+				return old.Handle
+			end
+		end
+	end
+	Extra.InboxAdd({ Title = title, Content = text, Type = kind, Icon = item.Icon, RichText = item.Rich, Keep = o.Keep }, nil)
+	item.Handle = {
+		Dismiss = function()
+			if item.Shell then
+				item.Shell.Leave("Script")
+				return
+			end
+			for i, one in ipairs(news.Queue) do
+				if one == item then
+					table.remove(news.Queue, i)
+					break
+				end
+			end
+		end,
+	}
+	news.Queue[#news.Queue + 1] = item
+	Extra.NewsNext()
+	return item.Handle
 end
 
 Extra.Site = "https://tazasa.github.io/nyx-ui/"
@@ -21377,6 +22160,7 @@ function Library:CreateWindow(o)
 	win._sync, win._syncLoop, win._syncing, win._timeRow = ks and Extra.KeySyncs[ks] or nil, nil, false, false
 	win._recheck, win._pollLoop, win._pollNow, win._pollTold, win._polling, win._keyFrom = ks and Extra.KeyPollSetup(ks.Recheck) or nil, nil, false, nil, false, nil
 	win._upgrade, win._upgradeOwn, win._shownAt = Extra.UpgradeSetup(o.Upgrade), nil, nil
+	win._listen, win._lost, win._keyWas = Extra.LiveSetup(ks, log), nil, nil
 	win._skippable = ks ~= nil and ks.Required == false
 	win._gated = gated
 	local games = type(o.Games) == "table" and o.Games or nil
@@ -22196,7 +22980,10 @@ function Library:CreateWindow(o)
 		for i, w in ipairs(Library.Windows) do
 			if w == self then table.remove(Library.Windows, i); break end
 		end
-		if #Library.Windows == 0 then Extra.ClearOverlays() end
+		if #Library.Windows == 0 then
+			Extra.ClearOverlays()
+			Extra.NewsStop()
+		end
 	end
 
 	function win:SetTitle(t, s)
@@ -23091,6 +23878,7 @@ function Library:CreateWindow(o)
 		end
 		if self._trial then self:_planBack() end
 		self._trial, self._keyOver, self._past, self._keyFrom = trial, nil, nil, from
+		self._lost, self._keyWas = nil, nil
 		self.KeyValid = not trial or trial.Premium
 		self.Key = key
 		self.KeyFree = key == nil and not trial
@@ -23098,6 +23886,7 @@ function Library:CreateWindow(o)
 			self.KeyInfo = Extra.KeyFact(trial.Name, { Expires = math.floor(Extra.Now()) + math.ceil(trial.Ends - os.clock()), Tier = trial.Tier }, false, true)
 		else
 			self.KeyInfo = info
+			Extra.KeyTold(self, ks)
 		end
 		if key and not quiet then saveKey(ks, key) end
 		for _, item in ipairs(self._premium) do
@@ -23142,7 +23931,7 @@ function Library:CreateWindow(o)
 	function win:_keyNews(info)
 		local old = self.KeyInfo or {}
 		self.KeyInfo = info
-		Extra.UpgradeLook(self)
+		Extra.KeyTold(self, ks, Extra.UpgradeLook(self))
 		if old.Tier == info.Tier and old.Premium == info.Premium then return end
 		local plan, was = po and Extra.KeyPlan(po.KeyPlan, info, false) or nil, self.Plan
 		if plan ~= self._keyPlan then
@@ -23311,7 +24100,10 @@ function Library:CreateWindow(o)
 			win:_acceptKey(p.key, true, p.trial and trial or nil)
 			return true
 		end
-		if p.key and p.say then win._past = { Say = p.say, Key = not p.sure and p.key or nil, Wait = nil } end
+		if p.key and p.say then
+			win._past = { Say = p.say, Key = not p.sure and p.key or nil, Wait = nil }
+			win._lost = { Key = p.key, From = nil }
+		end
 		if trial and trial.Auto and trial.State == "new" then
 			while win._blocked and not win.Destroyed do task.wait(0.1) end
 			if win.Destroyed or win.KeyValid then return true end
@@ -23331,6 +24123,7 @@ function Library:CreateWindow(o)
 			if not (ks and trySavedKey()) then win:_logRun() end
 		end)
 	end
+	Spawn(Extra.LiveRun, win, ks)
 
 	local function skipGate()
 		if not win._gated or win.KeyValid then return end
@@ -23352,7 +24145,7 @@ function Library:CreateWindow(o)
 	function win:ForgetKey()
 		if not ks then return end
 		if pre then pre.dead = true end
-		pre, self._past = nil, nil
+		pre, self._past, self._lost = nil, nil, nil
 		forgetKey(ks)
 		if self.KeyValid or self._trial then self:_lockAgain(nil) end
 	end
@@ -23378,20 +24171,21 @@ function Library:CreateWindow(o)
 			return false, why
 		end
 		t.State, t.Ends, t.Next, t.Note = "new", 0, nil, nil
-		if self._trial then
-			self:_lockAgain(nil)
-		elseif gatePanel then
-			local p = gatePanel
-			gatePanel = nil
-			p:Close()
-			Delay(0.35, function()
-				if win.Destroyed or not win._gated or gatePanel then return end
-				gatePanel = KeyPanel(gui, win, ks, closeGate, win._skippable and skipGate or nil, true)
-			end)
-		else
-			closeModal("key")
-		end
+		if self._trial then self:_lockAgain(nil) else self:_freshCard() end
 		return true
+	end
+	function win:_freshCard()
+		if not gatePanel then
+			closeModal("key")
+			return
+		end
+		local p = gatePanel
+		gatePanel = nil
+		p:Close()
+		Delay(0.35, function()
+			if win.Destroyed or not win._gated or gatePanel then return end
+			gatePanel = KeyPanel(gui, win, ks, closeGate, win._skippable and skipGate or nil, true)
+		end)
 	end
 	function win:_lockAgain(over)
 		local tried, trial = self._trial ~= nil, Extra.Trials[ks]
@@ -23403,6 +24197,7 @@ function Library:CreateWindow(o)
 				win:_shut()
 			end)
 		end
+		self._lost = over and self.Key and { Key = self.Key, From = self._keyFrom } or nil
 		self.KeyValid, self.Key, self.KeyFree, self.KeyInfo, self._trial = false, nil, false, nil, nil
 		Extra.KeyStop(ks)
 
