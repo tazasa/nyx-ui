@@ -1,5 +1,5 @@
 {
-"v": "2.57.0",
+"v": "2.58.0",
 "w": {
 "Key required": "Butuh kunci",
 "Your key": "Kuncimu",
@@ -405,6 +405,8 @@
 "Everything is back to how it was at first.": "Semuanya kembali seperti awal.",
 "Drag to change the size. Double-click for the normal one.": "Seret untuk mengubah ukuran. Klik dua kali untuk ukuran biasa.",
 "Use Roblox's settings": "Pakai pengaturan Roblox",
-"Reduced motion, transparency and text size, like in Roblox's own menu.": "Gerakan, transparansi, dan ukuran teks seperti di menu Roblox."
+"Reduced motion, transparency and text size, like in Roblox's own menu.": "Gerakan, transparansi, dan ukuran teks seperti di menu Roblox.",
+"Announcement": "Pengumuman",
+"Your key works again.": "Kuncimu berfungsi lagi."
 }
 }

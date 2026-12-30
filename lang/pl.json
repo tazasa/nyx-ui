@@ -1,5 +1,5 @@
 {
-"v": "2.57.0",
+"v": "2.58.0",
 "w": {
 "Key required": "Wymagany klucz",
 "Your key": "Twój klucz",
@@ -416,6 +416,8 @@
 "Everything is back to how it was at first.": "Wszystko jest znów jak na początku.",
 "Drag to change the size. Double-click for the normal one.": "Przeciągnij, aby zmienić rozmiar. Kliknij dwa razy, aby wrócić do zwykłego.",
 "Use Roblox's settings": "Użyj ustawień Robloxa",
-"Reduced motion, transparency and text size, like in Roblox's own menu.": "Mniej ruchu, przezroczystość i rozmiar tekstu, jak w menu Robloxa."
+"Reduced motion, transparency and text size, like in Roblox's own menu.": "Mniej ruchu, przezroczystość i rozmiar tekstu, jak w menu Robloxa.",
+"Announcement": "Ogłoszenie",
+"Your key works again.": "Twój klucz znowu działa."
 }
 }

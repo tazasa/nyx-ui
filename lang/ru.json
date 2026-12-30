@@ -1,5 +1,5 @@
 {
-"v": "2.57.0",
+"v": "2.58.0",
 "w": {
 "Key required": "Нужен ключ",
 "Your key": "Твой ключ",
@@ -421,6 +421,8 @@
 "Everything is back to how it was at first.": "Всё снова так, как было сначала.",
 "Drag to change the size. Double-click for the normal one.": "Потяни, чтобы изменить размер. Двойной клик вернёт обычный.",
 "Use Roblox's settings": "Как в настройках Roblox",
-"Reduced motion, transparency and text size, like in Roblox's own menu.": "Движение, прозрачность и размер текста, как в меню Roblox."
+"Reduced motion, transparency and text size, like in Roblox's own menu.": "Движение, прозрачность и размер текста, как в меню Roblox.",
+"Announcement": "Объявление",
+"Your key works again.": "Твой ключ снова работает."
 }
 }

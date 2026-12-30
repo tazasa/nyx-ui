@@ -1,5 +1,5 @@
 {
-"v": "2.57.0",
+"v": "2.58.0",
 "w": {
 "Key required": "Anahtar gerekli",
 "Your key": "Anahtarın",
@@ -416,6 +416,8 @@
 "Everything is back to how it was at first.": "Her şey ilk hâline döndü.",
 "Drag to change the size. Double-click for the normal one.": "Boyutu değiştirmek için sürükle. Normal boyut için çift tıkla.",
 "Use Roblox's settings": "Roblox ayarlarını kullan",
-"Reduced motion, transparency and text size, like in Roblox's own menu.": "Hareket, saydamlık ve yazı boyutu Roblox menüsündeki gibi olur."
+"Reduced motion, transparency and text size, like in Roblox's own menu.": "Hareket, saydamlık ve yazı boyutu Roblox menüsündeki gibi olur.",
+"Announcement": "Duyuru",
+"Your key works again.": "Anahtarın yeniden çalışıyor."
 }
 }

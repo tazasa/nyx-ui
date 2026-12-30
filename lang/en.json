@@ -1,5 +1,5 @@
 {
-"v": "2.57.0",
+"v": "2.58.0",
 "w": {
 "Key required": "Key required",
 "Your key": "Your key",
@@ -421,6 +421,8 @@
 "Everything is back to how it was at first.": "Everything is back to how it was at first.",
 "Drag to change the size. Double-click for the normal one.": "Drag to change the size. Double-click for the normal one.",
 "Use Roblox's settings": "Use Roblox's settings",
-"Reduced motion, transparency and text size, like in Roblox's own menu.": "Reduced motion, transparency and text size, like in Roblox's own menu."
+"Reduced motion, transparency and text size, like in Roblox's own menu.": "Reduced motion, transparency and text size, like in Roblox's own menu.",
+"Announcement": "Announcement",
+"Your key works again.": "Your key works again."
 }
 }

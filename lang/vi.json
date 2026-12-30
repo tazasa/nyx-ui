@@ -1,5 +1,5 @@
 {
-"v": "2.57.0",
+"v": "2.58.0",
 "w": {
 "Key required": "Cần có key",
 "Your key": "Key của bạn",
@@ -416,6 +416,8 @@
 "Everything is back to how it was at first.": "Mọi thứ đã trở về như ban đầu.",
 "Drag to change the size. Double-click for the normal one.": "Kéo để đổi kích thước. Bấm đúp để về kích thước thường.",
 "Use Roblox's settings": "Dùng cài đặt của Roblox",
-"Reduced motion, transparency and text size, like in Roblox's own menu.": "Chuyển động, độ trong suốt và cỡ chữ giống như trong menu Roblox."
+"Reduced motion, transparency and text size, like in Roblox's own menu.": "Chuyển động, độ trong suốt và cỡ chữ giống như trong menu Roblox.",
+"Announcement": "Thông báo",
+"Your key works again.": "Key của bạn đã dùng lại được."
 }
 }
