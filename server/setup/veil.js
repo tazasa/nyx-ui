@@ -1,5 +1,5 @@
 // An address without https can be read on the way. So the app locks everything it sends there with a key made from the password, and the
-// password itself never leaves this computer. Addresses with https don't need it. The other side is in index.js, and the server's own page has the same.
+// password itself never leaves this computer. A host that has https in front often passes it on in the open, so servers that can do it get it there too. The other side is in index.js, and the server's own page has the same.
 import { createCipheriv, createHmac, pbkdf2, randomBytes, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
@@ -29,6 +29,17 @@ export function veil(fetch = globalThis.fetch) {
       safe = new Set(list);
       keep = save;
     },
+    trust(address) {
+      const at = plain(address);
+      if (safe.has(at)) return;
+      safe.add(at);
+      keep([...safe]);
+    },
+    // which start of which server answers there: the same salt at two addresses means it's the same server
+    async salt(address, options) {
+      const one = await hello(address, options);
+      return one.salt || "";
+    },
     forget(address) {
       const at = plain(address);
       met.delete(at);
@@ -36,7 +47,7 @@ export function veil(fetch = globalThis.fetch) {
     },
     async send(address, { password, ...ask }, options) {
       const at = plain(address), text = JSON.stringify({ ...ask, password });
-      if (!/^http:/i.test(address)) return fetch(address + "/admin", { ...options, method: "POST", body: text });
+      if (!/^http:/i.test(address) && !safe.has(at)) return fetch(address + "/admin", { ...options, method: "POST", body: text });
       for (let turn = 0; turn < 3; turn++) {
         let one = met.get(at);
         if (!one || (!one.salt && Date.now() - one.at > 60000)) {

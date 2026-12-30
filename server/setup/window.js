@@ -966,6 +966,7 @@ function located() {
     paint();
     const [back] = await Promise.all([post("/check", { id: "there", state: S }), sleep(calm ? 0 : 500)]);
     state = asked !== S.address.trim() ? "" : back.there ? "good" : "bad";
+    if (state === "good" && /^https:/i.test(asked) && S.password.trim()) post("/check", { id: "mine", state: S });
     paint();
   };
   const button = h("button.go.small.ask", { type: "button", onclick: look }, "Check");
@@ -979,7 +980,7 @@ function located() {
     words.textContent = state === "busy" ? "Asking your server..." : state === "good" ? "Your server answers, and its address is in your script." : state === "bad" ? "No Nyx server answers there. Is it started? The port at the end belongs to the address." : there ? "It's in your script now. Once your server runs, press Check." : "Without it, your script can't find your server.";
   });
   return h("section.box", { "data-card": "place" }, h("header", {}, mark("live"), h("h3", {}, "Your server's address"), link("Help", "host")),
-    h("div.fields", {}, field({ label: "Copy it from " + (vps ? "your machine" : "your host"), need: true, fix: tidy, hint: vps ? "http://203.0.113.5:8080" : "http://node1.example.com:25565", about: vps ? "Its IP address or domain, with the port behind it." : "Your host shows it on the server's page, like node1.example.com:25565." }, { part: "place", wide: true, get: () => S.address, set: (v) => { S.address = v; state = ""; }, check: () => (S.address.trim() === "" ? "Fill this in." : addressWrong(S)) })),
+    h("div.fields", {}, field({ label: "Copy it from " + (vps ? "your machine" : "your host"), need: true, fix: tidy, hint: vps ? "http://203.0.113.5:8080" : "my-hub.wisp.uno", about: vps ? "Its IP address or domain, with the port behind it." : "On Wispbyte, press Add a free subdomain and paste that name: it has https. On other hosts, take the address with the port, like node1.example.com:25565." }, { part: "place", wide: true, get: () => S.address, set: (v) => { S.address = v; state = ""; }, check: () => (S.address.trim() === "" ? "Fill this in." : addressWrong(S)) })),
     h("div.row", {}, button, words));
 }
 // the version is in the name of every file. One from before that counts as old too

@@ -72,6 +72,10 @@ export function history(at, now) {
       const plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
       for (const one of ids().map(read)) if (one && one.done && plain(one.state.address) === plain(address)) this.save(one.id, { ...one.state, password: next }, one);
     },
+    rehomed(from, to) {
+      const plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
+      for (const one of ids().map(read)) if (one && one.done && plain(one.state.address) === plain(from)) this.save(one.id, { ...one.state, address: to }, one);
+    },
     touched(id, { name, theme, lang, address }) {
       const one = read(id);
       return !!one && this.save(id, { ...one.state, name, theme, lang: lang || "", address }, one);

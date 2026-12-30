@@ -59,10 +59,11 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.60.0",
+		Version = "2.61.0",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
+			"Your own server gets a safe https address in two steps",
 			"Script links: a browser shows a website, not your code",
 			"Your server's password is encrypted, also without https",
 			"The numbers in the Nyx app and your bot follow your time zone",

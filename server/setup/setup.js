@@ -251,6 +251,8 @@ export async function checking({ database }) {
       const text = await fetch(root(s) + "/", { redirect: "manual", signal: AbortSignal.timeout(6000) }).then((back) => back.text()).catch(() => "");
       return { there: text.includes("<title>Nyx server</title>") };
     }
+    // a new server hears about its https address from the first question with its password
+    if (id === "mine") return { hears: /^https:/i.test(root(s)) && (await far(root(s), { password: s.password.trim(), do: "desk", what: "home" }, 1).catch(() => ({}))).ok === true };
     if (id.startsWith("lists:")) {
       const from = id.slice(6);
       if (!Object.hasOwn(LISTS, from)) throw trouble("There's nothing to check for this one.");
@@ -574,6 +576,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
           return say(200, { ok: true, file: made, bot: box.has.bot });
         }
         if (ask.do === "drop") return all(await board.drop(String(ask.id)));
+        if (ask.do === "address") return all(await board.address(String(ask.id), ask.to));
         if (ask.do === "password") return all(await board.password(String(ask.id), ask.next));
         if (ask.do === "ask") {
           const { password, ...body } = ask.body || {};

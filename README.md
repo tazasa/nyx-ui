@@ -21,7 +21,7 @@ A Roblox UI library for executors, written from scratch in Luau. One file, every
 | Made-up players | Could fill your list | 60 new ones an hour from one connection |
 | Your script's link in a browser | Showed the code | Can show [a website instead](DOCS.md#hide-your-scripts-code) |
 
-Scripts themselves still send unencrypted to an `http://` address, so use `https://` if you can.
+Scripts themselves still send unencrypted to an `http://` address. Since 2.61.0 the Nyx app [gets you `https://` in two steps](DOCS.md#get-https-in-two-steps).
 
 ## Make your own menu in three steps
 

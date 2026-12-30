@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.60.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.61.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -5109,6 +5109,7 @@ Which way is yours? All of them make the same server, and you can [move everythi
 | Be led through it step by step, with a Discord bot if you like | **[The Nyx app](#setting-up-a-bot-with-the-app).** The easiest way. It checks everything you type in and makes your script too. |
 | Do it in the browser, for free, with a safe `https://` address | **[The Cloudflare button](#with-the-cloudflare-button)** |
 | Run it on Wispbyte, another bot host or your own machine | **[On another host](#on-another-host)** |
+| Give my server a safe `https://` address | **[Get https in two steps](#get-https-in-two-steps)** |
 
 Only want a menu, without keys, icons or stats? Then you don't need a server at all.
 
@@ -5395,10 +5396,29 @@ An address with `http://` isn't encrypted by itself. Since 2.60.0 your server he
 
 **Used an older version with `http://`?** Then your password went over the line as plain text. [Change it](#changing-your-password) once after the update. Commands and programs that send your password themselves still send it in the open, so don't use them with an `http://` address.
 
-How to get `https://`:
+#### Get https in two steps
 
-- **Use it if your host offers it.** Look for a subdomain, domain or proxy in its panel, and point it at your server's port. Then put that address in `settings.json` and restart, so the page and [ad links](#linkvertise-and-lootlabs) use it.
-- **With a domain of your own, Cloudflare can do it for free.** Add the domain there, make a DNS record for your server's IP address with **Proxied** on, and set the port under **Rules**, **Origin Rules**, **Destination Port**. Set the encryption mode to **Flexible**, and put `true` for `proxy` in `settings.json`. That covers the way from people to Cloudflare. The last piece to your host is still `http://`. This is from Cloudflare's own docs, nobody tried it with Nyx yet.
+Your host has to offer it. Wispbyte does, also for free servers.
+
+1. **Make a free name on your host.** On Wispbyte, open your server and press **Add a free subdomain**. Pick a name and the ending `.wisp.uno`.
+2. **Paste it into the Nyx app.** Click your server's name at the top left, then **Get a safe address**, and press **Set it up**.
+
+Nyx does the rest: it waits until the name works, checks that it's really your server, writes the address into the server's settings and moves the app over. Nothing has to restart, and your keys, players and bot stay as they are. A new name takes a few minutes.
+
+**Then put the new address into your script** in place of the old one, everywhere it's written, and give out the new version. Copies people already have keep working, because the old address goes on.
+
+Good to know:
+
+- **Leave the port out.** Wispbyte's panel shows a port behind the name, but `https://` only works without it. If you paste it with the port, Nyx takes it off.
+- **Setting up a new server?** Put the name in at the end of the setup, where it asks for your server's address. Your server learns it from there.
+- **Your server has to be 2.61.0 or newer.** The menu only shows **Get a safe address** then. If it's missing, press **Updates** first.
+- **`https://` ends at your host.** The last piece, from there to your server, belongs to the host. The Nyx app encrypts what it sends all the way to your server, your script doesn't.
+- **"Your host doesn't let the server change settings.json"?** Then the message has the two lines to put in there yourself.
+
+Without a name from your host:
+
+- **Another host?** Look for a subdomain, domain or proxy in its panel, and point it at your server's port. Step 2 is the same.
+- **With a domain of your own, Cloudflare can do it for free.** Add the domain there, make a DNS record for your server's IP address with **Proxied** on, and set the port under **Rules**, **Origin Rules**, **Destination Port**. Set the encryption mode to **Flexible**, then do step 2 with your domain. That covers the way from people to Cloudflare. The last piece to your host is still `http://`. This is from Cloudflare's own docs, nobody tried it with Nyx yet.
 - **Or only move your icons.** Keep keys, players and the bot on Cloudflare, and put your new address in `AddUserIcons`. Icons are what uses up the limit, and the `Id`s and icons they send aren't secret:
 
 ```lua
@@ -5440,8 +5460,8 @@ They're in `settings.json`. Restart after a change.
 |---|---|---|
 | `password` | made for you | Your admin password, at least 12 characters. [Changing it](#changing-your-password) keeps the bot and other services connected. |
 | `port` | `0` | `0` uses the port your host gives, or 8080 if it gives none. |
-| `address` | `""` | Your `https://` address, if you have one. |
-| `proxy` | `false` | Put `true` if everyone gets "Too many tries" at once. That happens when your host passes visitors on through a public address of its own. Without such a host, leave it off: people could get around the limits. |
+| `address` | `""` | Your `https://` address, if you have one. The app [fills it in](#get-https-in-two-steps). |
+| `proxy` | `false` | Put `true` if everyone gets "Too many tries" at once. That happens when your host passes visitors on through a public address of its own. Without such a host, leave it off: people could get around the limits. **Get a safe address** turns it on. |
 
 `ADMIN_PASSWORD`, `SERVER_PORT` and `PORT` from your host's panel work too.
 
@@ -8056,7 +8076,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.60.0"`. |
+| `Nyx.Version` | string | `"2.61.0"`. |
 
 ### Window
 

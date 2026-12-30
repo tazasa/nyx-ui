@@ -213,7 +213,7 @@ const own = settings();
 const password = String(process.env.ADMIN_PASSWORD || own.password || "");
 if (password.length < 12) stop("The password in settings.json has to be at least 12 characters long.");
 const port = Number(own.port || process.env.SERVER_PORT || process.env.PORT || 8080);
-const address = /^https?:\/\/[^/\s]+/.exec(String(own.address || ""))?.[0] || "";
+let address = /^https?:\/\/[^/\s]+/.exec(String(own.address || ""))?.[0] || "";
 
 function database(file, failed = () => {}) {
   const db = new DatabaseSync(file);
@@ -278,10 +278,16 @@ function limit(most) {
 }
 
 const near = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd])/i;
+// with a safe address: is it somebody who still comes to the old one, in the open?
+const cameOld = (request) => /^https:/i.test(address) && !cameSafe(request) && !address.toLowerCase().endsWith("//" + String(request.headers.host || "").toLowerCase());
+const passedOn = (request) => request.headers["cf-connecting-ip"] || String(request.headers["x-forwarded-for"] || "").split(",").pop().trim();
+const cameSafe = (request) => String(request.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https";
 function visitor(request) {
   const ip = String(request.socket.remoteAddress || "").replace(/^::ffff:/i, "");
   if (own.proxy !== true && !near.test(ip)) return { who: ip || "shared", loose: false };
-  const passed = request.headers["cf-connecting-ip"] || String(request.headers["x-forwarded-for"] || "").split(",").pop().trim();
+  const passed = passedOn(request);
+  // the old address goes on next to the safe one. Who comes straight to it has an address of their own
+  if (!passed && !near.test(ip) && cameOld(request)) return { who: ip || "shared", loose: false };
   return { who: /^[0-9a-f.:]{3,45}$/i.test(passed) ? passed : "shared", loose: true };
 }
 
@@ -553,6 +559,28 @@ async function newPassword(next) {
   store(spare, { ...now, password: next });
 }
 
+// the host has a name with https in front of this server. server.js tells it once somebody with the password came that way
+async function newAddress(host, picked) {
+  if (!/^(?=.*[a-z])[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/i.test(host)) return false;
+  const next = picked || !/^https:/i.test(address) ? "https://" + host.toLowerCase() : address, more = { address: next, proxy: true };
+  if (next === address && own.proxy === true) return false;
+  const file = here("./settings.json"), spare = here("./data/settings.json"), now = peek(file) || own;
+  try {
+    mkdirSync(here("./data"), { recursive: true });
+    store(file, { ...now, ...more });
+    store(spare, { ...(peek(spare) || now), ...more });
+  } catch (problem) {
+    console.error(problem);
+    const say = `Your host doesn't let the server change settings.json. Put "address": "${next}" and "proxy": true in there yourself and restart the server.`;
+    throw Object.assign(new Error(say), { say });
+  }
+  Object.assign(own, more);
+  address = next;
+  gate.kept = { ...gate.kept, ...more };
+  console.log(`This server is reached at ${next} now. The old address goes on working.`);
+  return true;
+}
+
 // An address without https can be read on the way. The app and the server's page lock what they send with a key made from the password,
 // so the password itself is never sent. server.js doesn't know about it: it gets the question opened, and its answer is locked here
 const veil = { salt: randomBytes(16).toString("hex"), seen: new Map(), password: "", keys: null };
@@ -685,7 +713,7 @@ const renewal = {
   },
 };
 
-const gate = { kept: { port: own.port || 0, address, proxy: own.proxy === true }, problem: "", socket: null, turn: 0, session: null, tries: 0, up: false, restart, renew: renewal, password: newPassword };
+const gate = { kept: { port: own.port || 0, address, proxy: own.proxy === true }, problem: "", socket: null, turn: 0, session: null, tries: 0, up: false, restart, renew: renewal, password: newPassword, address: newAddress };
 const FINAL = {
   4004: "Discord doesn't accept the bot's token anymore. Copy the new one from Discord's page for your bot and put it in with the Nyx app, or on this server's page.",
   4013: "Discord refused the connection. Download the newest version.",
@@ -874,12 +902,15 @@ const web = http.createServer(async (request, response) => {
       return response.end(readFileSync(here("./emojis.zip")));
     }
     const host = /^[\w.:[\]-]{1,255}$/.test(request.headers.host || "") ? request.headers.host : "localhost:" + port;
-    const secure = String(request.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https";
+    const secure = cameSafe(request);
     const headers = new Headers();
     for (const [name, value] of Object.entries(request.headers)) if (typeof value === "string" && !/^(cf|nyx)-/.test(name)) headers.set(name, value);
     const { who, loose } = visitor(request);
     headers.set("CF-Connecting-IP", who);
     if (loose) headers.set("Nyx-Loose", "1");
+    if (secure) headers.set("Nyx-Door", host);
+    const old = cameOld(request);
+    if (old) headers.set("Nyx-Old", "1");
     let body = request.method === "GET" || request.method === "HEAD" ? undefined : await read(request);
     const hidden = body && request.url.split("?")[0] === "/admin" ? unveil(body) : null;
     if (hidden && hidden.say) {
@@ -891,7 +922,7 @@ const web = http.createServer(async (request, response) => {
     const back = await server.fetch(new Request(url, { method: request.method, headers, body }), env, ctx);
     const out = Object.fromEntries(back.headers);
     const cookies = back.headers.getSetCookie();
-    if (cookies.length > 0) out["set-cookie"] = url.protocol === "https:" ? cookies : cookies.map((c) => c.replace(/;\s*Secure/i, ""));
+    if (cookies.length > 0) out["set-cookie"] = url.protocol === "https:" && !old ? cookies : cookies.map((c) => c.replace(/;\s*Secure/i, ""));
     const answer = Buffer.from(await back.arrayBuffer());
     delete out["content-length"];
     response.writeHead(back.status, out);

@@ -3,7 +3,7 @@ import { also, emoji, names as GLYPHS } from "./icons.js";
 const DOCS = "https://tazasa.github.io/nyx-ui/docs.html#";
 export const LINKS = {
   deploy: "https://deploy.workers.cloudflare.com/?url=https://github.com/tazasa/nyx-ui/tree/main/server",
-  discord: "https://discord.com/developers/applications",
+  discord: "https://discord.com/developers/applications", wispbyte: "https://wispbyte.com/client",
   bot: DOCS + "setting-up-the-bot", host: DOCS + "on-another-host", server: DOCS + "making-your-server", safe: DOCS + "a-safe-address", keys: DOCS + "key-services", log: DOCS + "player-log", stats: DOCS + "analytics", icons: DOCS + "user-icons",
   trial: DOCS + "free-trial", api: DOCS + "your-own-api-for-the-bot", junkie: DOCS + "junkie", panda: DOCS + "panda", workink: DOCS + "workink", ads: DOCS + "linkvertise-and-lootlabs", keyauth: DOCS + "keyauth", list: DOCS + "a-list-of-keys-online", web: DOCS + "any-other-server",
   card: DOCS + "key-system-options", manage: DOCS + "other-key-services-in-the-bot",
@@ -204,9 +204,17 @@ export function wrong(s, x, f) {
 }
 
 const NOWHERE = "https://PUT-YOUR-SERVERS-ADDRESS-HERE";
+// names from Wispbyte have https, and only without the port their panel shows
+const NAMED = /\.(wisp\.uno|wispbyte\.(app|org)|freesrv\.com)$/i;
 export function tidy(text) {
   const [, scheme, at, port] = /^(https?:\/\/)?((?:[\w-]+\.)+[\w-]+|localhost)(:\d{1,5})?(?:[/?#].*)?$/i.exec(text.trim()) || [];
+  if (at && NAMED.test(at)) return "https://" + at.toLowerCase();
   return at ? (scheme || (port || /^[\d.]+$/.test(at) ? "http://" : "https://")).toLowerCase() + at + (port || "") : text;
+}
+// what somebody pastes as their new https address, or "" when it can't be one
+export function safely(text) {
+  const typed = String(text || "").trim(), [, at, port] = /^https?:\/\/([^/:]+)(:\d+)?\/?$/i.exec(tidy(typed)) || [];
+  return at && /\.[a-z][a-z0-9-]*$/i.test(at) ? "https://" + at.toLowerCase() + ((/^https:/i.test(typed) && !NAMED.test(at) && port) || "") : "";
 }
 export const asksAddress = (s) => Object.values(lines({ ...s, address: "" })).some((text) => text.includes(NOWHERE));
 export function addressWrong(s) {

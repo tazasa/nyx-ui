@@ -34,7 +34,7 @@ const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
 const SHAPE = 44;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.60.0";
+const VERSION = "2.61.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -331,6 +331,7 @@ ${show.icons}
 }
 
 function open(request) {
+  if (request.headers.get("Nyx-Old") === "1") return true;
   const { protocol, hostname } = new URL(request.url);
   return protocol === "http:" && !/^(localhost|127\.|\[::1\])/.test(hostname);
 }
@@ -533,7 +534,7 @@ return async (body) => {
 })();`;
 
 function home(request) {
-  const veiled = !!gate && !!gate.password && new URL(request.url).protocol === "http:";
+  const veiled = !!gate && !!gate.password;
   const show = snippets(request);
   return page("Nyx server", `
 <main id="door" class="alone">
@@ -2281,7 +2282,17 @@ async function newPassword(db, next, secret, later) {
   return answer({ ok: true });
 }
 
+// a safe address from the host. The server sees itself that it's reached through one, so nobody has to change its settings by hand
+async function newAddress(request, db, secret, picked) {
+  if (!gate || !gate.address) throw trouble("A server on Cloudflare has a safe https:// address already.");
+  const door = request.headers.get("Nyx-Door") || "";
+  if (!door) throw trouble("Your server wasn't reached over https://. Look in your host's panel if the new name belongs to this server.");
+  if (await gate.address(door, picked)) await quietly(async () => logged(await loadBot(db), secret, "doors", "Somebody", { spot: "key", did: `set your server's address to **${gate.kept.address}**`, lines: ["The old one goes on working."] }));
+  return answer({ ok: true, address: gate.kept.address });
+}
+
 async function manage(request, db, ask, secret, later) {
+  if (ask.do === "address") return newAddress(request, db, secret, true);
   if (ask.do === "password") return newPassword(db, ask.next, secret, later || quietly);
   if (ask.zone) await quietly(() => learnZone(db, ask.zone));
   if (ask.do === "desk") return desk({ db, request, secret, later: later || quietly }, ask);
@@ -9723,7 +9734,7 @@ async function desk({ db, request, secret, later }, ask) {
     const begun = services.map((s) => s.begun).filter((n) => n !== null);
     const { broken } = await db.prepare("SELECT COUNT(*) AS broken FROM errors WHERE state = 0").first();
     return ok({
-      renew: gate && gate.renew ? { can: !gate.renew.can, auto: parse(bot.rows.renew, {}).auto === true, last: gate.renew.last() } : null,
+      seals: !!(gate && gate.password), renew: gate && gate.renew ? { can: !gate.renew.can, auto: parse(bot.rows.renew, {}).auto === true, last: gate.renew.last() } : null,
       broken, offs: Object.values(bot.menu.offs).filter((o) => o.until === 0 || o.until > now).length, version: VERSION, main: mainOf(bot), bot: bot.app ? { name: bot.app.name, ready: !!bot.place, problem: (gate && gate.problem) || "" } : null, services,
       more: Object.entries(SERVICES).filter(([id, x]) => x.fields && !x.old && !linked.includes(id)).map(([id, x]) => ({ id, name: x.name, fields: x.fields })),
       now: { keys: keys.n + add("keys"), used: rest.some((s) => s.used === null && s.keys !== null) ? null : keys.live + add("used"), online: Math.max(here.total, ...rest.map((s) => s.online || 0)), today: folk.today, players: folk.n, blocked: Math.max(stops.n, stops.n + add("blocked") - held), trials: tests.n, begun: begun.reduce((a, b) => a + b, 0), starts: runs.n + add("starts") },
@@ -10431,6 +10442,7 @@ export default {
         }
         await prepare(env.DB);
         after(() => signedIn(request, env.DB, secret));
+        if (gate && gate.address && ask.do !== "address" && request.headers.get("Nyx-Door")) after(() => newAddress(request, env.DB, secret, false));
       }
       await prepare(env.DB);
       if (icons) return await share(env.DB, ask);

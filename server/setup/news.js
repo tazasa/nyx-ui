@@ -1,6 +1,7 @@
 // What came with which version, and where it is in this app. The newest is first. Every update adds its lines here.
 // page: a page of the dashboard. spot: a page of Messages or Builder, part: one of Script, Announce or Players, light: the choices on it. code: a line for the script. for: what has to be there
 export const NEWS = [
+  { since: "2.61.0", id: "https", icon: "shield-check", name: "A safe https address in two steps", words: "Make a free name on your host, paste it here, and Nyx does the rest. Old scripts keep working.", open: "address", for: "host" },
   { since: "2.60.0", id: "links", icon: "eye-off", name: "Hide your script's code", words: "People load it from your server. In a browser, the link shows a website, not the code.", page: "script", part: "run", light: [".n-steer", ".n-empty"] },
   { since: "2.60.0", id: "password", icon: "key", name: "Your password is safer", words: "It's encrypted without https too, guessing gets blocked, and you can change it in this menu.", page: "start", light: [".n-who"], for: "host" },
   { since: "2.59.0", id: "zone", icon: "clock", name: "Days start at your midnight", words: "The numbers here follow your time zone. For your bot, you can pick another one.", page: "talk", spot: "report", light: ["zone"], for: "bot" },

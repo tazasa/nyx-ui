@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { vault } from "./history.js";
-import { needsServer, tidy } from "./services.js";
+import { needsServer, safely, tidy } from "./services.js";
 import { tidyWatch } from "./watch.js";
 
 const ID = /^[a-f0-9]{16}$/, plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
@@ -171,6 +171,23 @@ export function desks({ at, database, copy, far, kept, hidden }) {
       change(id, { password: fresh, older: [one.password, ...(one.older || [])].slice(0, 3) });
       if (kept) kept.moved(one.address, fresh);
     },
+    // the host gave the server a name with https. It has to be the same server, then it hears about it and this app goes there from now on
+    async address(id, text) {
+      const one = load().list.find((x) => x.id === id), to = safely(text), options = () => ({ redirect: "manual", signal: AbortSignal.timeout(8000) });
+      if (!one || !one.address) throw trouble("This connection is gone.");
+      if (!to) throw trouble("That isn't a name. It looks like my-hub.wisp.uno");
+      const [here, there] = await Promise.all([one.address, to].map((at) => hidden.salt(at, options()).catch(() => "")));
+      if (!here) throw trouble("Your server doesn't answer at its old address right now. Is it started?");
+      if (!there) return { state: "waits", to };
+      if (here !== there) throw trouble("Another server answers there. Look in your host's panel if the name belongs to this one.");
+      hidden.trust(to);
+      const back = await far(to, { password: one.password, do: "address" }, 2);
+      if (!back.ok) throw trouble(back.message === "Wrong password." ? "Your server has another password now. Connect it again first." : back.message === "Unknown request." ? "Your server needs an update first. Click its name, then Updates." : back.message || "Your server didn't take it.");
+      const all = load(), from = one.address, twin = all.list.find((x) => x.id !== id && plain(x.address) === plain(to));
+      save({ ...all, last: id, list: all.list.filter((x) => x !== twin).map((x) => (x.id === id ? { ...x, address: to } : x)), tokens: (all.tokens || []).map((x) => (plain(x.address) === plain(from) ? { ...x, address: to } : x)) });
+      if (kept) kept.rehomed(from, to);
+      return { state: "done", from, to };
+    },
     async ask(id, body, signal = null) {
       const all = load(), one = all.list.find((x) => x.id === id);
       if (!one) throw trouble("This connection is gone.");
@@ -193,6 +210,7 @@ export function desks({ at, database, copy, far, kept, hidden }) {
       if (back.ok && one.address && body.do === "desk" && body.what === "run-token") change(id, { hub: String(body.token || "").replace(/\s+/g, "") });
       if (back.ok && one.address && body.do === "desk" && body.what === "settings" && body.key === "git:token" && body.values) change(id, { hub: String(body.values.text || "").replace(/\s+/g, "") });
       if (home && !one.seen && (back.ok ? back.version : back.message === "Unknown request.")) known(id, back.version || "2.40.0");
+      if (home && back.ok && back.seals === true && /^https:/i.test(one.address || "")) hidden.trust(one.address);
       if (home && back.ok) back.seen = one.seen || back.version;
       return back.message === "Unknown request." ? { ok: false, old: true, message: "Your server is older than this app." } : back.message === "Wrong password." ? { ok: false, locked: true, message: "Your server has another password now." } : back;
     },

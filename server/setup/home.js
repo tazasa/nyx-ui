@@ -10,7 +10,7 @@ import { corner } from "./corner.js";
 import { ingame } from "./ingame.js";
 import { loader } from "./loader.js";
 import { NEWS, newsOf, older } from "./news.js";
-import { SERVICES as KNOWN, addressWrong, tidy } from "./services.js";
+import { SERVICES as KNOWN, addressWrong, safely, tidy } from "./services.js";
 import { talk } from "./talk.js";
 import { themes } from "./themes.js";
 import { MODES, NORMAL, THINGS, TIMES, compare, listNews, numbers, pageNews, prints } from "./watch.js";
@@ -310,6 +310,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       now && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(like) }, h("span.n-round", {}, glyph("palette", 17)), h("span", {}, h("b", {}, "Name and theme"))),
       speed() && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(quick) }, h("span.n-round", {}, glyph("gauge", 17)), h("span", {}, h("b", {}, "Performance"))),
       now && now.address && now.where !== "cloudflare" && !/\.workers\.dev$/i.test(now.address) && info && !older(info.version || "0", "2.60.0") && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(password) }, h("span.n-round", {}, glyph("key", 17)), h("span", {}, h("b", {}, "Change password"))),
+      now && /^http:/i.test(now.address) && info && !older(info.version || "0", "2.61.0") && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(secure) }, h("span.n-round", {}, glyph("shield-check", 17)), h("span", {}, h("b", {}, "Get a safe address"), h("small", {}, "With https, in two steps"))),
       now && now.address && info && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(renewal) }, h("span.n-round", {}, glyph("refresh-cw", 17)), h("span", {}, h("b", {}, "Updates"))),
       now && info && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(() => { [reread, tour] = [true, null]; if (tab === "start") draw(1); else go("start"); led(); }) }, h("span.n-round", {}, glyph("sparkles", 17)), h("span", {}, h("b", {}, "What's new"))),
       now && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(leave) }, h("span.n-round", {}, glyph("log-out", 17)), h("span", {}, h("b", {}, "Disconnect")))].filter(Boolean));
@@ -326,6 +327,39 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     pick0.value = pace.kind;
     tell();
     sheet("Performance", "Everything looks the same with each one. Only the background moves with fewer pictures.", h("div.fields", {}, h("div.field.wide", {}, h("span", {}, "Moving background"), pick0)), says);
+  }
+  // a name with https from the host. People make it there and paste it, everything else happens by itself
+  function secure() {
+    const id = now.id, from = now.address, name = "Safe https address";
+    if (!/^http:/i.test(from)) return void sheet(name, "Your server has one already, so there's nothing to do.", mono(from));
+    const box = line("Paste the name here", { hint: "my-hub.wisp.uno", need: true, about: "It doesn't matter if there's a port at the end." }), says = h("div", { role: "status" });
+    const tell = (head, words, waits) => says.replaceChildren(h("div.item.carry.n-door" + (waits ? ".waits" : ""), {}, waits ? h("i.n-wait2") : glyph("alert-triangle", 20), h("div", {}, h("b", {}, head), h("small", {}, words))));
+    const go = h("button.go", { type: "button", onclick: async () => {
+      if (!safely(box.input.value)) return void tell("That isn't a name yet", "It looks like my-hub.wisp.uno. Your old address with only numbers can't have https.");
+      const typed = box.input.value;
+      box.input.value = safely(typed).replace("https://", "");
+      go.disabled = box.input.disabled = true;
+      tell("Looking for your server there", "This takes a few seconds.", true);
+      for (let i = 0; i < 100; i++) {
+        const back = await post("/desk", { do: "address", id, to: typed });
+        if (!says.isConnected || !side.open) return back.state === "done" ? void done(back) : undefined;
+        if (back.state === "done") return void done(back);
+        if (!back.ok) { tell("That didn't work", back.message || "Try again."); break; }
+        tell("Your new name isn't ready yet", "That's normal, it takes a few minutes. Nyx keeps looking, so leave this open.", true);
+        if (i === 99) { tell("Still nothing there", "Look in your host's panel if the name says Active and belongs to this server. Then try again."); break; }
+        await new Promise((r) => setTimeout(r, 5000));
+      }
+      go.disabled = box.input.disabled = false;
+    } }, "Set it up");
+    function done(back) {
+      take(back);
+      now = all.list.find((x) => x.id === now.id) || now;
+      top();
+      refresh();
+      if (!side.open || now.id !== id) return void toast("Your server has a safe address now");
+      sheet("Your server has a safe address", "Nobody on a player's network can read what your script sends there. Your server, your bot and this app use it already.", h("h3.n-gap", {}, "One thing is left: your script"), h("p", {}, "Put the new address everywhere the old one is, then give out the new version."), facts(fact("Old", from), fact("New", back.to)), mono(back.to), h("p.say", {}, "No hurry: older copies of your script keep working with the old address."), h("div.row", {}, h("button.go.small", { type: "button", onclick: () => side.close() }, "Done")));
+    }
+    sheet(name, "Right now, somebody on a player's Wi-Fi could read what your script sends. A name with https stops that, and it's free on hosts like Wispbyte.", h("ol.steps", {}, h("li", {}, "Open your server on Wispbyte and press ", h("b", {}, "Add a free subdomain"), ". Pick a name that ends in ", h("b", {}, ".wisp.uno"), ". ", h("button.link", { type: "button", onclick: () => post("/open", { what: "wispbyte" }) }, "Open Wispbyte")), h("li", {}, "Paste the name here. Nyx does the rest.")), h("div.n-gap", {}, box), h("div.row", {}, go), says, h("p.say", {}, "On another host, look for a domain or a proxy with https in its panel."));
   }
   // a new password for the server. It's made here, so nobody has to think of a good one
   function password() {
@@ -407,6 +441,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     if (x.menu) setTimeout(() => more0.click(), calm ? 0 : 260);
     if (x.code) line0(x);
     if (x.open === "renewal") renewal();
+    if (x.open === "address") secure();
   }
   function line0(x) {
     sheet(x.name, "This one is in your script, not on your server.", h("p", {}, "Put this line inside ", h("code", {}, x.put), ":"), h("div.n-mono", {}, h("code", {}, x.code), h("button.go.small", { type: "button", onclick: (e) => copy(e.currentTarget, x.code) }, pic("copy"), "Copy")), h("p", {}, x.about), h("div.row", {}, h("button.go.small.calm", { type: "button", onclick: () => { const list = fresh0(), next = list[list.indexOf(x) + 1]; if (next) lead(next); else over(); } }, fresh0().at(-1) === x ? "Done" : "Next new thing")));

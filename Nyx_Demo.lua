@@ -1,4 +1,4 @@
--- Nyx UI v2.60.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.61.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.60.0
+--[[ Nyx UI v2.61.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.60.0",
+	Version = "2.61.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -29979,10 +29979,11 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.60.0",
+		Version = "2.61.0",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
+			"Your own server gets a safe https address in two steps",
 			"Script links: a browser shows a website, not your code",
 			"Your server's password is encrypted, also without https",
 			"The numbers in the Nyx app and your bot follow your time zone",
