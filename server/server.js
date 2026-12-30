@@ -32,9 +32,9 @@ const LIVE_WINDOW = 300;
 const LOOKS_PER_MINUTE = 30;
 const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
-const SHAPE = 42;
+const SHAPE = 43;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.58.1";
+const VERSION = "2.59.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -42,6 +42,7 @@ const MOVES = {
   blocks: ["what", "name", "reason", "made", "until", "hit"],
   trials: ["device", "began", "used", "paid", "keyed"],
   days: ["day", "runs", "people", "fresh", "refused", "keyed", "trials", "blocked", "peak", "minutes"],
+  halves: ["half", "runs", "fresh", "refused", "keyed", "trials", "blocked", "peak", "minutes", "gaps"],
   uses: ["day", "what", "n"],
   posts: ["id", "made", "who", "state", "at", "channel", "message", "body"],
   passes: ["hash", "made"],
@@ -55,9 +56,11 @@ const MOVES = {
   entries: ["gift", "user", "name", "at", "won", "key"],
   shared: ["code", "name", "script", "data", "mark", "user", "made", "last", "uses"],
 };
-const CARRY = ["look", "place", "bans", "base", "tick", "emojis", "logo", "shelf", "about", "release", "build", "built", "tickets", "faces", "git", "gitseen", "errors", "club", "menu", "share", "renew"];
+const CARRY = ["look", "place", "bans", "base", "tick", "emojis", "logo", "shelf", "about", "release", "build", "built", "tickets", "faces", "git", "gitseen", "errors", "club", "menu", "share", "renew", "zone"];
 const STATS_EVERY = 900;
 const STATS_DAYS = 400;
+const HALF = 1800;
+const HALVES_DAYS = 41;
 let BUSY_DAY = 2000;
 const NEWS_WAIT = 12;
 const COUNTS = ["runs", "people", "fresh", "refused", "keyed", "trials", "blocked", "peak", "minutes"];
@@ -443,7 +446,7 @@ ${open(request) ? `<p class="hint"><b>This address isn't encrypted.</b> Someone 
 <header><h1>Overview</h1><p>Everything your scripts use, in one place.</p></header>
 <div class="tiles">
 <a href="#keys"><strong id="n-keys">0</strong><span id="t-keys">keys you made</span></a>
-<a href="#players"><strong id="n-today">0</strong>players in 24 hours</a>
+<a href="#players"><strong id="n-today">0</strong>players today</a>
 <a href="#players"><strong id="n-week">0</strong>players in 7 days</a>
 <a href="#trials"><strong id="n-trials">0</strong>free trials</a>
 </div>
@@ -693,7 +696,7 @@ async function ask(body) {
   doubt = "";
   $("note").classList.add("gone");
   try {
-    const res = await fetch("/admin", { method: "POST", body: JSON.stringify({ password, ...body }) });
+    const res = await fetch("/admin", { method: "POST", body: JSON.stringify({ password, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...body }) });
     const back = await res.json();
     if (back.ok) return back;
     say(back.message, true);
@@ -744,7 +747,7 @@ async function meet() {
   const back = await ask({ do: "players", find: $("whom").value, sort: $("rank").value });
   if (!back) return;
   const n = back.sums;
-  $("sums").textContent = n.everyone === 0 ? "Nobody yet. Add the lines at the bottom of this page to your script and people show up here." : "Last 24 hours: " + n.today + ". Last 7 days: " + n.week + ", " + n.fresh + " of them new. Last ${KEEP_DAYS} days: " + n.everyone + ".";
+  $("sums").textContent = n.everyone === 0 ? "Nobody yet. Add the lines at the bottom of this page to your script and people show up here." : "Today: " + n.today + ". Last 7 days: " + n.week + ", " + n.fresh + " of them new. Last ${KEEP_DAYS} days: " + n.everyone + ".";
   $("n-today").textContent = n.today;
   $("n-week").textContent = n.week;
   state("players", n.everyone > 0 ? "On, " + n.fresh + " new this week" : "No players yet", n.everyone > 0);
@@ -1216,6 +1219,7 @@ async function prepare(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS holders (hash TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, user TEXT NOT NULL, device TEXT NOT NULL, at TEXT NOT NULL, ref TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, PRIMARY KEY (hash, name)) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS bot (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS days (day INTEGER PRIMARY KEY, " + COUNTS.map((c) => c + " INTEGER NOT NULL DEFAULT 0").join(", ") + ")"),
+    db.prepare("CREATE TABLE IF NOT EXISTS halves (half INTEGER PRIMARY KEY, " + COUNTS.filter((c) => c !== "people").map((c) => c + " INTEGER NOT NULL DEFAULT 0").join(", ") + ", gaps TEXT NOT NULL DEFAULT '{}')"),
     db.prepare("CREATE TABLE IF NOT EXISTS uses (day INTEGER NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what)) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, user TEXT NOT NULL, text TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY, user TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, state INTEGER NOT NULL, made INTEGER NOT NULL, closed INTEGER NOT NULL, channel TEXT NOT NULL, call TEXT NOT NULL, staff TEXT NOT NULL, body TEXT NOT NULL)"),
@@ -1275,16 +1279,17 @@ const everyone = async (db) => {
 const newSince = async (db, at) => (await db.prepare("SELECT COUNT(*) AS n FROM players WHERE last >= ?1 AND first >= ?1").bind(at).first()).n;
 // who is playing right now and who was here today. Nobody plays longer than three days without starting again, so older rows aren't read
 const PLAYS = 3 * DAY;
-const around = async (db) => {
-  const { at, ...all } = await nearby(db);
-  return { ...all, today: all.today + (await newSince(db, at)) };
+const around = async (db, zone = "") => {
+  const { at, late, ...all } = await nearby(db), place = zone || (await homeZone(db)), start = startOf(place, dayIn(place, Math.floor(Date.now() / 1000)));
+  return { ...all, today: late.reduce((sum, r) => sum + (r.half >= halfOf(start) ? r.n : 0), 0) + (await newSince(db, Math.max(at, start))) };
 };
 const nearby = (db) => countOnce(db, "around", 1500000, async () => {
-  const now = Math.floor(Date.now() / 1000), since = await liveSince(db), [sum, some] = await db.batch([
-    db.prepare("SELECT COUNT(*) AS near, COALESCE(SUM(last >= ?1 AND first < ?4), 0) AS today, COALESCE(SUM(COALESCE(seen, 0) >= ?2), 0) AS live FROM players WHERE last >= ?3").bind(now - DAY, since, now - PLAYS, now),
+  const now = Math.floor(Date.now() / 1000), since = await liveSince(db), [sum, late, some] = await db.batch([
+    db.prepare("SELECT COUNT(*) AS near, COALESCE(SUM(COALESCE(seen, 0) >= ?1), 0) AS live FROM players WHERE last >= ?2").bind(since, now - PLAYS),
+    db.prepare("SELECT last / 1800 AS half, COUNT(*) AS n FROM players WHERE last >= ? AND first < ? GROUP BY 1").bind(now - DAY - 3600, now),
     db.prepare("SELECT user, name, job FROM players WHERE last >= ?1 AND seen >= ?2 ORDER BY name LIMIT 50").bind(now - PLAYS, since),
-  ]), { near, today, live } = sum.results[0];
-  return { value: { today, live, some: some.results, at: now }, rows: near * 2 };
+  ]), { near, live } = sum.results[0];
+  return { value: { late: late.results, live, some: some.results, at: now }, rows: near * 3 };
 });
 const keysNow = (db) => countOnce(db, "keys", 400000, async () => {
   const value = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(off = 0 AND account IS NOT NULL AND (until IS NULL OR until > ?)), 0) AS live FROM keys").bind(Math.floor(Date.now() / 1000)).first();
@@ -1401,10 +1406,11 @@ async function record(db, who, came, key, pass = null) {
   const id = await deviceId(db, who.device);
   const now = Math.floor(Date.now() / 1000);
   const old = await db.prepare("SELECT last, runs, refused FROM players WHERE user = ?").bind(who.user).first();
-  const here = came && (!old || old.runs === 0), first = came && (here || old.last < Math.floor(now / DAY) * DAY);
+  // how many half hours ago somebody was here before says for every time zone if they are new on that day
+  const here = came && (!old || old.runs === 0), gap = !came ? 0 : here ? FAR : Math.min(FAR, Math.max(0, Math.floor(now / HALF) - Math.floor(old.last / HALF)));
   await db.batch([db.prepare(
     `INSERT INTO players (user, name, device, id, key, first, last, runs, refused, job, ver, pass) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8, NULLIF(?10, ''), ?11, CASE WHEN ?7 = 0 THEN NULL WHEN ?9 IS NOT NULL THEN ?9 WHEN EXISTS (SELECT 1 FROM trials WHERE device = ?3 AND began > 0 AND COALESCE(keyed, 0) = 0) THEN '{"k":"trial"}' END) ON CONFLICT (user) DO UPDATE SET name = excluded.name, device = excluded.device, id = excluded.id, key = COALESCE(excluded.key, players.key), last = excluded.last, runs = players.runs + excluded.runs, refused = players.refused + excluded.refused, job = CASE WHEN ?10 IS NULL THEN players.job ELSE excluded.job END, ver = COALESCE(excluded.ver, CASE WHEN ?10 IS NULL THEN players.ver END), pass = CASE WHEN excluded.runs > 0 THEN excluded.pass ELSE players.pass END`
-  ).bind(who.user, who.name, who.device, id, key, now, came ? 1 : 0, came ? 0 : 1, pass, who.job ?? null, who.ver || null), count(db, came ? { runs: 1, people: first ? 1 : 0, fresh: here ? 1 : 0 } : { refused: 1 })]);
+  ).bind(who.user, who.name, who.device, id, key, now, came ? 1 : 0, came ? 0 : 1, pass, who.job ?? null, who.ver || null), count(db, came ? { runs: 1, fresh: here ? 1 : 0 } : { refused: 1 }, gap)]);
   if (came) await note(db, here && (await feed(db)).tells?.includes("new") ? "new" : "start", who.user);
   else if (((old ? old.refused : 0) + 1) % 5 === 0) await note(db, "wrong", who.user, String(old.refused + 1));
   await tidyDaily(db, now);
@@ -1417,7 +1423,10 @@ async function tidyDaily(db, now) {
   if (tidied === today) return;
   tidied = today;
   const turn = await db.prepare("INSERT INTO pace (id, wait) VALUES (2, ?) ON CONFLICT (id) DO UPDATE SET wait = excluded.wait WHERE wait < excluded.wait").bind(today).run();
-  if (turn.meta.changes > 0) await db.batch(tidyUp(db, now));
+  if (turn.meta.changes > 0) {
+    await db.batch(tidyUp(db, now));
+    await quietly(() => fold(db, now));
+  }
 }
 
 function tidyUp(db, now) {
@@ -1986,7 +1995,7 @@ async function people(db, ask) {
       db.prepare("SELECT user, name, id, key, first, last, runs, refused, app, kind, game, pass, job, seen, EXISTS (SELECT 1 FROM blocks WHERE what = 'u' || user) AS userOff, EXISTS (SELECT 1 FROM blocks WHERE what = 'd' || device) AS deviceOff FROM players" + where + " ORDER BY last DESC, user LIMIT 200").bind(...args),
       db.prepare(`SELECT what, name, reason, made, until FROM blocks ORDER BY ${sorted(ask.sort === "short" || ask.sort === "long" ? "new" : ask.sort, `(until - ${now})`, "0")}, what LIMIT 500`),
     ]);
-    const sums = { ...(await everyone(db)), today: (await around(db)).today };
+    const sums = { ...(await everyone(db)), today: (await around(db, readZone(ask.zone))).today };
     const total = rows.results.length < 200 ? rows.results.length : find === "" ? sums.everyone : (await db.prepare("SELECT COUNT(*) AS n FROM players" + where).bind(...args).first()).n;
     return answer({ ok: true, players: rows.results, total, sums, blocks: stops.results.map((k) => ({ ...k, left: k.until === null ? "Permanent" : sayTime(k.until - now) })) });
   }
@@ -2036,6 +2045,7 @@ async function trials(db, ask) {
 }
 
 async function manage(request, db, ask, secret, later) {
+  if (ask.zone) await quietly(() => learnZone(db, ask.zone));
   if (ask.do === "desk") return desk({ db, request, secret, later: later || quietly }, ask);
   if (["bot", "bot-on", "bot-set", "bot-off", "plug", "unplug", "emoji", "sums"].includes(ask.do)) return botAdmin(request, db, ask, secret);
   if (["ads", "ad", "noad"].includes(ask.do)) return ads(request, db, ask);
@@ -2416,9 +2426,10 @@ async function loadBot(db) {
   const read = (name, other) => parse(rows[name], other);
   const look = Object.entries(read("look", {})).filter(([k, v]) => Object.hasOwn(LOOK, k) && v !== null && typeof v === typeof LOOK[k] && Array.isArray(v) === Array.isArray(LOOK[k]));
   const { used } = Object.fromEntries(look);
+  setHome(rows.zone);
   // saved before 2.48, when one below the other was the normal way, so nobody picked it
   if (used && used.same === undefined && used.shape === "list") delete used.shape;
-  return { rows, errors: shaped(ERRORS, read("errors", {})), club: shaped(CLUB, read("club", {})), share: shaped(SHARE, read("share", {})), menu: readMenu(rows.menu), app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), shelf: read("shelf", {}), plugs: read("plugs", {}), git: shaped(structuredClone(GIT), read("git", {})), built: shaped(structuredClone(BUILT), read("built", {})), desk: shaped(structuredClone(DESK), read("tickets", {})), look: { ...LOOK, ...Object.fromEntries(look), used: { ...LOOK.used, ...Object.fromEntries(look).used }, game: shaped(LOOK.game, Object.fromEntries(look).game) } };
+  return { rows, zone: ownZone, errors: shaped(ERRORS, read("errors", {})), club: shaped(CLUB, read("club", {})), share: shaped(SHARE, read("share", {})), menu: readMenu(rows.menu), app: read("app", null), place: read("place", null), emojis: read("emojis", {}), logo: read("logo", {}), shelf: read("shelf", {}), plugs: read("plugs", {}), git: shaped(structuredClone(GIT), read("git", {})), built: shaped(structuredClone(BUILT), read("built", {})), desk: shaped(structuredClone(DESK), read("tickets", {})), look: { ...LOOK, ...Object.fromEntries(look), used: { ...LOOK.used, ...Object.fromEntries(look).used }, game: shaped(LOOK.game, Object.fromEntries(look).game) } };
 }
 
 function saveBot(db, name, value) {
@@ -3566,7 +3577,7 @@ function together(lists) {
 
 const big = (n) => Math.round(n).toLocaleString("en-US");
 function startsToday(base, id, starts) {
-  const today = Math.floor(Date.now() / 1000 / DAY);
+  const today = dayIn(ownZone, Math.floor(Date.now() / 1000));
   return base && base.day === today && base.whole && base.runs[id] !== undefined && starts !== null ? Math.max(0, starts - base.runs[id]) : null;
 }
 function elsewhere(bot, { face, named }, back, base, how) {
@@ -3657,8 +3668,8 @@ async function liveSince(db) {
 }
 
 // the numbers on the panel and in the app
-async function inAll(db, now) {
-  const [keys, all, near, stops, tests] = await Promise.all([keysNow(db), everyone(db), around(db), db.prepare("SELECT COUNT(*) AS n FROM blocks WHERE until IS NULL OR until > ?").bind(now).first(), trialsNow(db)]);
+async function inAll(db, now, zone) {
+  const [keys, all, near, stops, tests] = await Promise.all([keysNow(db), everyone(db), around(db, zone), db.prepare("SELECT COUNT(*) AS n FROM blocks WHERE until IS NULL OR until > ?").bind(now).first(), trialsNow(db)]);
   return { keys, folk: { n: all.everyone, today: near.today }, stops, tests };
 }
 
@@ -3678,7 +3689,7 @@ async function still(db, who, ask) {
     await quietly(() => broke(db, who, ask));
     return answer({ ok: true, look: true, heard: true });
   }
-  const now = Math.floor(Date.now() / 1000), day = Math.floor(now / DAY);
+  const now = Math.floor(Date.now() / 1000), day = dayIn(await homeZone(db), now);
   const about = ask.about && typeof ask.about === "object" ? ask.about : {};
   const facts = [label(about.app, 40) || null, about.phone === true ? 2 : about.phone === false ? 1 : null, label(about.game, 60) || null];
   const work = [
@@ -3695,8 +3706,8 @@ async function still(db, who, ask) {
   for (const name of (Array.isArray(ask.on) ? ask.on : []).slice(0, 60)) add("o", label(name, 60), 1);
   for (const name of (Array.isArray(ask.both) ? ask.both : []).slice(0, 30)) add("b", label(name, 60), 1);
   if (used.size > 0 && Date.now() - shareAt > 60000) {
-    const row = await db.prepare("SELECT runs FROM days WHERE day = ?").bind(day).first();
-    startsNow = row ? row.runs : 0;
+    const row = await db.prepare("SELECT COALESCE(SUM(runs), 0) AS runs FROM halves WHERE half > ?").bind(Math.floor(now / HALF) - DAY / HALF).first();
+    startsNow = row.runs;
     shareAt = Date.now();
   }
   // a long list writes more, so it's picked less often and counts for more
@@ -3715,9 +3726,126 @@ async function still(db, who, ask) {
   return answer({ ok: true, look: true, wait: Math.max(every, pace ? pace.wait : 0), key, ...menu });
 }
 
-function count(db, more, day = Math.floor(Date.now() / 1000 / DAY)) {
-  const names = Object.keys(more);
-  return db.prepare(`INSERT INTO days (day, ${names.join(", ")}) VALUES (?, ${names.map(() => "?").join(", ")}) ON CONFLICT (day) DO UPDATE SET ${names.map((n) => (n === "peak" ? "peak = MAX(peak, excluded.peak)" : `${n} = ${n} + excluded.${n}`)).join(", ")}`).bind(day, ...names.map((n) => more[n]));
+const added = (names) => names.map((n) => (n === "peak" ? "peak = MAX(peak, excluded.peak)" : `${n} = ${n} + excluded.${n}`)).join(", ");
+// gap: how many half hours ago this person was here before
+function count(db, more, gap = 0) {
+  const names = Object.keys(more), half = Math.floor(Date.now() / 1000 / HALF), spot = "g" + gap;
+  return db.prepare(`INSERT INTO halves (half, ${names.join(", ")}, gaps) VALUES (?, ${names.map(() => "?").join(", ")}, '${gap > 0 ? `{"${spot}":1}` : "{}"}') ON CONFLICT (half) DO UPDATE SET ${added(names)}${gap > 0 ? `, gaps = json_set(gaps, '$.${spot}', COALESCE(json_extract(gaps, '$.${spot}'), 0) + 1)` : ""}`).bind(half, ...names.map((n) => more[n]));
+}
+
+// A day starts at midnight where somebody lives. So numbers are kept for every half hour, and put together for the time zone of whoever looks.
+// "days" has what's older than that, and everything from before 2.59, when a day was one in UTC
+const FAR = 50;
+const zones = new Map(), midnights = new Map();
+let ownZone = "UTC";
+let zoneAt = 0;
+let zoneSeen = false;
+function clockIn(zone) {
+  if (!zones.has(zone)) {
+    if (zones.size > 100) zones.clear();
+    zones.set(zone, new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }));
+  }
+  return zones.get(zone);
+}
+function readZone(zone) {
+  if (typeof zone !== "string" || !/^[A-Za-z][\w+\-/]{1,60}$/.test(zone)) return "";
+  try {
+    return clockIn(zone).resolvedOptions().timeZone;
+  } catch {
+    return "";
+  }
+}
+const setHome = (saved) => {
+  const { own, seen } = parse(saved, {}) || {};
+  [ownZone, zoneAt, zoneSeen] = [readZone(own) || readZone(seen) || "UTC", Date.now(), !!seen];
+};
+// the time zone of the one who owns the server, for everything that's the same for everybody, like the bot's messages
+async function homeZone(db) {
+  if (Math.abs(Date.now() - zoneAt) > 60000) setHome(((await db.prepare("SELECT value FROM bot WHERE name = 'zone'").first()) || {}).value);
+  return ownZone;
+}
+// the first time zone that asks with the password is the owner's, until they pick another one
+async function learnZone(db, asked) {
+  await homeZone(db);
+  const zone = zoneSeen ? "" : readZone(asked), row = zone && (await db.prepare("SELECT value FROM bot WHERE name = 'zone'").first());
+  if (!zone) return;
+  const saved = JSON.stringify({ own: "", ...parse(row && row.value, {}), seen: zone }), now = Math.floor(Date.now() / 1000), look = await db.prepare("SELECT value FROM bot WHERE name = 'look'").first(), had = parse(look && look.value, {});
+  await saveBot(db, "zone", saved);
+  setHome(saved);
+  // reports had an hour in UTC before, and they keep coming at the same moment
+  if (!row && Number.isInteger(had.hour)) await saveBot(db, "look", { ...had, hour: (((had.hour + Math.round(shiftIn(ownZone, now) / 3600)) % 24) + 24) % 24 });
+}
+function shiftIn(zone, at) {
+  if (zone === "UTC") return 0;
+  const p = {};
+  for (const { type, value } of clockIn(zone).formatToParts(at * 1000)) p[type] = Number(value);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) / 1000 - at;
+}
+const dayIn = (zone, at) => Math.floor((at + shiftIn(zone, at)) / DAY);
+const hourIn = (zone, at) => Math.floor((((at + shiftIn(zone, at)) % DAY) + DAY) % DAY / 3600);
+// when a day begins there. The clock can change that very night, so both are tried
+function startOf(zone, day) {
+  const name = zone + " " + day;
+  if (!midnights.has(name)) {
+    const spots = [-1, 1].map((d) => day * DAY - shiftIn(zone, (day + d) * DAY)).sort((a, b) => a - b);
+    if (midnights.size > 5000) midnights.clear();
+    midnights.set(name, spots.find((at) => dayIn(zone, at) >= day && dayIn(zone, at - 1) < day) ?? spots[0]);
+  }
+  return midnights.get(name);
+}
+const halfOf = (at) => Math.round(at / HALF);
+const LATER = 1e9;
+
+// half hours to days. Somebody counts once a day: the first time, when their time before was before midnight
+function grouped(zone, rows, into = new Map()) {
+  let day = null, from = 0, to = 0;
+  for (const r of [...rows].sort((a, b) => a.half - b.half)) {
+    if (day === null) [day, to] = [dayIn(zone, r.half * HALF) - 2, 0];
+    while (r.half >= to) [day, from, to] = [day + 1, halfOf(startOf(zone, day + 1)), halfOf(startOf(zone, day + 2))];
+    const people = Object.entries(parse(r.gaps, {}) || {}).reduce((sum, [gap, n]) => sum + (Number(gap.slice(1)) > r.half - from ? Number(n) || 0 : 0), 0);
+    put(into, day, { ...r, people });
+  }
+  return into;
+}
+function put(into, day, row) {
+  const one = into.get(day) || { day, ...Object.fromEntries(COUNTS.map((c) => [c, 0])) };
+  for (const c of COUNTS) one[c] = c === "peak" ? Math.max(one[c], row[c]) : one[c] + row[c];
+  into.set(day, one);
+}
+async function daysOf(db, zone, from, to) {
+  const today = dayIn(zone, Math.floor(Date.now() / 1000)), edge = halfOf(startOf(zone, today));
+  const read = async (a, b, x, y) => (await db.batch([db.prepare("SELECT * FROM days WHERE day BETWEEN ? AND ?").bind(a, b), db.prepare("SELECT * FROM halves WHERE half >= ? AND half < ?").bind(x, y)])).map((r) => r.results);
+  // a day that's over doesn't change anymore
+  const all = new Map((await countOnce(db, `days:${zone}:${from}:${to}:${today}`, 200000, async () => {
+    const [old, rows] = await read(from, Math.min(to, today - 1), halfOf(startOf(zone, from)), Math.min(edge, halfOf(startOf(zone, to + 1)))), back = grouped(zone, rows);
+    for (const d of old) put(back, d.day, d);
+    return { value: [...back.values()], rows: old.length + rows.length };
+  }, true)).map((d) => [d.day, { ...d }]));
+  if (to >= today) {
+    const [old, rows] = await read(today, LATER, edge, LATER);
+    grouped(zone, rows, all);
+    // in UTC it could be tomorrow already
+    for (const d of old) put(all, today, d);
+  }
+  return [...all.values()].sort((a, b) => a.day - b.day);
+}
+// every start there ever was. What's over is only added up now and then
+async function startsEver(db) {
+  const { n, half } = await countOnce(db, "starts", 200000, async () => {
+    const half = Math.floor(Date.now() / 1000 / HALF), row = await db.prepare("SELECT (SELECT COALESCE(SUM(runs), 0) FROM days) + (SELECT COALESCE(SUM(runs), 0) FROM halves WHERE half < ?1) AS n, (SELECT COUNT(*) FROM days) + (SELECT COUNT(*) FROM halves) AS rows").bind(half).first();
+    return { value: { n: row.n, half }, rows: row.rows * 2 };
+  }, true);
+  return n + (await db.prepare("SELECT COALESCE(SUM(runs), 0) AS n FROM halves WHERE half >= ?").bind(half).first()).n;
+}
+// half hours that are older than a month become days
+async function fold(db, now) {
+  const zone = await homeZone(db), { results } = await db.prepare("SELECT * FROM halves WHERE half < ? ORDER BY half LIMIT 3000").bind(halfOf(startOf(zone, dayIn(zone, now) - HALVES_DAYS))).all();
+  if (results.length === 0) return;
+  const cols = ["day", ...COUNTS], rows = [...grouped(zone, results).values()].map((d) => cols.map((c) => d[c]));
+  await db.batch([
+    db.prepare(`INSERT INTO days (${cols.join(", ")}) SELECT ${cols.map((_, i) => `json_extract(value, '$[${i}]')`).join(", ")} FROM json_each(?) WHERE true ON CONFLICT (day) DO UPDATE SET ${added(COUNTS)}`).bind(JSON.stringify(rows)),
+    db.prepare("DELETE FROM halves WHERE half <= ?").bind(results.at(-1).half),
+  ]);
 }
 
 async function feed(db) {
@@ -4016,17 +4144,16 @@ function grew(now, before) {
   return by === 0 ? "" : ` ${by > 0 ? "\u25B2" : "\u25BC"} ${Math.abs(by)}%`;
 }
 
-async function history(db, from, to) {
+async function history(db, from, to, zone = "") {
+  const place = zone || (await homeZone(db)), begin = startOf(place, from);
   const pace = await db.prepare("SELECT wait FROM pace WHERE id = 3").first();
   const now = Math.floor(Date.now() / 1000), since = now - Math.ceil(Math.max(ONLINE_EVERY, pace ? pace.wait : 0) * 2.5);
-  const folk = await countOnce(db, `folk${to - from}:${from}`, 1000000, async () => {
-    const value = (await db.prepare("SELECT app, kind, game, CASE WHEN json_valid(pass) THEN json_extract(pass, '$.k') END AS pass, SUM(last >= ?1) AS n, SUM(COALESCE(seen, 0) >= ?2) AS live FROM players WHERE last >= ?3 AND (last >= ?1 OR seen >= ?2) GROUP BY 1, 2, 3, 4").bind(from * DAY, since, Math.min(from * DAY, now - PLAYS)).all()).results;
+  const folk = await countOnce(db, `folk${to - from}:${begin}`, 1000000, async () => {
+    const value = (await db.prepare("SELECT app, kind, game, CASE WHEN json_valid(pass) THEN json_extract(pass, '$.k') END AS pass, SUM(last >= ?1) AS n, SUM(COALESCE(seen, 0) >= ?2) AS live FROM players WHERE last >= ?3 AND (last >= ?1 OR seen >= ?2) GROUP BY 1, 2, 3, 4").bind(begin, since, Math.min(begin, now - PLAYS)).all()).results;
     return { value, rows: value.reduce((n, r) => n + r.n, 0) };
   }, true);
-  const [days, used] = (await db.batch([
-    db.prepare("SELECT * FROM days WHERE day BETWEEN ? AND ? ORDER BY day").bind(Math.min(from - (to - from + 1), to - 6), to),
-    db.prepare("SELECT what, SUM(n) AS n FROM uses WHERE day BETWEEN ? AND ? GROUP BY what ORDER BY n DESC, what LIMIT 1500").bind(from, to),
-  ])).map((r) => r.results);
+  const days = await daysOf(db, place, Math.min(from - (to - from + 1), to - 6), to);
+  const used = (await db.prepare("SELECT what, SUM(n) AS n FROM uses WHERE day BETWEEN ? AND ? GROUP BY what ORDER BY n DESC, what LIMIT 1500").bind(from, to >= dayIn(place, now) ? LATER : to).all()).results;
   return [days, folk, used];
 }
 
@@ -4108,7 +4235,7 @@ function ownEvents(draw, look, used) {
 
 async function board(db, draw, look, from, to, title, extra, more = {}) {
   const { face, card, button, named } = draw, has = (part) => look.stats.includes(part);
-  const today = Math.floor(Date.now() / 1000 / DAY), span = to - from + 1;
+  const today = dayIn(await homeZone(db), Math.floor(Date.now() / 1000)), span = to - from + 1;
   const [days, folk, used] = await history(db, from, to);
   const total = (name, a, b) => days.filter((d) => d.day >= a && d.day <= b).reduce((sum, d) => sum + d[name], 0);
   const now_ = Object.fromEntries(COUNTS.map((c) => [c, total(c, from, to)])), before = Object.fromEntries(COUNTS.map((c) => [c, total(c, from - span, from - 1)]));
@@ -4152,15 +4279,15 @@ async function board(db, draw, look, from, to, title, extra, more = {}) {
 }
 
 async function pulse(db, secret, hurry) {
-  const now = Math.floor(Date.now() / 1000), today = Math.floor(now / DAY);
+  const now = Math.floor(Date.now() / 1000);
   if (!hurry && !(await claim(db, 5, now, STATS_EVERY))) return null;
-  const bot = await loadBot(db), place = bot.place || {}, tick = parse(bot.rows.tick, { at: now, day: today });
+  const bot = await loadBot(db), { zone } = bot, today = dayIn(zone, now), noon = (day) => startOf(zone, day) + DAY / 2, place = bot.place || {}, tick = parse(bot.rows.tick, { at: now, day: today });
   const { everyone: n } = await everyone(db), { live: ours } = await around(db);
   const draw = drawing(bot), base = parse(bot.rows.base, { day: 0, runs: {} });
   let others = plugged(bot).length > 1 && (place.stats || base.day !== today) ? await outside(db, null, bot, secret, draw) : {};
   const counted = Object.entries(others.back || {}).filter(([, s]) => s.starts !== null);
   if (counted.length > 0 && base.day !== today) {
-    const whole = now % DAY < 3600, past = Object.fromEntries(Object.entries(base.past || {}).filter(([day]) => day > today - 35));
+    const whole = now - startOf(zone, today) < 3600, past = Object.fromEntries(Object.entries(base.past || {}).filter(([day]) => day > today - 35));
     if (whole && base.whole && base.day === today - 1) past[base.day] = Object.fromEntries(counted.filter(([id]) => base.runs[id] !== undefined).map(([id, s]) => [id, Math.max(0, s.starts - base.runs[id])]));
     Object.assign(base, { day: today, whole, past, runs: Object.fromEntries(counted.map(([id, s]) => [id, s.starts])) });
     await saveBot(db, "base", base);
@@ -4175,11 +4302,11 @@ async function pulse(db, secret, hurry) {
   if (bot.app && place.stats) {
     const token = await unseal(bot.rows.token, secret), path = `/channels/${place.stats}/messages`;
     const { look } = bot, monday = today - ((today + 3) % 7);
-    if (tick.day < today && Math.floor((now % DAY) / 3600) < look.hour) done = false;
+    if (tick.day < today && hourIn(zone, now) < look.hour) done = false;
     else if (tick.day < today) {
       const send = (name, from, to, id, words) => quietly(async () => {
         if (tick[name] === to) return;
-        const some = await db.prepare("SELECT COALESCE(SUM(runs), 0) AS n FROM days WHERE day BETWEEN ? AND ?").bind(from - 1, to).first();
+        const some = { n: (await daysOf(db, zone, from - 1, to)).reduce((sum, d) => sum + d.runs, 0) };
         const runs = {};
         for (const [day, mine] of Object.entries(base.past || {})) if (day >= from && day <= to) for (const [id, n] of Object.entries(mine)) runs[id] = (runs[id] || 0) + n;
         const text = Object.entries(runs).filter(([, n]) => n > 0).map(([id, n]) => `${draw.face("@" + id)} **${SERVICES[id].name}:** **${big(n)}** ${n === 1 ? "start" : "starts"}`).join("\n");
@@ -4187,8 +4314,8 @@ async function pulse(db, secret, hurry) {
         [tick[name], tick.message] = [to, null];
         await saveBot(db, "tick", tick);
       }, null).then((back) => { if (back === null) done = false; });
-      if (look.weekly && tick.day < monday) await send("week", monday - 7, monday - 1, "weekly", `-# <t:${(monday - 7) * DAY + DAY / 2}:D> to <t:${(monday - 1) * DAY + DAY / 2}:D>, compared with the week before`);
-      if (place.report) await send("sent", today - 1, today - 1, "daily", `-# <t:${(today - 1) * DAY + DAY / 2}:D>, compared with the day before`);
+      if (look.weekly && tick.day < monday) await send("week", monday - 7, monday - 1, "weekly", `-# <t:${noon(monday - 7)}:D> to <t:${noon(monday - 1)}:D>, compared with the week before`);
+      if (place.report) await send("sent", today - 1, today - 1, "daily", `-# <t:${noon(today - 1)}:D>, compared with the day before`);
     }
     const paint = async () => ({ ...(await board(db, drawing(bot), look, today, today, wording(bot, "live"), `-# Updated <t:${now}:R>. Type /stats for more.`, { ...others, online: live, front: front(bot, "live") })), flags: 32768 });
     let body = await paint();
@@ -4200,6 +4327,21 @@ async function pulse(db, secret, hurry) {
   if (done) tick.day = today;
   await saveBot(db, "tick", tick);
   return back;
+}
+
+const ZONES = {
+  "Pacific/Honolulu": "Hawaii", "America/Los_Angeles": "Los Angeles, US Pacific", "America/Denver": "Denver, US Mountain", "America/Chicago": "Chicago, US Central", "America/New_York": "New York, US Eastern", "America/Sao_Paulo": "Sao Paulo", "America/Argentina/Buenos_Aires": "Buenos Aires",
+  UTC: "UTC", "Europe/London": "London", "Europe/Paris": "Paris, Berlin, Madrid", "Europe/Athens": "Athens, Helsinki", "Africa/Cairo": "Cairo", "Europe/Istanbul": "Istanbul", "Europe/Moscow": "Moscow", "Asia/Dubai": "Dubai", "Asia/Kolkata": "India",
+  "Asia/Bangkok": "Bangkok, Ho Chi Minh City", "Asia/Jakarta": "Jakarta", "Asia/Manila": "Manila", "Asia/Shanghai": "Singapore, Beijing", "Asia/Tokyo": "Tokyo, Seoul", "Australia/Sydney": "Sydney", "Pacific/Auckland": "Auckland",
+};
+// "Etc/GMT+5" is what a computer without summer time says, and it means 5 hours behind UTC
+const cityOf = (zone) => zone.split("/").at(-1).replaceAll("_", " ").replace(/^GMT([+-])(\d+)$/, (all, way, n) => "UTC" + (way === "+" ? "-" : "+") + n);
+const zoneName = (zone) => ZONES[Object.keys(ZONES).find((z) => readZone(z) === readZone(zone))] || cityOf(zone);
+const clockNow = (zone, at) => new Date((at + shiftIn(zone, at)) * 1000).toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
+function findZone(typed) {
+  const name = typed.trim().replace(/\s+/g, "_"), plain_ = name.toLowerCase(), all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  const near = Object.keys(ZONES).find((z) => ZONES[z].toLowerCase().split(", ").includes(typed.trim().toLowerCase())) || all.find((z) => z.toLowerCase().split("/").at(-1) === plain_);
+  return near ? readZone(near) : readZone(name);
 }
 
 const ONLY_ADMINS = "Only admins of this Discord server can change the settings.";
@@ -4216,6 +4358,7 @@ function settingsForm(bot, what) {
       { id: "text", label: "What they see", about: "Empty is the normal text", most: 200, start: rule.say }, { id: "link", label: "Where the newest one is", about: "Like your Discord invite. They can copy it", most: 200, start: rule.link },
     ]);
   }
+  if (what === "zone") return form("set|nyx|zone", "Another time zone", [{ id: "text", label: "A big city in your time zone", about: "Like Paris or America/Chicago. Empty is automatic", most: 60, must: false, start: (parse(bot.rows.zone, {}) || {}).own || "" }]);
   if (what.startsWith("git:")) return gitForm(bot, what.slice(4));
   if (what === "club:more") return form("set|nyx|club:more", "After somebody redeemed a key", [{ id: "text", label: "What the bot adds", about: "Like where to find the script. Only they see it", most: 1000, long: true, start: bot.club.more }]);
   if (what === "leave") return form("set|nyx|leave", "Leave things out", [{ id: "text", label: "One in each line", about: "A feature like Visuals: Fullbright, or a whole section like Visuals", most: 2500, long: true, start: bot.look.used.skip.join("\n") }]);
@@ -4237,7 +4380,7 @@ function readFace(bot, typed) {
 }
 
 const lately = async (db) => {
-  const today = Math.floor(Date.now() / 1000 / DAY);
+  const today = dayIn(await homeZone(db), Math.floor(Date.now() / 1000));
   return (await db.prepare("SELECT what, SUM(n) AS n FROM uses WHERE day > ? AND substr(what, 1, 1) IN ('f', 'o', 'b') GROUP BY what ORDER BY n DESC LIMIT 1500").bind(today - 30).all()).results;
 };
 // what can be left out with a click: what already is, then what's used most
@@ -4259,7 +4402,7 @@ async function autoRenew(db, on) {
   await saveBot(db, "renew", { auto: on === true });
 }
 
-async function settings({ db, request, bot, secret, me, chief, later, tell }, key, values) {
+async function settings({ db, request, bot, secret, me, chief, later, tell, zone = "" }, key, values) {
   if (!chief) throw trouble(ONLY_ADMINS);
   const { look } = bot, [what, arg = ""] = key.split(":"), list = values.list || [], text = (values.text || "").trim();
   const some = (from) => Object.keys(from).filter((k) => list.includes(k)), one = (from) => some(from)[0];
@@ -4371,6 +4514,15 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     page = "report";
     const hour = Number(list[0]);
     if (Number.isInteger(hour) && hour >= 0 && hour < 24) await keep({ hour }, false);
+  } else if (what === "zone") {
+    page = "report";
+    const typed = values.text === undefined ? list[0] || "" : text, auto = typed === "auto" || typed === "", next = auto ? "" : findZone(typed), { seen = "" } = parse(bot.rows.zone, {}) || {};
+    if (!auto && !next) throw trouble("I don't know this place. Type a big city in your time zone, like Paris, or a name like America/Chicago.");
+    bot.rows.zone = JSON.stringify({ own: next, seen: (auto && readZone(zone)) || seen });
+    await saveBot(db, "zone", bot.rows.zone);
+    setHome(bot.rows.zone);
+    bot.zone = ownZone;
+    if (bot.place.stats) later(() => pulse(db, secret, true));
   } else if (what === "tells") {
     page = "feed";
     if (list.length > 0) said = (await move({ tells: some(NEWS) })) || said;
@@ -4525,7 +4677,7 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   const nav = (id) => menu("go", "What do you want to change?", PAGES, [id]);
   const done = said && `${draw.face(said === "Saved." ? "ok" : "bell")} ${said}`;
   const show = (id, title, words, rows) => card("gear", title, [words, done], [...rows, nav(id)]);
-  const now = Math.floor(Date.now() / 1000), today = Math.floor(now / DAY);
+  const now = Math.floor(Date.now() / 1000), today = dayIn(bot.zone, now);
   const sample = (kind, more) => ({ kind, at: now - 120, user: "1", name: "StarryNoob", app: "Wave", phone: 1, game: "Blox Fruits", runs: kind === "new" ? 1 : 12, nyx: "K7QM-3XWD", job: "3f6c1b2e-8a4d-4c19-9b07-5d2e71c0a8f4", pass: JSON.stringify({ k: "trial", until: now + 3 * 3600, plan: "", at: "" }), n: 1, got: [], ...more, text: { key: "NYX-7KQ2M", given: "Linkvertise", wrong: "5", event: JSON.stringify(["Beat the boss", "in 3 minutes"]) }[kind] || "" });
   const [here, sub] = page.split(":");
   const samples = () => {
@@ -4560,8 +4712,8 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
   ]);
   // the list as it is now, or an example when nothing was counted yet
   const asUsed = async () => {
-    const seen = await lately(db), row = await db.prepare("SELECT SUM(runs) AS n FROM days WHERE day > ?").bind(today - 30).first(), real = ranked(seen, { count: "both", skip: [] }).length > 0;
-    return (real ? mostUsed(draw, look, seen, (row && row.n) || 0) + "\n-# The last 30 days." : mostUsed(draw, look, EXAMPLE, 120) + "\n-# An example, nothing was counted yet.").trim();
+    const seen = await lately(db), begun = (await daysOf(db, bot.zone, today - 29, today)).reduce((sum, d) => sum + d.runs, 0), real = ranked(seen, { count: "both", skip: [] }).length > 0;
+    return (real ? mostUsed(draw, look, seen, begun) + "\n-# The last 30 days." : mostUsed(draw, look, EXAMPLE, 120) + "\n-# An example, nothing was counted yet.").trim();
   };
   if (here === "used") {
     const own = look.used, shown = await countedNames(db, look), on = look.stats.includes("features");
@@ -4572,11 +4724,12 @@ async function settings({ db, request, bot, secret, me, chief, later, tell }, ke
     ]);
   }
   if (here === "report") {
-    const on = [bot.place.report && "daily", look.weekly && "weekly"].filter(Boolean), at = `<t:${today * DAY + look.hour * 3600}:t>`;
-    return show("report", "Reports", bot.place.stats ? `${on.length > 0 ? `**On:** ${on.join(" and ")}, around ${at} your time` : "No reports right now."}\nThe weekly one comes on Mondays. Days start at midnight UTC.` : "Pick a stats channel under **Channels and staff** first. Reports go there.", [
+    const on = [bot.place.report && "daily", look.weekly && "weekly"].filter(Boolean), at = `<t:${startOf(bot.zone, today) + look.hour * 3600}:t>`, saved = parse(bot.rows.zone, {}) || {}, mine = readZone(saved.own), known = Object.keys(ZONES).find((z) => readZone(z) === mine) || mine;
+    return show("report", "Reports", bot.place.stats ? `${on.length > 0 ? `**On:** ${on.join(" and ")}, around ${at} your time` : "No reports right now."}\nThe weekly one comes on Mondays. A new day starts at midnight in **${zoneName(bot.zone)}**, where it's ${clockNow(bot.zone, now)} right now. The Nyx app shows everybody their own days.` : "Pick a stats channel under **Channels and staff** first. Reports go there.", [
       menu("reports", "No reports", { daily: ["Daily report", "Yesterday, compared with the day before"], weekly: ["Weekly report", "Last week, compared with the week before"] }, on, 0, 2),
-      menu("hour", "When", Object.fromEntries(Array.from({ length: 24 }, (_, h) => ["h" + h, `Around ${String(h).padStart(2, "0")}:00 UTC`])), ["h" + look.hour]).map((m) => ({ ...m, options: m.options.map((o) => ({ ...o, value: o.value.slice(1) })) })),
-      [go("Preview", "search", "see:report", 1)],
+      menu("hour", "When", Object.fromEntries(Array.from({ length: 24 }, (_, h) => ["h" + h, `Around ${h % 12 || 12} ${h < 12 ? "AM" : "PM"} (${String(h).padStart(2, "0")}:00)`])), ["h" + look.hour]).map((m) => ({ ...m, options: m.options.map((o) => ({ ...o, value: o.value.slice(1) })) })),
+      menu("zone", "Time zone", { auto: ["Automatic", readZone(saved.seen) ? `Yours, from the Nyx app: ${zoneName(saved.seen)}` : "Yours, once you open the Nyx app"], ...(known && !Object.hasOwn(ZONES, known) ? { [known]: zoneName(known) } : {}), ...ZONES }, [known || "auto"]),
+      [go("Another time zone", "note", "form:zone"), go("Preview", "search", "see:report", 1)],
     ]);
   }
   if (here === "feed") {
@@ -5413,9 +5566,9 @@ async function shutOut(ctx, service = "all") {
   ] };
 }
 
-async function folkOf(ctx, find) {
+async function folkOf(ctx, find, zone = "") {
   const { db, bot } = ctx, typed = String(find || "").trim().replace(/^@/, ""), hwid = HWID.test(typed), wanted = typed.toLowerCase();
-  const back = await (await people(db, { do: "players", find: hwid ? (await nyxOf(db, typed)) || typed : typed })).json();
+  const back = await (await people(db, { do: "players", find: hwid ? (await nyxOf(db, typed)) || typed : typed, zone })).json();
   const { got, missing } = await gather(ctx, "people", (api) => api.people(), plugged(bot).filter((x) => x !== "nyx")), have = new Set(back.players.map((p) => (p.name || "").toLowerCase()));
   const extra = got.flatMap((g) => g.data.map((p) => ({ ...p, at: g.id }))).filter((p) => !have.has(p.name.toLowerCase()) && (wanted === "" || p.name.toLowerCase().includes(wanted) || p.user === wanted || (hwid && (p.devices || []).some((d) => d.toLowerCase() === wanted))));
   return { players: back.players, sums: back.sums, extra, total: back.total + extra.length, missing };
@@ -5684,7 +5837,8 @@ async function menuFor(db, ask, notes = true) {
   // scripts from before 2.54 don't say what they've shown, so they don't get any
   const menu = await menuNow(db), now = Math.floor(Date.now() / 1000), version = readVersion(ask.version), have = typeof ask.have === "string" ? ask.have.split(",") : null;
   const fresh_ = !notes || !have ? [] : menu.notes.filter((n) => noteOn(n, now) && !have.includes(n.id) && (!n.below || (!!version && older(version, n.below)))).slice(0, 5);
-  if (fresh_.length > 0) await quietly(() => db.prepare("INSERT INTO uses (day, what, n) SELECT ?1, 'n' || value, 1 FROM json_each(?2) WHERE true ON CONFLICT (day, what) DO UPDATE SET n = n + 1").bind(Math.floor(now / DAY), JSON.stringify(fresh_.map((n) => n.id))).run());
+  const day = fresh_.length > 0 ? dayIn(await homeZone(db), now) : 0;
+  if (fresh_.length > 0) await quietly(() => db.prepare("INSERT INTO uses (day, what, n) SELECT ?1, 'n' || value, 1 FROM json_each(?2) WHERE true ON CONFLICT (day, what) DO UPDATE SET n = n + 1").bind(day, JSON.stringify(fresh_.map((n) => n.id))).run());
   return {
     offs: Object.entries(menu.offs).filter(([, off]) => offNow(off, now, version)).map(([name, off]) => [name, off.why]),
     ...(fresh_.length > 0 ? { notes: fresh_.map(({ id, title, text, kind, how, show, pin, place, tint }) => ({ id, title, text, kind, how, show, pin, place, tint })) } : {}),
@@ -5823,7 +5977,7 @@ function noteForm(note, first = "", start = LOOK.game) {
 
 // ---- features that are switched off for everyone ----
 async function featureNames(db) {
-  const { results } = await db.prepare("SELECT substr(what, 2) AS name, SUM(n) AS n FROM uses WHERE day > ? AND substr(what, 1, 1) IN ('f', 'o') GROUP BY name ORDER BY n DESC LIMIT 600").bind(Math.floor(Date.now() / 1000 / DAY) - 60).all();
+  const { results } = await db.prepare("SELECT substr(what, 2) AS name, SUM(n) AS n FROM uses WHERE day > ? AND substr(what, 1, 1) IN ('f', 'o') GROUP BY name ORDER BY n DESC LIMIT 600").bind(dayIn(await homeZone(db), Math.floor(Date.now() / 1000)) - 60).all();
   const parts = new Map();
   for (const { name, n } of results) if (name.includes(": ")) parts.set(name.slice(0, name.indexOf(": ")), (parts.get(name.slice(0, name.indexOf(": "))) || 0) + n);
   return { all: results, parts: [...parts].map(([name, n]) => ({ name, n })) };
@@ -8791,7 +8945,7 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later, sh
   }
 
   if (name === "stats") {
-    const span = [1, 7, 30].find((n) => n === Number(values.time || more.key)) || 1, today = Math.floor(Date.now() / 1000 / DAY);
+    const span = [1, 7, 30].find((n) => n === Number(values.time || more.key)) || 1, today = dayIn(bot.zone, Math.floor(Date.now() / 1000));
     return board(db, draw, bot.look, today - span + 1, today, span === 1 ? "Stats for today" : `Stats for ${span} days`, "", await outside(db, request, bot, secret, draw));
   }
 
@@ -8825,7 +8979,7 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later, sh
 const CAN = ["make", "find", "list", "on", "off", "free", "more", "ban", "premium", "edit", "remove", "online", "bans", "people"];
 
 async function desk({ db, request, secret, later }, ask) {
-  const bot = await loadBot(db), ctx = { db, request, bot, secret }, linked = plugged(bot), what = String(ask.what), now = Math.floor(Date.now() / 1000), today = Math.floor(now / DAY);
+  const bot = await loadBot(db), ctx = { db, request, bot, secret }, linked = plugged(bot), what = String(ask.what), now = Math.floor(Date.now() / 1000), zone = readZone(ask.zone) || bot.zone, today = dayIn(zone, now);
   const words = (value, most = 200) => (typeof value === "string" ? value.trim().slice(0, most) : ""), ok = (more = {}) => answer({ ok: true, ...more });
   const at = (id = ask.service) => {
     if (!linked.includes(id)) throw trouble("This key service isn't connected anymore.");
@@ -8854,7 +9008,7 @@ async function desk({ db, request, secret, later }, ask) {
   }
 
   if (what === "home") {
-    const [ours, runs, here, { back, missing }] = await Promise.all([inAll(db, now), db.prepare("SELECT COALESCE(SUM(runs), 0) AS n, COALESCE(SUM(CASE WHEN day = ? THEN runs END), 0) AS today FROM days").bind(today).first(), online(db), sums(db, request, bot, secret)]);
+    const [ours, runs, here, { back, missing }] = await Promise.all([inAll(db, now, zone), Promise.all([startsEver(db), daysOf(db, zone, today, today)]).then(([n, [day]]) => ({ n, today: day ? day.runs : 0 })), online(db), sums(db, request, bot, secret)]);
     const { keys, folk, stops, tests } = ours, rest = Object.values(back), add = (k) => rest.reduce((sum, s) => sum + (s[k] || 0), 0), base = parse(bot.rows.base, null);
     const held = Object.values(await heldBans(db)).reduce((sum, m) => sum + Object.values(m).flat().length, 0);
     const services = await Promise.all(linked.map(async (id) => {
@@ -8876,12 +9030,12 @@ async function desk({ db, request, secret, later }, ask) {
   }
 
   if (what === "stats") {
-    const span = [7, 30, 90].includes(ask.days) ? ask.days : 7, from = today - span + 1, [days, folk, used] = await history(db, from, today), base = parse(bot.rows.base, null);
+    const span = [7, 30, 90].includes(ask.days) ? ask.days : 7, from = today - span + 1, [days, folk, used] = await history(db, from, today, zone), base = parse(bot.rows.base, null);
     const zero = Object.fromEntries(COUNTS.map((c) => [c, 0])), sum = (a, b) => days.filter((d) => d.day >= a && d.day <= b).reduce((all, d) => Object.fromEntries(COUNTS.map((c) => [c, c === "peak" ? Math.max(all[c], d[c]) : all[c] + d[c]])), zero);
     const ways = Object.fromEntries(["both", "hand", "on"].map((count) => [count, ranked(used, { count, skip: bot.look.used.skip }).slice(0, 10)]));
     const most = (kind) => used.filter((u) => u.what[0] === kind).slice(0, 10).map((u) => [u.what.slice(1), u.n]), { begun } = told(bot, drawing(bot), await quietly(async () => (await sums(db, request, bot, secret)).back, {}));
     return ok({
-      from, days: Array.from({ length: span }, (_, i) => ({ ...zero, ...(days.find((d) => d.day === from + i) || {}), day: from + i, others: begun[from + i] ?? null })), sum: { ...sum(from, today), folk: folk.reduce((n, r) => n + r.n, 0) }, before: sum(from - span, from - 1), counted: !!base,
+      zone, from, days: Array.from({ length: span }, (_, i) => ({ ...zero, ...(days.find((d) => d.day === from + i) || {}), day: from + i, others: begun[from + i] ?? null })), sum: { ...sum(from, today), folk: folk.reduce((n, r) => n + r.n, 0) }, before: sum(from - span, from - 1), counted: !!base,
       top: { features: ways[bot.look.used.count] || ways.both, ways, way: ways[bot.look.used.count] ? bot.look.used.count : "both", events: most("e"), executors: shares(folk, "app", 10), devices: shares(folk, "kind", 10), games: shares(folk, "game", 10) },
     });
   }
@@ -8927,7 +9081,7 @@ async function desk({ db, request, secret, later }, ask) {
 
   const forApp = (job) => (bot.look.jobs.includes("app") && job) || "";
   if (what === "players") {
-    const { players, extra, total, sums: count, missing } = await folkOf(ctx, words(ask.find, 200));
+    const { players, extra, total, sums: count, missing } = await folkOf(ctx, words(ask.find, 200), zone);
     return ok({ players: players.map((p) => ({ ...p, job: forApp(p.job), userOff: !!p.userOff, deviceOff: !!p.deviceOff })), others: extra.map((p) => ({ name: p.name, user: p.user, at: p.at, key: p.key, left: p.left })), total, count, missing: says(missing) });
   }
 
@@ -8981,7 +9135,7 @@ async function desk({ db, request, secret, later }, ask) {
     const key = words(ask.key, 80) || "go:home", from = ask.values && typeof ask.values === "object" ? ask.values : {}, values = {};
     for (const [k, v] of Object.entries(from)) if (k === "list" ? Array.isArray(v) && v.length <= 25 && v.every((x) => typeof x === "string") : typeof v === "string") values[k] = k === "list" ? v : v.slice(0, k === "text" ? 2500 : 500);
     if (key.startsWith("form:")) return ok({ form: settingsForm(bot, key.slice(5)).data });
-    const { components } = signed(await settings({ db, request, bot, secret, me: "", chief: true, later, tell }, key, values));
+    const { components } = signed(await settings({ db, request, bot, secret, me: "", chief: true, later, tell, zone }, key, values));
     return ok({ card: components, bot: bot.app.name, said: bot.said, page: bot.page, colors: Object.fromEntries(Object.entries(THEMES).map(([id, [, color]]) => [id, hex(color)])) });
   }
 
@@ -9435,7 +9589,7 @@ export default {
   async stash(db, { rows, app, token, place, pictures = [], hub = "" }, secret) {
     await prepare(db);
     for (const row of pictures) await db.prepare("INSERT OR IGNORE INTO pictures (name, type, data) VALUES (?, ?, ?)").bind(...row).run();
-    for (const [name, value] of rows) if (CARRY.includes(name) && typeof value === "string" && (app || ["look", "bans", "base", "build", "built", "tickets", "faces", "git", "gitseen", "errors", "club", "menu", "share", "renew"].includes(name))) await saveBot(db, name, value);
+    for (const [name, value] of rows) if (CARRY.includes(name) && typeof value === "string" && (app || ["look", "bans", "base", "build", "built", "tickets", "faces", "git", "gitseen", "errors", "club", "menu", "share", "renew", "zone"].includes(name))) await saveBot(db, name, value);
     if (hub) await saveBot(db, "gittoken", await seal(hub, secret));
     if (!app || !token) return;
     await saveBot(db, "app", app);

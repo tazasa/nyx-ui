@@ -68,11 +68,13 @@ export function unzip(all) {
 }
 
 let copies = 0;
+// days in the numbers begin at midnight where this computer is
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 async function copy(DB, password) {
   const { default: server } = await import(`../server.js?copy=${++copies}`);
   server.host({ problem: "", restart() {} });
   const env = { DB, ADMIN_PASSWORD: password, ICON_LIMIT: { limit: async () => ({ success: true }) } };
-  const send = async (ask, origin) => (await server.fetch(new Request((origin || "http://localhost") + "/admin", { method: "POST", body: JSON.stringify({ password, ...ask }) }), env, { waitUntil: (work) => void Promise.resolve(work).catch(() => {}) })).json();
+  const send = async (ask, origin) => (await server.fetch(new Request((origin || "http://localhost") + "/admin", { method: "POST", body: JSON.stringify({ password, zone: zone(), ...ask }) }), env, { waitUntil: (work) => void Promise.resolve(work).catch(() => {}) })).json();
   send.server = server;
   return send;
 }
@@ -83,7 +85,7 @@ async function far(address, ask, turns = 5, signal = null) {
     if (signal && signal.aborted) throw trouble("Nobody waits for this anymore.");
     try {
       const most = AbortSignal.timeout(20000);
-      back = await fetch(address + "/admin", { method: "POST", body: JSON.stringify(ask), redirect: "manual", signal: signal ? AbortSignal.any([most, signal]) : most });
+      back = await fetch(address + "/admin", { method: "POST", body: JSON.stringify({ zone: zone(), ...ask }), redirect: "manual", signal: signal ? AbortSignal.any([most, signal]) : most });
     } catch {
       throw trouble("Nothing answers at this address. Open it in your browser to see if it works.");
     }

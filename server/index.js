@@ -358,7 +358,7 @@ async function moveIn(next) {
         }
       }
       const bot = (where) => `(SELECT json_extract(value, '$.id') FROM ${where}.bot WHERE name = 'app')`;
-      if (columns("old", "bot").length > 0) db.exec(`INSERT INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('look', 'bans', 'base', 'tick', 'emojis', 'logo', 'shelf', 'about', 'release', 'build', 'built', 'tickets', 'faces', 'git', 'gitseen', 'errors', 'club', 'menu', 'share', 'renew') AND ${bot("old")} = ${bot("main")} ON CONFLICT (name) DO UPDATE SET value = CASE name WHEN 'look' THEN json_patch(excluded.value, value) ELSE value END`);
+      if (columns("old", "bot").length > 0) db.exec(`INSERT INTO main.bot (name, value) SELECT name, value FROM old.bot WHERE name IN ('look', 'bans', 'base', 'tick', 'emojis', 'logo', 'shelf', 'about', 'release', 'build', 'built', 'tickets', 'faces', 'git', 'gitseen', 'errors', 'club', 'menu', 'share', 'renew', 'zone') AND ${bot("old")} = ${bot("main")} ON CONFLICT (name) DO UPDATE SET value = CASE name WHEN 'look' THEN json_patch(excluded.value, value) ELSE value END`);
       if (sum > 0) console.log("Your new file is in place. The keys and players that were here before are still there.");
     } catch (problem) {
       console.error(problem);

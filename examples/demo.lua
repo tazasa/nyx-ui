@@ -59,12 +59,12 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.58.1",
+		Version = "2.59.0",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
+			"The numbers in the Nyx app and your bot follow your time zone",
 			"Announcements pop up over the game in your theme's colors",
-			"From 5 seconds to 5 minutes, and people can close them or not",
 			"Try it: Announce something, on the first page",
 			"Changes to a key reach people while they play, no restart",
 			"Errors never open a window on a player's screen anymore",

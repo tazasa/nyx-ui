@@ -4,7 +4,7 @@ import { glyph } from "./badge.js";
 import { cards } from "./cards.js";
 
 const HEADS = {
-  theme: "Color", style: "Card", title: "Titles", emojis: "Emojis", extras: "Extras", logos: "How they're shown", parts: "What it shows", top: "Lists", reports: "Which ones", hour: "When", quick: "Quick pick", tells: "What gets posted", every: "How often",
+  theme: "Color", style: "Card", title: "Titles", emojis: "Emojis", extras: "Extras", logos: "How they're shown", parts: "What it shows", top: "Lists", reports: "Which ones", hour: "When", zone: "Time zone", quick: "Quick pick", tells: "What gets posted", every: "How often",
   most: "How many lines", length: "How long", facts: "What they say about people", jobs: "Where the JobId shows", time: "Time", logs: "What gets written down", main: "Where keys go", write: "Messages",
   older: "What happens to old copies", bare: "Copies without a version", counts: "What counts", shape: "How it looks", value: "Numbers", names: "Names", many: "How many", skip: "Leave out", same: "An event with the same name", entry: "What each entry says", masked: "How keys look",
   "git:what": "What gets posted", "git:which": "Which commits", "git:show": "What it says", "git:channel": "Channel", "git:ping": "Who gets pinged", "git:role": "Which role", "git:extra": "Extras",

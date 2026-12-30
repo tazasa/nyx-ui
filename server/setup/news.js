@@ -1,6 +1,7 @@
 // What came with which version, and where it is in this app. The newest is first. Every update adds its lines here.
 // page: a page of the dashboard. spot: a page of Messages or Builder, part: one of Script, Announce or Players, light: the choices on it. code: a line for the script. for: what has to be there
 export const NEWS = [
+  { since: "2.59.0", id: "zone", icon: "clock", name: "Days start at your midnight", words: "The numbers here follow your time zone. For your bot, you can pick another one.", page: "talk", spot: "report", light: ["zone"], for: "bot" },
   { since: "2.58.0", id: "popup", icon: "gamepad-2", name: "Announcements that pop up in the game", words: "In your menu's colors, for 5 seconds to 5 minutes. People can close it, or you pin it.", page: "posts", part: "game", light: [".n-lanes", ".n-long"] },
   { since: "2.58.0", id: "apart", icon: "megaphone", name: "Discord and in-game are apart now", words: "/announce discord posts in a channel, /announce game pops up for everyone who's playing.", page: "posts", part: "news", light: [".n-lanes"], for: "bot" },
   { since: "2.58.0", id: "announcer", icon: "wand-2", name: "Your script can announce things too", words: "The same pop-up, from one line in your script.", code: 'Nyx:Announce({ Title = "Boss is up", Duration = 20 })', put: "your script", about: "Add Pinned = true and nobody can close it. Configure({ Announcements = { ... } }) sets the place, the colors and the time for all of them." },

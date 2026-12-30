@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { POSTS, canManage, chosen, plugOf, value } from "./services.js";
 
-const TABLES = ["keys", "blocks", "trials", "posts", "days", "devices", "players", "uses", "passes", "holders", "tickets", "club", "gifts", "entries", "errors", "hurt", "shared"], LONGEST = 80000;
+const TABLES = ["keys", "blocks", "trials", "posts", "days", "halves", "devices", "players", "uses", "passes", "holders", "tickets", "club", "gifts", "entries", "errors", "hurt", "shared"], LONGEST = 80000;
 const wrong = (back) => !!back && back.message === "Wrong password.";
 
 async function answers(far, address, passwords) {

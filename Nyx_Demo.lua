@@ -1,4 +1,4 @@
--- Nyx UI v2.58.1 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.59.0 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.58.1
+--[[ Nyx UI v2.59.0
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.58.1",
+	Version = "2.59.0",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -29979,12 +29979,12 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.58.1",
+		Version = "2.59.0",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
+			"The numbers in the Nyx app and your bot follow your time zone",
 			"Announcements pop up over the game in your theme's colors",
-			"From 5 seconds to 5 minutes, and people can close them or not",
 			"Try it: Announce something, on the first page",
 			"Changes to a key reach people while they play, no restart",
 			"Errors never open a window on a player's screen anymore",

@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.58.1. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.59.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -5131,7 +5131,7 @@ Connect as many as you like, and switch between them with the name at the top le
 
 | Page | What's on it |
 |---|---|
-| **Overview** | Who's online, players, starts, keys and blocks. A chart of the last 7, 30 or 90 days, also as a table. The most used features, executors and games. Each key service with its own numbers. |
+| **Overview** | Who's online, players, starts, keys and blocks. A chart of the last 7, 30 or 90 days, also as a table, with days in [your time zone](#time-zones). The most used features, executors and games. Each key service with its own numbers. |
 | **Keys** | Every key from every service, with a search and filters. Make new ones, add time or take it away, change the note, turn them off, free them from their device or delete them. |
 | **Players** | Who ran your script, who's playing and who has a free trial. Open one to see their keys, their [Nyx ID and their HWID](#nyx-id-or-hwid), and to block them. **Customers** are the people who [redeemed a key](#customers) in Discord. |
 | **Blocked** | Everyone who's blocked, on your server and at your key services. |
@@ -5412,7 +5412,7 @@ Open your server's address, type your password and open **Players**:
 | **Last run** | When they last started your script, with the first time below, in your own time zone. |
 | **Runs** | How often they started it. If the server turned keys down, it says how many. A high number can mean someone is guessing. |
 
-Above the table are your totals: people in the last 24 hours, in the last 7 days, how many of those are new, and in the last 30 days. Use **Find** to look up a name, user ID, device or key start. The same device next to many names is one person with many accounts.
+Above the table are your totals: people today, in the last 7 days, how many of those are new, and in the last 30 days. Use **Find** to look up a name, user ID, device or key start. The same device next to many names is one person with many accounts.
 
 **To block someone,** press **Block account** or **Block device** in their row, or type a name, user ID, [Nyx ID or HWID](#nyx-id-or-hwid) under **Block someone**. Blocking the device also stops their other accounts. Fill these in first:
 
@@ -5595,7 +5595,7 @@ You need [your own server](#making-your-server) from version 2.35 or newer. `Ana
 
 | Channel | What the bot posts there |
 |---|---|
-| **Stats** | One message that keeps itself up to date, about every 15 minutes. With **Post a daily report**, it also posts yesterday's numbers after midnight UTC, compared with the day before. You can have a weekly one too, and [change the time and what's shown](#changing-how-the-bot-looks). |
+| **Stats** | One message that keeps itself up to date, about every 15 minutes. With **Post a daily report**, it also posts yesterday's numbers after midnight in [your time zone](#time-zones), compared with the day before. You can have a weekly one too, and [change the time and what's shown](#changing-how-the-bot-looks). |
 | **Activity** | What happens, a few seconds later: starts, new players, keys, free trials, blocked people and [your own events](#your-own-events). [You pick what](#what-the-activity-channel-posts). |
 
 **If everyone can see the activity channel, the bot leaves out player names.** It checks that when you press **Save**, so press it again after you change who can see the channel.
@@ -5647,6 +5647,20 @@ It works with every [key service](#key-services), your own keys and [free trials
 | **Your events** | What you count with `Window:Track`. |
 | **Executors, devices, games** | What people use, in percent. |
 | **Trial or key** | How many people are on a free trial, have a key, or neither, in percent. |
+
+##### Time zones
+
+A day starts at midnight where you are, and you don't have to set anything:
+
+- **In [the Nyx app](#the-dashboard) and on your server's page,** everyone sees the days of their own time zone. If you're in New York and a friend helps you from Berlin, "today" is right for both of you.
+- **In Discord,** everybody sees the same message, so it needs one time zone. The bot uses the one of the first person who opens your server in the app or on its page. Change it in `/settings` under **Reports**: pick one, or press **Another time zone** and type a big city like `Lisbon`. **Automatic** goes back to yours.
+- **Changes to summer and winter time** are counted right, so one day a year has 23 hours and one has 25.
+
+What to know:
+
+- Until 2.59, a day was always one in UTC, and only its total was saved. Those days stay the way they were counted. On the day you update, today can have some of yesterday evening in it.
+- After about 41 days, days are put together for good, in the bot's time zone.
+- The most used features, your events, and the starts a key service counts always go by the bot's time zone.
 
 Players, starts, keys and trials are counted for everyone with the player log. Time, features, executors and games need `Analytics = true`.
 
@@ -5943,7 +5957,7 @@ Type `/settings`. Everything there is a menu or a button, it's saved right away,
 | **Look** | The color (eight themes or your own), cards with a color bar, without one, or no cards, the size of titles, animated, normal or no emojis, the line and the small gray hints at the bottom, and a line of your own. |
 | **Stats** | Which numbers, lists and charts are shown, how long the lists are, and the changes in %. |
 | **Most used** | [Which features count and how the list looks](#most-used): already on, by hand or both, numbers in front or behind, percent, bars, medals, sorted by section, and what to leave out. |
-| **Reports** | Daily, weekly, both or none, and at what time. The weekly one comes on Mondays. |
+| **Reports** | Daily, weekly, both or none, at what time, and in which [time zone](#time-zones). The weekly one comes on Mondays. |
 | **Keys** | [Which service the bot uses for keys](#which-service-the-bot-uses-for-keys): ask every time, or always the same one. Also what's already filled in when you make a key. |
 | **Panel** | Which numbers and buttons `/panel` has. |
 | **Discord announcements** | Which channel, ping and kind [one in Discord](#discord-announcements) starts with, and who can post them. |
@@ -7949,7 +7963,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.58.1"`. |
+| `Nyx.Version` | string | `"2.59.0"`. |
 
 ### Window
 
