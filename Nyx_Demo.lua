@@ -1,4 +1,4 @@
--- Nyx UI v2.58.0 DEMO: the library and the demo menu in one paste-and-run file.
+-- Nyx UI v2.58.1 DEMO: the library and the demo menu in one paste-and-run file.
 -- Do not put this file in a loadstring line. To use Nyx in your own script, load Nyx_Library.lua:
 -- local Nyx = loadstring(game:HttpGet("https://raw.githubusercontent.com/tazasa/nyx-ui/main/Nyx_Library.lua"))()
 
@@ -129,7 +129,7 @@ Boot.status("starting...")
 Boot.out("[Nyx] script started")
 
 local NYX_SOURCE = [=====[
---[[ Nyx UI v2.58.0
+--[[ Nyx UI v2.58.1
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -162,7 +162,7 @@ do
 end
 
 local Library = {
-	Version = "2.58.0",
+	Version = "2.58.1",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -199,7 +199,7 @@ do
 		table.insert(Library.Errors, { Where = where, Error = msg, Time = os.clock(), Away = Library._aways[msg] == true })
 		if away then return end
 		local text = "[Nyx " .. Library.Version .. "] error in " .. tostring(where) .. "\n" .. msg .. "\n\n"
-		if cprint and not soft and not Library._aways[msg] then
+		if cprint and settings and settings.ErrorWindow and not soft and not Library._aways[msg] then
 			if not opened then
 				opened = true
 				if ccreate then pcall(ccreate) end
@@ -465,6 +465,7 @@ local Settings = {
 	TextScale = 1,
 	TextColors = {},
 	ServerErrors = false,
+	ErrorWindow = false,
 	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
 	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20, Look = "Classic", Timer = "Auto" },
 	Announcements = { Duration = 15, Place = "Top", Color = "Theme", Pinned = false, Size = 1, Max = 2, Timer = true, Shrink = 20, Sound = false },
@@ -9318,7 +9319,8 @@ function Extra.Within(seconds, fn, ...)
 	end)
 	local from = os.clock()
 	while not done and os.clock() - from < seconds do task.wait() end
-	if not done then error("no answer after " .. seconds .. " seconds", 0) end
+	if not done then error(Extra.Away("no answer after " .. seconds .. " seconds"), 0) end
+	if not ok and tostring(back):find("HttpError", 1, true) then Extra.Away(back) end
 	if not ok then error(back, 0) end
 	return back
 end
@@ -16102,6 +16104,7 @@ function Library:Configure(c)
 	end
 	local into = Extra.Wish or Settings
 	if c.ServerErrors ~= nil then Settings.ServerErrors = c.ServerErrors == true end
+	if c.ErrorWindow ~= nil then Settings.ErrorWindow = c.ErrorWindow == true end
 	if c.FollowRoblox ~= nil then Extra.EaseUse(c.FollowRoblox) end
 	if c.ReduceMotion ~= nil then
 		Extra.Ease.Want = c.ReduceMotion == true
@@ -29976,7 +29979,7 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.58",
+		Version = "2.58.1",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
@@ -29984,6 +29987,7 @@ local Window = Nyx:CreateWindow({
 			"From 5 seconds to 5 minutes, and people can close them or not",
 			"Try it: Announce something, on the first page",
 			"Changes to a key reach people while they play, no restart",
+			"Errors never open a window on a player's screen anymore",
 		},
 	},
 })

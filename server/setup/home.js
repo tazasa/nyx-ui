@@ -54,7 +54,7 @@ const written = (text) => text.split("\n").map((l) => {
   return h("div" + (head ? ".n-head" + head[1].length : dot ? ".n-dot" : small ? ".n-small" : said ? ".n-quote" : ""), {}, ...lines((head && head[2]) || (dot || small || said || [])[1] || l), l === "" && h("br"));
 });
 
-export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, renew, ahead }) {
+export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, renew, ahead, ran }) {
   let all = { list: [], last: "", past: [] }, now = null, info = null, wrong = null, tab = "start", timer = 0, asked = 0, on = false, adding = false;
   const keys = { service: "all", kind: "all", find: "", from: 0, lists: null }, folk = { show: "all", find: "" }, stats = { days: 30, field: "people", table: false, way: "", back: null };
   let draft = null, fetched = 0, room0 = "", part0 = "err", posts0 = "";
@@ -174,6 +174,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     last = Date.now();
     if (back.ok) [info, wrong] = [back, null];
     else if (!quiet || !info) [info, wrong] = [null, back];
+    if (back.ok && now.address && back.version === past.version) ran(now.address);
     status(!back.ok);
     if (back.ok && (!seen || mine0 || !quiet)) [seen, mine0] = [numbers(back), false];
     else if (back.ok && late0) seen = { ...seen, ...mineOf(late0) };
@@ -574,12 +575,22 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       if (home1.version === was && !(["undone", "stopped"].includes(last.state) && last.at !== before)) continue;
       going = null;
       [info, wrong] = [home1, null];
+      if (home1.version === past.version) ran(now.address);
       toast(home1.version === was ? `The new version ${last.why || "didn't start there"}, so version ${was} is back. Nothing is lost.` : `Your server runs version ${home1.version} now`);
       draw();
       return next();
     }
     going = null;
     refresh();
+  }
+  // somebody pressed Update outside the dashboard, and this server can do it without a file
+  async function straight(id, back) {
+    for (const end = Date.now() + 25000; now && now.id === id && !info && !wrong && Date.now() < end;) await new Promise((r) => setTimeout(r, 60));
+    if (!now || now.id !== id || !info) return;
+    info.renew = { ...info.renew, ...back };
+    if (back.fresh && !back.node && !back.bad && !back.why) return direct(h("button"));
+    if (back.fresh || back.why || older(back.here, past.version)) return renewal();
+    toast(`Your server runs the newest version already, ${back.here}`);
   }
   const waiting = () => h("div.item.carry.n-door.waits", { role: "status" }, h("i.n-wait2"), h("div", {}, h("b", {}, `Updating to version ${going.to}`), h("small", {}, `${going.says}. This takes about a minute, and you can leave this open.`)));
   // everything about updates of one server: which version it has, and if it gets new ones by itself
@@ -594,13 +605,13 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       auto.checked = back.auto === true;
       info.renew = { ...info.renew, ...back };
       box.replaceChildren(...[facts(fact("It runs", back.here), fact("Newest", back.newest), last && fact("Last update", { done: `From ${last.from}, ${ago(last.at)}`, new: `From ${last.from}, ${ago(last.at)}`, undone: `To ${last.to}, ${ago(last.at)}. It ${last.why || "didn't start there"}, so ${last.from} is back`, stopped: `To ${last.to}, ${ago(last.at)}. It ${last.why || "didn't get in place"}` }[last.state])),
-        !back.can ? h("p", {}, now.where === "cloudflare" ? "On Cloudflare a server can't change itself, so this takes three steps." : "Your server can't update itself on this host, so you get a file for it.") : back.why ? h("p", {}, back.why) : back.node ? h("p", {}, `The new version needs Node ${back.node}. Pick a newer one in your host's panel first.`) : null,
+        !back.can ? h("p", {}, now.where === "cloudflare" ? "On Cloudflare a server can't change itself, so this takes three steps." : "Your server can't update itself on this host, so you get a file for it.") : back.why ? h("p", {}, back.why) : !back.fresh && older(back.here, past.version) ? h("p", {}, `Version ${past.version} just came out. It takes GitHub a few minutes until your server can get it, so try again then.`) : back.node ? h("p", {}, `The new version needs Node ${back.node}. Pick a newer one in your host's panel first.`) : null,
         back.can && h("label.tick", {}, auto, "Get new versions without asking"), back.can && h("p.say", {}, "It looks every few hours. If a new version doesn't start there, the old one comes back by itself."),
-        h("div.row", {}, back.can && back.fresh && !back.node ? now1 : !back.can && older(back.here, past.version) && updates(), back.can && back.fresh && h("button.go.small.calm", { type: "button", onclick: () => { side.close(); renew("", false, home0()); } }, "Make a file instead"))].filter(Boolean));
+        h("div.row", {}, back.can && back.fresh && !back.node ? now1 : !back.can && older(back.here, past.version) && updates(), back.can && (back.fresh || older(back.here, past.version)) && h("button.go.small.calm", { type: "button", onclick: () => { side.close(); renew("", false, home0(), true); } }, "Make a file instead"))].filter(Boolean));
     };
     fill();
   }
-  const updates = () => (info && info.renew && info.renew.can ? h("span.row.n-flat", {}, h("button.go.small", { type: "button", onclick: (e) => direct(e.currentTarget) }, "Update now"), h("button.go.small.calm", { type: "button", title: "A file to put on your host yourself", onclick: () => renew("", false, home0()) }, "Make a file")) : h("span.row.n-flat", {}, now.where === "cloudflare" ? h("button.go.small", { type: "button", onclick: () => renew("", true, home0()) }, "Update") : now.where ? h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "Update") : [h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "It's on a bot host"), h("button.go.small.calm", { type: "button", onclick: () => renew("", true, home0()) }, "It's on Cloudflare")]));
+  const updates = () => (info && info.renew && info.renew.can ? h("span.row.n-flat", {}, h("button.go.small", { type: "button", onclick: (e) => direct(e.currentTarget) }, "Update now"), h("button.go.small.calm", { type: "button", title: "A file to put on your host yourself", onclick: () => renew("", false, home0(), true) }, "Make a file")) : h("span.row.n-flat", {}, now.where === "cloudflare" ? h("button.go.small", { type: "button", onclick: () => renew("", true, home0()) }, "Update") : now.where ? h("button.go.small", { type: "button", onclick: () => renew("", false, home0(), true) }, "Update") : [h("button.go.small", { type: "button", onclick: () => renew("", false, home0(), true) }, "It's on a bot host"), h("button.go.small.calm", { type: "button", onclick: () => renew("", true, home0()) }, "It's on Cloudflare")]));
   // the app got a new version in between: the file somebody asked for is still to be made
   let owed = "";
   // an update never changes the password: the server started without its settings.json, or somebody changed it
@@ -987,6 +998,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       else { wear(now.theme || "Ember"); draw(1); refresh(true); }
     },
     owe(id) { owed = id; },
+    straight,
     hide() { on = false; clearTimeout(timer); news(); if (side.open) side.close(); },
   };
 }

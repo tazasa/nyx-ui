@@ -59,7 +59,7 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.58",
+		Version = "2.58.1",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
@@ -67,6 +67,7 @@ local Window = Nyx:CreateWindow({
 			"From 5 seconds to 5 minutes, and people can close them or not",
 			"Try it: Announce something, on the first page",
 			"Changes to a key reach people while they play, no restart",
+			"Errors never open a window on a player's screen anymore",
 		},
 	},
 })

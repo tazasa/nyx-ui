@@ -511,6 +511,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
         if (ask.do === "save") return say(200, { ok: kept.save(String(ask.id), s) });
         if (ask.do === "touch") return say(200, { ok: kept.touched(String(ask.id), s) });
         if (ask.do === "drop") kept.drop(String(ask.id));
+        if (ask.do === "ran") kept.ran(String(ask.address || ""));
         if (ask.do === "clear") kept.clear();
         if (ask.do === "keep") kept.keep(ask.on === true);
         if (ask.do === "code") return say(200, { ok: true, code: readFileSync(join(folder, "server.js"), "utf8") });

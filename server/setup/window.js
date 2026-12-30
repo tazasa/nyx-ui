@@ -680,7 +680,7 @@ async function upgrade(act, from = { result, step, place }) {
   // on the page of an update that's ready, that update is made again. Anywhere else it's only forgotten
   if (!act && from.result?.renewed) {
     const { rebuilt, id, cloud, about: at, was } = from.result;
-    if (from.place !== "home") act = { do: rebuilt ? "rebuild" : "renew", id, cloud: !!cloud, from: at };
+    if (from.place !== "home") act = { do: rebuilt ? "rebuild" : "renew", id, cloud: !!cloud, from: at, file: true };
     from = { result: was[0], step: was[1], place: act ? was[2] : "home" };
   }
   const at = $("#moving"), bar = h("b"), stop = new AbortController();
@@ -737,7 +737,7 @@ async function resume({ state, entry: id, step: at, place: where, desk, tab, res
     draw(true, 1);
   }
   if (act?.do === "finish") finish();
-  else if (act?.do === "renew") renew(act.id, act.cloud, act.from);
+  else if (act?.do === "renew") renew(act.id, act.cloud, act.from, act.file);
   else if (act?.do === "rebuild") rebuild(act.id);
   else if (where !== "home" && !result && step === "fill" && S.use.bot && !tokenWrong(S)) { delete S.checked.bot; check("bot"); }
 }
@@ -777,20 +777,43 @@ async function finish() {
   $("#page").append(h("div.row", {}, h("button.go", { type: "button", onclick: finish }, "Try again"), h("button.go.calm", { type: "button", onclick: () => to("done") }, "Go back")));
   rail();
 }
-async function renew(id, cloud, from) {
+// a server on a host gets new versions itself. It only needs a file when it's too old for that, can't change its own files or doesn't answer
+async function alone({ id = "", past: from = "", address = "", password = "" }) {
+  if (!id && (from || (address && password))) {
+    const added = await post("/desk", from ? { do: "from", id: from } : { do: "add", address, password });
+    if (added.ok) { board.take(added); ({ id } = added); }
+  }
+  if (!id) return { why: "" };
+  const back = await post("/desk", { do: "ask", id, body: { do: "desk", what: "renew" } });
+  return back.ok && back.can ? { id, back } : { why: back.ok ? "host" : back.old ? "old" : "" };
+}
+async function renew(id, cloud, from, file = false) {
   if (id && (entry !== id || !result)) await reopen(id);
   if (id && entry !== id) return;
   $("#past").close();
   const one = id && past?.list.find((x) => x.id === id), plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
   const about = from || (one ? { id: board.list.find((x) => x.address && plain(x.address) === plain(one.address))?.id || "", past: one.address ? id : "", version: one.before || one.version } : {});
-  const was = [result, step, place], waits = { ok: true, renewed: true, making: true, was };
+  const was = [result, step, place], waits = { ok: true, renewed: true, making: true, asks: !file, was };
+  let why = from && older(from.version || server.version, "2.54.0") ? "old" : "";
   if (!cloud) {
     result = waits;
     step = "done";
     goto("setup");
     draw(true, 1);
   }
-  if (await ahead({ do: "renew", id, cloud, from: about }, { result: was[0], step: was[1], place: was[2] })) return;
+  if (!cloud && !file) {
+    const own = await alone(about);
+    if (result !== waits) return;
+    if (own.id) {
+      [result, step] = was;
+      goto("home", own.id);
+      return board.straight(own.id, own.back);
+    }
+    why = own.why || why;
+    waits.asks = false;
+    draw();
+  }
+  if (await ahead({ do: "renew", id, cloud, from: about, file: !cloud }, { result: was[0], step: was[1], place: was[2] })) return;
   if (!cloud && result !== waits) return;
   const back = await post("/past", { do: "renew", id: cloud ? "" : id, from: about.past || "", desk: about.id || "", address: about.address || "", password: about.password || "", file: !cloud });
   if (!cloud && result !== waits) return;
@@ -805,7 +828,7 @@ async function renew(id, cloud, from) {
   past = { ...past, on: back.on, list: back.list };
   counted();
   if (was[0]) was[0].stale = cloud && was[0].stale;
-  result = { ok: true, file: back.file, box: back.box, renewed: true, cloud, id, about, was, late: behind() };
+  result = { ok: true, file: back.file, box: back.box, renewed: true, cloud, id, about, was, why, late: behind() };
   step = "done";
   goto("setup");
   draw(true, 1);
@@ -849,13 +872,13 @@ function missing(box) {
     if (!back.ok) return toast(back.message);
     [result, step] = was;
     if (rebuilt) rebuild(id);
-    else renew(id, false, about);
+    else renew(id, false, about, true);
   } }, "Put it in");
   return h("div.lost", {}, h("p.say", {}, h("b", {}, "The bot's token isn't in it. "), why, " A server that has your bot keeps it. On an empty one the bot can't start without it. You find it on Discord's page for your bot."), h("div.field", {}, input), add);
 }
 // what's in the update besides the program, and what isn't
 function boxed(box) {
-  const redo = (text) => h("button.go.small.calm", { type: "button", onclick: () => { const { id, about, was } = result; [result, step] = was; renew(id, false, about); } }, text);
+  const redo = (text) => h("button.go.small.calm", { type: "button", onclick: () => { const { id, about, was } = result; [result, step] = was; renew(id, false, about, true); } }, text);
   if (!box) return h("div.item.taken", {}, glyph("shield-alert", 20), h("div", {}, h("b", {}, "There's no backup in this file"), h("small", {}, "This app doesn't know your server yet. The update still works, just don't delete anything on your host. To get a backup with it, connect your server first and press Update there.")), h("button.go.small", { type: "button", onclick: () => goto("home") }, "Connect it"));
   const { has, lacks } = box, many = (n, one, more) => n > 0 && `${n.toLocaleString("en-US")} ${n === 1 ? one : more}`, names = { keys: "some keys", blocks: "some blocked people", trials: "some free trials", posts: "some announcements", days: "some statistics", devices: "some devices", players: "some players", uses: "some statistics", passes: "some open ad links", holders: "who uses some of the keys", tickets: "some tickets", club: "some customers", gifts: "some giveaways", entries: "who joined some giveaways", errors: "some errors", hurt: "some errors", shared: "some shared configs", pictures: "some pictures for your Discord server", look: "how your messages look" };
   const inside = ["Password and settings", has.bot && `The bot ${has.bot}`, many(has.keys, "key", "keys"), many(has.players, "player", "players"), many(has.blocks, "blocked person", "blocked people")].filter(Boolean), gone = [...new Set(lacks.filter((x) => x !== "bot").map((x) => names[x] || x))], paste = lacks.includes("bot") && missing(box);
@@ -868,6 +891,7 @@ function boxed(box) {
     gone.length > 0 && h("p.say", {}, h("b", {}, "Not in the backup: "), gone.join(", "), ". That only matters if the data folder on your host gets lost."), paste);
 }
 function renewed() {
+  if (result.asks) return [title("Updating your server"), lead("Looking if it can get the new version by itself, so you don't need a file."), h("div.item.n-door.waits", { role: "status" }, h("i.n-wait2"), h("div", {}, h("b", {}, "Asking your server"), h("small", {}, "This only takes a moment.")))];
   if (result.making) return [title(result.rebuilt ? "Rebuilding your file" : "Making your update"), lead(result.rebuilt ? "Putting everything you typed in into a new file, with the newest version." : "Saving a backup of your settings, keys, players and bot first, so nothing can get lost."), h("div.item.n-door.waits", { role: "status" }, h("i.n-wait2"), h("div", {}, h("b", {}, "Asking your server"), h("small", {}, "With many players this takes up to a minute.")))];
   const name = result.file.split(/[\\/]/).pop(), folder = result.file.split(/[\\/]/).slice(-2, -1)[0], leave = h("button.go.calm.small", { type: "button", onclick: () => { const [was, at, from] = result.was; [result, step] = [was, at]; draw(true, -1); if (from === "home") goto("home"); } }, "Done");
   const list = newsOf(result.about.version || server.version, server.version), more = [backAgain(), list.length > 0 && h("section.box", {}, h("header", {}, mark("live"), h("h3", {}, "What you get")), h("ul.gets", {}, list.map((x) => h("li", {}, glyph(x.icon, 17), h("span", {}, h("b", {}, x.name), h("small", {}, x.words))))), h("p.say", {}, "Once it runs, this app takes you to each one, so you can pick what you want."))];
@@ -881,6 +905,7 @@ function renewed() {
     h("li", {}, h("button.link", { type: "button", onclick: async (e) => { const at = e.currentTarget, back = await post("/past", { do: "code" }); if (!back.ok) return toast(back.message); await copy(at, back.code); if (result.id) { past = { ...past, ...await post("/past", { do: "renew", id: result.id }) }; if (result.was[0]) result.was[0].stale = false; counted(); } } }, "Copy the new server.js"), "."),
     h("li", {}, "Open your Worker on Cloudflare and press ", h("b", {}, "Edit code"), ". Made it with the button? Then open ", h("b", {}, "server.js"), " in the copy on your GitHub."), h("li", {}, "Replace everything in ", h("b", {}, "server.js"), " with what you copied, and press ", h("b", {}, "Deploy"), " or ", h("b", {}, "Commit"), ".")), stays), more, h("div.row", {}, leave)];
   return [title("Your update is ready"), lead(`Version ${server.version}. The same bot and server you have, with everything new in it.`), late,
+    result.why && h("div.item.carry", {}, glyph("refresh-cw", 20), h("div", {}, h("b", {}, result.why === "old" ? "This is the last file you need" : "This one needs a file"), h("small", {}, result.why === "old" ? "Your server is too old to update itself. Once this version runs, you only press Update." : "Your server can't change its own files on this host."))),
     h("div.file", {}, h("span.zip", {}, "ZIP"), h("div", {}, h("b", {}, name), h("small", {}, folder ? `In your ${folder} folder` : "")), h("button.go.small", { type: "button", onclick: () => post("/show") }, pic("folder"), "Show the file")),
     h("section.box", {}, h("header", {}, mark("host"), h("h3", {}, "Put it on your host"), link("Help", "host")), h("ol.steps", {}, h("li", {}, "Stop the bot on your host."), h("li", {}, "Upload ", h("b", {}, name), " to the folder where the bot is, unpack it there and let it replace the old files. Don't delete anything."), h("li", {}, "Start it again.")), stays), boxed(result.box), more, h("div.row", {}, leave)];
 }
@@ -921,6 +946,14 @@ function backAgain() {
   }
   setTimeout(() => { if (e.isConnected && id) ask1(false); }, 1500);
   return e;
+}
+// a server that got the new version by itself isn't out of date in the history anymore
+async function ran(address) {
+  const plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
+  if (!past?.list.some((x) => x.stale && plain(x.address) === plain(address))) return;
+  past = { ...past, ...await post("/past", { do: "ran", address }) };
+  if (result?.when && past.list.some((x) => x.id === entry && !x.stale)) result.stale = false;
+  counted();
 }
 const counted = () => { const n = past ? past.list.filter((x) => x.stale).length : 0, e = $("#before i"); e.hidden = !n; e.textContent = n; $("#before").title = n ? `${n} ${n === 1 ? "server has" : "servers have"} an update` : ""; };
 function located() {
@@ -1123,7 +1156,7 @@ function draw(fresh, way = 0) {
 }
 
 const server = { get version() { return $("#version").textContent.replace("Version ", ""); }, carry: carryOn };
-const board = home({ speed: () => pace, post, toast, wear, calm, copy, renew, ahead, past: server, sure: (...words) => ask(...words), setup: () => goto("setup") });
+const board = home({ speed: () => pace, post, toast, wear, calm, copy, renew, ahead, past: server, ran, sure: (...words) => ask(...words), setup: () => goto("setup") });
 $("#app").append(board.el);
 $("nav").append(board.tabs);
 

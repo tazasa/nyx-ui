@@ -62,6 +62,11 @@ export function history(at, now) {
       const one = read(id);
       return !!one && this.save(id, one.state, { ...one, ...now, before: one.before || one.version });
     },
+    // the server at this address has the newest version now
+    ran(address) {
+      const plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
+      for (const x of list()) if (x.stale && x.address && plain(x.address) === plain(address)) this.renewed(x.id);
+    },
     touched(id, { name, theme, lang, address }) {
       const one = read(id);
       return !!one && this.save(id, { ...one.state, name, theme, lang: lang || "", address }, one);

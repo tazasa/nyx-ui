@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.58.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.58.1. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -5090,7 +5090,7 @@ local Icons = Nyx:AddUserIcons({
 
 **To update a server [on another host](#on-another-host),** press **Update now** in [the Nyx app](#the-nyx-app). From version 2.54 on your server [gets the new version by itself](#updates-with-one-click).
 
-**With an older server, or if yours can't do that,** you get a file. Open **History** in [the Nyx app](#the-nyx-app) and press **Update**, or **Get the update file** if your server isn't in the list. You get a file like `update-this-2.44.1.zip`. The number is the version inside. Stop your server, unpack the file over the old ones and start it again. **Don't delete anything there first.** Your keys, players and settings stay, because the update never replaces `settings.json` or `data`.
+**With an older server, or if yours can't do that,** you get a file. Press the same **Update** button in [the Nyx app](#the-nyx-app). It asks your server first, and only makes a file when there's no other way. It also says why. If your server isn't in the **History** list, press **Get the update file** there. The file is called something like `update-this-2.44.1.zip`. The number is the version inside. Stop your server, unpack the file over the old ones and start it again. **Don't delete anything there first.** Your keys, players and settings stay, because the update never replaces `settings.json` or `data`.
 
 **Every update has a backup in it.** While the app makes the file, it asks your server for everything and puts it in the folder `backup`: your password and settings, keys, every player with everything on their page, bans, trials, all statistics, announcements, and the bot with its key services and message settings. The update page lists what's inside. When your server starts, it takes what's missing on your host from there, for example when `settings.json` or `data` got deleted. If everything is there, the backup isn't used. Then it deletes the backup.
 
@@ -5244,7 +5244,7 @@ The app only runs on your computer. Your tokens go to the services they belong t
 **History** at the top has everything you made or started, so nothing gets lost when you close the app.
 
 - **Open one** to see its script, password and file again, or to change something and make it again. One you didn't finish goes on where you stopped.
-- **Out of date** means there's a newer version of the server it uses. The app doesn't offer you its old file anymore, only two ways to a new one: **Update** for a server that's running, and **Rebuild the file** for a new host. **Update** makes the update file, with everything new and a backup that's only used when something is missing, so a server that's running keeps its keys and settings. On Cloudflare it copies the new code for you and says where it goes. The mark goes away when you get the update.
+- **Out of date** means there's a newer version of the server it uses. The app doesn't offer you its old file anymore, only two ways to a new one: **Update** for a server that's running, and **Rebuild the file** for a new host. **Update** lets your server [get the new version by itself](#updates-with-one-click), without a file. If it can't do that, it makes the update file, with everything new and a backup that's only used when something is missing, so a server that's running keeps its keys and settings. On Cloudflare it copies the new code for you and says where it goes. The mark goes away when you get the update.
 - **Sorted by version.** Each entry is under the version it was made with, and the version is in the name of every file: `upload-this-2.44.1.zip`, `update-this-2.44.1.zip`, `settings-back-2.44.1.zip`. The dashboard shows the version your server runs next to its name, and the server's console says it when it starts.
 - **Rebuild** makes the whole file again, from everything you typed in, with the newest version. Use it when the file is gone, when you move to another host, or when you want to start fresh. If your server answers, its keys, players and statistics are in the file too. On a host that's in use, keys, players and bans stay, and the bot, its channels and its key services change to what you typed in here.
 - **Scripts are never out of date.** They load the newest Nyx by themselves.
@@ -5308,7 +5308,7 @@ Only the host itself can't be fixed from inside. If it's off, your server is off
 
 From version 2.54 on, your server can get new versions by itself. There's no file to unpack anymore:
 
-- **In [the Nyx app](#the-dashboard):** press **Update now** when it says there's an update, or open **Updates** in the menu under your server's name.
+- **In [the Nyx app](#the-dashboard):** press **Update now** when it says there's an update, or open **Updates** in the menu under your server's name. **Update** in the **History** does the same.
 - **In Discord:** `/settings`, **Updates**.
 - **On your server's own page:** under **Backup**.
 
@@ -6948,7 +6948,8 @@ Nyx:Configure({
 | `AnimationSpeed` | number | `1` | `2` is twice as fast, `0.5` half speed. Kept between `0.1` and `10`. | at once |
 | `ReduceMotion` | boolean | `false` | `true`: movement finishes almost at once and the background stops drifting. Fades still play. | at once |
 | `FollowRoblox` | boolean or table | `true` | Whether Nyx follows [Roblox's accessibility settings](#roblox-accessibility-settings). | at once |
-| `ServerErrors` | boolean | `false` | `true` also reports it when a server can't be reached, for testing. Otherwise players never see that. See [Errors and debugging](#errors-and-debugging). | at once |
+| `ServerErrors` | boolean | `false` | `true` also reports it when a server can't be reached, for testing. Otherwise it's only in `Nyx.Errors`. See [Errors and debugging](#errors-and-debugging). | at once |
+| `ErrorWindow` | boolean | `false` | `true` also prints errors to the executor's own console window, for testing. Players would see that window, so take it out before you share your script. | at once |
 | `ConfigServer` | string or `false` | the one in `PlayerLog` or your keys | Where short codes for [shared configs](#sharing-configs) are kept. `false` always makes long codes. | at once |
 | `Quality` | string | `"Auto"` | `"Auto"`, `"High"` or `"Low"`. See [Phones and tablets](#phones-and-tablets). | on things made after |
 | `Effects` | table or `false` | all on | Turn decorations on and off. See [Effects](#effects). | at once |
@@ -7598,11 +7599,13 @@ Performance = {
 ## Errors and debugging
 
 - **Nothing in Nyx stops your script.** A bad call is reported and skipped, and the rest of the menu still builds. A failed call returns a stand-in object whose methods do nothing, so the next line doesn't error either.
-- **Where errors go:** the executor console (`rconsoleprint`, when the executor has it) and `warn`, which most executors show in their own console tab. Each error is printed once, with its line number in `Nyx_Library.lua`.
-- **When a server is away,** players see nothing: no console window, no message. That goes for your own server, for example while it restarts, and for GitHub, Discord and key services. Icons, player log and key checks go on by themselves when it's back. It's still in `Nyx.Errors`, with `Away = true`. To see it while you test, use `Nyx:Configure({ ServerErrors = true })`.
-- **A server that answers something wrong,** for example because the address isn't right, is only written with `warn`. It never opens a console window.
+- **Errors never pop up.** Nyx opens no window and shows no message for them, no matter what goes wrong, so nobody gets interrupted while they play.
+- **Where errors go:** `warn`, which shows up in Roblox's own console (F9) and in most executors' console tab. Each error is written once, with its line number in `Nyx_Library.lua`. All of them are in `Nyx.Errors` too, and with your own server you can [get them from every player](#error-reports).
+- **To have them in the executor's own console window while you test,** use `Nyx:Configure({ ErrorWindow = true })`. Take the line out before you share your script. It needs an executor with `rconsoleprint`.
+- **When a server is away or takes too long,** it isn't even written there. That goes for your own server, for example while it restarts, and for GitHub, Discord and key services. Icons, player log and key checks go on by themselves when it's back. It's still in `Nyx.Errors`, with `Away = true`. To see it while you test, use `Nyx:Configure({ ServerErrors = true })`.
+- **A server that answers something wrong,** for example because the address isn't right, is written with `warn`, but it isn't in your error reports.
 - **Errors inside your callbacks** are caught the same way and name the element they came from.
-- If something fails while the menu is being built, a red **NYX** pill appears at the top of the screen with the reason. Tap it to close it.
+- `Nyx_Demo.lua` shows a small **NYX** pill at the top while it starts, and it turns red if something fails. Only the demo does that, not your script.
 - `Nyx.Report(where, message)` prints your own message the same way.
 - **`Nyx:Try(name, fn)` and `Nyx:Wrap(name, fn)`** catch errors in the rest of your script, and `Nyx:ReportError(name, err)` reports one yourself. With your own server you [see all of them](#error-reports), from every player.
 - `Nyx.MountedIn` says where the UI was put: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. If the executor's hidden container isn't actually drawn, Nyx notices and moves.
@@ -7946,7 +7949,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.58.0"`. |
+| `Nyx.Version` | string | `"2.58.1"`. |
 
 ### Window
 

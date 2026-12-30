@@ -1,4 +1,4 @@
---[[ Nyx UI v2.58.0
+--[[ Nyx UI v2.58.1
 	icons: Lucide (lucide.dev, ISC licence), from the Fluent UI library's roblox uploads (MIT) ]]
 
 local Players          = game:GetService("Players")
@@ -31,7 +31,7 @@ do
 end
 
 local Library = {
-	Version = "2.58.0",
+	Version = "2.58.1",
 	Flags   = {},
 	Options = {},
 	Windows = {},
@@ -68,7 +68,7 @@ do
 		table.insert(Library.Errors, { Where = where, Error = msg, Time = os.clock(), Away = Library._aways[msg] == true })
 		if away then return end
 		local text = "[Nyx " .. Library.Version .. "] error in " .. tostring(where) .. "\n" .. msg .. "\n\n"
-		if cprint and not soft and not Library._aways[msg] then
+		if cprint and settings and settings.ErrorWindow and not soft and not Library._aways[msg] then
 			if not opened then
 				opened = true
 				if ccreate then pcall(ccreate) end
@@ -334,6 +334,7 @@ local Settings = {
 	TextScale = 1,
 	TextColors = {},
 	ServerErrors = false,
+	ErrorWindow = false,
 	Effects = { Aurora = true, Comet = true, PointerLight = true, CardGlow = true, Ripples = true, Shine = true },
 	Notifications = { Position = "BottomRight", Duration = 4.5, Max = 5, Merge = true, Waiting = 20, Look = "Classic", Timer = "Auto" },
 	Announcements = { Duration = 15, Place = "Top", Color = "Theme", Pinned = false, Size = 1, Max = 2, Timer = true, Shrink = 20, Sound = false },
@@ -9187,7 +9188,8 @@ function Extra.Within(seconds, fn, ...)
 	end)
 	local from = os.clock()
 	while not done and os.clock() - from < seconds do task.wait() end
-	if not done then error("no answer after " .. seconds .. " seconds", 0) end
+	if not done then error(Extra.Away("no answer after " .. seconds .. " seconds"), 0) end
+	if not ok and tostring(back):find("HttpError", 1, true) then Extra.Away(back) end
 	if not ok then error(back, 0) end
 	return back
 end
@@ -15971,6 +15973,7 @@ function Library:Configure(c)
 	end
 	local into = Extra.Wish or Settings
 	if c.ServerErrors ~= nil then Settings.ServerErrors = c.ServerErrors == true end
+	if c.ErrorWindow ~= nil then Settings.ErrorWindow = c.ErrorWindow == true end
 	if c.FollowRoblox ~= nil then Extra.EaseUse(c.FollowRoblox) end
 	if c.ReduceMotion ~= nil then
 		Extra.Ease.Want = c.ReduceMotion == true
