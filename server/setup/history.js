@@ -67,6 +67,11 @@ export function history(at, now) {
       const plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
       for (const x of list()) if (x.stale && x.address && plain(x.address) === plain(address)) this.renewed(x.id);
     },
+    // the server at this address got a new password
+    moved(address, next) {
+      const plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
+      for (const one of ids().map(read)) if (one && one.done && plain(one.state.address) === plain(address)) this.save(one.id, { ...one.state, password: next }, one);
+    },
     touched(id, { name, theme, lang, address }) {
       const one = read(id);
       return !!one && this.save(id, { ...one.state, name, theme, lang: lang || "", address }, one);

@@ -9,13 +9,14 @@ import { tidyWatch } from "./watch.js";
 const ID = /^[a-f0-9]{16}$/, plain = (v) => String(v || "").trim().replace(/\/+$/, "").toLowerCase();
 const trouble = (say) => Object.assign(new Error(say), { say });
 
-export function desks({ at, database, copy, far, kept }) {
+export function desks({ at, database, copy, far, kept, hidden }) {
   const box = vault(at), file = join(at, "desks.nyx"), open = new Map(), spot = (id) => join(at, id + ".db");
   const load = () => {
     const all = box.read(file);
     return all && Array.isArray(all.list) ? all : { list: [], last: "" };
   };
   const save = (all) => box.write(file, all);
+  if (hidden) hidden.remember(load().safe || [], (safe) => save({ ...load(), safe: safe.slice(-60) }));
   const change = (id, more) => {
     const all = load();
     save({ ...all, last: id, list: all.list.map((x) => (x.id === id ? { ...x, ...more } : x)) });
@@ -61,7 +62,7 @@ export function desks({ at, database, copy, far, kept }) {
     return out;
   };
   // a server that has another password now: maybe it's one this computer knows, from the history or from before
-  const tried = new Map(), looking = new Map();
+  const tried = new Map(), looking = new Map(), dead = new Map();
   // several questions at once wait for the same search
   function unlock(one) {
     const is = load().list.find((x) => x.id === one.id);
@@ -152,7 +153,23 @@ export function desks({ at, database, copy, far, kept }) {
       if (!one || !ID.test(one.id)) return;
       const list = all.list.filter((x) => x.id !== id);
       save({ ...all, list, last: list.length > 0 ? list.at(-1).id : "", tokens: (all.tokens || []).filter((x) => !one.address || plain(x.address) !== plain(one.address)) });
+      if (one.address && hidden) hidden.forget(one.address);
       if (!one.address) await shut(one.id);
+    },
+    // a new password for the server itself. The old one is remembered too, in case the answer gets lost on the way
+    async password(id, next) {
+      const one = load().list.find((x) => x.id === id), fresh = String(next || "").trim();
+      if (!one || !one.address) throw trouble("This connection is gone.");
+      if (fresh.length < 12) throw trouble("A password needs at least 12 characters.");
+      const older = [fresh, ...(one.older || [])].filter((x) => x !== one.password).slice(0, 3);
+      change(id, { older });
+      const back = await send(one, { do: "password", next: fresh });
+      if (!back.ok) {
+        change(id, { older: one.older || [] });
+        throw trouble(back.message === "Wrong password." ? "Your server has another password now. Connect it again first." : back.message || "Your server didn't take it.");
+      }
+      change(id, { password: fresh, older: [one.password, ...(one.older || [])].slice(0, 3) });
+      if (kept) kept.moved(one.address, fresh);
     },
     async ask(id, body, signal = null) {
       const all = load(), one = all.list.find((x) => x.id === id);
@@ -161,15 +178,19 @@ export function desks({ at, database, copy, far, kept }) {
       if (all.last !== id) save({ ...all, last: id });
       let back = await send(one, body, signal);
       const home = body.do === "desk" && body.what === "home";
+      if (back.wait > 0 && dead.get(id) === one.password) return { ok: false, locked: true, message: "Your server has another password now." };
       if (back.message === "Wrong password." && one.address) {
         const found = await unlock(one);
         if (found) back = await send(found, body, signal);
       }
+      if (back.message === "Wrong password.") dead.set(id, one.password);
+      else if (back.ok) dead.delete(id);
       // what's typed in here goes in the backup of the next update too, because a server never hands it out
       if (back.ok && one.address && body.do === "desk" && ["plug", "unplug"].includes(body.what) && typeof body.id === "string") {
         const { [body.id]: was, ...rest } = one.plugs || {};
         change(id, { plugs: body.what === "plug" ? { ...rest, [body.id]: body.values || {} } : rest });
       }
+      if (back.ok && one.address && body.do === "desk" && body.what === "run-token") change(id, { hub: String(body.token || "").replace(/\s+/g, "") });
       if (back.ok && one.address && body.do === "desk" && body.what === "settings" && body.key === "git:token" && body.values) change(id, { hub: String(body.values.text || "").replace(/\s+/g, "") });
       if (home && !one.seen && (back.ok ? back.version : back.message === "Unknown request.")) known(id, back.version || "2.40.0");
       if (home && back.ok) back.seen = one.seen || back.version;

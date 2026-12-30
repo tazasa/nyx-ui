@@ -1,6 +1,6 @@
 # Nyx UI documentation
 
-Version 2.59.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
+Version 2.60.0. This file lists every option, method and field the library has, with its type, its default and what happens in each case. If something isn't written here, Nyx doesn't do it.
 
 **New here?** Read [Install](#install), [Your first menu](#your-first-menu) and [How a menu is built](#how-a-menu-is-built). That's enough to make a full menu. Everything after that is for when you need it.
 
@@ -38,6 +38,7 @@ Version 2.59.0. This file lists every option, method and field the library has, 
 | Only allow certain games | [Supported games](#supported-games) |
 | See who runs your script, or block someone | [Player log](#player-log) |
 | Stop people from running old copies of my script | [Stop old versions](#stop-old-versions) |
+| Show a website instead of my code when somebody opens my link | [Hide your script's code](#hide-your-scripts-code) |
 | Find out what breaks for my players | [Error reports](#error-reports) |
 | Turn a broken feature off for everyone, without an update | [Switching features off](#switching-features-off) |
 | Pop up on the screen of everyone who's playing | [In-game announcements](#in-game-announcements) |
@@ -93,6 +94,7 @@ Version 2.59.0. This file lists every option, method and field the library has, 
 - [Dialogs](#dialogs)
 - [Update notice](#update-notice)
 - [Stop old versions](#stop-old-versions): [with a file on GitHub](#with-a-file-on-github), [with your own server](#with-your-own-server), [load the newest one instead](#load-the-newest-one-instead), [options](#version-gate-options), [what it can't do](#what-it-cant-do)
+- [Hide your script's code](#hide-your-scripts-code): [making a script link](#making-a-script-link), [if it was on GitHub before](#if-it-was-on-github-before), [what a browser shows](#what-a-browser-shows)
 - [Tooltips](#tooltips)
 - [Search](#search)
 - [Keybind list](#keybind-list)
@@ -2361,6 +2363,64 @@ It makes old versions harder to use, not impossible. A script people can read is
 - **Keep the code away from a public repo.** What was never public can't be found in its history. Obfuscating the script before you upload it makes the number harder to change.
 - **Use keys.** With keys from your own server, an old copy needs an answer from it, and gets a no.
 - **Change what an old copy needs.** If your script uses something of your own that lives online, move it with the update.
+
+---
+
+## Hide your script's code
+
+Is your script on GitHub? Then everybody can open the link in your `loadstring` and read or copy all of it. With a script link, your own server hands it out instead: an executor gets the script, and a browser gets a website with your text and your Discord on it.
+
+```lua
+loadstring(game:HttpGet("https://your-server.example.com/run/my-hub"))()
+```
+
+You need [your own server](#making-your-server), version 2.60 or newer. Your script doesn't have to use Nyx for its menu.
+
+#### Making a script link
+
+**In [the Nyx app](#the-dashboard):** open **Script**, then **Script links**, and press **New script link**. Give it a name, then pick where the script comes from:
+
+- **From a file:** drop your `.lua` or `.txt` file in. An obfuscated one is fine. For a new version, drop the new file in at the same place.
+- **From GitHub:** paste the address of the file, or your whole `loadstring`. Your server looks for a new version every few minutes. **Get the newest now** does it right away.
+
+Then copy the line and put it where people get your script. It never changes when you update.
+
+**In Discord:** `/script upload` takes a file, `/script list` shows your links, the line for each and buttons to change them. Only for admins of your Discord server.
+
+#### If it was on GitHub before
+
+A public repo stays readable, also with a script link. So:
+
+1. Make a **new private repo** and put your script in there, or use **From a file**.
+2. In the old public file, replace everything with your new line. Everyone who still has the old `loadstring` keeps getting your script that way.
+3. Old versions stay in the history of a public repo. To get rid of those too, delete the repo. Then the old `loadstring` stops working, so do it once people have the new line.
+
+For a private repo your server needs a token. Press **Is the repo private?** in the app: [make a token on GitHub](https://github.com/settings/personal-access-tokens/new), pick only that repo, and under **Permissions** turn on **Contents**, **Read-only**. It's kept encrypted on your server, and it's the same one [the GitHub announcements](#updates-from-github) use.
+
+#### What a browser shows
+
+| Choice | What people see |
+|---|---|
+| **A page with your text** | Your name, a text, two buttons and the line to copy. You can take the line off, and change the picture and the color. |
+| **Your own website** | They land on your website right away. |
+| **Nothing** | The same as for an address that doesn't exist. |
+
+Under **Protection and more**:
+
+| Option | Default | What it does |
+|---|---|---|
+| **Hand it out in two steps** | on | The line only gets a second address, which works for 3 minutes. Copying the address out of the line into another program isn't enough then. |
+| **Download programs get the page too** | off | Programs like curl, Python or Postman get the page as well. Turn it off again if somebody's executor gets the page by mistake. |
+| **What it says when it's switched off** | a normal text | **Switch it off** stops the link for everyone who starts it, until you switch it on again. People see this in their console. |
+
+#### Good to know
+
+- **It isn't a lock.** It keeps your code away from everyone who just opens the link. Whoever runs it and knows what they're doing can still get at what their executor loads, and somebody can pretend to be an executor. So keep obfuscating it, and check keys [on a server](#key-system).
+- **A bad version never goes out.** An empty file, a website or something else that isn't a script is refused, and people keep getting the one from before. The same when GitHub can't be reached. The app and the staff log tell you why.
+- **Your server has to run** for your script to load. When it's down, nobody can start it, so look at [other hosts](#on-another-host) if a lot of people use it.
+- **Sizes:** up to 3 MB on Cloudflare and 12 MB on another host, and 20 links. On Cloudflare's free plan each start uses 2 of your 100,000 requests a day, or 1 without the two steps. Very big scripts run better on another host.
+- **It's counted** how often a link was loaded and how often somebody opened it in a browser. Nothing is saved about the people.
+- **With [`VersionGate`](#stop-old-versions)** you can use the link as `Newest`.
 
 ---
 
@@ -5135,13 +5195,13 @@ Connect as many as you like, and switch between them with the name at the top le
 | **Keys** | Every key from every service, with a search and filters. Make new ones, add time or take it away, change the note, turn them off, free them from their device or delete them. |
 | **Players** | Who ran your script, who's playing and who has a free trial. Open one to see their keys, their [Nyx ID and their HWID](#nyx-id-or-hwid), and to block them. **Customers** are the people who [redeemed a key](#customers) in Discord. |
 | **Blocked** | Everyone who's blocked, on your server and at your key services. |
-| **Script** | [What broke](#error-reports) and for how many people, and [features you switch off](#switching-features-off). You don't need a bot for these. |
+| **Script** | [What broke](#error-reports) and for how many people, and [features you switch off](#switching-features-off). **Script links** [hide your code](#hide-your-scripts-code) from everyone who opens your link in a browser. You don't need a bot for these. |
 | **Announce** | Three different things, side by side. **In Discord** posts [news in your channels](#discord-announcements), now or later. **In the game** makes [a pop-up on the screen of everyone who's playing](#in-game-announcements), and you see how it looks while you write. **Giveaways** [hand out keys](#giveaways). In the game works without a bot, the other two need your [Discord bot](#discord-bot). |
 | **Messages** | [What your bot posts and how it looks](#changing-how-the-bot-looks): what, how often, how long, which words, logos and colors, with the bot's real message next to it. Needs your Discord bot too. |
 | **Builder** | [Builds your Discord server](#the-server-builder) from a template, with a preview next to it. Drag channels around, drop your own pictures in, watch it being built, and undo it if you don't like it. Needs your Discord bot too. |
 
 - **The stats need [`Analytics`](#analytics),** and the players need the [player log](#player-log), both in your script.
-- **Your server has to be version 2.42 or newer,** 2.43 for **Messages**, 2.48 for **Builder**, 2.54 for **Script**, **Giveaways** and **Customers**, and 2.58 for the pop-ups under **In the game**. With an older one the app says so and gives you the [update file](#history).
+- **Your server has to be version 2.42 or newer,** 2.43 for **Messages**, 2.48 for **Builder**, 2.54 for **Script**, **Giveaways** and **Customers**, 2.58 for the pop-ups under **In the game**, and 2.60 for **Script links**. With an older one the app says so and gives you the [update file](#history).
 - **Your server's numbers on Overview** are always the latest ones.
 
 **Something changed while you had it open?** The app keeps looking, also at the services you connected, and shows a number on the refresh button: how many things are different since you last looked. Hold the mouse over it to see what, like "2 new keys, 3 starts". A dot on **Keys**, **Players** or **Blocked** shows where it was. Press refresh, and what's new lights up. The number is in the name of the window too, so you see it in the taskbar.
@@ -5253,7 +5313,7 @@ The app only runs on your computer. Your tokens go to the services they belong t
 
 It's only on your computer, in the app's folder, and it's encrypted. The key for that is in the same folder, so it keeps out a quick look, not someone who uses your computer. If you share the computer, turn off **Keep a history**. The app keeps the last 60.
 
-**It updates itself.** Each time you open it, it looks in [Nyx's repo](https://github.com/tazasa/nyx-ui/tree/main/server) for a newer version, gets only the files that changed, checks them and goes on with them. It keeps looking while it's open: when something new is out, a button like **Update to 2.59.0** shows up under its name, and nothing you typed gets lost when you press it.
+**It updates itself.** Each time you open it, it looks in [Nyx's repo](https://github.com/tazasa/nyx-ui/tree/main/server) for a newer version, gets only the files that changed, checks them and goes on with them. It keeps looking while it's open: when something new is out, a button like **Update to 2.60.0** shows up under its name, and nothing you typed gets lost when you press it.
 
 **Your files always get the newest version.** Before the app makes a file, it looks once more. If there's something newer, it updates itself first and then goes on with your file. If it can't reach GitHub or can't load the new version, it makes the file anyway and tells you which version is in it.
 
@@ -5325,9 +5385,20 @@ It gets the new files from [Nyx's repo](https://github.com/tazasa/nyx-ui/tree/ma
 
 #### A safe address
 
-An address with `http://` isn't encrypted. Someone on the same network, like public Wi-Fi, could read the password you type and the keys and names your script sends. The page tells you when that's the case. What helps:
+An address with `http://` isn't encrypted by itself. Since 2.60.0 your server helps with that:
 
-- **Use `https://` if your host offers it.** Look for a subdomain, domain or proxy in its panel, and point it at your server's port. Then put that address in `settings.json` and restart, so the page and [ad links](#linkvertise-and-lootlabs) use it.
+| What | With `http://` |
+|---|---|
+| **The Nyx app** | Everything between it and your server is encrypted with a key made from your password: keys, players, tokens and backups too. The password itself is never sent. Somebody on the way can't read it, change it or send it a second time. Once the app has seen that your server can do this, it never goes back. |
+| **Your server's page** | Encrypted the same way. But the page itself comes over `http://`, so somebody on the way could swap it before you see it. The app doesn't have that problem. |
+| **Your script** | Not encrypted. Someone on a player's network, like public Wi-Fi, could read the key and name it sends, or change what a [script link](#hide-your-scripts-code) gives out. Only `https://` helps here. |
+
+**Used an older version with `http://`?** Then your password went over the line as plain text. [Change it](#changing-your-password) once after the update. Commands and programs that send your password themselves still send it in the open, so don't use them with an `http://` address.
+
+How to get `https://`:
+
+- **Use it if your host offers it.** Look for a subdomain, domain or proxy in its panel, and point it at your server's port. Then put that address in `settings.json` and restart, so the page and [ad links](#linkvertise-and-lootlabs) use it.
+- **With a domain of your own, Cloudflare can do it for free.** Add the domain there, make a DNS record for your server's IP address with **Proxied** on, and set the port under **Rules**, **Origin Rules**, **Destination Port**. Set the encryption mode to **Flexible**, and put `true` for `proxy` in `settings.json`. That covers the way from people to Cloudflare. The last piece to your host is still `http://`. This is from Cloudflare's own docs, nobody tried it with Nyx yet.
 - **Or only move your icons.** Keep keys, players and the bot on Cloudflare, and put your new address in `AddUserIcons`. Icons are what uses up the limit, and the `Id`s and icons they send aren't secret:
 
 ```lua
@@ -5342,13 +5413,32 @@ local Icons = Nyx:AddUserIcons({
 })
 ```
 
+#### Changing your password
+
+**In the Nyx app:** click your server's name at the top left, then **Change password**. It suggests a long one. The new one counts right away, the app remembers it, and the bot, your key services and your scripts keep working. Copy it if you also use your server's page.
+
+**By hand:** put the new one into `settings.json` and restart. Since 2.60.0 the bot and your key services stay connected this way too.
+
+Did your host set the password itself, as `ADMIN_PASSWORD`? Then change it in your host's panel. There, and on Cloudflare, you have to connect the bot and key services again afterwards.
+
+#### Who can guess your password
+
+- **After 8 wrong passwords an address has to wait,** a minute at first, then longer, 15 minutes at most. The right password doesn't work during the wait either. The same old password over and over counts once.
+- **Your [staff log](#the-staff-log) tells you** when somebody keeps typing wrong ones, and when somebody signs in from an address that's new. It only shows the first part of the address. A new password is written down as well. You can switch sign-ins off in `/settings`, **Staff log**. If you picked yourself what's written down there, turn **Sign-ins** on.
+- **Some hosts don't pass on who's asking.** Then addresses could be made up, so all of them share one count of 100 wrong ones. An address that signed in before isn't stopped by it.
+- **There's one password for everything.** Whoever has it can see every key and player and download it all, so don't share it. Give your staff `/panel` in Discord instead, they don't need it.
+
+#### Made-up players
+
+Anyone can send your server a start with a made-up name, because everything your script knows, the person running it knows too. No signature inside a script changes that. So don't take a single start as proof of anything. To keep somebody from filling your list, one connection can only add 60 new players an hour. More can still play, they just aren't written down.
+
 #### Settings on another host
 
 They're in `settings.json`. Restart after a change.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `password` | made for you | Your admin password. A new one means connecting the bot and other services again. |
+| `password` | made for you | Your admin password, at least 12 characters. [Changing it](#changing-your-password) keeps the bot and other services connected. |
 | `port` | `0` | `0` uses the port your host gives, or 8080 if it gives none. |
 | `address` | `""` | Your `https://` address, if you have one. |
 | `proxy` | `false` | Put `true` if everyone gets "Too many tries" at once. That happens when your host passes visitors on through a public address of its own. Without such a host, leave it off: people could get around the limits. |
@@ -5900,6 +5990,7 @@ Your own Discord bot for making keys, blocking people and seeing how your script
 | `/announce game` | [Pops up on the screen](#in-game-announcements) of everyone who's playing. |
 | `/announce list` | The last ones of both, side by side. |
 | `/switch` | [Switches a feature off](#switching-features-off) for everyone, and on again. |
+| `/script` | [Script links](#hide-your-scripts-code): a browser shows a website, not your code. Only for admins. |
 | `/errors` | [What broke](#error-reports) in your script, and for how many people. |
 | `/giveaway` | [Gives keys away](#giveaways) to people who press a button. |
 | `/redeem` | For everyone: turns a key into [the customer role](#customers). |
@@ -5939,6 +6030,8 @@ Two buttons below it open that key or that player. Only the one who pressed sees
 Names are only there if somebody knows them. A key service often only knows a device. Once your script [keeps the key's time up to date](#keeping-the-time-up-to-date) or uses the [player log](#player-log), your server knows the name too.
 
 **Keys are shown by their first and last letters**, so you can tell which one it was, but nobody can copy it from the log. A deleted key is there whole, because it doesn't work anymore. In `/settings` under **Staff log** you can always show the whole key, pick which lines an entry has and which things are written down at all.
+
+**Sign-ins are in there too:** when somebody opens your server with the right password from a new address, and when the password changes. [More about that](#who-can-guess-your-password).
 
 Your server also writes there when it [had a problem](#when-it-crashes).
 
@@ -7963,7 +8056,7 @@ Every public function and value. Links go to the full description.
 | `Nyx.IsMobile` | boolean | `true` on phones and tablets, emulators included. |
 | `Nyx.MountedIn` | string | Where the UI is: `"gethui"`, `"CoreGui"` or `"PlayerGui"`. |
 | `Nyx.Errors` | list | Every error Nyx has reported this run, as `{ Where, Error, Time, Away }`. `Away` is `true` when a server just couldn't be reached. |
-| `Nyx.Version` | string | `"2.59.0"`. |
+| `Nyx.Version` | string | `"2.60.0"`. |
 
 ### Window
 

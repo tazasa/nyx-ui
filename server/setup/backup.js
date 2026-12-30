@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { POSTS, canManage, chosen, plugOf, value } from "./services.js";
 
-const TABLES = ["keys", "blocks", "trials", "posts", "days", "halves", "devices", "players", "uses", "passes", "holders", "tickets", "club", "gifts", "entries", "errors", "hurt", "shared"], LONGEST = 80000;
+const TABLES = ["keys", "blocks", "trials", "posts", "days", "halves", "devices", "players", "uses", "passes", "holders", "tickets", "club", "gifts", "entries", "errors", "hurt", "shared", "scripts", "code"], LONGEST = 80000;
 const wrong = (back) => !!back && back.message === "Wrong password.";
 
 async function answers(far, address, passwords) {
@@ -53,7 +53,7 @@ export async function backup({ database, copy, far, discord }, { address, passwo
           if (!back.ok) break;
           for (let i = 0; i < back.rows.length;) {
             let n = 0, size = 0;
-            while (i + n < back.rows.length && n < 400 && (n === 0 || size < 250000)) size += JSON.stringify(back.rows[i + n++]).length;
+            while (i + n < back.rows.length && n < 400 && (n === 0 || size + JSON.stringify(back.rows[i + n]).length < 300000)) size += JSON.stringify(back.rows[i + n++]).length;
             const { ok } = await own({ do: "load", table, rows: back.rows.slice(i, i + n).map((row) => [...row, ...Array(Math.max(0, own.server.moves[table].length - row.length)).fill(null)]) });
             if (!ok && !lacks.includes(table)) lacks.push(table);
             else if (ok && table in has) has[table] += n;

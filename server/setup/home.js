@@ -8,6 +8,7 @@ import { named, smiles } from "./cards.js";
 import { chooser } from "./chooser.js";
 import { corner } from "./corner.js";
 import { ingame } from "./ingame.js";
+import { loader } from "./loader.js";
 import { NEWS, newsOf, older } from "./news.js";
 import { SERVICES as KNOWN, addressWrong, tidy } from "./services.js";
 import { talk } from "./talk.js";
@@ -110,7 +111,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
   // what a page asks for when it opens. A window only gets six questions at once and a server only takes so many a minute, so leaving a page calls its questions off,
   // somebody clicking around fast only asks for the page they stop at, and an answer from a moment ago is good enough. Everything that changes something always goes out
   const young = new Map(), LATE = { ok: false, late: true }, bare = (b) => !b.values || Object.keys(b.values).length === 0;
-  const opens = (b) => b.do === "bot" || b.do === "trials" || (b.do === "desk" && (["stats", "keys", "players", "online", "bans", "posts", "notes"].includes(b.what) || (b.what === "version" && !b.set) || (["settings", "server"].includes(b.what) && /^go:(?!undo)/.test(b.key) && bare(b)) || (b.what === "card" && /\|list$/.test(b.key) && bare(b))));
+  const opens = (b) => b.do === "bot" || b.do === "trials" || (b.do === "desk" && (["stats", "keys", "players", "online", "bans", "posts", "notes", "runs"].includes(b.what) || (b.what === "version" && !b.set) || (["settings", "server"].includes(b.what) && /^go:(?!undo)/.test(b.key) && bare(b)) || (b.what === "card" && /\|list$/.test(b.key) && bare(b))));
   const looks = (b) => b.do === "desk" && (["home", "key", "player"].includes(b.what) || (b.what === "renew" && !b.go) || (b.what === "settings" && /^see:/.test(b.key)) || (b.what === "server" && /^own:/.test(b.key)));
   let page0 = new AbortController(), went = -1000, hasty = 0, era = 0, drew = 0;
   const forget = () => { era++; young.clear(); };
@@ -164,7 +165,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     return back.ok ? back : null;
   }
   // the numbers on the two buttons of the page Script
-  const parts = () => [["err", info.broken > 0 ? `Errors (${number(info.broken)})` : "Errors"], ["sw", info.offs > 0 ? `Features (${number(info.offs)} off)` : "Features"]];
+  const parts = () => [["err", info.broken > 0 ? `Errors (${number(info.broken)})` : "Errors"], ["sw", info.offs > 0 ? `Features (${number(info.offs)} off)` : "Features"], ["run", "Script links"]];
   const recount = () => { const l = view.querySelectorAll(".n-chips")[0]?.children; if (l && has54()) parts().forEach(([, name], i) => { if (l[i] && l[i].textContent !== name) l[i].textContent = name; }); };
   async function refresh(quiet) {
     clearTimeout(timer);
@@ -183,7 +184,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     if (on && !adding && info && tab === "script" && now.address) recount();
     if (on && !adding && info && quiet && tab === "start" && Date.now() - fetched > 120000) loadStats();
     if (on && !adding && info && quiet && tab === "players" && folk.show === "online") loadFolk(view.querySelector(".n-list"), true);
-    if (on && !adding && back.ok && quiet && tab === "script" && watch.mode === "auto" && loadCorner.idle() && !busyNow() && seen && pageNews("script", seen, numbers(back)).length > 0) { forget(); loadCorner(view.lastElementChild, part0); }
+    if (on && !adding && back.ok && quiet && tab === "script" && watch.mode === "auto" && part0 !== "run" && loadCorner.idle() && !busyNow() && seen && pageNews("script", seen, numbers(back)).length > 0) { forget(); loadCorner(view.lastElementChild, part0); }
     if (on && !adding && back.ok && quiet && watch.mode !== "off") await peek();
     if (mine !== asked) return;
     news();
@@ -308,6 +309,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       h("button.n-pick", { type: "button", role: "menuitem", onclick: close(() => { adding = true; draw(1); }) }, h("span.n-round", {}, pic("fresh", 2.6)), h("span", {}, h("b", {}, "Connect something else"))),
       now && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(like) }, h("span.n-round", {}, glyph("palette", 17)), h("span", {}, h("b", {}, "Name and theme"))),
       speed() && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(quick) }, h("span.n-round", {}, glyph("gauge", 17)), h("span", {}, h("b", {}, "Performance"))),
+      now && now.address && now.where !== "cloudflare" && !/\.workers\.dev$/i.test(now.address) && info && !older(info.version || "0", "2.60.0") && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(password) }, h("span.n-round", {}, glyph("key", 17)), h("span", {}, h("b", {}, "Change password"))),
       now && now.address && info && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(renewal) }, h("span.n-round", {}, glyph("refresh-cw", 17)), h("span", {}, h("b", {}, "Updates"))),
       now && info && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(() => { [reread, tour] = [true, null]; if (tab === "start") draw(1); else go("start"); led(); }) }, h("span.n-round", {}, glyph("sparkles", 17)), h("span", {}, h("b", {}, "What's new"))),
       now && h("button.n-pick", { type: "button", role: "menuitem", onclick: close(leave) }, h("span.n-round", {}, glyph("log-out", 17)), h("span", {}, h("b", {}, "Disconnect")))].filter(Boolean));
@@ -324,6 +326,23 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     pick0.value = pace.kind;
     tell();
     sheet("Performance", "Everything looks the same with each one. Only the background moves with fewer pictures.", h("div.fields", {}, h("div.field.wide", {}, h("span", {}, "Moving background"), pick0)), says);
+  }
+  // a new password for the server. It's made here, so nobody has to think of a good one
+  function password() {
+    const id = now.id, letters = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789", fresh = () => { let out = ""; while (out.length < 24) for (const b of crypto.getRandomValues(new Uint8Array(40))) if (b < 216 && out.length < 24) out += letters[b % 54]; return out; };
+    const box = line("New password", { value: fresh(), need: true, most: 200, about: "At least 12 characters. Copy it if you also open your server's page in a browser. This app remembers it by itself." });
+    const copy = h("button.go.small.calm", { type: "button", onclick: async () => { await navigator.clipboard.writeText(box.input.value); toast("Copied"); } }, "Copy it");
+    const go = h("button.go", { type: "button", onclick: async () => {
+      if (box.input.value.trim().length < 12) return void toast("Use at least 12 characters");
+      const back = await doing(go, () => post("/desk", { do: "password", id, next: box.input.value.trim() }));
+      if (!back) return;
+      take(back);
+      now = all.list.find((x) => x.id === id) || now;
+      side.close();
+      toast("Your server has a new password");
+      refresh();
+    } }, "Change it");
+    sheet("Change password", "The old one stops working right away. Your bot, key services and scripts keep working.", box, h("div.row", {}, go, copy));
   }
   function like() {
     const name = h("input", { type: "text", value: now.name, maxlength: "60", "aria-label": "Name" }), dots = h("div.n-dots", { role: "radiogroup", "aria-label": "Theme" }), id = now.id;
@@ -534,9 +553,11 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     script() {
       if (!now.address) return [title("Script"), h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("code", 26)), h("h2", {}, "This needs your own Nyx server"), h("p", {}, "You're connected straight to a key service. With your own server you see here what breaks in your script, and switch features off."), h("button.go", { type: "button", onclick: setup }, "Set one up"))];
       if (!has54()) return [title("Script"), behind()];
-      const box = h("div", {}, wait(58, 58, 58));
-      queueMicrotask(() => loadCorner(box, part0));
-      return [title("Script"), chips(parts(), () => part0, (v) => { part0 = v; part(); box.replaceChildren(...wait(58, 58, 58)); loadCorner(box, v); }, "What to look at"), box];
+      // every one gets a place of its own, so an answer that's late can't end up in another one
+      let box = h("div.n-spot", {}, wait(58, 58, 58));
+      const show = () => { if (part0 !== "run") loadCorner(box, part0); else if (older(info.version, "2.60.0")) box.replaceChildren(behind()); else loadRuns(box, now.id); };
+      queueMicrotask(show);
+      return [title("Script"), chips(parts(), () => part0, (v) => { part0 = v; part(); loadRuns.home(); const next = h("div.n-spot", {}, wait(58, 58, 58)); box.replaceWith(next); box = next; show(); }, "What to look at"), box];
     },
     talk() {
       if (!info.bot || !info.bot.ready) return [title("Messages"), h("div.n-empty", {}, mark("bot", "big"), h("h2", {}, "This needs your Discord bot"), h("p", {}, "Set up a bot, and you can pick here what it posts, how long its messages are, and which words, colors and emojis they have."), h("button.go", { type: "button", onclick: setup }, "Set up a bot"))];
@@ -938,6 +959,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     get, chips, line, doing, sure, toast, ago, number, calm, name: () => now.name || "Your script", bot: () => !!info && !!info.bot && info.bot.ready,
     settings: () => { loadTalk.open("menu", []); go("talk"); }, top: () => view.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }),
   });
+  const loadRuns = loader({ get, doing, sure, toast, line, mono, ago, number, top: () => view.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" }) });
   // announcements
   const loadServer = builder({ where, ask: get, post, sheet, side, shut: () => side.close(), sure, toast, doing, line, spoken, written, calm, old: behind, quit: part, settings: (spot) => { loadTalk.open(spot, []); go("talk"); } });
   async function loadPosts(box) {

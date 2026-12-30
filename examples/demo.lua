@@ -59,10 +59,12 @@ local Window = Nyx:CreateWindow({
 	TextColors = { Title = "Theme", Pages = "Theme", Sections = "Theme" },
 
 	Changelog = {
-		Version = "2.59.0",
+		Version = "2.60.0",
 		FirstRun = true,
 		Note = "New in this update:",
 		Changes = {
+			"Script links: a browser shows a website, not your code",
+			"Your server's password is encrypted, also without https",
 			"The numbers in the Nyx app and your bot follow your time zone",
 			"Announcements pop up over the game in your theme's colors",
 			"Try it: Announce something, on the first page",

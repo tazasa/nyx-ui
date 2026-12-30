@@ -32,9 +32,9 @@ const LIVE_WINDOW = 300;
 const LOOKS_PER_MINUTE = 30;
 const LOOK_KEPT = 45;
 const MOST_KEYS = 25;
-const SHAPE = 43;
+const SHAPE = 44;
 const ALONE = "Nobody has started this version or a newer one in the last 7 days. Put it in your newest script first, like Version = \"1.5\", or your script stops for everyone.";
-const VERSION = "2.59.0";
+const VERSION = "2.60.0";
 const MOVES = {
   keys: ["hash", "hint", "note", "days", "made", "account", "until", "off", "lasts", "ad"],
   devices: ["hash", "id"],
@@ -55,6 +55,8 @@ const MOVES = {
   gifts: ["id", "made", "who", "state", "at", "ends", "channel", "message", "body"],
   entries: ["gift", "user", "name", "at", "won", "key"],
   shared: ["code", "name", "script", "data", "mark", "user", "made", "last", "uses"],
+  scripts: ["id", "made", "changed", "mark", "size", "loads", "views", "last", "body"],
+  code: ["mark", "part", "data", "at"],
 };
 const CARRY = ["look", "place", "bans", "base", "tick", "emojis", "logo", "shelf", "about", "release", "build", "built", "tickets", "faces", "git", "gitseen", "errors", "club", "menu", "share", "renew", "zone"];
 const STATS_EVERY = 900;
@@ -146,15 +148,15 @@ const PICTURES = {
 };
 const draw = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${PICTURES[name]}</svg>`;
 
-function page(title, body, status = 200, more = "") {
+function page(title, body, status = 200, more = "", { head = "", images = "", color = "" } = {}) {
   const nonce = crypto.randomUUID();
   const html = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#100b0e">
-<title>${title}</title>
+<meta name="theme-color" content="${color || "#100b0e"}">
+<title>${title}</title>${head && "\n" + head}
 <link rel="icon" type="image/png" href="data:image/png;base64,${LOGO}">
 <style>
   @font-face { font-family: Anybody; src: url(${LOOKS}Anybody.woff2) format("woff2"); font-weight: 400 900; font-stretch: 50% 150%; font-display: swap; }
@@ -241,7 +243,7 @@ ${body.replaceAll("<script>", `<script nonce="${nonce}">`)}
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${LOOKS}; font-src ${LOOKS}; script-src 'nonce-${nonce}'; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${LOOKS}${images && " " + images}; font-src ${LOOKS}; script-src 'nonce-${nonce}'; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     },
   });
 }
@@ -420,7 +422,118 @@ const times = (id, list) => `<div class="times all" data-for="${id}">${list.map(
 const help = (at, words) => `<a href="${DOC}${at}" target="_blank" rel="noopener">${words}</a>`;
 const part = (id, name) => `<a href="#${id}"><i>${draw(id)}</i><span>${name}<small id="is-${id}"></small></span>${draw("next")}</a>`;
 
+// An address without https can be read on the way, so this page locks what it sends with a key made from the password, like the Nyx app does.
+// Browsers only hand out their own encryption on https pages, so SHA-256 and ChaCha20 are written out here. The other side is in index.js
+const VEIL = String.raw`
+const send = (() => {
+const words = (text) => Int32Array.from(text.match(/.{8}/g), (x) => parseInt(x, 16));
+const K = words("428a2f9871374491b5c0fbcfe9b5dba53956c25b59f111f1923f82a4ab1c5ed5d807aa9812835b01243185be550c7dc372be5d7480deb1fe9bdc06a7c19bf174e49b69c1efbe47860fc19dc6240ca1cc2de92c6f4a7484aa5cb0a9dc76f988da983e5152a831c66db00327c8bf597fc7c6e00bf3d5a7914706ca63511429296727b70a852e1b21384d2c6dfc53380d13650a7354766a0abb81c2c92e92722c85a2bfe8a1a81a664bc24b8b70c76c51a3d192e819d6990624f40e3585106aa07019a4c1161e376c082748774c34b0bcb5391c0cb34ed8aa4a5b9cca4f682e6ff3748f82ee78a5636f84c878148cc7020890befffaa4506cebbef9a3f7c67178f2"), FIRST = words("6a09e667bb67ae853c6ef372a54ff53a510e527f9b05688c1f83d9ab5be0cd19"), W = new Int32Array(64);
+function press(h, m, at, out) {
+  for (let i = 0; i < 16; i++) W[i] = m[at + i];
+  for (let i = 16; i < 64; i++) {
+    const a = W[i - 15], b = W[i - 2];
+    W[i] = (W[i - 16] + ((a >>> 7 | a << 25) ^ (a >>> 18 | a << 14) ^ a >>> 3) + W[i - 7] + ((b >>> 17 | b << 15) ^ (b >>> 19 | b << 13) ^ b >>> 10)) | 0;
+  }
+  let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], j = h[7];
+  for (let i = 0; i < 64; i++) {
+    const x = (j + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + (e & f ^ ~e & g) + K[i] + W[i]) | 0, y = (((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + (a & b ^ a & c ^ b & c)) | 0;
+    j = g; g = f; f = e; e = (d + x) | 0; d = c; c = b; b = a; a = (x + y) | 0;
+  }
+  out[0] = h[0] + a; out[1] = h[1] + b; out[2] = h[2] + c; out[3] = h[3] + d; out[4] = h[4] + e; out[5] = h[5] + f; out[6] = h[6] + g; out[7] = h[7] + j;
+}
+// the bytes as numbers with the ending SHA-256 wants. before is how many bytes were pressed already
+function padded(bytes, before) {
+  const size = Math.ceil((bytes.length + 9) / 64) * 16, out = new Int32Array(size), bits = (bytes.length + before) * 8;
+  for (let i = 0; i < bytes.length; i++) out[i >> 2] |= bytes[i] << 24 - (i & 3) * 8;
+  out[bytes.length >> 2] |= 128 << 24 - (bytes.length & 3) * 8;
+  out[size - 2] = Math.floor(bits / 4294967296);
+  out[size - 1] = bits | 0;
+  return out;
+}
+function run(state, bytes, before) {
+  const m = padded(bytes, before), h = Int32Array.from(state);
+  for (let i = 0; i < m.length; i += 16) press(h, m, i, h);
+  return h;
+}
+const bytesOf = (h) => { const out = new Uint8Array(h.length * 4), v = new DataView(out.buffer); h.forEach((x, i) => v.setInt32(i * 4, x)); return out; };
+const utf = (text) => new TextEncoder().encode(text), hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join(""), unhex = (text) => Uint8Array.from(text.match(/../g), (x) => parseInt(x, 16));
+function signer(key) {
+  if (key.length > 64) key = bytesOf(run(FIRST, key, 0));
+  const side = (x) => { const b = new Uint8Array(64).fill(x), h = new Int32Array(8); key.forEach((k, i) => { b[i] ^= k; }); press(FIRST, padded(b, 0), 0, h); return h; };
+  return { inner: side(54), outer: side(92) };
+}
+const signed = (key, bytes) => { const s = key.inner ? key : signer(key); return bytesOf(run(s.outer, bytesOf(run(s.inner, bytes, 64)), 64)); };
+function stretch(password, salt, rounds) {
+  const s = signer(utf(password)), first = new Uint8Array(salt.length + 4), m = new Int32Array(16), out = new Int32Array(8), h = new Int32Array(8);
+  first.set(salt);
+  first[salt.length + 3] = 1;
+  const start = signed(s, first), v = new DataView(start.buffer);
+  for (let i = 0; i < 8; i++) out[i] = h[i] = v.getInt32(i * 4);
+  m[8] = 1 << 31;
+  m[15] = 768;
+  for (let n = 1; n < rounds; n++) {
+    m.set(h);
+    press(s.inner, m, 0, h);
+    m.set(h);
+    press(s.outer, m, 0, h);
+    for (let i = 0; i < 8; i++) out[i] ^= h[i];
+  }
+  return bytesOf(out);
+}
+function scramble(key, id, bytes) {
+  const k = new DataView(key.buffer, key.byteOffset, 32), n = new DataView(id.buffer, id.byteOffset, 12), start = new Int32Array(16), out = new Uint8Array(bytes.length), x = new Int32Array(16);
+  start.set([1634760805, 857760878, 2036477234, 1797285236]);
+  for (let i = 0; i < 8; i++) start[4 + i] = k.getInt32(i * 4, true);
+  for (let i = 0; i < 3; i++) start[13 + i] = n.getInt32(i * 4, true);
+  const turn = (a, b, c, d) => {
+    let t;
+    x[a] += x[b]; t = x[d] ^ x[a]; x[d] = t << 16 | t >>> 16;
+    x[c] += x[d]; t = x[b] ^ x[c]; x[b] = t << 12 | t >>> 20;
+    x[a] += x[b]; t = x[d] ^ x[a]; x[d] = t << 8 | t >>> 24;
+    x[c] += x[d]; t = x[b] ^ x[c]; x[b] = t << 7 | t >>> 25;
+  };
+  for (let at = 0; at < bytes.length; at += 64, start[12]++) {
+    x.set(start);
+    for (let i = 0; i < 10; i++) {
+      turn(0, 4, 8, 12); turn(1, 5, 9, 13); turn(2, 6, 10, 14); turn(3, 7, 11, 15);
+      turn(0, 5, 10, 15); turn(1, 6, 11, 12); turn(2, 7, 8, 13); turn(3, 4, 9, 14);
+    }
+    for (let i = 0; i < 64 && at + i < bytes.length; i++) out[at + i] = bytes[at + i] ^ (x[i >> 2] + start[i >> 2]) >>> (i & 3) * 8;
+  }
+  return out;
+}
+const pack = (bytes) => { let out = ""; for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(out); }, unpack = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+let met = null, lock = null;
+return async (body) => {
+  const post = (data) => fetch("/admin", { method: "POST", body: JSON.stringify(data) });
+  for (let turn = 0; turn < 3; turn++) {
+    if (!met) {
+      const back = await post({ hello: true }), said = await back.json();
+      if (back.status === 429) return { status: 429, json: async () => said };
+      if (said.sealed !== 1) throw new Error("not encrypted");
+      met = { salt: said.salt, ahead: said.time - Date.now() / 1000 };
+    }
+    if (!lock || lock.for !== met.salt + password) {
+      const main = stretch(password, unhex(met.salt), 100000), key = (name) => signed(main, utf(name));
+      lock = { for: met.salt + password, ask: key("ask lock"), asks: key("ask sign"), answer: key("answer lock"), answers: key("answer sign") };
+    }
+    const raw = crypto.getRandomValues(new Uint8Array(12)), id = hex(raw), at = Math.floor(Date.now() / 1000 + met.ahead), text = pack(scramble(lock.ask, raw, utf(JSON.stringify(body))));
+    const back = await post({ sealed: { salt: met.salt, id, at, body: text, sign: hex(signed(lock.asks, utf(id + "|" + at + "|" + text))) } }), said = await back.json();
+    if (said.stale) { met = null; continue; }
+    if (!said.sealed) {
+      if (said.ok) throw new Error("not from the server");
+      return { status: back.status, json: async () => said };
+    }
+    if (hex(signed(lock.answers, utf(id + "|" + said.sealed.id + "|" + back.status + "|" + said.sealed.body))) !== said.sealed.sign) throw new Error("changed on the way");
+    const plain = JSON.parse(new TextDecoder().decode(scramble(lock.answer, unhex(said.sealed.id), unpack(said.sealed.body))));
+    return { status: back.status, json: async () => plain };
+  }
+  throw new Error("no answer");
+};
+})();`;
+
 function home(request) {
+  const veiled = !!gate && !!gate.password && new URL(request.url).protocol === "http:";
   const show = snippets(request);
   return page("Nyx server", `
 <main id="door" class="alone">
@@ -430,7 +543,7 @@ ${nyx("mark")}
 <p>Type your admin password to see your keys, players and bot.</p>
 <form id="enter"><label class="all">Password<input id="password" type="password" autocomplete="current-password" required autofocus></label><button class="all">Open</button></form>
 <p class="hint">Lost it? On your own host it's in <b>settings.json</b>. On Cloudflare you can set a new one under <b>Variables and Secrets</b>.</p>
-${open(request) ? `<p class="hint"><b>This address isn't encrypted.</b> Someone on the same network could read your password. Use an address that starts with https:// if your host has one. ${help("a-safe-address", "How")}</p>` : ""}
+${open(request) ? `<p class="hint">${veiled ? "<b>This address has no https.</b> Your password is encrypted before it's sent, but somebody on the way could still change this page. The Nyx app is safer." : "<b>This address isn't encrypted.</b> Someone on the same network could read your password."} Use an address that starts with https:// if your host has one. ${help("a-safe-address", "How")}</p>` : ""}
 </section>
 <p class="by">Made with <a href="https://tazasa.github.io/nyx-ui/" target="_blank" rel="noopener">Nyx</a></p>
 </main>
@@ -650,6 +763,7 @@ ${gate && gate.renew && !gate.renew.can ? `<div class="box" id="renewal"><h2>Upd
 <script>
 const $ = (id) => document.getElementById(id);
 let password = "", doubt = "", hush = 0;
+${veiled ? VEIL : 'const send = (body) => fetch("/admin", { method: "POST", body: JSON.stringify({ password, ...body }) });'}
 function say(text, bad) {
   $("note").textContent = text;
   $("note").className = bad ? "bad" : "";
@@ -696,7 +810,7 @@ async function ask(body) {
   doubt = "";
   $("note").classList.add("gone");
   try {
-    const res = await fetch("/admin", { method: "POST", body: JSON.stringify({ password, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...body }) });
+    const res = await send({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...body });
     const back = await res.json();
     if (back.ok) return back;
     say(back.message, true);
@@ -912,10 +1026,10 @@ async function dress(zip) {
       if (f.big) { wrong.push(f.name + " is bigger than 256 KB"); continue; }
       let text = "";
       for (const b of await f.read()) text += String.fromCharCode(b);
-      const body = JSON.stringify({ password, do: "emoji", name: f.name, image: "data:image/" + f.type + ";base64," + btoa(text) });
+      const body = { do: "emoji", name: f.name, image: "data:image/" + f.type + ";base64," + btoa(text) };
       let back = null;
       for (let turn = 0; turn < 4 && !back; turn++) {
-        const res = await fetch("/admin", { method: "POST", body });
+        const res = await send(body);
         if (res.status === 429) await new Promise((r) => setTimeout(r, 20000));
         else back = await res.json();
       }
@@ -1038,7 +1152,7 @@ $("load").onsubmit = async (e) => {
     if (big) for (const [name, type, data] of rows) for (let at = 0; at < data.length; at += 300000) asks.push({ do: "load", table, rows: [[name, type, data.slice(at, at + 300000)]], part: at / 300000, last: at + 300000 >= data.length });
     else for (let i = 0; i < rows.length;) {
       let most = 0, size = 0;
-      while (i + most < rows.length && most < 400 && (most === 0 || size < 250000)) size += JSON.stringify(rows[i + most++]).length;
+      while (i + most < rows.length && most < 400 && (most === 0 || size + JSON.stringify(rows[i + most]).length < 300000)) size += JSON.stringify(rows[i + most++]).length;
       asks.push({ do: "load", table, rows: rows.slice(i, i + most) });
       i += most;
     }
@@ -1179,10 +1293,15 @@ function newKey() {
   return KEY_START + "-" + out.match(/.{5}/g).join("-");
 }
 
+const addressOf = (request) => {
+  const who = request.headers.get("CF-Connecting-IP") || "unknown";
+  return who.includes(":") ? who.split(":").slice(0, 4).join(":") : who;
+};
+// some hosts pass visitors on, and then the address is only what the request says about itself
+const isLoose = (request) => ["unknown", "shared"].includes(addressOf(request)) || request.headers.get("Nyx-Loose") === "1";
+
 async function tooFast(request, limit, most, what) {
-  let who = request.headers.get("CF-Connecting-IP") || "unknown";
-  if (who.includes(":")) who = who.split(":").slice(0, 4).join(":");
-  who = what + " " + who;
+  const who = what + " " + addressOf(request);
   if (limit) {
     const back = await quietly(() => limit.limit({ key: who }), null);
     if (back) return !back.success;
@@ -1195,6 +1314,76 @@ async function tooFast(request, limit, most, what) {
   }
   tries.set(who, (tries.get(who) || 0) + 1);
   return tries.get(who) > most;
+}
+
+// wrong passwords: the first few are free, after that an address has to wait, longer each time.
+// Addresses that can be made up share one count, except the ones that signed in before
+const GUESSES = 8, LOOSE_GUESSES = 100, LONGEST_WAIT = 900, guesses = new Map(), doors = new Set();
+let warned = 0;
+
+function guessers(request) {
+  const who = addressOf(request), nobody = ["unknown", "shared"].includes(who);
+  return [...(nobody ? [] : [who]), ...(isLoose(request) && (nobody || !doors.has(who)) ? ["loose"] : [])];
+}
+
+function hasToWait(request) {
+  const now = Date.now() / 1000;
+  return Math.max(0, ...guessers(request).map((who) => Math.ceil((guesses.get(who)?.until || 0) - now)));
+}
+
+async function guessed(request, password) {
+  const now = Date.now() / 1000, sum = password ? await hash(password) : "";
+  if (guesses.size > 5000) for (const [who, all] of guesses) if (now - all.last > 3600) guesses.delete(who);
+  let first = false;
+  for (const who of guessers(request)) {
+    let all = guesses.get(who);
+    if (!all || now - all.last > 3600) guesses.set(who, (all = { n: 0, last: now, until: 0, tried: new Set() }));
+    // a program that keeps sending the same old password isn't guessing
+    if (sum && all.tried.has(sum)) continue;
+    if (sum && all.tried.size < 200) all.tried.add(sum);
+    all.last = now;
+    const over = ++all.n - (who === "loose" ? LOOSE_GUESSES : GUESSES);
+    if (over < 0) continue;
+    all.until = now + (who === "loose" ? 10 : Math.min(LONGEST_WAIT, 60 * 2 ** Math.min(over, 10)));
+    first ||= over === 0;
+  }
+  if (!first || now - warned < 3600) return false;
+  warned = now;
+  return true;
+}
+
+const roughly = (who) => (who.includes(":") ? who.split(":").slice(0, 2).join(":") + ":..." : /^\d+\.\d+\./.test(who) ? who.split(".").slice(0, 2).join(".") + ".x.x" : "an unknown address");
+
+async function tellGuesses(request, db, secret) {
+  await prepare(db);
+  const bot = await loadBot(db);
+  if (bot.app) await alarm(bot, secret, "Somebody types wrong passwords", `Wrong passwords for your server keep coming from ${roughly(addressOf(request))}, so that address has to wait now. Nobody got in. If it wasn't you, a new password is a good idea: Change password in the Nyx app's menu.`);
+}
+
+// tells the staff log when the right password comes from somewhere new
+async function signedIn(request, db, secret) {
+  const who = addressOf(request);
+  if (["unknown", "shared"].includes(who) || doors.has(who)) return;
+  if (doors.size > 1000) doors.clear();
+  doors.add(who);
+  guesses.delete(who);
+  const row = await db.prepare("SELECT value FROM bot WHERE name = 'doors'").first(), known = parse(row && row.value, {}), mark = (await hash("nyx-door " + who)).slice(0, 24), today = Math.floor(Date.now() / 86400000), fresh = !Object.hasOwn(known, mark);
+  if (!fresh && known[mark] === today) return;
+  const all = Object.entries({ ...known, [mark]: today }).filter(([, day]) => today - day < 60).sort((a, b) => b[1] - a[1]).slice(0, 30);
+  await saveBot(db, "doors", Object.fromEntries(all));
+  if (!fresh || !row) return;
+  const bot = await loadBot(db);
+  await logged(bot, secret, "doors", "Somebody", { spot: "key", did: "signed in to your server from a new address", lines: [`It starts with ${roughly(who)}. If that wasn't you or your staff, change the password in the Nyx app.`] });
+}
+
+// one address can't fill the list of players: past this many new ones an hour, they can play but aren't written down
+const NEWCOMERS = 60, newcomers = new Map();
+function hasRoom(request) {
+  if (isLoose(request)) return true;
+  const who = addressOf(request), hour = Math.floor(Date.now() / 3600000), all = newcomers.get(who);
+  if (newcomers.size > 20000) newcomers.clear();
+  newcomers.set(who, all && all.hour === hour ? { hour, n: all.n + 1 } : { hour, n: 1 });
+  return newcomers.get(who).n <= NEWCOMERS;
 }
 
 async function prepare(db) {
@@ -1231,6 +1420,8 @@ async function prepare(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS gifts (id TEXT PRIMARY KEY, made INTEGER NOT NULL, who TEXT NOT NULL, state INTEGER NOT NULL, at INTEGER NOT NULL, ends INTEGER NOT NULL, channel TEXT NOT NULL, message TEXT NOT NULL, body TEXT NOT NULL) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS entries (gift TEXT NOT NULL, user TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, won INTEGER NOT NULL, key TEXT NOT NULL, PRIMARY KEY (gift, user)) WITHOUT ROWID"),
     db.prepare("CREATE TABLE IF NOT EXISTS shared (code TEXT PRIMARY KEY, name TEXT NOT NULL, script TEXT NOT NULL, data TEXT NOT NULL, mark TEXT NOT NULL, user TEXT NOT NULL, made INTEGER NOT NULL, last INTEGER NOT NULL, uses INTEGER NOT NULL) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS scripts (id TEXT PRIMARY KEY, made INTEGER NOT NULL, changed INTEGER NOT NULL, mark TEXT NOT NULL, size INTEGER NOT NULL, loads INTEGER NOT NULL, views INTEGER NOT NULL, last INTEGER NOT NULL, body TEXT NOT NULL) WITHOUT ROWID"),
+    db.prepare("CREATE TABLE IF NOT EXISTS code (mark TEXT NOT NULL, part INTEGER NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (mark, part))"),
     db.prepare("CREATE INDEX IF NOT EXISTS shared_user ON shared (user, mark)"),
     db.prepare("CREATE INDEX IF NOT EXISTS club_hash ON club (hash)"),
     db.prepare("CREATE INDEX IF NOT EXISTS players_last ON players (last)"),
@@ -1389,8 +1580,8 @@ async function versions(db) {
   return { rule, seen, alone: !!rule.oldest && !seen.some((v) => v.version && !v.off) };
 }
 
-function remember(db, who, came, key, pass) {
-  return who.device ? quietly(() => record(db, who, came, key, pass), shortId(who.device, 0)) : undefined;
+function remember(db, who, came, key, pass, room) {
+  return who.device ? quietly(() => record(db, who, came, key, pass, room), shortId(who.device, 0)) : undefined;
 }
 
 // the game's own ID of the server somebody is in
@@ -1402,10 +1593,11 @@ function readPass(from) {
   return JSON.stringify({ k: from.kind, until, plan: label(from.plan, 40), at: label(from.service, 30) });
 }
 
-async function record(db, who, came, key, pass = null) {
-  const id = await deviceId(db, who.device);
+async function record(db, who, came, key, pass = null, room = () => true) {
   const now = Math.floor(Date.now() / 1000);
   const old = await db.prepare("SELECT last, runs, refused FROM players WHERE user = ?").bind(who.user).first();
+  if (!old && !room()) return shortId(who.device, 0);
+  const id = await deviceId(db, who.device);
   // how many half hours ago somebody was here before says for every time zone if they are new on that day
   const here = came && (!old || old.runs === 0), gap = !came ? 0 : here ? FAR : Math.min(FAR, Math.max(0, Math.floor(now / HALF) - Math.floor(old.last / HALF)));
   await db.batch([db.prepare(
@@ -1443,12 +1635,13 @@ function tidyUp(db, now) {
     db.prepare("DELETE FROM gifts WHERE (state = 0 AND made < ?1 - 86400) OR (state = 2 AND ends < ?1 - 5184000)").bind(now),
     db.prepare("DELETE FROM entries WHERE gift NOT IN (SELECT id FROM gifts)"),
     db.prepare("DELETE FROM shared WHERE EXISTS (SELECT 1 FROM (SELECT COALESCE((SELECT json_extract(value, '$.days') FROM bot WHERE name = 'share'), ?2) AS days) WHERE days > 0 AND shared.last < ?1 - days * 86400)").bind(now, SHARE.days),
+    db.prepare("DELETE FROM code WHERE at < ? AND mark NOT IN (SELECT mark FROM scripts)").bind(now - DAY),
     db.prepare("DELETE FROM shared WHERE code IN (SELECT code FROM shared ORDER BY last DESC LIMIT -1 OFFSET ?)").bind(SHARE_ALL),
     db.prepare("DELETE FROM devices WHERE hash NOT IN (SELECT device FROM players) AND 'd' || hash NOT IN (SELECT what FROM blocks) AND hash NOT IN (SELECT device FROM trials)"),
   ];
 }
 
-async function visit(db, ask) {
+async function visit(db, ask, room) {
   const who = visitor(ask);
   if (!who || !who.device) return answer({ ok: false, message: "Bad request." }, 400);
   if (ask.still === true) return still(db, who, ask);
@@ -1463,7 +1656,7 @@ async function visit(db, ask) {
   }
   who.ver = readVersion(ask.version);
   who.job = readJob(ask.job);
-  return answer({ ok: true, id: await remember(db, who, true, null, readPass(ask.access)), ...news, ...(await quietly(() => menuFor(db, ask), {})) });
+  return answer({ ok: true, id: await remember(db, who, true, null, readPass(ask.access), room), ...news, ...(await quietly(() => menuFor(db, ask), {})) });
 }
 
 async function trial(db, ask) {
@@ -1499,7 +1692,7 @@ async function trial(db, ask) {
   return answer({ ok: true, started: true, keyed, age: Math.max(0, now - row.began), used: row.used, paid: Math.max(0, row.paid - now) });
 }
 
-async function check(db, ask) {
+async function check(db, ask, room) {
   const who = visitor(ask);
   if (!who) return answer({ ok: false, message: "Your Roblox account is missing." }, 400);
   const stop = await blocked(db, who);
@@ -1519,7 +1712,7 @@ async function check(db, ask) {
       await note(db, "key", who.user, key.slice(0, KEY_START.length + 6));
     });
   }
-  return answer({ ...back, id: await remember(db, who, back.ok, back.ok ? key.slice(0, KEY_START.length + 6) : null, back.ok ? JSON.stringify({ k: "key", until: back.until ?? 0, plan: "", at: back.from || "Nyx" }) : null) });
+  return answer({ ...back, id: await remember(db, who, back.ok, back.ok ? key.slice(0, KEY_START.length + 6) : null, back.ok ? JSON.stringify({ k: "key", until: back.until ?? 0, plan: "", at: back.from || "Nyx" }) : null, room) });
 }
 
 // scripts that keep checking a key ask less often when there are many of them; every tenth question is counted, as a part of a person
@@ -2044,7 +2237,52 @@ async function trials(db, ask) {
   return answer({ ok: true, ...sums.results[0], trials: rows.results.map(({ used, ...t }) => ({ ...t, played: used > 0 ? sayTime(used) : "" })) });
 }
 
+// every saved token is locked with the password, so a new one means locking them again. What can be read already stays as it is
+async function rekey(db, old, next) {
+  await prepare(db);
+  const turn = async (text) => {
+    if (!text || (await unseal(text, next).then(() => true, () => false))) return null;
+    const plain = await unseal(text, old).catch(() => null);
+    return plain === null ? null : seal(plain, next);
+  };
+  const work = [], bot = (await db.prepare("SELECT name, value FROM bot WHERE name IN ('token', 'gittoken', 'plugs')").all()).results;
+  for (const { name, value } of bot) {
+    if (name !== "plugs") {
+      const fresh = await turn(value);
+      if (fresh) work.push(db.prepare("UPDATE bot SET value = ? WHERE name = ?").bind(fresh, name));
+      continue;
+    }
+    const all = parse(value, {});
+    let any = false;
+    for (const plug of Object.values(all)) {
+      const fresh = await turn(plug.sealed);
+      if (fresh) [plug.sealed, any] = [fresh, true];
+    }
+    if (any) work.push(db.prepare("UPDATE bot SET value = ? WHERE name = ?").bind(JSON.stringify(all), name));
+  }
+  for (const { user, key } of (await db.prepare("SELECT user, key FROM club WHERE key <> ''").all()).results) {
+    const fresh = await turn(key);
+    if (fresh) work.push(db.prepare("UPDATE club SET key = ? WHERE user = ?").bind(fresh, user));
+  }
+  for (const { gift, user, key } of (await db.prepare("SELECT gift, user, key FROM entries WHERE key <> ''").all()).results) {
+    const fresh = await turn(key);
+    if (fresh) work.push(db.prepare("UPDATE entries SET key = ? WHERE gift = ? AND user = ?").bind(fresh, gift, user));
+  }
+  if (work.length > 0) await db.batch(work);
+  return work.length;
+}
+
+async function newPassword(db, next, secret, later) {
+  if (typeof next !== "string" || next.trim() !== next || next.length < 12 || next.length > 200) throw trouble("A password needs at least 12 characters, and no space at its start or end.");
+  if (next === secret) throw trouble("That's the password you have already.");
+  if (!gate || !gate.password) throw trouble("On Cloudflare the password is changed on its page: open your Worker, then Settings, Variables and Secrets.");
+  await gate.password(next);
+  later(async () => logged(await loadBot(db), next, "doors", "Somebody", { spot: "key", did: "changed the server's password", lines: ["If that wasn't you, put a new one into **settings.json** on your host and restart the server."] }));
+  return answer({ ok: true });
+}
+
 async function manage(request, db, ask, secret, later) {
+  if (ask.do === "password") return newPassword(db, ask.next, secret, later || quietly);
   if (ask.zone) await quietly(() => learnZone(db, ask.zone));
   if (ask.do === "desk") return desk({ db, request, secret, later: later || quietly }, ask);
   if (["bot", "bot-on", "bot-set", "bot-off", "plug", "unplug", "emoji", "sums"].includes(ask.do)) return botAdmin(request, db, ask, secret);
@@ -2110,7 +2348,7 @@ async function manage(request, db, ask, secret, later) {
     if (!cols) return answer({ ok: false, message: "This file isn't from a Nyx server." }, 400);
     if (ask.do === "save") {
       // pictures are big, so they go one by one, and shared configs a few at a time
-      const from = Number.isInteger(ask.from) && ask.from > 0 ? ask.from : 0, big_ = { pictures: 1, shared: 60 }[ask.table] || 0;
+      const from = Number.isInteger(ask.from) && ask.from > 0 ? ask.from : 0, big_ = { pictures: 1, shared: 60, code: 4 }[ask.table] || 0;
       const { results } = await db.prepare(`SELECT ${cols.join(", ")} FROM ${ask.table} ORDER BY 1, 2 LIMIT ? OFFSET ?`).bind(big_ ? big_ : Number.isInteger(ask.most) && ask.most > 0 ? Math.min(ask.most, 4000) : 500, from).all();
       return answer({ ok: true, rows: results.map((row) => cols.map((c) => row[c])), ...(big_ ? { more: results.length > 0 } : {}) });
     }
@@ -3289,7 +3527,7 @@ const EXTRAS = { rule: ["Line at the bottom", "Between the message and the Nyx c
 // what the staff log says about a key or a person
 const ENTRY = { key: ["Which key", "Its first and last letters"], note: ["Note, plan and provider", "And what they were before"], who: ["Who it's about", "Roblox name, Discord and Nyx ID"], left: ["How long", "Before and after, if it changed"], device: "HWID", why: ["Reason", "When someone gets blocked"], open: ["Buttons", "Open the key, or the player"] };
 const MASKED = { part: ["First and last letters", "Nobody can copy a working key from the log"], whole: ["The whole key", "Everyone who sees the log can use it"] };
-const LOGS = { keys: ["Keys", "Made, changed or deleted"], bans: ["Blocking", "Who got blocked or unblocked"], trials: "New free trials", posts: ["Discord announcements", "Posted, changed or deleted"], switch: ["In the game", "In-game announcements, and features switched off"], errors: ["Errors", "Who marked one as fixed, or ignored it"], club: ["Customers", "Who redeemed a key, and whose role ended"], gifts: ["Giveaways", "Started, and who won"], settings: ["Settings", "Channels, staff and key services"] };
+const LOGS = { keys: ["Keys", "Made, changed or deleted"], bans: ["Blocking", "Who got blocked or unblocked"], trials: "New free trials", posts: ["Discord announcements", "Posted, changed or deleted"], switch: ["In the game", "In-game announcements, and features switched off"], errors: ["Errors", "Who marked one as fixed, or ignored it"], club: ["Customers", "Who redeemed a key, and whose role ended"], gifts: ["Giveaways", "Started, and who won"], settings: ["Settings", "Channels, staff and key services"], doors: ["Sign-ins", "From a new address, and a new password"] };
 const PARTS = { online: "Online now", players: "Players", starts: "Starts", minutes: "Time played", keys: "New keys used", trials: "Free trials", wrong: "Wrong keys", blocked: "Blocked people who try", chart: "Chart of players a day", features: ["Most used features", "Your menu's toggles, buttons and sliders"], events: ["Your own events", "What your script counts with Window:Track"], executors: "Executors", devices: "Phone or PC", access: "Trial or key", games: "Games" };
 // the list of features: what counts, and how it looks
 const COUNTED = { both: ["Both", "Used by hand, or already on when they start"], hand: ["Only by hand", "Pressed, changed or switched on while playing"], on: ["Only already on", "On by default, or from a saved config"], split: ["Both, as two lists", "By hand first, already on below it"] };
@@ -3646,6 +3884,13 @@ function commands(bot) {
         { type: 1, name: "off", description: "Nobody can use it until it's on again", options: [text("feature", "Like Visuals: Fullbright, or a whole section like Visuals", { required: true, max_length: 60, autocomplete: true }), text("why", "Players see this", { max_length: 120 }), text("time", "Like 2h or 3d. Until you switch it on if you leave it out"), text("below", "Only in versions older than this, like 1.5", { max_length: 24 })] },
         { type: 1, name: "on", description: "It works again for everyone", options: [text("feature", "Pick from the list", { required: true, max_length: 60, autocomplete: true })] },
         { type: 1, name: "list", description: "What's off right now" },
+      ],
+    },
+    {
+      name: "script", description: "Links that show a website instead of your code", ...staff, default_member_permissions: "8",
+      options: [
+        { type: 1, name: "list", description: "Your script links, and the line for each" },
+        { type: 1, name: "upload", description: "Put up a script, or a new version of one", options: [text("name", "Pick one, or type a new name", { required: true, max_length: 60, autocomplete: true }), { type: 11, name: "file", description: "Your .lua or .txt file", required: true }] },
       ],
     },
     { name: "giveaway", description: "Give keys away to people who press a button", ...staff, options: [{ type: 1, name: "new", description: "Set one up, look at it, then start it" }, { type: 1, name: "list", description: "The ones that are running, and the ones before" }] },
@@ -5625,6 +5870,7 @@ async function suggest({ db, request, bot, secret }, name, typed) {
     const from = name === "sw:on" ? offs.map((n) => [n, n]) : [...parts.map((p) => [`${p.name}, the whole section`, p.name]), ...all.map((f) => [f.name, f.name])].filter(([, n]) => !offs.includes(n));
     return from.filter(([, n]) => n.toLowerCase().includes(low)).sort((a, b) => b[1].toLowerCase().startsWith(low) - a[1].toLowerCase().startsWith(low)).slice(0, 25).map(([n, value]) => ({ name: n.slice(0, 100), value: value.slice(0, 100) }));
   }
+  if (name === "run") return (await allRuns(db)).filter((r) => r.body.name.toLowerCase().includes(low)).slice(0, 25).map((r) => ({ name: r.body.name, value: r.body.name }));
   const others = async (what) => {
     const lists = await Promise.all(plugged(bot).filter((id) => id !== "nyx").map(async (id) => {
       try {
@@ -6681,7 +6927,462 @@ async function config(db, ask) {
   return no("That didn't work. Try again.");
 }
 
-const DESKS = { err: brokenOnes, sw: switches, mn: notes, gift: giveaways, cust: customers };
+// ---- script links: an executor gets the script, a browser gets a page ----
+const RUN = { name: "", from: "file", repo: "", path: "", branch: "", hidden: false, file: "", etag: "", why: "", site: "", page: "own", title: "", text: "", away: "", line: true, buttons: [], picture: "", color: "", steps: true, tools: false, on: true, said: "" };
+const RUN_PAGES = { own: ["A page with your text", "Your name, your buttons, and the line to copy"], away: ["Your own website", "They're sent there right away"], empty: ["Nothing", "It looks like the address doesn't exist"] };
+const RUNS_MOST = 20, RUN_PART = 180000, RUN_LASTS = 180, RUN_SPOT = /^\/run\/([a-z0-9-]{1,40})(?:\.lua|\/([a-z0-9]{1,9})\.([a-z0-9]{1,2})\.([\w-]{20,60}))?$/i;
+const runMost = () => (gate ? 12e6 : 3e6);
+const runCode = new Map(), runRows = new Map(), runTally = new Map();
+let runLooked = 0;
+const escaped = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const webLink = (text) => (/^https?:\/\/[^\s"'<>\\]+\.[^\s"'<>\\]+$/.test(text) && text.length <= 500 ? text : "");
+const runOf = (row) => row && { ...row, body: shaped(RUN, typeof row.body === "string" ? parse(row.body, {}) : row.body) };
+
+async function oneRun(db, id) {
+  const row = runOf(await db.prepare("SELECT * FROM scripts WHERE id = ?").bind(String(id)).first());
+  if (!row) throw trouble("This script link is gone.");
+  return row;
+}
+const allRuns = async (db) => (await db.prepare("SELECT * FROM scripts ORDER BY made, id").all()).results.map(runOf);
+const keepRun = async (db, row) => {
+  await db.prepare("UPDATE scripts SET body = ? WHERE id = ?").bind(JSON.stringify(row.body), row.id).run();
+  runRows.set(row.id, row);
+};
+
+// the address people use. A button in Discord doesn't always know it, so the last one that worked is remembered
+const isHome = (address) => !address || /^https?:\/\/(localhost|127\.|\[::1\])/i.test(address);
+function runSite(request, row) {
+  const here = request ? new URL(request.url).origin : "", set = String((gate && gate.kept && gate.kept.address) || "").replace(/\/+$/, "");
+  return [set, here, row ? row.body.site : ""].find((a) => !isHome(a)) || set || here;
+}
+const runLine = (site, id) => `loadstring(game:HttpGet("${site}/run/${id}"))()`;
+
+function runView(row, request) {
+  const { etag, site, ...body } = row.body;
+  const at = runSite(request, row);
+  return { id: row.id, url: `${at}/run/${row.id}`, code: runLine(at, row.id), size: row.size, ready: row.mark !== "", made: row.made, changed: row.changed, loads: row.loads, views: row.views, last: row.last, ...body };
+}
+
+async function runName(db, name) {
+  const start = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32).replace(/-+$/, "") || "script", used = new Set((await db.prepare("SELECT id FROM scripts").all()).results.map((r) => r.id));
+  for (let n = 1; ; n++) {
+    const id = n === 1 ? start : `${start}-${n}`;
+    if (!used.has(id)) return id;
+  }
+}
+
+function runFrom(said, old) {
+  const out = { ...old }, get = (k, most) => (typeof said[k] === "string" ? said[k].trim().slice(0, most) : old[k]);
+  out.name = label(get("name", 60), 60);
+  if (!out.name) throw trouble("Give it a name.");
+  out.title = label(get("title", 80), 80);
+  out.text = get("text", 600);
+  out.said = label(get("said", 200), 200);
+  for (const k of ["line", "steps", "tools", "on"]) if (typeof said[k] === "boolean") out[k] = said[k];
+  if (Object.hasOwn(RUN_PAGES, String(said.page))) out.page = said.page;
+  for (const [k, name] of [["away", "Your website"], ["picture", "The picture"]]) {
+    out[k] = get(k, 500);
+    if (out[k] && !webLink(out[k])) throw trouble(`${name} needs a link that starts with https://`);
+  }
+  if (out.picture && !out.picture.startsWith("https://")) throw trouble("The picture needs a link that starts with https://");
+  if (out.page === "away" && !out.away) throw trouble("Put in the address of your website.");
+  out.color = get("color", 7).toLowerCase();
+  if (out.color && !/^#[0-9a-f]{6}$/.test(out.color)) throw trouble("A color looks like #ff6b4a.");
+  if (Array.isArray(said.buttons)) {
+    out.buttons = said.buttons.slice(0, 3).map((b) => ({ name: label(b && b.name, 30), link: typeof (b && b.link) === "string" ? b.link.trim() : "" })).filter((b) => b.name || b.link);
+    for (const b of out.buttons) {
+      if (!webLink(b.link)) throw trouble("Every button needs a link that starts with https://");
+      b.name ||= /discord\.(gg|com)/i.test(b.link) ? "Join the Discord" : "Open";
+    }
+  }
+  return out;
+}
+
+// what comes from a file or from GitHub. Things that would only break the script are said right away, and the old one stays
+function runBytes(data) {
+  let list = data;
+  if (list[0] === 0xef && list[1] === 0xbb && list[2] === 0xbf) list = list.subarray(3);
+  if ((list[0] === 0xff && list[1] === 0xfe) || (list[0] === 0xfe && list[1] === 0xff)) throw trouble("This file is saved as UTF-16, and executors can't read that. Save it as UTF-8.");
+  const first = new TextDecoder().decode(list.subarray(0, 300)).trim();
+  if (!first) throw trouble("There's nothing in this file.");
+  if (/^<(!doctype|html|\?xml)/i.test(first)) throw trouble("That's a website, not a script.");
+  if (/^(404: Not Found|PK\u0003\u0004|MZ|\u0089PNG)/.test(first)) throw trouble("That isn't a script.");
+  if (list.length > runMost()) throw trouble(`A script can be up to ${runMost() / 1e6} MB here.`);
+  return list;
+}
+
+const runMark = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+async function storeRun(db, row, data, more = {}) {
+  const list = runBytes(data), mark = runMark(), now = Math.floor(Date.now() / 1000);
+  for (let i = 0; i * RUN_PART < list.length; i++) await db.prepare("INSERT INTO code (mark, part, data, at) VALUES (?, ?, ?, ?)").bind(mark, i, base64(list.subarray(i * RUN_PART, (i + 1) * RUN_PART)), now).run();
+  // the new one counts from here on, all at once. Until then everybody gets the old one
+  await db.batch([
+    db.prepare("UPDATE scripts SET mark = ?2, size = ?3, changed = ?4, body = ?5 WHERE id = ?1").bind(row.id, mark, list.length, now, JSON.stringify({ ...row.body, ...more, why: "" })),
+    db.prepare("DELETE FROM code WHERE at < ?1 AND mark NOT IN (SELECT mark FROM scripts)").bind(now - 900),
+  ]);
+  const next = await oneRun(db, row.id);
+  runRows.set(row.id, next);
+  runCode.delete(row.mark);
+  runCode.set(mark, list);
+  return next;
+}
+function joinRun(parts) {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+async function readRun(db, mark, size) {
+  const had = runCode.get(mark);
+  if (had) return had;
+  const parts = [];
+  for (let from = 0; ; from += 5) {
+    const { results } = await db.prepare("SELECT data FROM code WHERE mark = ? ORDER BY part LIMIT 5 OFFSET ?").bind(mark, from).all();
+    parts.push(...results.map((r) => (Uint8Array.fromBase64 ? Uint8Array.fromBase64(r.data) : unbase64(r.data))));
+    if (results.length < 5) break;
+  }
+  const out = joinRun(parts);
+  if (size !== undefined && (out.length !== size || size === 0)) return null;
+  while (runCode.size > 0 && [...runCode.values()].reduce((n, x) => n + x.length, out.length) > 24e6) runCode.delete(runCode.keys().next().value);
+  if (size !== undefined) runCode.set(mark, out);
+  return out;
+}
+
+// one part of a file from the app. The parts wait until the last one is there
+async function putRun(db, row, { mark = "", part = 0, last = false, data = "", file = "" }) {
+  const now = Math.floor(Date.now() / 1000), id = part === 0 ? runMark() : String(mark);
+  if (!/^[0-9a-f]{24}$/.test(id) || id === row.mark || !Number.isInteger(part) || part < 0 || part > 200 || typeof data !== "string" || data.length > 300000 || !/^[A-Za-z0-9+/]+=*$/.test(data)) throw trouble(data === "" ? "There's nothing in this file." : "This file can't be read.");
+  if (part * RUN_PART > runMost()) throw trouble(`A script can be up to ${runMost() / 1e6} MB here.`);
+  await db.prepare("INSERT OR REPLACE INTO code (mark, part, data, at) VALUES (?, ?, ?, ?)").bind(id, part, data, now).run();
+  if (!last) return { mark: id };
+  const all = await readRun(db, id), { n } = await db.prepare("SELECT COUNT(*) AS n FROM code WHERE mark = ?").bind(id).first();
+  await db.prepare("DELETE FROM code WHERE mark = ?").bind(id).run();
+  if (n !== part + 1) throw trouble("A part of the file got lost on the way. Try it again.");
+  return { row: await storeRun(db, row, all, { from: "file", file: label(file, 80), repo: "", path: "", branch: "", etag: "", hidden: false }) };
+}
+
+// a script on GitHub is read here, so its real address never shows up anywhere
+function hubFile(typed) {
+  const at = readRepo(typed);
+  if (!at.path) throw trouble("Paste the address of the file itself, like https://github.com/you/your-script/blob/main/script.lua, or your whole loadstring.");
+  return at;
+}
+async function fetchRun({ repo, path, branch, etag }, token) {
+  const file = path.split("/").map(encodeURIComponent).join("/"), ref = branch.split("/").map(encodeURIComponent).join("/");
+  const url = token ? `https://api.github.com/repos/${repo}/contents/${file}${branch ? "?ref=" + encodeURIComponent(branch) : ""}` : `https://raw.githubusercontent.com/${repo}/${ref || "HEAD"}/${file}`;
+  const back = await fetch(url, { headers: { "User-Agent": "nyx-server", ...(token ? { Accept: "application/vnd.github.raw+json", Authorization: "Bearer " + token, "X-GitHub-Api-Version": "2022-11-28" } : {}), ...(etag ? { "If-None-Match": etag } : {}) }, signal: AbortSignal.timeout(20000) }).catch(() => null);
+  if (!back || back.status >= 500) throw trouble("GitHub didn't answer. The server tries again by itself.");
+  if (back.status === 304) return null;
+  if (back.status === 401) throw trouble("GitHub doesn't take your token anymore. Put in a new one.");
+  if (back.status === 403 || back.status === 429) throw trouble("GitHub gets too many requests right now. The server tries again by itself.");
+  if (!back.ok) throw trouble(token ? `GitHub shows no file ${path} in ${repo}. Check the address, and that your token may read this repo.` : `GitHub shows no file ${path} in ${repo}. Check the address. If the repo is private, put in a token first.`);
+  if (Number(back.headers.get("Content-Length")) > runMost()) throw trouble(`A script can be up to ${runMost() / 1e6} MB here.`);
+  return { data: new Uint8Array(await back.arrayBuffer()), etag: String(back.headers.get("ETag") || "").slice(0, 200) };
+}
+async function pullRun(db, row, token, hurry) {
+  const found = await fetchRun(hurry ? { ...row.body, etag: "" } : row.body, token);
+  if (!found) return null;
+  const now = runBytes(found.data), was = row.mark ? await readRun(db, row.mark, row.size) : null;
+  if (was && was.length === now.length && was.every((b, i) => b === now[i])) {
+    if (row.body.etag !== found.etag || row.body.why) await keepRun(db, { ...row, body: { ...row.body, etag: found.etag, why: "" } });
+    return null;
+  }
+  return storeRun(db, row, found.data, { etag: found.etag });
+}
+// is the repo private? Without a token GitHub only shows the ones that aren't
+const hubHidden = async (repo, token) => {
+  const back = await quietly(() => github(repo, token), null);
+  return back && back.ok ? back.data.private === true : !!token && !!back;
+};
+
+async function lookRuns(db, secret) {
+  const now = Math.floor(Date.now() / 1000);
+  if (!(await db.prepare("SELECT 1 AS n FROM scripts WHERE json_extract(body, '$.from') = 'github' LIMIT 1").first()) || !(await claim(db, 27, now, gate ? 110 : 280))) return;
+  const bot = await loadBot(db), token = await gitToken(bot, secret);
+  for (const row of (await allRuns(db)).filter((r) => r.body.from === "github")) {
+    try {
+      const next = await pullRun(db, row, token);
+      if (next) await quietly(() => logged(bot, secret, "settings", "GitHub", { spot: "refresh", did: `has a new version of **${clean(row.body.name)}**. Everyone who starts it now gets that one` }));
+    } catch (problem) {
+      if (!problem.say) console.error(problem);
+      const why = problem.say || "Something went wrong. The server tries again by itself.", again_ = await oneRun(db, row.id).catch(() => null);
+      if (!again_ || again_.body.why === why) continue;
+      await keepRun(db, { ...again_, body: { ...again_.body, why } });
+      await quietly(() => logged(bot, secret, "settings", "GitHub", { spot: "warn", did: `couldn't be read for **${clean(row.body.name)}**. ${clean(why, 300)} People still get the version from before`, color: RED }));
+    }
+  }
+}
+
+// what a browser sends and an executor doesn't
+function isBrowser(headers, tools) {
+  const who = headers.get("User-Agent") || "", accept = headers.get("Accept") || "", to = headers.get("Sec-Fetch-Dest") || "";
+  if (to && to !== "empty") return true;
+  if (/roblox/i.test(who)) return false;
+  if (to || headers.get("Sec-Fetch-Mode") || headers.get("Upgrade-Insecure-Requests") || (/text\/html/i.test(accept) && /mozilla/i.test(who))) return true;
+  if (/bot\b|crawler|spider|slurp|facebookexternalhit|whatsapp|telegram/i.test(who)) return true;
+  return tools && /^(curl|wget|python|postman|insomnia|httpie|axios|node|undici|scrapy|aiohttp|libwww)|powershell/i.test(who);
+}
+const luaText = (text) => `"${String(text).replace(/[^\x20-\x7e]|["\\]/gu, (c) => (c === '"' || c === "\\" ? "\\" + c : c === "\n" ? "\\n" : [...bytes.encode(c)].map((b) => "\\" + String(b).padStart(3, "0")).join("")))}"`;
+const luaBack = (body, status = 200) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex" } });
+const luaSays = (text) => luaBack(`warn(${luaText(text)})\n`);
+async function runStamp(secret, id, until, turn) {
+  const key = await crypto.subtle.importKey("raw", bytes.encode("nyx-run|" + secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return base64(await crypto.subtle.sign("HMAC", key, bytes.encode(`${id}|${until}|${turn}`))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 32);
+}
+
+function runPage(row, request) {
+  const b = row.body, name = escaped(b.title || b.name), words = b.text || (b.line ? "This address is for your executor, not for a browser. Copy the line below and run it there." : "This address is for an executor. There's nothing to see in a browser.");
+  const color = /^#[0-9a-f]{6}$/.test(b.color) ? b.color : "", image = b.picture ? new URL(b.picture).origin : "", dark = color && [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)).reduce((n, v, i) => n + v * [0.3, 0.59, 0.11][i], 0) < 125;
+  const css = `
+  .face { width: 76px; height: 76px; border-radius: 22px; object-fit: cover; box-shadow: 0 10px 30px -10px #000; }
+  .letter { display: grid; place-items: center; background: var(--grad); color: ${dark ? "#fff" : "#14090f"}; font: 800 34px/1 Anybody, Figtree, sans-serif; }
+  .paper h1 { overflow-wrap: anywhere; }
+  .paper .say { white-space: pre-line; overflow-wrap: anywhere; }
+  .paper .code pre { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 104px; }
+  .links { display: grid; gap: 10px; }
+  .links .go { width: 100%; }${color ? `
+  :root { --a: ${color}; --m: ${color}; --b: ${color}; }
+  .go { color: ${dark ? "#fff" : "#14090f"}; }
+  .go:hover { color: ${dark ? "#fff" : "#14090f"}; }
+  pre { color: #f3e9ee; }
+  a:hover { color: var(--text); }` : ""}`;
+  const body = `<main class="alone"><section class="paper">
+${b.picture ? `<img class="face" src="${escaped(b.picture)}" alt="" width="76" height="76" referrerpolicy="no-referrer">` : `<span class="face letter" aria-hidden="true">${escaped([...(b.title || b.name)][0].toUpperCase())}</span>`}
+<h1>${name}</h1>
+<p class="say">${escaped(words)}</p>
+${b.line ? `<div class="code"><pre id="line">${escaped(runLine(runSite(request, row), row.id))}</pre><button type="button" class="calm" data-copy="line">Copy</button></div>` : ""}
+${b.buttons.length > 0 ? `<div class="links">${b.buttons.map((x, i) => `<a class="go${i > 0 || b.line ? " calm" : ""}" href="${escaped(x.link)}" target="_blank" rel="noopener noreferrer">${escaped(x.name)}</a>`).join("")}</div>` : ""}
+</section><p class="by">Made with <a href="${SITE}" target="_blank" rel="noopener">Nyx</a></p></main>${b.line ? `
+<script>${copying}</script>` : ""}`;
+  return page(name, body, 200, css, { head: `<meta property="og:title" content="${name}">\n<meta property="og:description" content="${escaped(words.replace(/\s+/g, " ").slice(0, 200))}">${b.picture ? `\n<meta property="og:image" content="${escaped(b.picture)}">` : ""}`, images: image, color });
+}
+const noRun = () => card("Nothing here", "<h1>Nothing here</h1><p>This page doesn't exist. Check the address.</p>", 404);
+
+// a few are counted together, so a busy script doesn't use up what a free database takes
+function countRun(db, id, what) {
+  const now = Date.now(), one = runTally.get(id) || { loads: 0, views: 0, last: 0, since: now };
+  one[what]++;
+  if (what === "loads") one.last = Math.floor(now / 1000);
+  runTally.set(id, one);
+  if (!gate && one.loads + one.views < 20 && one.loads + one.views > 1 && now - one.since < 60000) return null;
+  runTally.set(id, { loads: 0, views: 0, last: 0, since: now });
+  return db.prepare("UPDATE scripts SET loads = loads + ?2, views = views + ?3, last = MAX(last, ?4) WHERE id = ?1").bind(id, one.loads, one.views, one.last).run();
+}
+
+async function serveRun(request, env, ctx, secret, found) {
+  const [, typed, until, turn, stamp] = found, id = typed.toLowerCase(), db = env.DB, now = Math.floor(Date.now() / 1000), soon = (work) => ctx && ctx.waitUntil && ctx.waitUntil(quietly(work));
+  const plain = () => isBrowser(request.headers, false);
+  if (await tooFast(request, null, 300, "/run")) return plain() ? card("Too many tries", "<h1>Too many tries</h1><p>Wait a minute and try again.</p>", 429) : luaSays("Too many starts at once. Wait a minute and try again.");
+  let row = null;
+  try {
+    await prepare(db);
+    row = runOf(await db.prepare("SELECT * FROM scripts WHERE id = ?").bind(id).first());
+    if (row) runRows.set(id, row);
+    else runRows.delete(id);
+  } catch (problem) {
+    // the database is away for a moment: what was handed out last is still right
+    console.error(problem);
+    row = runRows.get(id) || null;
+    if (!row) return plain() ? card("Try again", "<h1>Try again in a moment</h1><p>The server has a problem right now.</p>", 503) : luaSays("The script can't be loaded right now. Try again in a moment.");
+  }
+  if (isBrowser(request.headers, !!row && row.body.tools)) {
+    if (!row) return noRun();
+    soon(() => countRun(db, id, "views"));
+    if (row.body.page === "away" && webLink(row.body.away)) return new Response(null, { status: 302, headers: { Location: row.body.away, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+    return row.body.page === "empty" ? noRun() : runPage(row, request);
+  }
+  if (!row) return luaSays("There's no script at this address. Get the newest line from where you found it.");
+  const { body } = row;
+  if (!body.on) return luaSays(`${body.name}: ${body.said || "This script is turned off right now."}`);
+  if (!row.mark) return luaSays(`${body.name}: there's no script here yet.`);
+  if (body.from === "github" && Date.now() - runLooked > 60000) {
+    runLooked = Date.now();
+    soon(() => lookRuns(db, secret));
+  }
+  if (body.steps && secret.length >= 12) {
+    const fine = !!stamp && parseInt(until, 36) >= now && (await same(stamp, await runStamp(secret, id, until.toLowerCase(), turn.toLowerCase())));
+    if (!fine) {
+      const next = stamp ? (parseInt(turn, 36) || 0) + 1 : 0;
+      if (next > 2) return luaSays(`${body.name}: the script didn't load in time. Start it again.`);
+      const end = (now + RUN_LASTS).toString(36), to = `${runSite(request, row)}/run/${id}/${end}.${next}.${await runStamp(secret, id, end, String(next))}`;
+      return luaBack(`local run, problem = loadstring(game:HttpGet("${to}"))\nif not run then\n\twarn(${luaText(body.name + ": ")} .. tostring(problem))\n\treturn\nend\nreturn run(...)\n`);
+    }
+  }
+  const code = await readRun(db, row.mark, row.size).catch((problem) => {
+    console.error(problem);
+    return null;
+  });
+  if (!code) return luaSays(`${body.name}: the script can't be loaded right now. Try again in a moment.`);
+  soon(() => countRun(db, id, "loads"));
+  return luaBack(code);
+}
+
+const TO_RUN = "Only admins of this Discord server can change script links.";
+async function newRun(db, said, request) {
+  if ((await db.prepare("SELECT COUNT(*) AS n FROM scripts").first()).n >= RUNS_MOST) throw trouble(`${RUNS_MOST} script links are the most.`);
+  const body = runFrom(said, RUN), id = await runName(db, typeof said.id === "string" && /[a-z0-9]/i.test(said.id) ? said.id : body.name), now = Math.floor(Date.now() / 1000), site = runSite(request, null);
+  if (!isHome(site)) body.site = site;
+  await db.prepare("INSERT INTO scripts (id, made, changed, mark, size, loads, views, last, body) VALUES (?, ?, ?, '', 0, 0, 0, 0, ?)").bind(id, now, now, JSON.stringify(body)).run();
+  return oneRun(db, id);
+}
+async function hubRun(db, bot, secret, row, typed) {
+  const at = hubFile(typed), token = await gitToken(bot, secret), next = { ...row, body: { ...row.body, from: "github", repo: at.name, path: at.path, branch: at.branch, etag: "", file: "", why: "" } };
+  const found = await fetchRun(next.body, token);
+  return storeRun(db, next, found.data, { etag: found.etag, hidden: await hubHidden(at.name, token) });
+}
+async function dropRun(db, row) {
+  await db.batch([db.prepare("DELETE FROM scripts WHERE id = ?").bind(row.id), db.prepare("DELETE FROM code WHERE mark = ?").bind(row.mark)]);
+  runRows.delete(row.id);
+  runCode.delete(row.mark);
+}
+// a link that was only half made doesn't stay behind
+async function madeRun(db, row, fresh, work) {
+  try {
+    return await work();
+  } catch (problem) {
+    if (fresh) await dropRun(db, row);
+    throw problem;
+  }
+}
+
+const saySize = (n) => (n >= 1e6 ? `${Number((n / 1e6).toFixed(1))} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
+function runForm(row, what) {
+  if (what === "hub") return form("run|nyx|hub", "Script from GitHub", [{ id: "name", label: "Name", about: "People see it on the page", most: 60, must: true, hint: "My script" }, { id: "link", label: "The file on GitHub", about: "Its address, or your whole loadstring", most: 300, must: true, hint: "https://github.com/you/script/blob/main/script.lua" }]);
+  const b = row.body, [one = {}] = b.buttons;
+  return form("run|nyx|page:" + row.id, "What a browser shows", [
+    { id: "title", label: "Title", about: "Empty is the name", most: 80, start: b.title }, { id: "text", label: "Text", about: "Empty is a normal text", most: 600, long: true, start: b.text },
+    { id: "words", label: "Words on the button", most: 30, start: one.name, hint: "Join the Discord" }, { id: "link", label: "Where the button leads", most: 500, start: one.link, hint: "https://discord.gg/yourserver" },
+    { id: "away", label: "Send them to your own website instead", about: "Empty shows the page", most: 500, start: b.page === "away" ? b.away : "", hint: "https://" },
+  ]);
+}
+
+// the same in Discord, for /script
+async function loaders({ db, bot, secret, draw, tell, chief, request }, key, values) {
+  if (!chief) throw trouble(TO_RUN);
+  const { card, button, face } = draw, [what, arg = "", more = ""] = key.split(":"), go = (words, spot, to, style) => button(words, spot, "run|nyx|" + to, style);
+  const did = (words, row, spot = "gear") => tell({ spot, did: `${words} **${clean(row.body.name)}**`, lines: [] }, "settings");
+  let id = what === "pick" ? (values.list || [])[0] : arg, said = "";
+  if (what === "hub") {
+    const row = await newRun(db, { name: values.name || "" }, request);
+    await madeRun(db, row, true, () => hubRun(db, bot, secret, row, values.link || ""));
+    did("made the script link", row, "rocket");
+    [id, said] = [row.id, "It's ready. Put the new line where people get your script."];
+  } else if (what === "upload") {
+    const name = label(values.name || "", 60), file = values.file || {}, old = (await allRuns(db)).find((r) => r.id === name || r.body.name.toLowerCase() === name.toLowerCase()), row = old || (await newRun(db, { name }, request));
+    if (!(file.size <= runMost())) throw trouble(`A script can be up to ${runMost() / 1e6} MB here.`);
+    await madeRun(db, row, !old, async () => {
+      const back = await fetch(file.url, { signal: AbortSignal.timeout(20000) }).catch(() => null);
+      if (!back || !back.ok) throw trouble("Your file didn't load. Try again in a moment.");
+      return storeRun(db, row, new Uint8Array(await back.arrayBuffer()), { from: "file", file: label(file.filename, 80), repo: "", path: "", branch: "", etag: "", hidden: false });
+    });
+    did(old ? "put up a new version of" : "made the script link", row, "rocket");
+    [id, said] = [row.id, old ? "Everyone who starts it now gets the new one. The line stays the same." : "It's ready. Put the new line where people get your script."];
+  }
+  if (id && !["list", "hub", "upload", "pick"].includes(what)) {
+    const row = await oneRun(db, id);
+    if (what === "page") {
+      const away = (values.away || "").trim(), rest = row.body.buttons.slice(1), first = (values.link || "").trim() ? [{ name: values.words || "", link: values.link }] : [];
+      const body = runFrom({ title: values.title || "", text: values.text || "", buttons: [...first, ...rest], ...(away ? { page: "away", away } : { page: row.body.page === "away" ? "own" : row.body.page }) }, row.body);
+      await keepRun(db, { ...row, body });
+      did("changed the page of", row);
+      said = "Saved.";
+    } else if (what === "pull") {
+      const next = await pullRun(db, row, await gitToken(bot, secret), true);
+      if (next) did("got the newest version of", row, "refresh");
+      said = next ? "Everyone who starts it now gets the new one." : "It's the newest one already.";
+    } else if (what === "off" || what === "on") {
+      await keepRun(db, { ...row, body: { ...row.body, on: what === "on" } });
+      did(what === "on" ? "switched on the script link" : "switched off the script link", row, what);
+      said = what === "on" ? "It loads again." : "Nobody can load it until you switch it on again.";
+    } else if (what === "drop") {
+      if (more !== "sure") return card("warn", "Delete this script link?", [`**${clean(row.body.name)}** stops loading for everyone who has its line. This can't be undone.`], [[go("Delete it", "trash", `drop:${row.id}:sure`, 4), go("Keep it", "server", "one:" + row.id)]], RED);
+      await dropRun(db, row);
+      did("deleted the script link", row, "trash");
+      [id, said] = ["", "Deleted."];
+    }
+  }
+  if (!id) {
+    const rows = await allRuns(db);
+    return card("server", "Script links", [
+      said && `${face("ok")} ${said}`,
+      rows.map((r) => `**${clean(r.body.name)}** ${r.mark ? saySize(r.size) : "empty"}${r.body.on ? "" : ", switched off"}, loaded **${big(r.loads)}** ${r.loads === 1 ? "time" : "times"}${r.body.why ? `\n${face("warn")} ${clean(r.body.why, 200)}` : ""}`).join("\n") || "Executors get your script from your own server, and a browser gets a website instead of the code.\nType **/script upload**, or take it from GitHub.",
+    ], [rows.length > 0 ? [{ type: 3, custom_id: "run|nyx|pick", placeholder: "Open one", options: rows.map((r) => ({ label: r.body.name, value: r.id, description: "/run/" + r.id })) }] : [], [go("From GitHub", "new", "form:hub", rows.length > 0 ? 2 : 1), button("Panel", "list", "panel")]]);
+  }
+  const row = await oneRun(db, id), { body } = row, v = runView(row, request), hub = body.from === "github";
+  return card(body.on ? "server" : "off", clean(body.name), [
+    said && `${face("ok")} ${said}`,
+    isHome(v.url) ? "Open it in the Nyx app to see the line for your script." : boxed(v.code, 600),
+    [
+      hub ? `${face("server")} From **${clean(body.repo, 140)}**, ${clean(body.path, 200)}` : body.file && `${face("note")} From the file **${clean(body.file)}**`, row.mark ? `${face("time")} ${saySize(row.size)}, changed <t:${row.changed}:R>` : `${face("warn")} There's no script in it yet`,
+      `${face("rocket")} Loaded **${big(row.loads)}** ${row.loads === 1 ? "time" : "times"}, opened in a browser **${big(row.views)}** ${row.views === 1 ? "time" : "times"}`, !body.on && `${face("off")} Switched off`,
+      body.why && `${face("warn")} ${clean(body.why, 300)} People still get the version from before.`, hub && !body.hidden && `${face("warn")} This repo is public, so everybody can still read the code on GitHub. Make it private there.`,
+    ].filter(Boolean).join("\n"),
+  ], [
+    [...(isHome(v.url) ? [] : [{ type: 2, style: 5, label: "Open the page", url: v.url }]), go("Change the page", "note", "form:" + row.id), hub && go("Get the newest", "refresh", "pull:" + row.id)].filter(Boolean),
+    [body.on ? go("Switch it off", "off", "off:" + row.id) : go("Switch it on", "on", "on:" + row.id, 3), go("Delete it", "trash", "drop:" + row.id, 4), go("All script links", "list", "list")],
+  ], body.on ? undefined : EMBER);
+}
+
+// and in the app
+async function deskRuns({ db, bot, secret, request, tell }, ask) {
+  const { what } = ask, did = (words, row, spot = "gear") => tell({ spot, did: `${words} **${clean(row.body.name)}**`, lines: [] }, "settings"), back = async (row, more = {}) => answer({ ok: true, run: runView(row, request), ...more });
+  if (what === "runs") return answer({ ok: true, runs: (await allRuns(db)).map((r) => runView(r, request)), site: runSite(request, null), token: !!bot.rows.gittoken, bytes: runMost(), most: RUNS_MOST, pages: Object.entries(RUN_PAGES).map(([id, [name, about]]) => ({ id, name, about })), quick: !!gate });
+  if (what === "run-token") {
+    const typed = typeof ask.token === "string" ? ask.token.replace(/\s+/g, "") : "";
+    if (typed && !/^[\w-]{20,300}$/.test(typed)) throw trouble("That isn't a GitHub token. It starts with github_pat_ or ghp_.");
+    if (typed) {
+      const { status } = await fetch("https://api.github.com/rate_limit", { headers: { "User-Agent": "nyx-server", Authorization: "Bearer " + typed }, signal: AbortSignal.timeout(10000) }).catch(() => ({ status: 0 }));
+      if (status === 401) throw trouble("GitHub doesn't know this token. Copy it again.");
+      if (status === 0) throw trouble("GitHub didn't answer. Try again in a moment.");
+      await saveBot(db, "gittoken", await seal(typed, secret));
+    } else await db.prepare("DELETE FROM bot WHERE name = 'gittoken'").run();
+    return answer({ ok: true });
+  }
+  if (what === "run-new") {
+    const row = await newRun(db, ask.run && typeof ask.run === "object" ? ask.run : {}, request);
+    if (typeof ask.link !== "string") return back(row);
+    const next = await madeRun(db, row, true, () => hubRun(db, bot, secret, row, ask.link));
+    did("made the script link", next, "rocket");
+    return back(next);
+  }
+  const row = await oneRun(db, ask.id);
+  if (what === "run-set") {
+    const body = runFrom(ask.run && typeof ask.run === "object" ? ask.run : {}, row.body), site = runSite(request, null);
+    await keepRun(db, { ...row, body: { ...body, site: isHome(site) ? body.site : site } });
+    if (body.on !== row.body.on) did(body.on ? "switched on the script link" : "switched off the script link", row, body.on ? "on" : "off");
+    else did("changed the script link", row);
+    return back(await oneRun(db, row.id));
+  }
+  if (what === "run-put") {
+    const next = await putRun(db, row, ask);
+    if (!next.row) return answer({ ok: true, mark: next.mark });
+    did(row.mark ? "put up a new version of" : "made the script link", next.row, "rocket");
+    return back(next.row);
+  }
+  if (what === "run-hub") {
+    const next = await hubRun(db, bot, secret, row, String(ask.link || ""));
+    did("changed where the script comes from, for", next);
+    return back(next);
+  }
+  if (what === "run-pull") {
+    if (row.body.from !== "github") throw trouble("This one is from a file. Put up a new file instead.");
+    const next = await pullRun(db, row, await gitToken(bot, secret), true), hidden = await hubHidden(row.body.repo, await gitToken(bot, secret)), now_ = await oneRun(db, row.id);
+    if (now_.body.hidden !== hidden) await keepRun(db, { ...now_, body: { ...now_.body, hidden } });
+    if (next) did("got the newest version of", row, "refresh");
+    return back(await oneRun(db, row.id), { fresh: !!next });
+  }
+  if (what === "run-drop") {
+    await dropRun(db, row);
+    did("deleted the script link", row, "trash");
+    return answer({ ok: true });
+  }
+  return answer({ ok: false, message: "Unknown request." }, 400);
+}
+
+const DESKS = { err: brokenOnes, sw: switches, mn: notes, gift: giveaways, cust: customers, run: loaders };
 
 // the forms behind their buttons
 async function formOf(db, name, id, bot) {
@@ -6690,6 +7391,7 @@ async function formOf(db, name, id, bot) {
     if (id && id !== "new" && !note) throw trouble("This announcement is gone. Write a new one.");
     return noteForm(note, "", bot && bot.look.game);
   }
+  if (name === "run") return runForm(id === "hub" ? null : await oneRun(db, id), id);
   return name === "sw" ? offForm(await menuNow(db), id) : giftForm(id && id !== "new" ? await oneGift(db, id) : null);
 }
 
@@ -8614,7 +9316,7 @@ async function act({ db, request, bot, secret, me, chief, pings, draw, later, sh
   const tell = tells || ((say, kind = "keys") => later(() => logged(bot, secret, kind, `<@${me}>`, say)));
   if (Object.hasOwn(DESKS, name)) {
     const theirs = name === "cust" && String(more.key).startsWith("key:") ? await clubKey(db, secret, String(more.key).slice(4)) : null;
-    if (!theirs) return DESKS[name]({ db, bot, secret, draw, later, tell, me, pings, chief }, String(more.key || "list"), values);
+    if (!theirs) return DESKS[name]({ db, bot, secret, draw, later, tell, me, pings, chief, request }, String(more.key || "list"), values);
     [name, id, values] = ["find", theirs.service, { key: theirs.key }];
   }
   if (name === "server" || name === "srv") return builder({ db, request, bot, secret, me, chief, later, tell, show }, String(more.key || "go:home"), values);
@@ -9174,6 +9876,8 @@ async function desk({ db, request, secret, later }, ask) {
     return ok({ card: components, bot: bot.app.name, said: bot.said || "", page: bot.page || "", view: bot.view ? viewOf(bot.view) : null, now: now_(bot.built) });
   }
 
+  if (/^run(s|-[a-z]+)$/.test(what)) return deskRuns({ db, bot, secret, request, tell }, ask);
+
   if (["notes", "note", "unnote"].includes(what)) {
     const menu = await menuNow(db), seen = await reached(db), shape = (n) => ({ ...Object.fromEntries(["id", "title", "text", "kind", "show", "pin", "place", "tint", "lasts", "below", "at", "until"].map((k) => [k, n[k]])), sent: n.on, live: noteOn(n, now), seen: seen[n.id] || 0 });
     const list = (from) => Object.entries(from).map(([id, about]) => ({ id, name: [about].flat()[0], about: [about].flat()[1] || "" })), old = words(ask.id) ? menu.notes.find((n) => n.id === words(ask.id)) : null;
@@ -9270,7 +9974,7 @@ async function respond(ask, { request, db, bot, secret, ctx }) {
   if (!allowed && !open) return ask.type === 4 ? ({ type: 8, data: { choices: [] } }) : say(draw.bad("Only this server's script staff can use this."));
 
   const data = ask.data, values = {};
-  let name, service = "nyx", key2 = "", apart = false, visitor_ = open;
+  let name, service = "nyx", key2 = "", apart = false, visitor_ = open, file = null;
   if (ask.type === 2 || ask.type === 4) {
     let options = data.options || [];
     name = data.name;
@@ -9296,6 +10000,11 @@ async function respond(ask, { request, db, bot, secret, ctx }) {
       [name, key2, options] = ["gift", "list", []];
     }
     if (name === "errors") [name, key2] = ["err", "list"];
+    if (name === "script") {
+      const [{ name: sub, options: typed = [] } = {}] = options;
+      [name, key2, options] = ["run", sub === "upload" ? "upload" : "list", typed];
+      file = ((data.resolved || {}).attachments || {})[(typed.find((o) => o.name === "file") || {}).value] || null;
+    }
     if (name === "switch") [name, key2, options] = ["sw", options[0].name, options[0].options || []];
     if (name === "announce" && options[0] && ["discord", "new"].includes(options[0].name)) {
       const typed = Object.fromEntries((options[0].options || []).map((o) => [o.name, String(o.value)]));
@@ -9303,6 +10012,7 @@ async function respond(ask, { request, db, bot, secret, ctx }) {
       return postForm(null, `new:${typed.kind || ""}:${typed.channel || ""}`);
     }
     for (const o of options) values[o.name] = String(o.value);
+    if (file) values.file = file;
     if (values.for) values.whom = (((data.resolved || {}).users || {})[values.for] || {}).username || "";
     if (ask.type === 4) {
       const typed = options.find((o) => o.focused);
@@ -9340,7 +10050,7 @@ async function respond(ask, { request, db, bot, secret, ctx }) {
         return row === undefined ? say(draw.bad("This announcement is gone.")) : postForm(row);
       }
       if (name === "post" && key2.startsWith("when:")) return form("post|nyx|later:" + key2.slice(5), "Post it later", [{ id: "time", label: "How long from now", about: "30m, 3h, 2d or 1w", must: true, most: 40, start: "1h" }]);
-      if (["mn", "sw", "gift"].includes(name) && /^form(:|$)/.test(key2)) return formOf(db, name, key2.slice(5), bot);
+      if (["mn", "sw", "gift", "run"].includes(name) && /^form(:|$)/.test(key2)) return formOf(db, name, key2.slice(5), bot);
       if (name === "set" && key2.startsWith("form:")) return chief ? settingsForm(bot, key2.slice(5)) : say(draw.bad(ONLY_ADMINS));
       if (name === "new") return form(`make|${service}`, "New key", [...(await whereTo(db, bot, service)), { ...TIME_FIELD, start: bot.look.filled.time }, { id: "count", label: "How many", start: bot.look.filled.count, must: true, most: 2 }, { id: "note", label: "Note", about: "Only staff see it", most: 60, start: bot.look.filled.note }]);
       if (name === "find") return form(`find|${service}`, "Find a key", [{ id: "key", label: service === "nyx" ? "Key, note or Roblox user ID" : "Key, note, or who uses it", ...(service === "nyx" ? {} : { about: "A Roblox name, Discord ID or HWID works too" }), must: true, most: 200 }]);
@@ -9585,6 +10295,7 @@ export default {
   status: "\u2728 Created by Nyx",
   version: VERSION,
   moves: MOVES,
+  rekey,
   reads: (text, secret) => unseal(text, secret).then(() => true, () => false),
   async stash(db, { rows, app, token, place, pictures = [], hub = "" }, secret) {
     await prepare(db);
@@ -9652,12 +10363,12 @@ export default {
   },
   async minute(env) {
     await prepare(env.DB);
-    for (const work of [due, (db, secret) => deliver(db, secret, 30), tend, carryOn, lookGit, tellErrors, endGifts, countGifts, clubCheck]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
+    for (const work of [due, (db, secret) => deliver(db, secret, 30), tend, carryOn, lookGit, lookRuns, tellErrors, endGifts, countGifts, clubCheck]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
   },
   async scheduled(event, env) {
     if (!env.DB || typeof env.ADMIN_PASSWORD !== "string" || env.ADMIN_PASSWORD.length < 12) return;
     await prepare(env.DB);
-    for (const work of [credits, mend, due, deliver, pulse, ...(gate ? [] : [tend, carryOn, tellErrors, endGifts, countGifts, clubCheck]), lookGit]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
+    for (const work of [credits, mend, due, deliver, pulse, ...(gate ? [] : [tend, carryOn, tellErrors, endGifts, countGifts, clubCheck]), lookGit, lookRuns]) await work(env.DB, env.ADMIN_PASSWORD).catch((problem) => console.error(problem.say || problem));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -9676,6 +10387,8 @@ export default {
         return again("That didn't work", "Something went wrong on the way to your key. Please try again in a moment.", Object.hasOwn(ADS, path.split("/")[2] || "") ? path.split("/")[2] : "", 503);
       }
     }
+    const run = request.method === "GET" || request.method === "HEAD" ? RUN_SPOT.exec(path) : null;
+    if (run) return env.DB ? serveRun(request, env, ctx, secret, run) : noDatabase();
     if (request.method !== "POST") {
       if (path !== "/") return card("Nyx server", "<h1>Nothing here</h1><p>This page doesn't exist. Check the address.</p>", 404);
       if (!env.DB) return noDatabase();
@@ -9710,7 +10423,14 @@ export default {
 
       if (path === "/admin") {
         if (secret.length < 12) return no("Set ADMIN_PASSWORD first.", 500);
-        if (typeof ask.password !== "string" || !(await same(ask.password, secret))) return no("Wrong password.", 401);
+        const wait = hasToWait(request), after = (work) => (ctx && ctx.waitUntil ? ctx.waitUntil(quietly(work)) : void quietly(work));
+        if (wait > 0) return answer({ ok: false, wait, message: `Too many wrong passwords. Wait ${wait < 90 ? wait + " seconds" : Math.ceil(wait / 60) + " minutes"} and try again.` }, 429);
+        if (typeof ask.password !== "string" || !(await same(ask.password, secret))) {
+          if (await guessed(request, typeof ask.password === "string" ? ask.password.slice(0, 300) : "")) after(() => tellGuesses(request, env.DB, secret));
+          return no("Wrong password.", 401);
+        }
+        await prepare(env.DB);
+        after(() => signedIn(request, env.DB, secret));
       }
       await prepare(env.DB);
       if (icons) return await share(env.DB, ask);
@@ -9723,7 +10443,7 @@ export default {
       if (path === "/time") return await clock(request, env.DB, ask, secret);
       if (path === "/live") return await live(request, env.DB, ask, secret);
       if (path === "/reason") return await whyBanned(request, env.DB, ask, secret);
-      const back = await (path === "/player" ? visit : path === "/trial" ? trial : check)(env.DB, ask);
+      const back = await (path === "/player" ? visit : path === "/trial" ? trial : check)(env.DB, ask, () => hasRoom(request));
       behind(env.DB, ctx, secret);
       return back;
     } catch (problem) {

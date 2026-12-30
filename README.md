@@ -8,6 +8,21 @@ A Roblox UI library for executors, written from scratch in Luau. One file, every
 
 **Full documentation: [DOCS.md](DOCS.md)**, or [on the website](https://tazasa.github.io/nyx-ui/docs.html) with a search and examples you can run: every option, method and setting. Not sure where to look? Start at [What do you want to do?](DOCS.md#what-do-you-want-to-do)
 
+## Major security update: 2.60.0
+
+**Do you run your own Nyx server or bot? Update it, then [change its password](DOCS.md#changing-your-password)** if its address starts with `http://`. Before this version, the password went to such an address as plain text. If you only use the menu, there's nothing to do.
+
+| What | Before | Now |
+|---|---|---|
+| Your admin password on an `http://` address | Sent as plain text | Never sent. The app and your server's page [encrypt everything](DOCS.md#a-safe-address) |
+| Guessing the password | 60 tries a minute | 8 wrong ones, then a wait of up to [15 minutes](DOCS.md#who-can-guess-your-password) |
+| Somebody signs in from a new address | You didn't know | It's in your staff log |
+| Changing the password | You had to connect the bot again | One click, everything stays connected |
+| Made-up players | Could fill your list | 60 new ones an hour from one connection |
+| Your script's link in a browser | Showed the code | Can show [a website instead](DOCS.md#hide-your-scripts-code) |
+
+Scripts themselves still send unencrypted to an `http://` address, so use `https://` if you can.
+
 ## Make your own menu in three steps
 
 1. Copy all of [`starter.lua`](starter.lua) into a new script. It already loads the library, and has a settings page and saved configs.
@@ -72,6 +87,7 @@ Nyx:SetTheme({ Accent = Color3.fromRGB(0, 200, 255), Background = Color3.fromRGB
 | Locks and keys | Lock any element, section or tab with a reason, or mark it Premium and unlock it with the optional key system. What you change about a key [reaches people while they play](DOCS.md#changes-that-arrive-right-away): more or less time, turned off or on, another plan, a ban. Keys work with [15 services](DOCS.md#key-services), like Luarmor, Junkie, Panda, Platoboost, [Work.ink](DOCS.md#workink), KeyAuth and Gumroad, or your own [Linkvertise or LootLabs link](DOCS.md#linkvertise-and-lootlabs). People they ban get a full blocked screen with your appeal link. No key service? There's a free server of your own you [set up with one button](server/README.md). Give people a [free trial](DOCS.md#free-trial) that belongs to their device and locks when the time is up, kept on your server, with your key service or on the device. Game passes, groups and names can skip the key. One option shows [how long the key still works](DOCS.md#showing-how-long-a-key-lasts), with every service that says so. [The key button](DOCS.md#the-key-button) glows when there's no key and can look different for every plan. Logging out of a key re-locks everything live. |
 | Player log | See who runs your script, on which device and when, and block an account or a device for as long as you like, with a reason and an appeal link. Runs on your own free server, and is [off until you turn it on](DOCS.md#player-log). |
 | Error reports | See [what breaks](DOCS.md#error-reports) for your players, on which executor and for how many. [Switch the feature off](DOCS.md#switching-features-off) for everyone until it's fixed, or [tell everyone who's playing](DOCS.md#in-game-announcements) with a pop-up in the game. |
+| Script links | People load your script from your own server, and whoever opens the link in a browser [gets a website instead of your code](DOCS.md#hide-your-scripts-code). |
 | Discord bot | Your own bot that makes keys, blocks people and posts [analytics](DOCS.md#analytics) in your channels: players, time played, most used features, executors and a daily report, without a webhook. It posts your [announcements](DOCS.md#discord-announcements), makes them [pop up in the game](DOCS.md#in-game-announcements), posts [what's new on GitHub](DOCS.md#updates-from-github), runs [giveaways](DOCS.md#giveaways), gives [people with a key a role](DOCS.md#customers), and it can [build your whole Discord server](DOCS.md#the-server-builder) from a template: channels, roles, tickets and banners. You change its look and every message with `/settings`, and [the Nyx app](https://tazasa.github.io/nyx-ui/bot.html) sets it up for you. Paste a bot token on [your server's page](DOCS.md#discord-bot) and it runs there for free. It can also manage keys from [nine other services](DOCS.md#other-key-services-in-the-bot), like Junkie, KeyAuth and Keygen, or from your own API. |
 | Nyx app | A free [program for your computer](DOCS.md#the-nyx-app) with a [dashboard](DOCS.md#the-dashboard): players, stats, keys, bans, announcements and the server builder in one window. A number tells you when something changed. Connect your own Nyx server, or only the API key of a service like Junkie or KeyAuth. |
 | Plans | Optional Free / Premium / Pro / Ultra pill with an upgrade pop-up and link. Prices in money, Robux or both. An [animation](DOCS.md#the-upgrade-animation) when someone gets a better plan or key. |

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { POSTS, LINKS, blank, chosen, find, manages, needsServer, plugOf, problems, running, value } from "./services.js";
 import { desks } from "./desks.js";
+import { veil } from "./veil.js";
 import { backup } from "./backup.js";
 import { history } from "./history.js";
 import { themes } from "./themes.js";
@@ -79,17 +80,21 @@ async function copy(DB, password) {
   return send;
 }
 
+const hidden = veil((...all) => fetch(...all));
 async function far(address, ask, turns = 5, signal = null) {
   for (let turn = 0; turn < turns; turn++) {
     let back;
     if (signal && signal.aborted) throw trouble("Nobody waits for this anymore.");
     try {
       const most = AbortSignal.timeout(20000);
-      back = await fetch(address + "/admin", { method: "POST", body: JSON.stringify({ zone: zone(), ...ask }), redirect: "manual", signal: signal ? AbortSignal.any([most, signal]) : most });
-    } catch {
+      back = await hidden.send(address, { zone: zone(), ...ask }, { redirect: "manual", signal: signal ? AbortSignal.any([most, signal]) : most });
+    } catch (problem) {
+      if (problem.say) throw problem;
       throw trouble("Nothing answers at this address. Open it in your browser to see if it works.");
     }
     if (back.status === 429) {
+      const said = await back.json().catch(() => null);
+      if (said && said.wait > 0) return said;
       if (turn < turns - 1) await Promise.race([wait(15000), new Promise((done) => signal && signal.addEventListener("abort", done, { once: true }))]);
       continue;
     }
@@ -430,7 +435,7 @@ const KINDS = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8"
 
 export async function setup({ database, folder, out = folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex"), update, newest, carried, past }) {
   const check = await checking({ database });
-  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "home.js", "chart.js", "cards.js", "corner.js", "ingame.js", "talk.js", "builder.js", "watch.js", "news.js", "pace.js", "apps.js", "home.css", "startup.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
+  const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "home.js", "chart.js", "cards.js", "corner.js", "ingame.js", "loader.js", "talk.js", "builder.js", "watch.js", "news.js", "pace.js", "apps.js", "home.css", "startup.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
   const faces = existsSync(join(folder, "emojis.zip")) ? new Map(unzip(readFileSync(join(folder, "emojis.zip"))).map(([name, body]) => ["/emoji/" + name, body])) : new Map();
   let made = null, busy = false, windows = 0, leaving = null, moved = false;
   const leave = () => {
@@ -441,7 +446,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
   const stamp = createHash("sha256").update(readFileSync(join(folder, "server.js"))).update(readFileSync(join(folder, "index.js"))).digest("hex").slice(0, 16);
   const making = (one) => (one ? backup({ database, copy, far, discord }, one) : null);
   const kept = past ? history(past, { version, stamp }) : null;
-  const board = past ? desks({ at: join(past, "..", "desk"), database, copy, far, kept }) : null;
+  const board = past ? desks({ at: join(past, "..", "desk"), database, copy, far, kept, hidden }) : null;
   // what somebody was doing in the version before this one. Only the first window gets it
   const taken = async () => {
     const one = carried;
@@ -569,6 +574,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
           return say(200, { ok: true, file: made, bot: box.has.bot });
         }
         if (ask.do === "drop") return all(await board.drop(String(ask.id)));
+        if (ask.do === "password") return all(await board.password(String(ask.id), ask.next));
         if (ask.do === "ask") {
           const { password, ...body } = ask.body || {};
           // a page that was left doesn't wait for its answer, so nobody asks the server for it any longer

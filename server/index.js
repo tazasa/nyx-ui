@@ -1,7 +1,7 @@
 import http from "node:http";
 import { fork } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
-import { createHash, randomInt } from "node:crypto";
+import { createCipheriv, createHash, createHmac, pbkdf2Sync, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -167,6 +167,7 @@ const store = (file, { made, ...all }) => {
 };
 const stray = (lost) => stop(`This is an update, but ${lost.join(" and ")} from your server ${lost.length > 1 ? "aren't" : "isn't"} here, so nothing was started and nothing was changed.\nMove the new files into the folder where your server was, or put ${lost.join(" and ")} back into this one. The Nyx app can give them to you again.\nDo you want to start over with an empty server? Then delete update.txt and start again.`);
 
+const former = new Set();
 // settings.json is never made up when there's another one: a second copy lies in the data folder, and every update brings one
 function settings() {
   const file = here("./settings.json"), spare = here("./data/settings.json"), box = peek(boxed + "settings.json");
@@ -189,13 +190,15 @@ function settings() {
   }
   let own = peek(file);
   const last = peek(spare);
+  for (const old of [last && last.password, last && last.before]) if (typeof old === "string" && old.length >= 12) former.add(old);
   // a whole new file doesn't know the port this host had
   if (own && last && !own.port && last.port && existsSync(here("./data/new.db"))) store(file, (own = { ...own, port: last.port, proxy: last.proxy === true }));
   if (!own && !last) stop("settings.json can't be read. Check the quotes and commas, or delete it and start again to get a new one.");
   if (!own) console.error("settings.json can't be read, so the last one that worked is used. Check the quotes and commas.");
   else if (String(own.password || "").length >= 12 && JSON.stringify(own) !== JSON.stringify(last)) {
     mkdirSync(here("./data"), { recursive: true });
-    store(spare, own);
+    // the old password stays next to it until everything it locked is locked with the new one
+    store(spare, last && last.password && last.password !== own.password ? { ...own, before: last.password } : own);
   }
   return own || last;
 }
@@ -277,9 +280,9 @@ function limit(most) {
 const near = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd])/i;
 function visitor(request) {
   const ip = String(request.socket.remoteAddress || "").replace(/^::ffff:/i, "");
-  if (own.proxy !== true && !near.test(ip)) return ip || "shared";
+  if (own.proxy !== true && !near.test(ip)) return { who: ip || "shared", loose: false };
   const passed = request.headers["cf-connecting-ip"] || String(request.headers["x-forwarded-for"] || "").split(",").pop().trim();
-  return /^[0-9a-f.:]{3,45}$/i.test(passed) ? passed : "shared";
+  return { who: /^[0-9a-f.:]{3,45}$/i.test(passed) ? passed : "shared", loose: true };
 }
 
 const folder = here("./data/"), main = folder + "nyx.db", copies = folder + "copies/";
@@ -370,11 +373,12 @@ async function moveIn(next) {
   renameSync(next, main);
 }
 
+// signing in alone leaves a line or two behind, that doesn't make it a server somebody uses
 const bare = (file) => {
   const db = new DatabaseSync(file);
   try {
     const there = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name);
-    return ["keys", "players", "blocks", "bot"].every((table) => !there.includes(table) || !db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get());
+    return ["keys", "players", "blocks", "bot"].every((table) => !there.includes(table) || !db.prepare(`SELECT 1 FROM ${table}${table === "bot" ? " WHERE name NOT IN ('doors', 'zone')" : ""} LIMIT 1`).get());
   } finally {
     db.close();
   }
@@ -523,6 +527,76 @@ try {
 }
 copy();
 const env = { DB, ADMIN_PASSWORD: password, LIMIT: limit(20), ICON_LIMIT: limit(60) };
+
+// the tokens in the data are locked with the password, so they move along when there's a new one in settings.json
+async function moveLocks() {
+  former.delete(password);
+  for (const old of former) if ((await server.rekey(DB, old, password)) > 0) console.log("There's a new password in settings.json. The bot and your key services stay connected.");
+  const spare = here("./data/settings.json"), { before, ...rest } = peek(spare) || {};
+  if (before) store(spare, rest);
+}
+await moveLocks().catch((problem) => console.error(problem.say || problem));
+
+async function newPassword(next) {
+  const no = (say) => Object.assign(new Error(say), { say }), file = here("./settings.json"), spare = here("./data/settings.json"), now = peek(file) || own, old = env.ADMIN_PASSWORD;
+  if (process.env.ADMIN_PASSWORD) throw no("Your host sets the password itself. Look for ADMIN_PASSWORD in its panel and change it there.");
+  try {
+    mkdirSync(here("./data"), { recursive: true });
+    store(spare, { ...now, password: next, before: old });
+    store(file, { ...now, password: next });
+  } catch (problem) {
+    console.error(problem);
+    throw no("Your host doesn't let the server change settings.json. Change the password in there yourself and restart the server.");
+  }
+  await server.rekey(DB, old, next);
+  env.ADMIN_PASSWORD = next;
+  store(spare, { ...now, password: next });
+}
+
+// An address without https can be read on the way. The app and the server's page lock what they send with a key made from the password,
+// so the password itself is never sent. server.js doesn't know about it: it gets the question opened, and its answer is locked here
+const veil = { salt: randomBytes(16).toString("hex"), seen: new Map(), password: "", keys: null };
+const signed = (key, text) => createHmac("sha256", key).update(text).digest();
+const scramble = (key, id, body) => createCipheriv("chacha20", key, Buffer.concat([Buffer.alloc(4), Buffer.from(id, "hex")])).update(body);
+
+function veilKeys() {
+  if (veil.password !== env.ADMIN_PASSWORD) {
+    const main = pbkdf2Sync(env.ADMIN_PASSWORD, Buffer.from(veil.salt, "hex"), 100000, 32, "sha256");
+    veil.keys = Object.fromEntries(["ask lock", "ask sign", "answer lock", "answer sign"].map((name) => [name, signed(main, name)]));
+    veil.password = env.ADMIN_PASSWORD;
+  }
+  return veil.keys;
+}
+
+function unveil(body) {
+  const text = body && body.length < 1500000 ? body.toString() : "", now = Math.floor(Date.now() / 1000), hello = (more, status) => ({ status, say: { ok: false, sealed: 1, salt: veil.salt, time: now, ...more } });
+  if (/^\{"hello":/.test(text)) return hello({ ok: true }, 200);
+  if (!/^\{"sealed":/.test(text)) return null;
+  let ask;
+  try {
+    ask = JSON.parse(text).sealed;
+  } catch {}
+  if (!ask || !/^[0-9a-f]{24}$/.test(ask.id) || !Number.isInteger(ask.at) || typeof ask.body !== "string" || !/^[0-9a-f]{64}$/.test(ask.sign)) return { status: 400, say: { ok: false, message: "Bad request." } };
+  // the same question can't be sent a second time by somebody who copied it. All of this is checked before the password, so the answer doesn't give away if it was right
+  for (const [id, until] of veil.seen) if (until < now || veil.seen.size > 200000) veil.seen.delete(id); else break;
+  if (ask.salt !== veil.salt || Math.abs(ask.at - now) > 120 || veil.seen.has(ask.id)) return hello({ stale: true, message: "Ask again." }, 409);
+  veil.seen.set(ask.id, now + 300);
+  const keys = veilKeys();
+  if (!timingSafeEqual(signed(keys["ask sign"], `${ask.id}|${ask.at}|${ask.body}`), Buffer.from(ask.sign, "hex"))) return { body: '{"password":0}' };
+  let open;
+  try {
+    open = JSON.parse(scramble(keys["ask lock"], ask.id, Buffer.from(ask.body, "base64")).toString());
+  } catch {
+    return { body: '{"password":0}' };
+  }
+  return {
+    body: JSON.stringify({ ...open, password: env.ADMIN_PASSWORD }),
+    lock(status, answer) {
+      const id = randomBytes(12).toString("hex"), text = scramble(keys["answer lock"], id, answer).toString("base64");
+      return Buffer.from(JSON.stringify({ sealed: { id, body: text, sign: signed(keys["answer sign"], `${ask.id}|${id}|${status}|${text}`).toString("hex") } }));
+    },
+  };
+}
 const ctx = { waitUntil: (work) => void Promise.resolve(work).catch((problem) => console.error(problem)) };
 
 // a new version comes from Nyx's own GitHub, and only when it's exactly what the list there says
@@ -611,7 +685,7 @@ const renewal = {
   },
 };
 
-const gate = { kept: { port: own.port || 0, address, proxy: own.proxy === true }, problem: "", socket: null, turn: 0, session: null, tries: 0, up: false, restart, renew: renewal };
+const gate = { kept: { port: own.port || 0, address, proxy: own.proxy === true }, problem: "", socket: null, turn: 0, session: null, tries: 0, up: false, restart, renew: renewal, password: newPassword };
 const FINAL = {
   4004: "Discord doesn't accept the bot's token anymore. Copy the new one from Discord's page for your bot and put it in with the Nyx app, or on this server's page.",
   4013: "Discord refused the connection. Download the newest version.",
@@ -802,16 +876,27 @@ const web = http.createServer(async (request, response) => {
     const host = /^[\w.:[\]-]{1,255}$/.test(request.headers.host || "") ? request.headers.host : "localhost:" + port;
     const secure = String(request.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https";
     const headers = new Headers();
-    for (const [name, value] of Object.entries(request.headers)) if (typeof value === "string" && !name.startsWith("cf-")) headers.set(name, value);
-    headers.set("CF-Connecting-IP", visitor(request));
-    const body = request.method === "GET" || request.method === "HEAD" ? undefined : await read(request);
+    for (const [name, value] of Object.entries(request.headers)) if (typeof value === "string" && !/^(cf|nyx)-/.test(name)) headers.set(name, value);
+    const { who, loose } = visitor(request);
+    headers.set("CF-Connecting-IP", who);
+    if (loose) headers.set("Nyx-Loose", "1");
+    let body = request.method === "GET" || request.method === "HEAD" ? undefined : await read(request);
+    const hidden = body && request.url.split("?")[0] === "/admin" ? unveil(body) : null;
+    if (hidden && hidden.say) {
+      response.writeHead(hidden.status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      return response.end(JSON.stringify(hidden.say));
+    }
+    if (hidden) body = hidden.body;
     const url = new URL(request.url.startsWith("/") ? request.url.replace(/^\/+/, "/") : "/", address || (secure ? "https://" : "http://") + host);
     const back = await server.fetch(new Request(url, { method: request.method, headers, body }), env, ctx);
     const out = Object.fromEntries(back.headers);
     const cookies = back.headers.getSetCookie();
     if (cookies.length > 0) out["set-cookie"] = url.protocol === "https:" ? cookies : cookies.map((c) => c.replace(/;\s*Secure/i, ""));
+    const answer = Buffer.from(await back.arrayBuffer());
+    delete out["content-length"];
     response.writeHead(back.status, out);
-    response.end(Buffer.from(await back.arrayBuffer()));
+    // while an address has to wait, it isn't told whether its password was right
+    response.end(hidden && hidden.lock && back.status !== 429 ? hidden.lock(back.status, answer) : answer);
   } catch (problem) {
     if (problem && problem.message !== "too long" && problem.code !== "ECONNRESET") console.error(problem);
     if (!response.headersSent) response.writeHead(500);
