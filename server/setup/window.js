@@ -649,13 +649,108 @@ function progress(line) {
   row.small.textContent = line.says || (line.done ? "" : line.part) || "";
   if (line.done) row.says = line.says || "";
   if (line.done) { row.sign.className = "sign good"; row.sign.innerHTML = CHECK; row.done = true; }
-  const all = chosen(S).filter((x) => x.ad || (S.use.bot && canManage(S, x) && (S.v[x.id] || {}).token)).length + (S.use.bot ? 2 + (S.emojis ? 1 : 0) : 0) + (running(S) ? 0 : 1);
+  const all = chosen(S).filter((x) => x.ad || (S.use.bot && canManage(S, x) && (S.v[x.id] || {}).token)).length + (S.use.bot ? 2 + (S.emojis ? 1 : 0) : 0) + (running(S) ? 0 : 1) + (looksFirst() ? 1 : 0);
   $(".meter b").style.transform = `scaleX(${Math.min(1, (rows.filter((r) => r.done).length + 0.3) / Math.max(1, all))})`;
 }
+// newer versions of this app. It looks while it's open too, and always before it makes a file, so no file ever has an old version in it
+const release = { version: "", small: false, away: false, stuck: false, at: 0, told: "" };
+let gone = false;
+async function newer(quiet) {
+  if (!hello.looks) return release;
+  release.at = Date.now();
+  const had = ready(), back = await post("/newer"), e = $("#newer");
+  if (back.ok) Object.assign(release, { version: back.version || "", small: !!back.small, away: !!back.away, stuck: !!back.stuck });
+  e.hidden = !release.version || release.stuck;
+  e.replaceChildren("Update", h("span", {}, release.small ? " the app" : ` to ${release.version}`));
+  if (!e.hidden && !quiet && release.told !== release.version) toast(`${release.small ? "There's an update for this app" : `Version ${release.version} of this app is out`}. Press the button at the top left to get it.`);
+  if (!e.hidden) release.told = release.version;
+  if (had !== ready() && place === "setup" && step === "done" && result && !result.making && !working) draw();
+  return release;
+}
+// the version this app could get right now
+const ready = () => (release.stuck || release.small ? "" : release.version);
+// a file that was just made, and then something newer came out
+const overtaken = () => ready() && h("div.item.taken", {}, glyph("refresh-cw", 20), h("div", {}, h("b", {}, `Version ${ready()} is out`), h("small", {}, `This file has version ${server.version}.`)), h("button.go.small", { type: "button", onclick: () => (result.renewed || !past?.on ? upgrade() : rebuild(entry)) }, "Make it again"));
+// what a file has to say when the newest version couldn't be used for it
+const behind = () => (release.version && !release.small ? `Version ${release.version} is out, but this app couldn't load it. Close the app, open it again and make the file once more. This one has version ${server.version}.` : release.away ? `GitHub didn't answer, so this app couldn't look for a newer version. This file has version ${server.version}.` : "");
+// gets the new version, opens it in this window and goes on there with the same thing
+async function upgrade(act, from = { result, step, place }) {
+  const pressed = !act;
+  if ((working || result?.making) && !act) return toast("Wait until this is done.");
+  // on the page of an update that's ready, that update is made again. Anywhere else it's only forgotten
+  if (!act && from.result?.renewed) {
+    const { rebuilt, id, cloud, about: at, was } = from.result;
+    if (from.place !== "home") act = { do: rebuilt ? "rebuild" : "renew", id, cloud: !!cloud, from: at };
+    from = { result: was[0], step: was[1], place: act ? was[2] : "home" };
+  }
+  const at = $("#moving"), bar = h("b"), stop = new AbortController();
+  at.replaceChildren(...[h("h2", {}, release.small ? "Getting the update" : `Getting version ${release.version}`), h("p", {}, `${act ? "Your file gets the newest version, so this app needs it first." : "It opens again by itself."} Nothing you typed gets lost.`), h("div.meter", {}, bar), !act && h("div.row", {}, h("button.go.calm.small", { type: "button", onclick: () => stop.abort() }, "Not now"))].filter(Boolean));
+  if (!at.open) at.showModal();
+  await store();
+  let to = "";
+  try {
+    for await (const line of stream("/update", { carry: { state: S, entry, desk: board.now?.id || "", tab: board.tab, act: act || null, ...from } }, stop.signal)) {
+      if (line.part) bar.style.transform = `scaleX(${line.part * 0.9})`;
+      if (line.link) to = line.link;
+    }
+  } catch {}
+  if (!to) {
+    at.close();
+    if (stop.signal.aborted) return true;
+    release.stuck = true;
+    $("#newer").hidden = true;
+    if (pressed) toast("It couldn't load the new version. Try again later, or close the app and open it again.");
+    return false;
+  }
+  bar.style.transform = "none";
+  gone = true;
+  document.documentElement.classList.add("dusk");
+  await sleep(calm ? 0 : 400);
+  location.replace(to.replace("/#", `/?new${document.documentElement.classList.contains("big") ? "&big" : ""}${testing ? "&test" : ""}${asked.has("calm") ? "&calm" : ""}#`));
+  return true;
+}
+$("#newer").onclick = () => upgrade();
+$("#moving").addEventListener("cancel", (e) => e.preventDefault());
+// before a file is made. true: this window is on its way to the new version, which goes on with it
+async function ahead(act, from) {
+  await newer(true);
+  return ready() !== "" && upgrade(act, from);
+}
+// what somebody was doing in the version before this one
+async function resume({ state, entry: id, step: at, place: where, desk, tab, result: had, act }) {
+  if (state) load(state, id);
+  if (!past?.list.some((x) => x.id === id)) savedAs = "";
+  if (had && !had.renewed && past?.list.some((x) => x.id === id && x.done)) {
+    await reopen(id);
+    if (result && had.left) result.left = had.left;
+  } else {
+    result = had ? { ...had, when: had.when || Date.now(), stale: needsServer(S) } : null;
+    step = STEPS.some(([name]) => name === at) ? at : "keys";
+    been = new Set(STEPS.map(([name]) => name));
+  }
+  if (act?.do === "rescue") board.owe(act.id);
+  if (where === "home") {
+    goto("home", board.list.some((x) => x.id === desk) ? desk : undefined);
+    if (tab && board.now) board.go(tab);
+  } else {
+    goto("setup");
+    draw(true, 1);
+  }
+  if (act?.do === "finish") finish();
+  else if (act?.do === "renew") renew(act.id, act.cloud, act.from);
+  else if (act?.do === "rebuild") rebuild(act.id);
+  else if (where !== "home" && !result && step === "fill" && S.use.bot && !tokenWrong(S)) { delete S.checked.bot; check("bot"); }
+}
+const looksFirst = () => needsServer(S) && !running(S) && !!hello.looks, LOOKING = "Looking for the newest version";
 async function finish() {
   working = true;
   rows = [];
   draw(true, 1);
+  if (looksFirst()) {
+    progress({ name: LOOKING });
+    if (await ahead({ do: "finish" }, { result: null, step: "done", place: "setup" })) return;
+    progress({ name: LOOKING, done: true, says: behind() });
+  }
   let last = null;
   try {
     for await (const line of stream("/finish", { state: S, id: entry })) if ("ok" in line) last = line; else progress(line);
@@ -695,6 +790,8 @@ async function renew(id, cloud, from) {
     goto("setup");
     draw(true, 1);
   }
+  if (await ahead({ do: "renew", id, cloud, from: about }, { result: was[0], step: was[1], place: was[2] })) return;
+  if (!cloud && result !== waits) return;
   const back = await post("/past", { do: "renew", id: cloud ? "" : id, from: about.past || "", desk: about.id || "", address: about.address || "", password: about.password || "", file: !cloud });
   if (!cloud && result !== waits) return;
   if (!back.ok) {
@@ -708,7 +805,7 @@ async function renew(id, cloud, from) {
   past = { ...past, on: back.on, list: back.list };
   counted();
   if (was[0]) was[0].stale = cloud && was[0].stale;
-  result = { ok: true, file: back.file, box: back.box, renewed: true, cloud, id, about, was };
+  result = { ok: true, file: back.file, box: back.box, renewed: true, cloud, id, about, was, late: behind() };
   step = "done";
   goto("setup");
   draw(true, 1);
@@ -723,6 +820,7 @@ async function rebuild(id) {
   step = "done";
   goto("setup");
   draw(true, 1);
+  if (await ahead({ do: "rebuild", id }, { result: was[0], step: was[1], place: was[2] }) || result !== waits) return;
   const back = await post("/past", { do: "rebuild", id });
   if (back.ok) {
     past = { ...past, on: back.on, list: back.list };
@@ -736,7 +834,7 @@ async function rebuild(id) {
     draw(true, -1);
     return toast(back.message);
   }
-  result = { ok: true, file: back.file, box: back.box, renewed: true, rebuilt: true, id, about: { id: "", past: "", version: one?.before || one?.version }, was };
+  result = { ok: true, file: back.file, box: back.box, renewed: true, rebuilt: true, id, about: { id: "", past: "", version: one?.before || one?.version }, was, late: behind() };
   draw(true, 1);
 }
 // the bot's token isn't anywhere in this app: pasted once, it's remembered for the next time
@@ -773,15 +871,16 @@ function renewed() {
   if (result.making) return [title(result.rebuilt ? "Rebuilding your file" : "Making your update"), lead(result.rebuilt ? "Putting everything you typed in into a new file, with the newest version." : "Saving a backup of your settings, keys, players and bot first, so nothing can get lost."), h("div.item.n-door.waits", { role: "status" }, h("i.n-wait2"), h("div", {}, h("b", {}, "Asking your server"), h("small", {}, "With many players this takes up to a minute.")))];
   const name = result.file.split(/[\\/]/).pop(), folder = result.file.split(/[\\/]/).slice(-2, -1)[0], leave = h("button.go.calm.small", { type: "button", onclick: () => { const [was, at, from] = result.was; [result, step] = [was, at]; draw(true, -1); if (from === "home") goto("home"); } }, "Done");
   const list = newsOf(result.about.version || server.version, server.version), more = [backAgain(), list.length > 0 && h("section.box", {}, h("header", {}, mark("live"), h("h3", {}, "What you get")), h("ul.gets", {}, list.map((x) => h("li", {}, glyph(x.icon, 17), h("span", {}, h("b", {}, x.name), h("small", {}, x.words))))), h("p.say", {}, "Once it runs, this app takes you to each one, so you can pick what you want."))];
+  const late = overtaken() || result.late && h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("b", {}, "This may not be the newest version"), h("small", {}, result.late)));
   const stays = h("p.say", {}, "Your keys, players, bans and settings stay exactly as they are", result.cloud ? "." : ": the update never replaces settings.json or the data folder.");
-  if (result.rebuilt) return [title("Your file is rebuilt"), lead(`Version ${server.version}, made again from everything you put in.`),
+  if (result.rebuilt) return [title("Your file is rebuilt"), lead(`Version ${server.version}, made again from everything you put in.`), late,
     h("div.file", {}, h("span.zip", {}, "ZIP"), h("div", {}, h("b", {}, name), h("small", {}, folder ? `In your ${folder} folder` : "")), h("button.go.small", { type: "button", onclick: () => post("/show") }, pic("folder"), "Show the file")),
     h("section.box", {}, h("header", {}, mark(S.where === "vps" ? "vps" : "host"), h("h3", {}, "Put it on your host"), link("Help", "host")), h("ol.steps", {}, h("li", {}, "Stop the bot, if it's running there."), h("li", {}, "Upload ", h("b", {}, name), " to its folder, unpack it there and let it replace the old files. An empty host works too."), h("li", {}, "Start it.")),
       h("p.say", {}, "Keys, players and bans on your host stay. The bot, its channels and its key services change to what you put in here.")), boxed(result.box), h("div.row", {}, leave)];
-  if (result.cloud) return [title("Update your Cloudflare server"), lead("It gets everything new and keeps what it has."), h("section.box", {}, h("header", {}, mark("cloudflare"), h("h3", {}, "Three steps"), link("Help", "server")), h("ol.steps", {},
+  if (result.cloud) return [title("Update your Cloudflare server"), lead("It gets everything new and keeps what it has."), late, h("section.box", {}, h("header", {}, mark("cloudflare"), h("h3", {}, "Three steps"), link("Help", "server")), h("ol.steps", {},
     h("li", {}, h("button.link", { type: "button", onclick: async (e) => { const at = e.currentTarget, back = await post("/past", { do: "code" }); if (!back.ok) return toast(back.message); await copy(at, back.code); if (result.id) { past = { ...past, ...await post("/past", { do: "renew", id: result.id }) }; if (result.was[0]) result.was[0].stale = false; counted(); } } }, "Copy the new server.js"), "."),
     h("li", {}, "Open your Worker on Cloudflare and press ", h("b", {}, "Edit code"), ". Made it with the button? Then open ", h("b", {}, "server.js"), " in the copy on your GitHub."), h("li", {}, "Replace everything in ", h("b", {}, "server.js"), " with what you copied, and press ", h("b", {}, "Deploy"), " or ", h("b", {}, "Commit"), ".")), stays), more, h("div.row", {}, leave)];
-  return [title("Your update is ready"), lead("The same bot and server you have, with everything new in it."),
+  return [title("Your update is ready"), lead(`Version ${server.version}. The same bot and server you have, with everything new in it.`), late,
     h("div.file", {}, h("span.zip", {}, "ZIP"), h("div", {}, h("b", {}, name), h("small", {}, folder ? `In your ${folder} folder` : "")), h("button.go.small", { type: "button", onclick: () => post("/show") }, pic("folder"), "Show the file")),
     h("section.box", {}, h("header", {}, mark("host"), h("h3", {}, "Put it on your host"), link("Help", "host")), h("ol.steps", {}, h("li", {}, "Stop the bot on your host."), h("li", {}, "Upload ", h("b", {}, name), " to the folder where the bot is, unpack it there and let it replace the old files. Don't delete anything."), h("li", {}, "Start it again.")), stays), boxed(result.box), more, h("div.row", {}, leave)];
 }
@@ -850,9 +949,22 @@ function located() {
     h("div.fields", {}, field({ label: "Copy it from " + (vps ? "your machine" : "your host"), need: true, fix: tidy, hint: vps ? "http://203.0.113.5:8080" : "http://node1.example.com:25565", about: vps ? "Its IP address or domain, with the port behind it." : "Your host shows it on the server's page, like node1.example.com:25565." }, { part: "place", wide: true, get: () => S.address, set: (v) => { S.address = v; state = ""; }, check: () => (S.address.trim() === "" ? "Fill this in." : addressWrong(S)) })),
     h("div.row", {}, button, words));
 }
+// the version is in the name of every file. One from before that counts as old too
+const madeWith = (file) => (/-(\d+\.\d+\.\d+)(?: \(\d+\))?\.zip$/.exec(file || "") || [])[1] || "";
+const isWorn = (file) => !!file && madeWith(file) !== server.version;
+// a file from an older version is never offered again: there are only two ways to a new one
+function anew() {
+  const file = result.file || "", name = file.split(/[\\/]/).pop(), folder = file.split(/[\\/]/).slice(-2, -1)[0], version = madeWith(file);
+  const way = (icon, title, words, button) => h("section.box", {}, h("header", {}, glyph(icon, 20), h("h3", {}, title)), h("p.say", {}, words), h("div.row", {}, button));
+  return [h("div.halves.ways", {},
+    way("server", "It's running already", "An update for your server. Keys, players, bans and settings stay.", h("button.go.small", { type: "button", onclick: () => (past?.on ? renew(entry, false) : renew("", false, { address: S.address, password: S.password })) }, "Update")),
+    way("package", "It goes on a new host", "The whole file once more, from everything you put in.", h("button.go.small.calm", { type: "button", onclick: () => { if (past?.on) return rebuild(entry); result = null; finish(); } }, "Rebuild the file"))),
+  file && !result.gone && (result.stale || ready() || isWorn(file)) && h("p.say.oldfile", {}, "Don't upload the old ", h("b", {}, name), folder ? ` in your ${folder} folder` : "", version && version !== (ready() || server.version) ? `, it still has version ${version}.` : ", it has an old version.")];
+}
 function finished() {
   if (result.renewed) return renewed();
-  const { window: inside, icons } = lines(S), fresh = !!result.file, any = inside || icons || chosen(S).length === 0, tab = (id, name) => h("button", { type: "button", role: "tab", "aria-selected": String(kind === id), onclick: () => { kind = id; draw(); } }, name);
+  const again = !!result.when && needsServer(S) && S.where !== "cloudflare" && (result.stale || result.gone || ready() || isWorn(result.file)), was0 = madeWith(result.file) || result.version;
+  const { window: inside, icons } = lines(S), fresh = !!result.file && !again, any = inside || icons || chosen(S).length === 0, tab = (id, name) => h("button", { type: "button", role: "tab", "aria-selected": String(kind === id), onclick: () => { kind = id; draw(); } }, name);
   const name = fresh ? result.file.split(/[\\/]/).pop() : "", folder = fresh ? result.file.split(/[\\/]/).slice(-2, -1)[0] : "";
   const ask = S.where !== "cloudflare" && S.fresh && needsServer(S) && asksAddress(S) && (fresh || result.when);
   const parts = () => {
@@ -873,13 +985,15 @@ function finished() {
   });
   return [
     result.when && h("p.dated", {}, glyph("history", 16), `From your history, ${when(result.when)}`),
-    h("div.won", {}, h("span", { html: '<svg class="yes" viewBox="0 0 62 62" fill="none" stroke="url(#g)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="31" cy="31" r="27"/><path d="m20 32 8 8 15-17"/></svg>' }), h("div", {}, title(fresh ? "Your file is ready" : result.when ? S.name.trim() || "All done" : "All done"), lead(result.gone ? "The file it made was moved or deleted." : fresh ? "Everything you filled in is inside. Never share this file: your password and keys are in it." : running(S) ? "Your server has everything now." : "Your script is ready to paste."))),
-    result.when && needsServer(S) && (result.stale || result.gone) && h("div.item.carry", {}, glyph("refresh-cw", 20), h("div", {}, h("b", {}, result.stale ? "There's an update for this server" : "Is it running already?"), h("small", {}, "The update has everything new and keeps your keys, players and settings.")), h("button.go.small", { type: "button", onclick: () => renew(entry, S.where === "cloudflare") }, "Update")),
+    h("div.won", {}, h("span", { html: '<svg class="yes" viewBox="0 0 62 62" fill="none" stroke="url(#g)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="31" cy="31" r="27"/><path d="m20 32 8 8 15-17"/></svg>' }), h("div", {}, title(fresh ? "Your file is ready" : again && (result.stale || ready()) ? "There's a newer version" : result.when ? S.name.trim() || "All done" : "All done"), lead(again && (result.stale || ready()) ? `${was0 && was0 !== (ready() || server.version) ? `You made this with version ${was0}` : "You made this with an older version"}, and the newest is ${ready() || server.version}. Get a new file before you upload anything.` : again && !result.gone ? `You made the update to version ${server.version} already. Need it again?` : result.gone ? "The file it made was moved or deleted." : fresh ? "Everything you filled in is inside. Never share this file: your password and keys are in it." : running(S) ? "Your server has everything now." : "Your script is ready to paste."))),
+    again && anew(),
+    result.when && needsServer(S) && !again && result.stale && h("div.item.carry", {}, glyph("refresh-cw", 20), h("div", {}, h("b", {}, "There's an update for this server"), h("small", {}, "The update has everything new and keeps your keys, players and settings.")), h("button.go.small", { type: "button", onclick: () => renew(entry, S.where === "cloudflare") }, "Update")),
     fresh && h("div.file", {}, h("span.zip", {}, "ZIP"), h("div", {}, h("b", {}, name), h("small", {}, folder ? `In your ${folder} folder` : "")), h("button.go.small", { type: "button", onclick: () => post("/show") }, pic("folder"), "Show the file")),
+    fresh && !result.when && overtaken(),
     result.left?.length > 0 && h("div.item.taken", {}, glyph("alert-triangle", 20), h("div", {}, h("b", {}, "Before you go on"), ...result.left.map((t) => h("small", {}, t)))),
     fresh && h("section.box", {}, h("header", {}, mark(S.where), h("h3", {}, S.where === "vps" ? "Start it on your machine" : "Put it on your host"), link("Every step", "host")), S.where === "vps" ? h("ol.steps", {}, h("li", {}, "Copy ", h("b", {}, name), " there and unpack it into its own folder."), h("li", {}, "Open a terminal in that folder and type ", h("code", {}, "node index.js"), ". It says which port it uses."), h("li", {}, "To keep it running after you close the terminal, use these two lines instead:", code("npm install -g pm2\npm2 start index.js --name nyx", false)), S.use.bot && h("li", {}, "Type ", h("b", {}, "/panel"), " in Discord."))
       : h("ol.steps", {}, h("li", {}, "Upload ", h("b", {}, name), " to your new Node.js server and unpack it there."), h("li", {}, "Set the start file to ", h("code", {}, "index.js"), " if it asks, and press ", h("b", {}, "Start"), "."), S.use.bot && h("li", {}, "Type ", h("b", {}, "/panel"), " in Discord."))),
-    result.when && needsServer(S) && S.where !== "cloudflare" && h("div.row.again0", {}, h("button.go.calm.small", { type: "button", onclick: () => rebuild(entry) }, glyph("refresh-cw", 16), "Rebuild the file"), h("p", {}, "The whole file once more, from everything you put in, with the newest version.")),
+    result.when && needsServer(S) && S.where !== "cloudflare" && !again && h("div.row.again0", {}, h("button.go.calm.small", { type: "button", onclick: () => rebuild(entry) }, glyph("refresh-cw", 16), "Rebuild the file"), h("p", {}, "The whole file once more, from everything you put in, with the newest version.")),
     ask && located(),
     dashboard(),
     needsServer(S) && (fresh || result.when) && doorway(),
@@ -920,8 +1034,18 @@ async function reopen(id) {
   const back = await post("/past", { do: "open", id });
   if (!back.ok) return toast(back.message);
   $("#past").close();
+  load(back.state, id);
+  result = back.done ? { ok: true, file: back.file, gone: back.gone, when: back.at, stale: back.stale, version: back.version } : null;
+  been = new Set(STEPS.map(([name]) => name));
+  step = back.done ? "done" : "fill";
+  goto("setup");
+  draw(true, 1);
+  if (back.done && Date.now() - release.at > 60000) newer(true);
+  if (!back.done && S.use.bot && !tokenWrong(S)) { delete S.checked.bot; await check("bot"); }
+}
+function load(state, id) {
   for (const key of Object.keys(S)) delete S[key];
-  Object.assign(S, blank(), back.state);
+  Object.assign(S, blank(), state);
   Object.assign(facts, { app: null, guilds: [], roles: [], channels: [], faces: [], theirs: [] });
   for (const key of Object.keys(said)) delete said[key];
   for (const key of Object.keys(skip)) delete skip[key];
@@ -929,15 +1053,9 @@ async function reopen(id) {
   mine = S.password;
   savedAs = JSON.stringify(S);
   entry = id;
-  result = back.done ? { ok: true, file: back.file, gone: back.gone, when: back.at, stale: back.stale } : null;
-  been = new Set(STEPS.map(([name]) => name));
   wear(S.theme || "Ember");
   $("#hub").value = S.name;
   $("#tongue").value = S.lang || "";
-  step = back.done ? "done" : "fill";
-  goto("setup");
-  draw(true, 1);
-  if (!back.done && S.use.bot && !tokenWrong(S)) { delete S.checked.bot; await check("bot"); }
 }
 function pastList() {
   counted();
@@ -950,7 +1068,7 @@ function pastList() {
       if (x.id === entry && !x.done) { savedAs = JSON.stringify(S); fresh(); }
       pastList();
     };
-    return h("div.kept", {}, h("button.goes", { type: "button", onclick: () => reopen(x.id) }, h("span.bag", {}, x.picks.slice(0, 3).map((id) => mark(id, "tiny")), x.picks.length > 3 && h("span.mark.tiny.plus", {}, "+" + (x.picks.length - 3))), h("span.words", {}, h("b", {}, x.name || x.bot || find0(x)), h("small", {}, h("i", { class: x.stale ? "worn" : x.done ? "good" : "" }, x.stale ? "Out of date" : x.done ? "Finished" : "Not finished"), h("span", {}, when(x.at)), x.file && h("span", {}, x.gone ? "file is gone" : x.file.split(/[\\/]/).pop()))), glyph("chevron-right", 18)), x.stale && h("button.go.small.newer", { type: "button", title: `Made with version ${x.version}`, onclick: () => renew(x.id, x.where === "cloudflare") }, "Update"), x.whole && h("button.go.small.calm.redo", { type: "button", title: "Make the whole file again, from everything you put in", onclick: () => rebuild(x.id) }, "Rebuild"), sure);
+    return h("div.kept", {}, h("button.goes", { type: "button", onclick: () => reopen(x.id) }, h("span.bag", {}, x.picks.slice(0, 3).map((id) => mark(id, "tiny")), x.picks.length > 3 && h("span.mark.tiny.plus", {}, "+" + (x.picks.length - 3))), h("span.words", {}, h("b", {}, x.name || x.bot || find0(x)), h("small", {}, h("i", { class: x.stale ? "worn" : x.done ? "good" : "" }, x.stale ? "Out of date" : x.done ? "Finished" : "Not finished"), h("span", {}, when(x.at)), x.file && (x.gone || !isWorn(x.file)) && h("span", {}, x.gone ? "file is gone" : x.file.split(/[\\/]/).pop()))), glyph("chevron-right", 18)), x.stale && h("button.go.small.newer", { type: "button", title: `Made with version ${x.version}`, onclick: () => renew(x.id, x.where === "cloudflare") }, "Update"), x.whole && h("button.go.small.calm.redo", { type: "button", title: "Make the whole file again, from everything you put in", onclick: () => rebuild(x.id) }, "Rebuild"), sure);
   };
   const find0 = (x) => names(x.picks.map(serviceOf).filter(Boolean));
   const fill = () => {
@@ -1005,7 +1123,7 @@ function draw(fresh, way = 0) {
 }
 
 const server = { get version() { return $("#version").textContent.replace("Version ", ""); }, carry: carryOn };
-const board = home({ speed: () => pace, post, toast, wear, calm, copy, renew, past: server, sure: (...words) => ask(...words), setup: () => goto("setup") });
+const board = home({ speed: () => pace, post, toast, wear, calm, copy, renew, ahead, past: server, sure: (...words) => ask(...words), setup: () => goto("setup") });
 $("#app").append(board.el);
 $("nav").append(board.tabs);
 
@@ -1040,7 +1158,7 @@ if (shell) {
     if (e.data === "closing" && await ask(working ? "Stop now?" : "Close the Nyx app?", working ? "It's still setting things up. Your server would only have half of it." : "What you filled in isn't saved anywhere.", "Close it", "Stay here")) tell("leave");
     document.documentElement.classList.toggle("big", e.data === "big" || (e.data !== "normal" && document.documentElement.classList.contains("big")));
   });
-} else addEventListener("beforeunload", (e) => { if (unsaved && !testing) e.preventDefault(); });
+} else addEventListener("beforeunload", (e) => { if (unsaved && !testing && !gone) e.preventDefault(); });
 
 document.addEventListener("pointermove", (e) => {
   const t = e.target.closest?.(".tile");
@@ -1118,12 +1236,18 @@ if (go && updated) await Promise.race([pictured, sleep(1500)]);
 if (!go) location.replace(looking.link.replace("/#", document.documentElement.classList.contains("big") ? "/?new&big#" : "/?new#"));
 else {
   open();
-  goto(!hello.desk || asked.has("setup") ? "setup" : "home");
+  const carried = hello.carry && await resume(hello.carry).then(() => true, (problem) => console.error(problem));
+  if (!carried) goto(!hello.desk || asked.has("setup") ? "setup" : "home");
   pace?.set(hello.desk?.pace);
   pace?.start({ cores: hello.cores, memory: hello.memory });
-  draw(true, 1);
+  if (!carried) draw(true, 1);
   if (calm) document.documentElement.classList.add("landed");
   if (updated) setTimeout(() => toast(`Updated to version ${hello.version}`), calm ? 0 : 900);
+  if (hello.looks && !testing) {
+    setTimeout(() => newer(), 3000);
+    setInterval(() => newer(), 600000);
+    addEventListener("focus", () => { if (Date.now() - release.at > 120000) newer(); });
+  }
   if (!hello.ok) $("#page").prepend(h("div.item.bad", {}, h("span.sign.bad", {}, "!"), h("div", {}, h("b", {}, "This window is from an older start"), h("small", {}, "Close it and open the Nyx app again."))));
 }
-if (testing) window.setup = { store, goto, board, reopen, openPast, fetchAgain, get past() { return past; }, S, to, draw, facts, show, toast, ask };
+if (testing) window.setup = { newer, release, store, goto, board, reopen, openPast, fetchAgain, get past() { return past; }, S, to, draw, facts, show, toast, ask };

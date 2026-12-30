@@ -426,7 +426,7 @@ export function present(link) {
 
 const KINDS = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", webp: "image/webp", woff2: "font/woff2" };
 
-export async function setup({ database, folder, out = folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex"), update, past }) {
+export async function setup({ database, folder, out = folder, port = 0, quiet = false, pass = randomBytes(24).toString("hex"), update, newest, carried, past }) {
   const check = await checking({ database });
   const files = Object.fromEntries([["", "setup.html"], ...["setup.css", "window.js", "home.js", "chart.js", "cards.js", "corner.js", "ingame.js", "talk.js", "builder.js", "watch.js", "news.js", "pace.js", "apps.js", "home.css", "startup.js", "services.js", "preview.js", "art.js", "themes.js", "badge.js", "chooser.js", "icons.js", "words.js", "icons.webp", "isle.webp", "fonts/Anybody.woff2", "fonts/Figtree.woff2", "fonts/RobotoMono.woff2", ...readdirSync(new URL("logos", import.meta.url)).filter((name) => name.endsWith(".webp")).map((name) => "logos/" + name)].map((name) => [name, name])].map(([at, name]) => ["/" + at, [name, KINDS[name.split(".").pop()]]]));
   const faces = existsSync(join(folder, "emojis.zip")) ? new Map(unzip(readFileSync(join(folder, "emojis.zip"))).map(([name, body]) => ["/emoji/" + name, body])) : new Map();
@@ -440,6 +440,14 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
   const making = (one) => (one ? backup({ database, copy, far, discord }, one) : null);
   const kept = past ? history(past, { version, stamp }) : null;
   const board = past ? desks({ at: join(past, "..", "desk"), database, copy, far, kept }) : null;
+  // what somebody was doing in the version before this one. Only the first window gets it
+  const taken = async () => {
+    const one = carried;
+    carried = null;
+    const held = one ? await one : null;
+    if (held && typeof held.made === "string" && existsSync(held.made)) made = held.made;
+    return held && { ...held, made: undefined };
+  };
   const web = http.createServer(async (request, response) => {
     const at = web.address().port, { pathname, searchParams } = new URL(request.url, "http://x");
     const say = (status, data) => {
@@ -488,7 +496,8 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
       }
       const ask = JSON.parse(Buffer.concat(parts).toString() || "{}");
       const given = ask.state || {}, s = { ...blank(), ...given, place: { ...blank().place, ...given.place } };
-      if (pathname === "/hello") return say(200, { ok: true, version, cores: availableParallelism(), memory: totalmem() / 2 ** 30, password: randomBytes(15).toString("base64url"), past: kept ? { on: kept.on(), list: kept.list() } : null, desk: board ? board.list() : null });
+      if (pathname === "/hello") return say(200, { ok: true, version, cores: availableParallelism(), memory: totalmem() / 2 ** 30, password: randomBytes(15).toString("base64url"), past: kept ? { on: kept.on(), list: kept.list() } : null, desk: board ? board.list() : null, looks: !!newest, carry: await taken() });
+      if (pathname === "/newer") return say(200, { ok: true, ...(newest && !moved ? await newest() : { off: true }) });
       if (pathname === "/open") {
         const link = Object.hasOwn(LINKS, ask.what) ? LINKS[ask.what] : /^\d{5,25}$/.test(ask.invite) ? `https://discord.com/oauth2/authorize?client_id=${ask.invite}&scope=bot+applications.commands&permissions=150528` : /^\d{1,16}$/.test(ask.player) ? `https://www.roblox.com/users/${ask.player}/profile` : /^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(ask.message) ? ask.message : /^https:\/\/discord\.com\/(oauth2\/authorize\?[\w=&+%.-]{10,400}|developers\/applications\/\d{5,25}\/bot|channels\/\d{5,25})$/.test(ask.discord) ? ask.discord : null;
         if (link && !quiet) open(link);
@@ -596,7 +605,7 @@ export async function setup({ database, folder, out = folder, port = 0, quiet = 
         const link = update && !moved ? await update((line) => {
           if (!response.destroyed) response.write(JSON.stringify(line) + "\n");
           return !response.destroyed;
-        }) : null;
+        }, ask.carry ? { ...ask.carry, made } : undefined) : null;
         moved ||= !!link;
         return response.end(JSON.stringify(link ? { link } : { none: true }) + "\n");
       }

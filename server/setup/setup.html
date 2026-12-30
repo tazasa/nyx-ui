@@ -17,7 +17,7 @@
 </defs></svg>
 <div class="world" aria-hidden="true"><i class="stars"></i><i class="stars two"></i><i class="aura"></i><i class="aura two"></i><div class="isle"><i class="land"></i><i class="beam"></i></div></div>
 <header class="top">
-  <div id="brand"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="28" fill="url(#g)"/><path d="M33.5 66.8V33.2M66.5 66.8V33.2M33.5 33.2l33 33.6" stroke="#fff" stroke-width="12.5" stroke-linecap="round" fill="none"/><path d="M83 8q1.2 9.3 10 10.5q-8.8 1.2-10 10.5q-1.2-9.3-10-10.5q8.8-1.2 10-10.5z" fill="#fff"/></svg><div>Nyx App<small id="version"></small></div></div>
+  <div id="brand"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="28" fill="url(#g)"/><path d="M33.5 66.8V33.2M66.5 66.8V33.2M33.5 33.2l33 33.6" stroke="#fff" stroke-width="12.5" stroke-linecap="round" fill="none"/><path d="M83 8q1.2 9.3 10 10.5q-8.8 1.2-10 10.5q-1.2-9.3-10-10.5q8.8-1.2 10-10.5z" fill="#fff"/></svg><div>Nyx App<small id="version"></small><button type="button" id="newer" hidden></button></div></div>
   <nav><ol id="steps"><i id="glide" aria-hidden="true"></i></ol></nav>
   <div class="ends">
   <button type="button" class="n-switch" id="other"><span></span></button>
@@ -45,6 +45,7 @@
 </div>
 <dialog id="ask"></dialog>
 <dialog id="past" aria-label="History"></dialog>
+<dialog id="moving" aria-label="Update"></dialog>
 <div id="toast" role="status"></div>
 <script type="module" src="window.js"></script>
 </body>

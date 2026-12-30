@@ -54,7 +54,7 @@ const written = (text) => text.split("\n").map((l) => {
   return h("div" + (head ? ".n-head" + head[1].length : dot ? ".n-dot" : small ? ".n-small" : said ? ".n-quote" : ""), {}, ...lines((head && head[2]) || (dot || small || said || [])[1] || l), l === "" && h("br"));
 });
 
-export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, renew }) {
+export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, renew, ahead }) {
   let all = { list: [], last: "", past: [] }, now = null, info = null, wrong = null, tab = "start", timer = 0, asked = 0, on = false, adding = false;
   const keys = { service: "all", kind: "all", find: "", from: 0, lists: null }, folk = { show: "all", find: "" }, stats = { days: 30, field: "people", table: false, way: "", back: null };
   let draft = null, fetched = 0, room0 = "", part0 = "err", posts0 = "";
@@ -601,17 +601,22 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
     fill();
   }
   const updates = () => (info && info.renew && info.renew.can ? h("span.row.n-flat", {}, h("button.go.small", { type: "button", onclick: (e) => direct(e.currentTarget) }, "Update now"), h("button.go.small.calm", { type: "button", title: "A file to put on your host yourself", onclick: () => renew("", false, home0()) }, "Make a file")) : h("span.row.n-flat", {}, now.where === "cloudflare" ? h("button.go.small", { type: "button", onclick: () => renew("", true, home0()) }, "Update") : now.where ? h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "Update") : [h("button.go.small", { type: "button", onclick: () => renew("", false, home0()) }, "It's on a bot host"), h("button.go.small.calm", { type: "button", onclick: () => renew("", true, home0()) }, "It's on Cloudflare")]));
+  // the app got a new version in between: the file somebody asked for is still to be made
+  let owed = "";
   // an update never changes the password: the server started without its settings.json, or somebody changed it
   function locked() {
     if (now.where === "cloudflare") return h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("lock", 26)), h("h2", {}, "Your server has another password now"), h("p", {}, "On Cloudflare it's the variable ADMIN_PASSWORD, in your Worker's settings. Put the old one back there, or type the new one here."), h("div.row", {}, h("button.go", { type: "button", onclick: () => server({ address: now.address, name: now.name }) }, "Type the new one")));
     const id = now.id, done = h("p.say", { role: "status", hidden: true });
     const back = h("button.go.small", { type: "button", onclick: async () => {
+      if (await ahead({ do: "rescue", id })) return;
       const made = await doing(back, () => post("/desk", { do: "rescue", id }));
       if (!made) return;
       done.hidden = false;
       done.replaceChildren(h("b", {}, made.file.split(/[\\/]/).pop()), " is in your Downloads. Stop the server, unpack it into the bot's folder on your host, and start it again. Your old password and what's missing come back, and this page connects by itself.");
       post("/show");
     } }, "Get my old settings");
+    if (owed === id) queueMicrotask(() => back.click());
+    owed = "";
     const card = (icon, name, words, ...more) => h("section.n-card.n-way", {}, h("header", {}, h("span.n-round", {}, glyph(icon, 17)), h("h2", {}, name)), h("p", {}, words), ...more);
     return h("div.n-lock", {}, h("div.n-empty", {}, h("span.n-round.n-large", {}, glyph("lock", 26)), h("h2", {}, "Your server has another password now"), h("p", {}, "Updates never change it. If you didn't either, your server started without its old settings.json. That happens when the old files were deleted, or the new ones went into another folder. Don't delete anything on your host now.")),
       h("div.n-two", {}, card("refresh-cw", "Go back to the old one", "This app still knows it. You get a file with your old password, and the bot you made here.", h("div.row", {}, back), done),
@@ -981,6 +986,7 @@ export function home({ speed, post, toast, sure, wear, calm, setup, copy, past, 
       if (id || !now) pick(id || all.last, id ? "start" : tab);
       else { wear(now.theme || "Ember"); draw(1); refresh(true); }
     },
+    owe(id) { owed = id; },
     hide() { on = false; clearTimeout(timer); news(); if (side.open) side.close(); },
   };
 }

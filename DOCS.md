@@ -5244,7 +5244,7 @@ The app only runs on your computer. Your tokens go to the services they belong t
 **History** at the top has everything you made or started, so nothing gets lost when you close the app.
 
 - **Open one** to see its script, password and file again, or to change something and make it again. One you didn't finish goes on where you stopped.
-- **Out of date** means there's a newer version of the server it uses. **Update** makes the update file, with everything new and a backup that's only used when something is missing, so a server that's running keeps its keys and settings. On Cloudflare it copies the new code for you and says where it goes. The mark goes away when you get the update.
+- **Out of date** means there's a newer version of the server it uses. The app doesn't offer you its old file anymore, only two ways to a new one: **Update** for a server that's running, and **Rebuild the file** for a new host. **Update** makes the update file, with everything new and a backup that's only used when something is missing, so a server that's running keeps its keys and settings. On Cloudflare it copies the new code for you and says where it goes. The mark goes away when you get the update.
 - **Sorted by version.** Each entry is under the version it was made with, and the version is in the name of every file: `upload-this-2.44.1.zip`, `update-this-2.44.1.zip`, `settings-back-2.44.1.zip`. The dashboard shows the version your server runs next to its name, and the server's console says it when it starts.
 - **Rebuild** makes the whole file again, from everything you typed in, with the newest version. Use it when the file is gone, when you move to another host, or when you want to start fresh. If your server answers, its keys, players and statistics are in the file too. On a host that's in use, keys, players and bans stay, and the bot, its channels and its key services change to what you typed in here.
 - **Scripts are never out of date.** They load the newest Nyx by themselves.
@@ -5253,7 +5253,11 @@ The app only runs on your computer. Your tokens go to the services they belong t
 
 It's only on your computer, in the app's folder, and it's encrypted. The key for that is in the same folder, so it keeps out a quick look, not someone who uses your computer. If you share the computer, turn off **Keep a history**. The app keeps the last 60.
 
-**It updates itself.** Each time you open it, it looks in [Nyx's repo](https://github.com/tazasa/nyx-ui/tree/main/server) for a newer version, gets only the files that changed, checks them and goes on with them. Without internet it opens the version you have. If a new version doesn't start, it goes back to the one before. GitHub sees your IP address when the app looks, like when you open a website. Nothing you type is sent there.
+**It updates itself.** Each time you open it, it looks in [Nyx's repo](https://github.com/tazasa/nyx-ui/tree/main/server) for a newer version, gets only the files that changed, checks them and goes on with them. It keeps looking while it's open: when something new is out, a button like **Update to 2.59.0** shows up under its name, and nothing you typed gets lost when you press it.
+
+**Your files always get the newest version.** Before the app makes a file, it looks once more. If there's something newer, it updates itself first and then goes on with your file. If it can't reach GitHub or can't load the new version, it makes the file anyway and tells you which version is in it.
+
+Without internet it opens the version you have. If a new version doesn't start, it goes back to the one before. GitHub sees your IP address when the app looks, like when you open a website. Nothing you type is sent there.
 
 **On Windows** it needs a 64-bit Windows 10 or 11. It keeps about 120 MB in `%LOCALAPPDATA%\Nyx Setup`. To remove it, delete the program and that folder. Your history is in there too. The files it makes end up in your Downloads.
 
